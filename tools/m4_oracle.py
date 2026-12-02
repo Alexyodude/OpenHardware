@@ -32,7 +32,7 @@ arrangement `tools/sweep_thumb2.py` has with objdump.
     pip install unicorn==2.1.4 icicle-emu==0.0.11
     python -m tools.m4_oracle               # regenerate everything
     python -m tools.m4_oracle --survey      # which mnemonics, how often agreed
-    python -m tools.m4_oracle --groups      # only the OH-272 groups' fixture
+    python -m tools.m4_oracle --only groups # one fixture; repeatable
 
 ## What each oracle got wrong about the other's assumptions
 
@@ -1590,16 +1590,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--attempts", type=int, default=ATTEMPTS)
     parser.add_argument("--only", choices=OUTPUTS, action="append",
                         help="regenerate just this fixture (repeatable)")
-    parser.add_argument("--groups", action="store_true",
-                        help="write only groups.json.gz, leaving the rest as it is")
     args = parser.parse_args(argv)
     header = {"generator": "tools/m4_oracle.py", "seed": SEED,
               "oracles": versions(),
               "layout": {"code": CODE, "code_size": CODE_SIZE,
                          "sandbox": SANDBOX, "sandbox_size": SANDBOX_SIZE}}
-    if args.groups:
-        write_groups(header)
-        return 0
     only = args.only or list(OUTPUTS)
 
     if "vectors" in only:
