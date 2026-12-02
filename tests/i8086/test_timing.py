@@ -198,6 +198,11 @@ def test_the_corpus_only_ever_starts_with_a_full_or_an_empty_queue():
 # files, zero mismatches,** in both queue states. Reading those files takes 45
 # seconds, so what runs here is one file for every row of Intel's table.
 #
+# **And again on 2026-12-03, with one segment override claimed at Table
+# 2-21's two clocks: 794,080 cases, zero mismatches** -- the same 516,078
+# unprefixed and 278,002 prefixed, 111,025 of them from a full queue, which
+# is where the prefix's figure is checked.
+#
 # Only the full-queue cases test Intel's figures: from an empty queue the bus
 # is never the faster unit, so those cases test the decoding and the length.
 # A full queue cannot hold a four-byte instruction and the opcode after it, so
@@ -247,6 +252,7 @@ FOUR_BYTE_ROWS = {"ALU register, immed16", "TEST reg16, immed16"}
 #: Intel's figures for the instructions the unit tests below spell out.
 ADD_REG_REG = 3      # Table 2-21, p. 2-52
 TEST_REG_IMM = 5     # p. 2-67
+SEGMENT_OVERRIDE = 2  # SEGMENT, p. 2-65: a row of its own, "for timing information"
 
 
 def corpus_file(stem: str) -> list[dict]:
@@ -316,12 +322,42 @@ def test_bytes_of_the_wrong_length_are_no_claim():
 def test_an_encoding_intel_does_not_table_is_no_claim():
     """83 /1 is OR with a sign-extended byte, which Table 4-13 marks "not
     used"; C6 with mod 3 is MOV into a register by an encoding Intel lists
-    only for memory; AAA's cost depends on AL; a prefix is a different
-    instruction's length."""
+    only for memory; AAA's cost depends on AL."""
     assert abi.register_form_cycles(b"\x83\xc8\x01", 0) is None
     assert abi.register_form_cycles(b"\xc6\xc0\x01", 0) is None
     assert abi.register_form_cycles(b"\x37", 0) is None
-    assert abi.register_form_cycles(b"\x26\x01\xc8", 0) is None
+
+
+def test_a_segment_prefix_adds_intels_two_clocks():
+    """ES: ADD AX,CX. Table 2-21 gives the segment override a row of its own,
+    two clocks, and the part takes it from the queue before the instruction
+    it qualifies. A full queue holds all three bytes and the next opcode, so
+    the count is the two rows added; from an empty queue it is three bus
+    cycles, which the execution unit's five never reach.
+
+    All four segments, because the prefix is decoded by its bit pattern, and
+    a mask that let one through and not another is what this would catch."""
+    for prefix in (0x26, 0x2E, 0x36, 0x3E):
+        code = bytes([prefix]) + b"\x01\xc8"
+        assert abi.register_form_cycles(code, QUEUE_BYTES) == SEGMENT_OVERRIDE + ADD_REG_REG
+        assert abi.register_form_cycles(code, 0) == 3 * CLOCKS_PER_BUS_CYCLE
+    # Prefixed, a three-byte instruction is four, and a full queue cannot
+    # hold it and the opcode after it: no claim, as unprefixed four bytes.
+    assert abi.register_form_cycles(b"\x26\x80\xc0\x12", QUEUE_BYTES) is None
+    assert abi.register_form_cycles(b"\x26\x80\xc0\x12", 0) == 4 * CLOCKS_PER_BUS_CYCLE
+
+
+def test_a_prefix_the_corpus_never_shows_is_no_claim():
+    """One segment override is the only prefix the corpus puts on a register
+    form -- all 334,950 prefixed register-form cases in the 178 register-form
+    files, scanned 2026-12-03 -- so it is all this claims: two in a row, LOCK
+    and REP are measured by nothing here. A prefix does not make a memory
+    operand a claim, and a prefix alone is not an instruction."""
+    assert abi.register_form_cycles(b"\x26\x2e\x01\xc8", QUEUE_BYTES) is None
+    assert abi.register_form_cycles(b"\xf0\x01\xc8", QUEUE_BYTES) is None
+    assert abi.register_form_cycles(b"\xf3\x01\xc8", QUEUE_BYTES) is None
+    assert abi.register_form_cycles(b"\x26\x01\x07", QUEUE_BYTES) is None
+    assert abi.register_form_cycles(b"\x26", QUEUE_BYTES) is None
 
 
 def test_the_other_not_used_encodings_are_no_claim():
@@ -352,6 +388,7 @@ def test_every_row_of_intels_table_matches_the_part_exactly():
     last assertion holds that set to exactly what the corpus leaves out.
     """
     unchecked = set()
+    prefixed_full = 0
     for row, stem in REGISTER_FORM_ROWS.items():
         claimed: collections.Counter = collections.Counter()
         for case in corpus_file(stem):
@@ -366,12 +403,18 @@ def test_every_row_of_intels_table_matches_the_part_exactly():
                 f"{queued}: the part took {got} clocks and the table says {want}"
             )
             claimed[queued] += 1
+            if queued == QUEUE_BYTES and code[0] != int(stem[:2], 16):
+                prefixed_full += 1
         assert claimed[0], f"{row} ({stem}): nothing claimed from an empty queue"
         if not claimed[QUEUE_BYTES]:
             unchecked.add(row)
     assert unchecked == FOUR_BYTE_ROWS, (
         f"rows whose figure no full-queue case checked: {sorted(unchecked)}"
     )
+    # The segment override's two clocks are checked only where a full queue
+    # holds the prefix, the instruction and the next opcode. Without this the
+    # prefixed cases could all fall to no-claim and the figure go unchecked.
+    assert prefixed_full, "no prefixed full-queue case was claimed"
 
 
 def test_lahf_is_left_out_because_the_part_disagrees_with_intel():

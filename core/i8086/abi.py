@@ -500,9 +500,10 @@ def register_form_cycles(code: bytes, queued: int) -> int | None:
     counted as the SST8088 corpus counts them -- or None where no claim is
     made.
 
-    `code` is exactly the instruction's bytes. None covers every memory
-    operand, every data-dependent cost, every encoding Intel does not table,
-    and a queue that holds the instruction but not the opcode after it;
+    `code` is exactly the instruction's bytes, one segment override included
+    where there is one. None covers every memory operand, every
+    data-dependent cost, every encoding Intel does not table, and a queue
+    that holds the instruction but not the opcode after it;
     `core/i8086/timing.h` says why each is left out rather than guessed.
     """
     code = bytes(code)

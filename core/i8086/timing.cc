@@ -100,17 +100,23 @@ std::uint32_t RegisterFormCycles(const std::uint8_t* bytes, std::uint8_t length,
     if (bytes == nullptr || length == 0) {
         return 0;
     }
-    const Row row = Lookup(bytes[0], length > 1 ? bytes[1] : 0);
-    if (row.clocks == 0 || row.length != length) {
+    // ES: CS: SS: DS: are 001 sr 110, so one mask finds all four and nothing else.
+    const std::uint8_t prefix = (bytes[0] & 0xE7) == 0x26 ? 1 : 0;
+    if (length <= prefix) {
         return 0;
     }
+    const Row row = Lookup(bytes[prefix], length > prefix + 1 ? bytes[prefix + 1] : 0);
+    if (row.clocks == 0 || row.length + prefix != length) {
+        return 0;
+    }
+    const std::uint32_t clocks = row.clocks + prefix * kSegmentOverrideClocks;
     const std::uint8_t held = queued < kQueueBytes ? queued : kQueueBytes;
     if (held == 0) {
         const std::uint32_t bus = MinimumCycles(length, 0);
-        return row.clocks > bus ? row.clocks : bus;
+        return clocks > bus ? clocks : bus;
     }
     if (held > length) {
-        return row.clocks;
+        return clocks;
     }
     return 0;
 }
