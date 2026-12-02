@@ -2,8 +2,9 @@
 id: OH-301
 title: Fetched XIAO meshes centre on their topside pads, with the nRF52840 SMD's NFC
   pads underside (OH-298's item 1)
-status: open
+status: blocked
 priority: P2
+owner: oh-301
 created: '2026-12-03'
 touches:
 - webui/boards/XIAO-nRF52840-SMD.json
@@ -23,3 +24,9 @@ Tests: a node test through PLACEMENT_PROBE in tests/webui/test_board3d.py, where
 **Claims only the board file.** Add with `tickets set --touch` once their holders are done: webui/static/board3d.js (OH-161; OH-298 borrowed and returns it), tests/rules/test_import_board.py (OH-262), tests/webui/test_board3d.py (OH-298 until it lands).
 
 **OH-218 must know:** its item 1 regenerates the XIAO board files with --module; run without nRF52840 in MODULE_BOARDS, it puts NFC1/NFC2 back on top. Note this on OH-218 when this lands.
+
+**Note 2026-12-03:** Taken and set blocked: nothing in the fix can land without a file another in-progress ticket holds, and each holder is working in it today. webui/static/board3d.js and tests/webui/test_board3d.py are OH-298's (taken 2026-12-03 06:08 for its items 2 and 3, which edit board3d.js too); tests/rules/test_import_board.py is OH-262's, which has uncommitted edits to it in its worktree now. The board file alone cannot land first: grouping pads 21/22 underside without nRF52840 in MODULE_BOARDS fails test_the_committed_xiao_board_files_state_the_importers_underside.
+
+**Note 2026-12-03:** Correction to change 3: tools/get_board_sources.py is not where the module boards' sources are recorded and cannot be. It names no vendor (tests/rules/test_board_sources.py::test_the_fetcher_names_no_vendor) and records nothing; it fetches what tools/board_sources.py (OH-248's) lists. The XIAO module boards' URL and size are recorded in PCB_SOURCES in tools/compose_board_3d.py (OH-199's), which fetch_pcb downloads into third_party/seeed-pcb/ and size-checks. MG24 and nRF54LM20A are not in PCB_SOURCES either, so a fresh checkout skips them the same way today. The nRF52840 entry (URL and 6,259,390 bytes; fetch_pcb writes the zip's one .kicad_pcb as nRF52840.kicad_pcb whatever it is called, and refuses a zip with more than one, so check that zip holds exactly one) belongs in PCB_SOURCES once OH-199 is done. Add it to touches then.
+
+**Note 2026-12-03:** Milestones. M1: XIAO-nRF52840-SMD.json groups pads 21 and 22 underside (group field only), and test_the_committed_xiao_board_files_state_the_importers_underside passes with nRF52840 in MODULE_BOARDS against third_party/seeed-pcb/nRF52840.kicad_pcb. M2: PCB_SOURCES records the nRF52840 archive, and fetch_pcb('nRF52840') lands that board from a clean third_party/. M3: placeModel's outline branch centres on the topside pads (all pads where all are underside); a node test through PLACEMENT_PROBE fails on the all-pads centre, and a second case with every pad underside centres on all of them. M4: pytest and python tools/checkall.py pass. Unblocks when OH-298, OH-262 and OH-199 are done (or lend board3d.js, test_board3d.py, test_import_board.py and compose_board_3d.py); add them then with tickets set --touch.
