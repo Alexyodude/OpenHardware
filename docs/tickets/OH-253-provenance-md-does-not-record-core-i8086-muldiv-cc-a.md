@@ -1,7 +1,7 @@
 ---
 id: OH-253
 title: PROVENANCE.md does not record core/i8086/muldiv.cc as a port of MartyPC
-status: in-progress
+status: blocked
 priority: P2
 owner: oh-253-worker
 created: '2026-11-05'
@@ -14,3 +14,7 @@ What is missing is the record. PROVENANCE.md says what in this tree came from so
 Add an entry (under §4, or §2 if a translation reads as a grey area) naming the file, the upstream file and commit, the licence, and that the notice is kept in the header. Filed by OH-11.
 
 This ticket claims no file yet, because two open tickets may not claim one (rules/ticket-claims.md §2). Whoever takes it adds PROVENANCE.md with `tickets set --touch` once OH-244 is done or has released it.
+
+**Note 2026-12-03:** MILESTONES (tools/tickets.py has no milestone command, so they are a note, as OH-234's and OH-249's are). M1: PROVENANCE.md is claimed by OH-253 and no other open ticket: tools/tickets.py owner PROVENANCE.md prints OH-253 alone and tools/check_ticket_claims.py prints OK. M2: tests/rules/test_provenance.py holds that every tracked file under core/ whose header carries another author's MIT permission notice is named in PROVENANCE.md together with every 40-hex commit that header cites, and fails at HEAD naming core/i8086/muldiv.cc. M3: PROVENANCE.md section 4 has an entry for core/i8086/muldiv.cc naming crates/lib/marty_core/src/cpu_808x/muldiv.rs, MartyPC at f0ebca4e411e55685b661e9efe1d136a9c727a7c, MIT (c) Daniel Balsom, that it is a port and not verbatim, and that the notice is kept in the header; the short-version table gains its row; M2's test passes. M4: python tools/checkall.py passes every row and full pytest shows no failure that origin/master does not.
+
+**Note 2026-12-03:** BLOCKED on OH-244, which still lists PROVENANCE.md in touches with status in-progress, and two open tickets may not claim one file (rules/ticket-claims.md section 2). OH-244's own Left list says 'PROVENANCE.md goes back to OH-163's touches: the ESP32s' licence record, this ticket's last, is in' (d34804e, 2026-11-05); OH-163 is done, so the release only needs OH-244's frontmatter to drop the line. No checkout holds OH-244's lock. This session tried to make that edit as OH-244 and the attempt was refused by the operator's permission policy, so it is left for OH-244's next session or the owner. Nothing here is built yet. Drafted section 4 entry, for whoever lands it: heading '### core/i8086/muldiv.cc -- ported from MartyPC, not kept verbatim (OH-11)'; body: the multiply and divide routines (CORX, CORD, NEGATE, PREIMUL, IMULCOF, MULCOF, PREIDIV, POSTIDIV, the 8088's own microcode) are a C++ port of crates/lib/marty_core/src/cpu_808x/muldiv.rs in github.com/dbalsom/martypc at commit f0ebca4e411e55685b661e9efe1d136a9c727a7c, MIT, Copyright 2022-2026 Daniel Balsom; a translation is derived, so MartyPC's notice is kept whole in the file's header beside this repository's, which is all MIT asks. Short-version row: core/i8086/muldiv.cc | MIT, (c) Daniel Balsom and this repository's authors | a port of MartyPC's muldiv.rs; see section 4.
