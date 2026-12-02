@@ -27,13 +27,25 @@ generated block below.
 
 ## What is modelled, and what is not
 
-Flash, RAM and both GPIO ports. **Nothing else**: no clock tree, no RADIO, no
-UARTE, no RTC, no TIMER, no NVMC. An image that touches any of them faults at
-a named address rather than reading a zero it then acts on -- the outcome this
-repository ranks above a plausible wrong value. The image this board was
-verified on, `tests/cortexm0/m4/blink.bin`, is bare metal and touches only
-GPIO; a vendor SDK image would reach `CLOCK` before `main`, and that is the
-next thing a future ticket has to model, not something this one pretends to.
+Flash, RAM and both GPIO ports, plus the registers a vendor image reaches
+before `main` (OH-273):
+
+- CLOCK's start tasks and their events, and the CLOCK registers that
+  errata 36's workaround and Seeed's `init()` write;
+- POWER's RESETREAS;
+- the NVMC's READY and CONFIG registers;
+- the FICR words that describe the part and its flash;
+- the UICR configuration words.
+
+`install_clock` and `install_nvm` list each one with its PS section.
+`tests/webui/nrf52840/premain.bin` makes those accesses and then lights an LED.
+
+**Nothing else is modelled**: no RADIO, no UARTE, no RTC, no TIMER, no USBD,
+and no clock status registers. An image that touches any of them faults at a
+named address. It does not get a zero that it then acts on, and this
+repository ranks that loud stop above a plausible wrong value. A vendor
+Arduino image still stops before its first LED toggle. Its FreeRTOS tick
+needs RTC1, and its USB stack needs USBD.
 """
 
 from __future__ import annotations
@@ -164,6 +176,46 @@ PIN_NAMES: dict[str, str] = {
     label: f"P{gpio // 32}.{gpio % 32:02d}" for label, gpio in HEADER.items()
 }
 
+#: CLOCK, PS v1.7 section 5.4.3, and POWER, section 5.3.7. The two are one
+#: peripheral ID and share one base address, and none of their offsets
+#: collide.
+CLOCK = 0x40000000
+POWER = 0x40000000
+CLOCK_TASKS_HFCLKSTART = 0x000
+CLOCK_TASKS_LFCLKSTART = 0x008
+CLOCK_EVENTS_HFCLKSTARTED = 0x100
+CLOCK_EVENTS_LFCLKSTARTED = 0x104
+CLOCK_EVENTS_DONE = 0x10C
+CLOCK_EVENTS_CTTO = 0x110
+CLOCK_LFCLKSRC = 0x518
+CLOCK_CTIV = 0x538
+POWER_RESETREAS = 0x400
+
+#: NVMC, PS v1.7 section 4.3.9.
+NVMC = 0x4001E000
+NVMC_READY = 0x400
+NVMC_READYNEXT = 0x408
+NVMC_CONFIG = 0x504
+
+#: FICR, PS v1.7 section 4.4.1: offset -> the value this part reads. The
+#: register table prints CODEPAGESIZE and CODESIZE as 0xFFFFFFFF because
+#: the factory programs them. Section 4.2.2 gives the values: flash "is
+#: divided into 256 pages of 4 kB each". INFO.PART's reset value is
+#: printed in its own table.
+FICR = 0x10000000
+FICR_VALUES: dict[int, int] = {
+    0x010: 4096,                    # CODEPAGESIZE
+    0x014: FLASH_SIZE // 4096,      # CODESIZE, in pages
+    0x100: 0x52840,                 # INFO.PART
+}
+
+#: UICR, PS v1.7 section 4.5.1: PSELRESET[0], PSELRESET[1], APPROTECT,
+#: NFCPINS, DEBUGCTRL and REGOUT0. These are the configuration words startup
+#: code reads, and each resets to 0xFFFFFFFF, the value of erased flash.
+UICR = 0x10001000
+UICR_CONFIG = (0x200, 0x204, 0x208, 0x20C, 0x210, 0x304)
+UICR_ERASED = 0xFFFFFFFF
+
 
 class Cpu(typing.Protocol):
     """What this module needs of a core: the mapping calls it uses.
@@ -179,6 +231,7 @@ class Cpu(typing.Protocol):
     def map_alias(self, address: int, target: int, op: str, *,
                   readable: bool = ...) -> None: ...
     def map_field(self, address: int, target: int, shift: int) -> None: ...
+    def map_constant(self, address: int, value: int) -> None: ...
     def read_word(self, address: int) -> int: ...
 
 
@@ -241,6 +294,64 @@ def install_port(cpu: Cpu) -> None:
             cpu.map_field(base + GPIO_PIN_CNF + 4 * pin, base + GPIO_DIR, pin)
 
 
+def install_clock(cpu: Cpu) -> None:
+    """The CLOCK and POWER registers that vendor startup code touches.
+
+    **A task raises its event at once.** TASKS_HFCLKSTART and
+    TASKS_LFCLKSTART are write-only, so they read as zero. A write ORs into
+    EVENTS_HFCLKSTARTED or EVENTS_LFCLKSTARTED, which firmware clears by
+    writing 0. On the part the crystal takes time to start. Here the event
+    is up by the next instruction, since this core keeps no cycle time
+    (`map_counter` gives the reason). A driver polls the event and moves on
+    once it is set, and that poll is what OH-273 found stalling.
+
+    EVENTS_DONE, EVENTS_CTTO, CTIV and LFCLKSRC are RW and reset to 0. They
+    are the registers that errata 36's workaround and Seeed's `init()`
+    write.
+
+    **RESETREAS is a constant zero.** Section 5.3.7.11 gives 0 as a reset
+    from the on-chip reset generator, a power-on reset. A field is cleared
+    by writing 1. This model has no other reset source, so no write can
+    leave a field reading 1, and a constant is exact.
+
+    **HFCLKSTAT and LFCLKSTAT are left unmapped.** Their STATE says whether
+    a clock is running, and that depends on timing this model does not keep.
+    A read of either faults at its address.
+    """
+    for task, event in ((CLOCK_TASKS_HFCLKSTART, CLOCK_EVENTS_HFCLKSTARTED),
+                        (CLOCK_TASKS_LFCLKSTART, CLOCK_EVENTS_LFCLKSTARTED)):
+        cpu.map_register(CLOCK + event, 0)
+        cpu.map_alias(CLOCK + task, CLOCK + event, "set", readable=False)
+    for offset in (CLOCK_EVENTS_DONE, CLOCK_EVENTS_CTTO, CLOCK_LFCLKSRC, CLOCK_CTIV):
+        cpu.map_register(CLOCK + offset, 0)
+    cpu.map_constant(POWER + POWER_RESETREAS, 0)
+
+
+def install_nvm(cpu: Cpu) -> None:
+    """The NVMC's status and CONFIG registers, plus the FICR and UICR words
+    that startup code reads.
+
+    READY and READYNEXT are constant 1, because nothing here makes the NVMC
+    busy. CONFIG reads back what was written. **Programming is not
+    modelled**: a store to a UICR word is ignored, as a write to any
+    constant is. No image here programs UICR. Seeed's `SystemInit` would do
+    so only under CONFIG_NFCT_PINS_AS_GPIOS or CONFIG_GPIO_AS_PINRESET, and
+    it follows the write with a reset that this model does not have either.
+
+    FICR is read-only on the part, so its words are constants. DEVICEID,
+    DEVICEADDR and the rest are different on every chip, and they stay
+    unmapped. A made-up serial number is exactly the plausible wrong value
+    this repository avoids.
+    """
+    cpu.map_constant(NVMC + NVMC_READY, 1)
+    cpu.map_constant(NVMC + NVMC_READYNEXT, 1)
+    cpu.map_register(NVMC + NVMC_CONFIG, 0)
+    for offset, value in FICR_VALUES.items():
+        cpu.map_constant(FICR + offset, value)
+    for offset in UICR_CONFIG:
+        cpu.map_constant(UICR + offset, UICR_ERASED)
+
+
 def pin_states(cpu: Cpu) -> dict[str, str]:
     """`"high"`, `"low"` or `"input"` for every header pin and each LED.
 
@@ -275,3 +386,5 @@ def install(cpu: Cpu) -> None:
     cpu.set_profile(abi.PROFILE_V7EM)
     install_memory(cpu)
     install_port(cpu)
+    install_clock(cpu)
+    install_nvm(cpu)

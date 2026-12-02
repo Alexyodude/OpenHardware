@@ -43,8 +43,10 @@
 # Every oracle is software (rules/conformance-fixtures.md section 7): two
 # emulators agree on the instruction stream, and the pin numbers are read
 # from the vendor's variant and Zephyr's devicetree. Nothing here was
-# measured on silicon, and no SDK image runs: CLOCK, POWER, the UICR and the
-# rest of the peripheral space fault, as `webui/boards/nrf52840.py` says.
+# measured on silicon, and no SDK image runs. `test_nrf52840_peripherals.py`
+# covers the CLOCK, POWER, NVMC, FICR and UICR registers that vendor startup
+# code reaches. The rest of the peripheral space faults, as
+# `webui/boards/nrf52840.py` says.
 
 import itertools
 import pathlib
