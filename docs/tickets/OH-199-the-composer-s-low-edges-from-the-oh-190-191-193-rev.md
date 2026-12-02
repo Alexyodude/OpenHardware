@@ -2,9 +2,8 @@
 id: OH-199
 title: 'The composer''s low edges from the OH-190/191/193 review: stem citations,
   FB two ways, first word wins, and a skipped board''s stale model'
-status: in-progress
-priority: P3
-owner: batch-oh-9
+status: open
+priority: P2
 created: '2026-09-30'
 touches:
 - docs/tickets/OH-199-*
@@ -30,3 +29,5 @@ Low-severity edges in the composer found by the approving re-review of OH-190, O
 **Note 2026-10-15:** Review follow-ups to 35988bd: the skipped-board index test now runs a board that serves another (XIAO-ESP32-C3-DIP) and one that does not, each skipped with the other composed; mutants killed: serves removed from the index loop (XIAO-ESP32-C3-DIP composed and {'XIAO-ESP32-C3-DIP-SMD': None} are not served), a skipped board's served names kept, skipped boards indexed, index written only when total. A test with the layout present and the schematic missing asserts SKIPPED; mutant return 3 there is killed (assert 3 == -1). FOR OH-163's IMPORTER (tools/import_3d_model.py, not edited here): there are now two index conventions. The composer omits a skipped board from index.json, while write_index lists every entry it is given with file: None where no .glb is on disk, and import_3d_model.py --all indexes COMPOSED by file presence, so it indexes a stale .glb of a skipped board again. Decide one convention there (for example, write_index taking the set of boards not to list, or the importer refusing a .glb older than its inputs).
 
 **Note 2026-10-15:** Slice 1 (items 5, 6, 7, 9) reviewed APPROVE, its two coverage LOWs fixed (1219d89); merging. Returns the composer and its test to OH-163. Items 1-4, 8 and 10-13 remain.
+
+**Note 2026-12-03:** Skipped by the batch-oh-9 small-ticket run and raised to P2: what is left is not a small ticket. Items 1-4, 8 and 10-16 are open: item 2 asks for a decision about what an FB prefix names, applied in the stem table and in PREFIX_KINDS, and the rest are separate behaviours of the composer (designator refusals, the via-in-pad bound, the mask colour read, error handling), more than one slice; the 2026-10-15 notes did the first four items as a slice of their own. Nothing was edited. tools/compose_board_3d.py and tests/rules/test_compose_board_3d.py were unclaimed when read.
