@@ -30,7 +30,7 @@
 //   * **Groups this slice does not cover** -- the DSP extension's saturating
 //     and SIMD arithmetic, the exclusives, the table branches, `BLX`
 //     immediate (which would change to Arm state, which an M-profile part does
-//     not have), the coprocessor and FPU space, and the system group
+//     not have), every coprocessor but the FPU (vfp.cc), and the system group
 //     (`MSR`, `MRS`, the barriers). Each would need vectors of its own before
 //     it could be trusted, and `m4_oracle.REFUSED` lists what it never
 //     generated.
@@ -59,6 +59,7 @@
 
 #include "exec.h"
 #include "shift.h"
+#include "vfp.h"
 
 namespace cortexm0 {
 namespace {
@@ -735,8 +736,11 @@ StepResult execute_thumb2(Cpu& cpu, uint16_t first, uint16_t second,
             return multiply(cpu, first, second);
         }
     }
-    // op1 = 01 with hw1[10] set is the coprocessor space, which on an M4F is
-    // the FPU; op1 = 11 with hw1[10] set is the same. Neither is in this slice.
+    // op1 = 01 or 11 with hw1[10] set is the coprocessor space. CP10 and
+    // CP11 there are the FPU (OH-271); any other coprocessor is absent.
+    if (is_vfp(first, second)) {
+        return execute_vfp(cpu, first, second, address);
+    }
     return StepResult::Unimplemented;
 }
 

@@ -4,6 +4,7 @@
 // Copyright (c) 2026 the OpenHardware authors. See LICENSE.
 
 #include "cpu.h"
+#include "softfloat.h"
 
 #include <cassert>
 
@@ -45,6 +46,11 @@ void Cpu::reset() {
     // otherwise. ITSTATE goes with it: a reset core is outside any IT block.
     profile_ = Profile::V6M;
     itstate_ = 0;
+    // The FPU's registers go with the core's. CPACR, FPCCR and the rest are
+    // in the System Control Space, which `clear_registers` resets below.
+    sregs_.fill(0);
+    fpscr_ = 0;
+    fpca_ = false;
     clear_memory();
     // Power-on, so the whole board goes: both the peripherals and the memory
     // map. Clearing only one leaves a machine with RAM and no registers, or
@@ -109,8 +115,20 @@ void Cpu::tick_systick() {
     }
 }
 
-bool Cpu::in_system_control(uint32_t address) {
+void Cpu::set_fpscr(uint32_t value) {
+    fpscr_ = value & softfloat::kFpscrWritable;
+}
+
+bool Cpu::in_system_control(uint32_t address) const {
     switch (address & ~3u) {
+        case kScbCpacr:
+        case kFpFpccr:
+        case kFpFpcar:
+        case kFpFpdscr:
+            // An Armv6-M part has no FPU, so these fault there as any other
+            // unmodelled address does rather than reading back what was
+            // written -- which would let firmware believe it had enabled one.
+            return profile_ == Profile::V7EM;
         case kSystCsr:
         case kSystRvr:
         case kSystCvr:
@@ -158,6 +176,18 @@ bool Cpu::scs_read(uint32_t address, uint32_t& out) const {
             return true;
         case kScbShpr3:
             out = scs_.handler_priority[1];
+            return true;
+        case kScbCpacr:
+            out = scs_.cpacr;
+            return true;
+        case kFpFpccr:
+            out = scs_.fpccr;
+            return true;
+        case kFpFpcar:
+            out = scs_.fpcar;
+            return true;
+        case kFpFpdscr:
+            out = scs_.fpdscr;
             return true;
         default:
             return false;
@@ -211,6 +241,21 @@ bool Cpu::scs_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
             return true;
         case kScbShpr3:
             scs_.handler_priority[1] = merge(scs_.handler_priority[1]);
+            return true;
+        // Each keeps only the fields the architecture gives it. CPACR's other
+        // coprocessors are not implemented, and the ARM ARM reads an
+        // unimplemented one's field as zero whatever was written.
+        case kScbCpacr:
+            scs_.cpacr = merge(scs_.cpacr) & kCpacrCp10Cp11;
+            return true;
+        case kFpFpccr:
+            scs_.fpccr = merge(scs_.fpccr) & kFpccrWritable;
+            return true;
+        case kFpFpcar:
+            scs_.fpcar = merge(scs_.fpcar) & kFpcarWritable;
+            return true;
+        case kFpFpdscr:
+            scs_.fpdscr = merge(scs_.fpdscr) & kFpdscrWritable;
             return true;
         default:
             return false;

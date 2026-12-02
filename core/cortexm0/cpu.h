@@ -41,6 +41,7 @@
 #include <stdint.h>
 
 #include <array>
+#include <cstddef>
 #include <unordered_map>
 #include <vector>
 
@@ -108,6 +109,44 @@ constexpr uint32_t kIcsrPendstSet = 1u << 26;
 /// The exception number currently executing, which is IPSR.
 constexpr uint32_t kIcsrVectActive = 0x1FFu;
 
+/// The floating-point extension's control words (OH-271), on an Armv7E-M core
+/// only: an Armv6-M part has no FPU, and these addresses fault there as every
+/// other unmodelled one does.
+///
+/// `CPACR` grants the coprocessors; FPv4-SP is CP10 and CP11, bits 23:20, and
+/// nothing else in the word is implemented. `FPCCR`, `FPCAR` and `FPDSCR` are
+/// the context-control block exception entry and return consult -- see
+/// `exception.h` for the lazy stacking they configure.
+constexpr uint32_t kScbCpacr = 0xE000ED88u;
+constexpr uint32_t kFpFpccr = 0xE000EF34u;
+constexpr uint32_t kFpFpcar = 0xE000EF38u;
+constexpr uint32_t kFpFpdscr = 0xE000EF3Cu;
+
+/// CPACR's two fields this core has. CP10 and CP11 are meant to be written
+/// alike; access is decided on CP10, as the ARM ARM's ExecuteFPCheck does.
+constexpr uint32_t kCpacrCp10Cp11 = 0xFu << 20;
+constexpr unsigned kCpacrCp10Shift = 20;
+
+/// FPCCR, ARM DDI0403E B3.2.23.
+constexpr uint32_t kFpccrAspen = 1u << 31;
+constexpr uint32_t kFpccrLspen = 1u << 30;
+constexpr uint32_t kFpccrMonrdy = 1u << 8;
+constexpr uint32_t kFpccrBfrdy = 1u << 6;
+constexpr uint32_t kFpccrMmrdy = 1u << 5;
+constexpr uint32_t kFpccrHfrdy = 1u << 4;
+constexpr uint32_t kFpccrThread = 1u << 3;
+constexpr uint32_t kFpccrUser = 1u << 1;
+constexpr uint32_t kFpccrLspact = 1u << 0;
+constexpr uint32_t kFpccrWritable = kFpccrAspen | kFpccrLspen | kFpccrMonrdy |
+                                    kFpccrBfrdy | kFpccrMmrdy | kFpccrHfrdy |
+                                    kFpccrThread | kFpccrUser | kFpccrLspact;
+/// ASPEN and LSPEN: automatic state preservation, lazily. The reset value.
+constexpr uint32_t kFpccrReset = kFpccrAspen | kFpccrLspen;
+/// FPCAR holds an eight-byte-aligned address.
+constexpr uint32_t kFpcarWritable = 0xFFFFFFF8u;
+/// FPDSCR: the AHP, DN, FZ and RMode a new floating-point context starts with.
+constexpr uint32_t kFpdscrWritable = 0x1Fu << 22;
+
 /// SysTick's exception number. The vector table entry is at `4 * this`.
 constexpr unsigned kExceptionSysTick = 15;
 
@@ -160,6 +199,14 @@ struct SystemControl {
     bool primask = false;
     /// IPSR: 0 in Thread mode, the exception number in Handler mode.
     uint32_t ipsr = 0;
+    /// CPACR. **Zero at reset, so the FPU is off** -- the architecture's
+    /// value, and the one `SystemInit` exists to change. A core that came up
+    /// with it granted would run a sketch that forgot to enable the FPU,
+    /// which the part does not.
+    uint32_t cpacr = 0;
+    uint32_t fpccr = kFpccrReset;
+    uint32_t fpcar = 0;
+    uint32_t fpdscr = 0;
 };
 
 /// What `step` did, and the only way a caller learns an instruction was not
@@ -173,6 +220,12 @@ enum class StepResult : int {
     Ok = 0,
     Unimplemented = 1,
     MemoryFault = 2,
+    /// A floating-point instruction with CPACR's CP10 not granting access: the
+    /// part's NOCP UsageFault (OH-271). This core takes no UsageFault, so it
+    /// stops, and the processor is untouched exactly as for the two above --
+    /// separate from `Unimplemented` because the encoding is known and the
+    /// program, not the emulator, is what is missing something.
+    UsageFault = 3,
 };
 
 /// Which architecture profile `step` decodes for (OH-64).
@@ -191,8 +244,10 @@ enum class StepResult : int {
 /// exactly as it did. A board selects `V7EM` in its `install`, after the
 /// reset that clears it.
 ///
-/// The FPU and the DSP extension's saturating and SIMD groups are not part of
-/// either: an encoding from them is `Unimplemented` under both profiles.
+/// `V7EM` has the FPv4-SP floating-point extension, as the Cortex-M4F every
+/// board that selects it is (OH-271): a coprocessor-space encoding is the FPU
+/// under it, gated by CPACR, and `Unimplemented` under `V6M`. The DSP
+/// extension's saturating and SIMD groups are part of neither.
 enum class Profile : int {
     V6M = 0,
     V7EM = 1,
@@ -254,6 +309,24 @@ public:
     /// let a debugger's register write cancel an IT block.
     uint8_t itstate() const { return itstate_; }
     void set_itstate(uint8_t value) { itstate_ = value; }
+
+    /// The floating-point extension's registers (OH-271): S0-S31, FPSCR, and
+    /// CONTROL.FPCA. D<n> is S<2n+1>:S<2n>, so there is one array.
+    ///
+    /// Stored under both profiles and reached only under `V7EM`; `reset`
+    /// zeroes them. FPSCR keeps only the bits FPv4-SP has, as `set_apsr` keeps
+    /// only NZCV, so an unmodelled bit cannot round-trip and look supported.
+    static constexpr size_t kSingleRegisters = 32;
+    uint32_t sreg(unsigned index) const { return sregs_[index]; }
+    void set_sreg(unsigned index, uint32_t value) { sregs_[index] = value; }
+    uint32_t fpscr() const { return fpscr_; }
+    void set_fpscr(uint32_t value);
+    /// CONTROL.FPCA: the current context has used the FPU since it began, so
+    /// exception entry has its registers to preserve. Held alone rather than
+    /// as a CONTROL word because it is the only bit of CONTROL this core
+    /// models; nPRIV and SPSEL wait on a privilege model and a process stack.
+    bool fpca() const { return fpca_; }
+    void set_fpca(bool on) { fpca_ = on; }
 
     bool in_range(uint32_t address, uint32_t bytes) const;
 
@@ -577,6 +650,9 @@ private:
     uint32_t apsr_ = 0;
     Profile profile_ = Profile::V6M;
     uint8_t itstate_ = 0;
+    std::array<uint32_t, kSingleRegisters> sregs_{};
+    uint32_t fpscr_ = 0;
+    bool fpca_ = false;
     /// Every region there is. A vector rather than a map because there are a
     /// handful and every access scans them; a hash lookup per byte would cost
     /// more than the scan saves.
@@ -610,7 +686,7 @@ private:
     /// above. Consulted by `is_mapped`, so every accessor -- word, halfword
     /// and byte alike -- reaches the SCS by the path it already takes to
     /// reach a peripheral.
-    static bool in_system_control(uint32_t address);
+    bool in_system_control(uint32_t address) const;
     bool scs_read(uint32_t address, uint32_t& out) const;
     bool scs_write(uint32_t address, uint32_t value, uint32_t byte_mask);
 

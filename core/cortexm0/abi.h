@@ -28,7 +28,7 @@ extern "C" {
 /// Bumped whenever this header's shape changes. Python refuses to run against
 /// a library that disagrees, which turns a silent struct mismatch into a clear
 /// failure at import.
-#define CORTEXM0_ABI_VERSION 15
+#define CORTEXM0_ABI_VERSION 16
 
 /// r0-r15, then the flags.
 ///
@@ -46,11 +46,23 @@ typedef struct {
     uint32_t apsr;
 } CortexM0Registers;
 
+/// The floating-point extension's registers (OH-271): S0-S31, FPSCR, and
+/// CONTROL with only FPCA (bit 2) modelled. A struct of its own rather than
+/// fields on CortexM0Registers, whose shape every board and test agrees on.
+/// `fpscr` keeps only the bits FPv4-SP has, as `apsr` keeps only NZCV.
+typedef struct {
+    uint32_t s[32];
+    uint32_t fpscr;
+    uint32_t control;
+} CortexM0FpRegisters;
+
 typedef struct CortexM0Cpu CortexM0Cpu;
 
 CORTEXM0_API int cortexm0_abi_version(void);
 /// sizeof(CortexM0Registers), so Python can check its mirror matches.
 CORTEXM0_API uint32_t cortexm0_regs_size(void);
+/// sizeof(CortexM0FpRegisters), checked the same way.
+CORTEXM0_API uint32_t cortexm0_fp_regs_size(void);
 
 CORTEXM0_API CortexM0Cpu* cortexm0_new(void);
 CORTEXM0_API void cortexm0_free(CortexM0Cpu* cpu);
@@ -58,6 +70,8 @@ CORTEXM0_API void cortexm0_reset(CortexM0Cpu* cpu);
 
 CORTEXM0_API void cortexm0_get_regs(const CortexM0Cpu* cpu, CortexM0Registers* out);
 CORTEXM0_API void cortexm0_set_regs(CortexM0Cpu* cpu, const CortexM0Registers* in);
+CORTEXM0_API void cortexm0_get_fp(const CortexM0Cpu* cpu, CortexM0FpRegisters* out);
+CORTEXM0_API void cortexm0_set_fp(CortexM0Cpu* cpu, const CortexM0FpRegisters* in);
 
 /// 0 on a fault, having read or written nothing. Not a zero-filled read: an
 /// address this core does not model is not the same as an address holding
@@ -156,12 +170,14 @@ CORTEXM0_API uint64_t cortexm0_executed(const CortexM0Cpu* cpu);
 
 /// Execute one instruction at PC, advancing PC past it.
 ///
-/// Returns 0 on success, 1 for an encoding this core does not implement, and
+/// Returns 0 on success, 1 for an encoding this core does not implement,
 /// 2 when memory refused the access -- either an address no region covers, or
-/// a fetch from a region that exists and is not executable. Ask
-/// `cortexm0_fault_address` and `cortexm0_in_range` which.
+/// a fetch from a region that exists and is not executable; ask
+/// `cortexm0_fault_address` and `cortexm0_in_range` which -- and 3 for a
+/// floating-point instruction while CPACR denies the FPU, the part's NOCP
+/// UsageFault (OH-271).
 ///
-/// On 1 and 2 the processor is untouched, PC included -- so a caller can
+/// On 1, 2 and 3 the processor is untouched, PC included -- so a caller can
 /// report exactly which instruction stopped it, and a conformance case can
 /// never pass by accident because an unwritten encoding behaved like a NOP.
 ///

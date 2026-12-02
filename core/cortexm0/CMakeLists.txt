@@ -8,6 +8,8 @@ add_library(cortexm0 SHARED
   shift.cc
   exec.cc
   thumb2.cc
+  vfp.cc
+  softfloat.cc
   exception.cc
   abi.cc
 )

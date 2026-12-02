@@ -47,7 +47,11 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #:
 #: 15 adds the profile switch and ITSTATE (OH-64): `cortexm0_set_profile`,
 #: `cortexm0_profile`, `cortexm0_itstate` and `cortexm0_set_itstate`.
-ABI_VERSION = 15
+#:
+#: 16 adds the floating-point registers and step result 3 (OH-271):
+#: `CortexM0FpRegisters`, `cortexm0_fp_regs_size`, `cortexm0_get_fp` and
+#: `cortexm0_set_fp`.
+ABI_VERSION = 16
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
 PROFILE_V6M = 0
@@ -60,6 +64,12 @@ WRITE_OPS = {"store": 0, "set": 1, "clear": 2, "xor": 3}
 OK = 0
 UNIMPLEMENTED = 1
 MEMORY_FAULT = 2
+USAGE_FAULT = 3
+
+#: CONTROL.FPCA, the one bit of CONTROL the core models.
+CONTROL_FPCA = 1 << 2
+#: The Coprocessor Access Control Register; CP10 and CP11 are bits 23:20.
+SCB_CPACR = 0xE000ED88
 
 #: How many halfwords a `HostFault` shows from where its step began: the
 #: longest encoding either profile decodes -- BL under Armv6-M, any Thumb-2
@@ -84,6 +94,13 @@ class Unimplemented(AbiError):
 class MemoryFault(AbiError):
     """An access outside the modelled memory, or a fetch from a region that
     exists but is not executable."""
+
+
+class UsageFault(AbiError):
+    """A floating-point instruction while CPACR denies the FPU: the part's
+    NOCP UsageFault, which this core stops at rather than takes (OH-271).
+    Firmware that reaches it has not enabled the FPU -- `SystemInit` does, by
+    writing CP10 and CP11 in CPACR."""
 
 
 class HostFault(AbiError):
@@ -134,6 +151,17 @@ class Registers(ctypes.Structure):
 
     def as_list(self) -> list[int]:
         return list(self.r)
+
+
+class FpRegisters(ctypes.Structure):
+    """Mirrors `CortexM0FpRegisters`: S0-S31, FPSCR, and CONTROL with only
+    FPCA modelled."""
+
+    _fields_ = [
+        ("s", ctypes.c_uint32 * 32),
+        ("fpscr", ctypes.c_uint32),
+        ("control", ctypes.c_uint32),
+    ]
 
 
 _SIGNATURES = {
@@ -206,6 +234,9 @@ _SIGNATURES = {
         [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32], None
     ),
     "cortexm0_executed": ([ctypes.c_void_p], ctypes.c_uint64),
+    "cortexm0_fp_regs_size": ([], ctypes.c_uint32),
+    "cortexm0_get_fp": ([ctypes.c_void_p, ctypes.POINTER(FpRegisters)], None),
+    "cortexm0_set_fp": ([ctypes.c_void_p, ctypes.POINTER(FpRegisters)], None),
     "cortexm0_step": ([ctypes.c_void_p], ctypes.c_int),
     "cortexm0_step_entry": ([ctypes.c_void_p], ctypes.c_uint32),
     "cortexm0_set_profile": ([ctypes.c_void_p, ctypes.c_int], None),
@@ -262,6 +293,13 @@ def load(build_if_missing: bool = True) -> ctypes.CDLL:
             f"this binding mirrors {ctypes.sizeof(Registers)}"
         )
 
+    reported_size = library.cortexm0_fp_regs_size()
+    if reported_size != ctypes.sizeof(FpRegisters):
+        raise AbiError(
+            f"library says sizeof(CortexM0FpRegisters) is {reported_size}, "
+            f"this binding mirrors {ctypes.sizeof(FpRegisters)}"
+        )
+
     _library = library
     return library
 
@@ -301,6 +339,21 @@ class Cpu:
             value.r[index] = entry & 0xFFFFFFFF
         value.apsr = apsr & 0xFFFFFFFF
         self._lib.cortexm0_set_regs(self._handle, ctypes.byref(value))
+
+    def get_fp(self) -> FpRegisters:
+        out = FpRegisters()
+        self._lib.cortexm0_get_fp(self._handle, ctypes.byref(out))
+        return out
+
+    def set_fp(self, s: list[int], fpscr: int, control: int = 0) -> None:
+        if len(s) != 32:
+            raise AbiError(f"expected 32 single registers, got {len(s)}: {s!r}")
+        value = FpRegisters()
+        for index, entry in enumerate(s):
+            value.s[index] = entry & 0xFFFFFFFF
+        value.fpscr = fpscr & 0xFFFFFFFF
+        value.control = control & 0xFFFFFFFF
+        self._lib.cortexm0_set_fp(self._handle, ctypes.byref(value))
 
     def reset(self) -> None:
         self._lib.cortexm0_reset(self._handle)
@@ -540,6 +593,21 @@ class Cpu:
         pc = self.get_regs().r[15]
         if result == UNIMPLEMENTED:
             raise Unimplemented(f"no implementation for the encoding at 0x{pc:08x}")
+        if result == USAGE_FAULT:
+            # Two causes, told apart the way a fault handler would: CPACR.
+            # Granted access means the instruction got past NOCP, so what
+            # stopped it was its address -- no VFP load or store is permitted
+            # to be unaligned.
+            cp10 = (self.read_word(SCB_CPACR) >> 20) & 3
+            if cp10 in (0b01, 0b11):
+                raise UsageFault(
+                    f"floating-point load or store at 0x{pc:08x} to an unaligned "
+                    f"address (UNALIGNED UsageFault)"
+                )
+            raise UsageFault(
+                f"floating-point instruction at 0x{pc:08x} with the FPU disabled "
+                f"in CPACR (NOCP UsageFault)"
+            )
         # The faulting address, not the PC. An earlier version said "fetch at
         # <pc> is outside the modelled SRAM" for every fault, which was wrong
         # twice over on the first real firmware it met: the fault was a *load*,

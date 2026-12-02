@@ -34,6 +34,10 @@ uint32_t cortexm0_regs_size(void) {
     return static_cast<uint32_t>(sizeof(CortexM0Registers));
 }
 
+uint32_t cortexm0_fp_regs_size(void) {
+    return static_cast<uint32_t>(sizeof(CortexM0FpRegisters));
+}
+
 CortexM0Cpu* cortexm0_new(void) {
     return reinterpret_cast<CortexM0Cpu*>(new Handle());
 }
@@ -58,6 +62,27 @@ void cortexm0_set_regs(CortexM0Cpu* cpu, const CortexM0Registers* in) {
         core.set_reg(i, in->r[i]);
     }
     core.set_apsr(in->apsr);
+}
+
+/// CONTROL's FPCA, the one bit of it this core models.
+constexpr uint32_t kControlFpca = 1u << 2;
+
+void cortexm0_get_fp(const CortexM0Cpu* cpu, CortexM0FpRegisters* out) {
+    const cortexm0::Cpu& core = as_handle(cpu)->cpu;
+    for (unsigned i = 0; i < cortexm0::Cpu::kSingleRegisters; ++i) {
+        out->s[i] = core.sreg(i);
+    }
+    out->fpscr = core.fpscr();
+    out->control = core.fpca() ? kControlFpca : 0u;
+}
+
+void cortexm0_set_fp(CortexM0Cpu* cpu, const CortexM0FpRegisters* in) {
+    cortexm0::Cpu& core = as_handle(cpu)->cpu;
+    for (unsigned i = 0; i < cortexm0::Cpu::kSingleRegisters; ++i) {
+        core.set_sreg(i, in->s[i]);
+    }
+    core.set_fpscr(in->fpscr);
+    core.set_fpca((in->control & kControlFpca) != 0);
 }
 
 int cortexm0_read_word(const CortexM0Cpu* cpu, uint32_t address, uint32_t* out) {
@@ -193,8 +218,8 @@ int cortexm0_step(CortexM0Cpu* cpu) {
     // which step it was, and this does.
     handle->step_pc = processor.reg(cortexm0::kPc);
     const cortexm0::StepResult result = cortexm0::step(processor);
-    // Only a retired instruction ages the machine. On Unimplemented or
-    // MemoryFault the processor is untouched, PC included, so a program
+    // Only a retired instruction ages the machine. On Unimplemented,
+    // MemoryFault or UsageFault the processor is untouched, PC included, so a program
     // stopped by one must not go on accruing virtual time -- a caller that
     // steps a halted core in a loop would otherwise watch its timer advance.
     if (result == cortexm0::StepResult::Ok) {

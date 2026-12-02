@@ -447,6 +447,16 @@ class UnicornM4:
         a = arm_const
         self._regs = [getattr(a, f"UC_ARM_REG_R{i}") for i in range(13)] + [
             a.UC_ARM_REG_SP, a.UC_ARM_REG_LR, a.UC_ARM_REG_PC]
+        self._singles = [getattr(a, f"UC_ARM_REG_S{i}") for i in range(32)]
+        # **CONTROL.FPCA has to be set by an FP instruction, not by a write.**
+        # With it clear, a context's first FP instruction loads FPSCR's AHP,
+        # DN, FZ and RMode from FPDSCR -- zero -- over the ones a case drew.
+        # QEMU decides that when it translates, from flags a `reg_write` of
+        # CONTROL does not refresh -- measured: FPSCR read back zero after a
+        # `vmrs` with CONTROL written as 4 -- so one `vmov.f32 s0, s0` is run
+        # here, and FPCA stays set for every case after it.
+        self.uc.mem_write(CODE, struct.pack("<HH", 0xEEB0, 0x0A40))
+        self.uc.emu_start(CODE | 1, 0xFFFFFFFE, count=1)
 
     def _map_target(self, uc, access, address, size, value, data) -> bool:
         # See the module docstring: QEMU translates the branch target before
@@ -461,7 +471,8 @@ class UnicornM4:
         return True
 
     def run(self, code: bytes, regs: list[int], apsr: int, steps: int,
-            sandbox: bytes, *, to_end: bool) -> dict | None:
+            sandbox: bytes, *, to_end: bool,
+            fp: tuple[list[int], int] | None = None) -> dict | None:
         uc, a = self.uc, self._a
         for page in self._extra:
             uc.mem_unmap(page, 0x1000)
@@ -476,6 +487,11 @@ class UnicornM4:
         for reg, value in zip(self._regs, regs, strict=True):
             uc.reg_write(reg, value)
         uc.reg_write(a.UC_ARM_REG_XPSR, apsr | (1 << 24))
+        if fp is not None:
+            singles, fpscr = fp
+            for reg, value in zip(self._singles, singles, strict=True):
+                uc.reg_write(reg, value)
+            uc.reg_write(a.UC_ARM_REG_FPSCR, fpscr)
         try:
             if to_end:
                 uc.emu_start(CODE | 1, CODE + len(code))
@@ -486,7 +502,12 @@ class UnicornM4:
         xpsr = uc.reg_read(a.UC_ARM_REG_XPSR)
         out = [uc.reg_read(reg) & 0xFFFFFFFF for reg in self._regs]
         out[15] &= ~1
+        extra = {} if fp is None else {
+            "s": [uc.reg_read(reg) & 0xFFFFFFFF for reg in self._singles],
+            "fpscr": uc.reg_read(a.UC_ARM_REG_FPSCR) & 0xFFFFFFFF,
+        }
         return {
+            **extra,
             "regs": out,
             "apsr": xpsr & 0xF0000000,
             # Q is bit 27 and GE 19:16. A case that set either is one the core
@@ -508,7 +529,7 @@ class IcicleM4:
         self._names = [f"r{i}" for i in range(13)] + ["sp", "lr", "pc"]
 
     def run(self, code: bytes, regs: list[int], apsr: int, steps: int,
-            sandbox: bytes) -> dict | None:
+            sandbox: bytes, fp: tuple[list[int], int] | None = None) -> dict | None:
         ic, protect = self.ic, self._i.MemoryProtection
         ic.reset()
         ic.mem_map(CODE, CODE_SIZE, protect.ReadWrite)
@@ -528,6 +549,11 @@ class IcicleM4:
             ic.reg_write(name, value & ~1 if name == "pc" else value)
         for name, bit in self.FLAGS:
             ic.reg_write(name, (apsr >> bit) & 1)
+        if fp is not None:
+            singles, fpscr = fp
+            for index, value in enumerate(singles):
+                ic.reg_write(f"s{index}", value)
+            ic.reg_write("fpscr", fpscr)
         status = ic.step(steps)
         if status != self._i.RunStatus.InstructionLimit:
             return None
@@ -536,7 +562,12 @@ class IcicleM4:
         flags = 0
         for name, bit in self.FLAGS:
             flags |= (ic.reg_read(name) & 1) << bit
+        extra = {} if fp is None else {
+            "s": [ic.reg_read(f"s{i}") & 0xFFFFFFFF for i in range(32)],
+            "fpscr": ic.reg_read("fpscr") & 0xFFFFFFFF,
+        }
         return {
+            **extra,
             "regs": out,
             "apsr": flags,
             "unmodelled": (ic.reg_read("Q") & 1) << 27,
@@ -633,6 +664,285 @@ def generate(attempts: int = ATTEMPTS, per_mnemonic: int = PER_MNEMONIC,
                 "regs": theirs["regs"],
                 "apsr": theirs["apsr"],
                 "writes": writes(sandbox, theirs["sandbox"]),
+            },
+        })
+    stats = {"kept": dict(per), "tried": dict(tried), "dropped": dict(why),
+             "dropped_by": {k: dict(v) for k, v in why_by.items()}}
+    return kept, stats
+
+
+# --- floating point (OH-271) ----------------------------------------------
+#
+# The disassembler does not name a VFP encoding, so `random_instruction` never
+# draws one, and the integer vectors above are unchanged by any of this. FP
+# cases are drawn from `FP_FORMS` instead: each a fixed encoding with the bits
+# that name its operands left to the draw.
+#
+# What the oracles were measured to disagree on, and so what these vectors
+# cannot hold -- `tests/cortexm0/test_vfp.py` holds it by hand, from the ARM:
+#
+# * **icicle sets no cumulative flag.** IOC, DZC, OFC, UFC, IXC and IDC are
+#   never raised, so FPSCR is compared on `FP_COMPARED` only: NZCV and the
+#   control bits, which neither oracle changes except by VMSR.
+# * **icicle ignores RMode, FZ and DN.** A case that draws them is kept only
+#   where its result did not depend on them.
+# * **icicle's default NaN is the x86 one, 0xFFC00000**, so every invalid
+#   operation drops out.
+# * **icicle cannot execute VCVTR, nor VCVT between float and fixed point**
+#   -- it faulted on all 980 fixed-point draws -- so neither is a form here.
+#
+# Two more that are icicle's own and cost a form nothing but draws, since a
+# case is kept only where the oracles agree: it writes only the low halfword
+# of Rt in `VMOV Dd[x], Rt`, and it stores a VSTMDB's registers in reverse,
+# where the ARM puts the lowest-numbered at the lowest address. It also
+# faults on a VLDM of 28 singles or more, and on every PC-relative VLDR,
+# because `IcicleM4` maps the code page execute-only; the literal form is
+# held by `test_vldr_literal_reads_from_the_aligned_pc`.
+#
+# And one they agree on and the ARM does not: **neither faults an unaligned
+# VLDR, VSTR, VLDM or VSTM**. Each reads and writes through MemA, and ARM
+# DDI0403E A3.2.1 lists all of them among the accesses that are always an
+# UNALIGNED UsageFault, whatever CCR.UNALIGN_TRP says. So a base register that
+# is not word aligned is never drawn: two oracles agreeing is not evidence
+# where the architecture says otherwise.
+
+#: FPSCR's bits both oracles keep: NZCV, AHP, DN, FZ and RMode.
+FP_COMPARED = 0xF7C00000
+
+#: The S registers' starting values before a case overrides its operands:
+#: thirty-two different normal numbers, so an instruction that read or wrote
+#: the wrong register disagrees -- the FP counterpart of `sandbox_byte`.
+def fp_fill(index: int) -> int:
+    return 0x3F800000 + 0x00012345 * (index + 1)
+
+
+#: Operand fields, as bit masks over `hw1 << 16 | hw2`.
+_D = 1 << 22
+_VN = 0xF << 16
+_VD = 0xF << 12
+_N = 1 << 7
+_M = 1 << 5
+_VM = 0xF
+
+#: `(name, word, free, kind)`: the encoding with every operand bit clear, the
+#: bits the draw sets, and what the operands hold. `kind` is one of
+#: `dp3` (Sd, Sn, Sm numbers), `dp2` (Sd, Sm), `zero` (Sd only), `int`
+#: (Sm an integer), `half` (Sm two binary16), `imm`, and `mem`/`move` (no FP
+#: operand to draw).
+FP_FORMS: list[tuple[str, int, int, str]] = [
+    *[(name, word, _D | _VN | _VD | _N | _M | _VM, "dp3") for name, word in (
+        ("vmla.f32", 0xEE000A00), ("vmls.f32", 0xEE000A40),
+        ("vnmls.f32", 0xEE100A00), ("vnmla.f32", 0xEE100A40),
+        ("vmul.f32", 0xEE200A00), ("vnmul.f32", 0xEE200A40),
+        ("vadd.f32", 0xEE300A00), ("vsub.f32", 0xEE300A40),
+        ("vdiv.f32", 0xEE800A00),
+        ("vfnms.f32", 0xEE900A00), ("vfnma.f32", 0xEE900A40),
+        ("vfma.f32", 0xEEA00A00), ("vfms.f32", 0xEEA00A40),
+    )],
+    *[(name, word, _D | _VD | _M | _VM, "dp2") for name, word in (
+        ("vmov.f32", 0xEEB00A40), ("vabs.f32", 0xEEB00AC0),
+        ("vneg.f32", 0xEEB10A40), ("vsqrt.f32", 0xEEB10AC0),
+        ("vcmp.f32", 0xEEB40A40), ("vcmpe.f32", 0xEEB40AC0),
+        ("vcvt.s32.f32", 0xEEBD0AC0), ("vcvt.u32.f32", 0xEEBC0AC0),
+    )],
+    ("vcvtb.f16.f32", 0xEEB30A40, _D | _VD | _M | _VM, "dp2"),
+    ("vcvtt.f16.f32", 0xEEB30AC0, _D | _VD | _M | _VM, "dp2"),
+    ("vcvtb.f32.f16", 0xEEB20A40, _D | _VD | _M | _VM, "half"),
+    ("vcvtt.f32.f16", 0xEEB20AC0, _D | _VD | _M | _VM, "half"),
+    ("vcvt.f32.s32", 0xEEB80AC0, _D | _VD | _M | _VM, "int"),
+    ("vcvt.f32.u32", 0xEEB80A40, _D | _VD | _M | _VM, "int"),
+    ("vcmp.f32 #0", 0xEEB50A40, _D | _VD, "zero"),
+    ("vcmpe.f32 #0", 0xEEB50AC0, _D | _VD, "zero"),
+    ("vmov.f32 #imm", 0xEEB00A00, _D | _VN | _VD | _VM, "imm"),
+    ("vldr.32", 0xED100A00, (1 << 23) | _D | _VN | _VD | 0xFF, "mem"),
+    ("vstr.32", 0xED000A00, (1 << 23) | _D | _VN | _VD | 0xFF, "mem"),
+    ("vldr.64", 0xED100B00, (1 << 23) | _VN | _VD | 0xFF, "mem"),
+    ("vstr.64", 0xED000B00, (1 << 23) | _VN | _VD | 0xFF, "mem"),
+    # The multiples' imm8 is a count and drawn as one; see `_fp_multiple`.
+    ("vldmia.32", 0xEC900A00, (1 << 21) | _D | _VN | _VD, "mem"),
+    ("vstmia.32", 0xEC800A00, (1 << 21) | _D | _VN | _VD, "mem"),
+    ("vldmdb.32", 0xED300A00, _D | _VN | _VD, "mem"),
+    ("vstmdb.32", 0xED200A00, _D | _VN | _VD, "mem"),
+    ("vldmia.64", 0xEC900B00, (1 << 21) | _VN | _VD, "mem"),
+    ("vstmia.64", 0xEC800B00, (1 << 21) | _VN | _VD, "mem"),
+    ("vldmdb.64", 0xED300B00, _VN | _VD, "mem"),
+    ("vstmdb.64", 0xED200B00, _VN | _VD, "mem"),
+    ("vmov core,s", 0xEE000A10, (1 << 20) | _VN | _VD | _N, "move"),
+    ("vmov 2core,2s", 0xEC400A10, (1 << 20) | _VN | _VD | _M | _VM, "move"),
+    ("vmov 2core,d", 0xEC400B10, (1 << 20) | _VN | _VD | _VM, "move"),
+    ("vmov core,scalar", 0xEE000B10, (1 << 21) | (1 << 20) | _VN | _VD, "move"),
+    ("vmrs", 0xEEF10A10, _VD, "move"),
+    ("vmsr", 0xEEE10A10, _VD, "move"),
+]
+
+#: Values an operand is drawn from a quarter of the time: the zeros, ones and
+#: infinities, quiet and signalling NaNs with payloads, the denormal and normal
+#: extremes, and the integers at the edges of what VCVT saturates to.
+FP_SPECIAL = (
+    0x00000000, 0x80000000, 0x3F800000, 0xBF800000, 0x3F000000, 0x40000000,
+    0x7F800000, 0xFF800000, 0x7FC00000, 0xFFC00000, 0x7FC12345, 0x7F800001,
+    0xFFA00000, 0x00000001, 0x807FFFFF, 0x00400000, 0x00800000, 0x80800000,
+    0x7F7FFFFF, 0xFF7FFFFF, 0x4F000000, 0xCF000000, 0x4F800000, 0x4B000000,
+    0x3EFFFFFF, 0x3F7FFFFF, 0x34000000, 0x0C000000, 0x72000000,
+)
+
+
+def _fp_value(rng: random.Random) -> int:
+    pick = rng.random()
+    if pick < 0.25:
+        return rng.choice(FP_SPECIAL)
+    if pick < 0.75:
+        # A number near one: exponent within thirty octaves, any mantissa,
+        # where the arithmetic is ordinary and both oracles have to round.
+        return ((rng.getrandbits(1) << 31) | ((127 + rng.randint(-30, 30)) << 23)
+                | rng.getrandbits(23))
+    return rng.getrandbits(32)
+
+
+def _int_value(rng: random.Random) -> int:
+    if rng.random() < 0.3:
+        return rng.choice((0, 1, 0xFFFFFFFF, 0x7FFFFFFF, 0x80000000, 0x8000,
+                           0xFFFF, 0x00FFFFFF, 0x01000001, 0xFFFF8000))
+    return rng.getrandbits(rng.choice((8, 16, 24, 32)))
+
+
+def _fp_multiple(rng: random.Random, word: int) -> int | None:
+    """Give a VLDM/VSTM a count that fits: single registers end at S31,
+    doubles at D15, and at most sixteen doubles."""
+    if word & 0x100:
+        first = (word >> 12) & 0xF
+        count = rng.randint(1, 16 - first)
+        return word | (2 * count)
+    first = _single(word, 12, 22)
+    count = rng.randint(1, 32 - first)
+    return word | count
+
+
+def _fp_refused(name: str, word: int) -> bool:
+    """The draws the ARM calls UNPREDICTABLE, which the core refuses and the
+    oracles may well agree on -- so they are never cases."""
+    rn = (word >> 16) & 0xF
+    rt = (word >> 12) & 0xF
+    if name in ("vstr.32", "vstr.64") and rn == 15:
+        return True
+    if name.startswith(("vldm", "vstm")) and rn == 15:
+        return True
+    if name in ("vmov core,s", "vmov core,scalar", "vmsr") and rt in (13, 15):
+        return True
+    if name == "vmrs" and rt == 13:
+        return True
+    if name.startswith("vmov 2core"):
+        if rt in (13, 15) or rn in (13, 15):
+            return True
+        if word & (1 << 20) and rt == rn:
+            return True
+        if name == "vmov 2core,2s" and ((word & 0xF) << 1 | (word >> 5) & 1) == 31:
+            return True
+    return False
+
+
+def _single(word: int, field: int, low_bit: int) -> int:
+    return ((word >> field) & 0xF) << 1 | (word >> low_bit) & 1
+
+
+def random_fp_case(rng: random.Random) -> tuple | None:
+    """One FP case as `(name, code, regs, apsr, singles, fpscr)`, or None if
+    the draw was UNPREDICTABLE or an unaligned access (see the section's
+    head)."""
+    name, word, free, kind = rng.choice(FP_FORMS)
+    word |= rng.getrandbits(32) & free
+    if name.startswith(("vldm", "vstm")):
+        word = _fp_multiple(rng, word)
+    if _fp_refused(name, word):
+        return None
+    regs, apsr = initial_state(rng)
+    rn = (word >> 16) & 0xF
+    if kind == "mem" and rn != 15:
+        if rng.random() < 0.85:
+            # Word aligned and in the sandbox, so the access is one both
+            # oracles make rather than a fault that ends their run.
+            regs[rn] = SANDBOX + 0x2000 + 4 * rng.randrange(0x1000)
+        if regs[rn] & 3:
+            return None
+    singles = [fp_fill(i) for i in range(32)]
+    d = _single(word, 12, 22)
+    n = _single(word, 16, 7)
+    m = _single(word, 0, 5)
+    if kind == "dp3":
+        for index in (d, n, m):
+            singles[index] = _fp_value(rng)
+    elif kind in ("dp2", "zero"):
+        singles[d] = _fp_value(rng)
+        if kind == "dp2":
+            singles[m] = _fp_value(rng)
+    elif kind == "int":
+        singles[m] = _int_value(rng)
+    elif kind == "half":
+        singles[m] = rng.getrandbits(32)
+    fpscr = (rng.getrandbits(4) << 28) | (rng.getrandbits(8) & 0x9F)
+    if rng.random() < 0.2:
+        fpscr |= rng.getrandbits(32) & 0x07C00000
+    code = struct.pack("<HH", word >> 16, word & 0xFFFF)
+    return name, code, regs, apsr, singles, fpscr
+
+
+#: Kept cases per form. Lower than `PER_MNEMONIC` because each carries its
+#: operands, and there are more forms than the decoder has FP mnemonics.
+FP_PER_FORM = 40
+
+
+def generate_fp(attempts: int = 60_000, per_form: int = FP_PER_FORM,
+                seed: int = SEED) -> tuple[list[dict], dict]:
+    rng = random.Random(seed)
+    uni, ice = UnicornM4(), IcicleM4()
+    sandbox = sandbox_image()
+    kept: list[dict] = []
+    per: collections.Counter[str] = collections.Counter()
+    tried: collections.Counter[str] = collections.Counter()
+    why: collections.Counter[str] = collections.Counter()
+    why_by: dict[str, collections.Counter[str]] = collections.defaultdict(
+        collections.Counter)
+    for _ in range(attempts):
+        drawn = random_fp_case(rng)
+        if drawn is None:
+            continue
+        name, code, regs, apsr, singles, fpscr = drawn
+        if per[name] >= per_form:
+            continue
+        tried[name] += 1
+        theirs = uni.run(code, regs, apsr, 1, sandbox, to_end=False,
+                         fp=(singles, fpscr))
+        ours = ice.run(code, regs, apsr, 1, sandbox, fp=(singles, fpscr))
+        reason = None
+        if theirs is None or ours is None:
+            reason = "faulted in " + ("both" if theirs is ours else
+                                      "unicorn" if theirs is None else "icicle")
+        elif (theirs["regs"], theirs["apsr"], theirs["sandbox"], theirs["s"],
+              theirs["fpscr"] & FP_COMPARED) != (
+                ours["regs"], ours["apsr"], ours["sandbox"], ours["s"],
+                ours["fpscr"] & FP_COMPARED):
+            reason = "disagreed"
+        if reason is not None:
+            why[reason] += 1
+            why_by[name][reason] += 1
+            continue
+        per[name] += 1
+        fill = [fp_fill(i) for i in range(32)]
+        kept.append({
+            "text": name,
+            "code": code.hex(),
+            "regs": regs,
+            "apsr": apsr,
+            # Only what differs from `fp_fill`, as `[index, value]`, so a case
+            # carries its operands and not thirty-two numbers.
+            "s": [[i, v] for i, v in enumerate(singles) if v != fill[i]],
+            "fpscr": fpscr,
+            "expect": {
+                "regs": theirs["regs"],
+                "apsr": theirs["apsr"],
+                "writes": writes(sandbox, theirs["sandbox"]),
+                "s": [[i, v] for i, v in enumerate(theirs["s"]) if v != singles[i]],
+                "fpscr": theirs["fpscr"] & FP_COMPARED,
             },
         })
     stats = {"kept": dict(per), "tried": dict(tried), "dropped": dict(why),
@@ -767,30 +1077,49 @@ def _dump(path: pathlib.Path, payload: object) -> None:
     path.write_bytes(gzip.compress(text, mtime=0))
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--survey", action="store_true",
-                        help="print per-mnemonic agreement and write nothing")
-    parser.add_argument("--attempts", type=int, default=ATTEMPTS)
-    args = parser.parse_args(argv)
-
-    cases, stats = generate(args.attempts)
+def _report(stats: dict, survey: bool) -> None:
     width = max(len(k) for k in stats["tried"]) if stats["tried"] else 4
     for key in sorted(stats["tried"]):
         lost = stats["dropped_by"].get(key, {})
         print(f"  {key:<{width}}  kept {stats['kept'].get(key, 0):>4}"
               f" of {stats['tried'][key]:>5}"
-              + (f"  {lost}" if lost and args.survey else ""))
-    print(f"kept {len(cases)} cases; dropped {stats['dropped']}")
-    if args.survey:
-        return 0
+              + (f"  {lost}" if lost and survey else ""))
+    print(f"kept {sum(stats['kept'].values())} cases; dropped {stats['dropped']}")
+
+
+#: What `--only` can name, in the order a full run writes them.
+OUTPUTS = ("vectors", "fp_vectors", "traces")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--survey", action="store_true",
+                        help="print per-mnemonic agreement and write nothing")
+    parser.add_argument("--attempts", type=int, default=ATTEMPTS)
+    parser.add_argument("--only", choices=OUTPUTS, action="append",
+                        help="regenerate just this fixture (repeatable)")
+    args = parser.parse_args(argv)
+    only = args.only or list(OUTPUTS)
+
     header = {"generator": "tools/m4_oracle.py", "seed": SEED,
               "oracles": versions(),
               "layout": {"code": CODE, "code_size": CODE_SIZE,
                          "sandbox": SANDBOX, "sandbox_size": SANDBOX_SIZE}}
-    _dump(OUT / "vectors.json.gz", {**header, "cases": cases})
-    _dump(OUT / "traces.json.gz", {**header, "images": image_traces()})
-    print(f"wrote {OUT / 'vectors.json.gz'} and {OUT / 'traces.json.gz'}")
+    if "vectors" in only:
+        cases, stats = generate(args.attempts)
+        _report(stats, args.survey)
+        if not args.survey:
+            _dump(OUT / "vectors.json.gz", {**header, "cases": cases})
+            print(f"wrote {OUT / 'vectors.json.gz'}")
+    if "fp_vectors" in only:
+        cases, stats = generate_fp()
+        _report(stats, args.survey)
+        if not args.survey:
+            _dump(OUT / "fp_vectors.json.gz", {**header, "cases": cases})
+            print(f"wrote {OUT / 'fp_vectors.json.gz'}")
+    if "traces" in only and not args.survey:
+        _dump(OUT / "traces.json.gz", {**header, "images": image_traces()})
+        print(f"wrote {OUT / 'traces.json.gz'}")
     return 0
 
 
