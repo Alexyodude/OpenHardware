@@ -20,14 +20,14 @@ What still blocks it, as measured under OH-273:
 - the FPU (OH-271);
 - the Thumb-2 system group and literal loads (OH-272);
 - MSP, PSP, BASEPRI and CONTROL, since FreeRTOS tasks run on the process stack (OH-288);
-- the NVIC, PendSV and SVC (OH-296);
-- RTC1, for the FreeRTOS tick: a board counter that advances and pends IRQ 17 (OH-297), then RTC1's registers here;
+- the NVIC, PendSV and SVC (OH-306);
+- RTC1, for the FreeRTOS tick: a board counter that advances and pends IRQ 17 (OH-307), then RTC1's registers here;
 - FICR's TEMP calibration words from 0x10000404 and the TEMP registers, which errata 66's workaround in SystemInit reads and writes at revision 3;
 - booting at the 0x27000 link base without a SoftDevice.
 
 Done under this ticket: POWER's no-cable USB registers (USBREGSTATUS, DCDCEN, DCDCEN0, INTENSET/INTENCLR), and FICR 0x130/0x134 for the errata checks. USBD is reached only once VBUS is seen, so with no cable it is not a blocker. The ROM-table words 0xF0000FE0/0xF0000FE8 are read only when FICR 0x130 is erased, and stay unmapped.
 
-Depends on OH-271, OH-272, OH-288, OH-296 and OH-297. Needs OH-64.
+Depends on OH-271, OH-272, OH-288, OH-306 and OH-307. Needs OH-64.
 
 **Note 2026-12-03:** Milestones (tick only after the check passes): M1 tests/webui/test_nrf52840_vendor_blink.py asserts POWER's no-cable USB registers (USBREGSTATUS 0x438, DCDCEN 0x578, DCDCEN0 0x580, INTENSET/INTENCLR 0x304/0x308) and is red against origin/master. M2 webui/boards/nrf52840.py models them, cited to PS v1.7 section 5.3.7, and M1's tests are green. M3 the errata part-ID words are decided by an opus critic and the decision is tested. M4 follow-up tickets are filed for what OH-279 cannot reach inside its claim (Cortex-M4 exceptions, RTC1 timing) and OH-279's blocker list is updated. M5 python tools/checkall.py and bare pytest pass.
 
@@ -35,4 +35,4 @@ Depends on OH-271, OH-272, OH-288, OH-296 and OH-297. Needs OH-64.
 
 **Note 2026-12-03:** M2 ticked: webui/boards/nrf52840.py maps POWER's USBREGSTATUS (constant 0), DCDCEN and DCDCEN0 (RW, reset 0), and the INTENSET/INTENCLR pair as one set/clear mask shared with CLOCK; the bit split (CLOCK 0,1,3,4,10,11; POWER 2,5-9) was checked against nrf52840_bitfields.h in Seeed's core at 667f05f. M3 ticked: FICR 0x130 = 0x08 and 0x134 = 0x03 are mapped and cited in install_nvm; the ROM-table words stay unmapped and test_what_the_errata_path_does_not_reach_still_faults_by_address holds that. The three nRF52840 test files pass (23 passed).
 
-**Note 2026-12-03:** M4 ticked: filed OH-296 (NVIC, PendSV, SVCall) and OH-297 (a board counter that advances and pends an IRQ, for RTC1), each with --touches naming the core files its fix needs; the blocker list now names them, OH-288, and FICR TEMP for errata 66 as the next in-claim step.
+**Note 2026-12-03:** M4 ticked: filed OH-306 (NVIC, PendSV, SVCall) and OH-307 (a board counter that advances and pends an IRQ, for RTC1), each with --touches naming the core files its fix needs; the blocker list now names them, OH-288, and FICR TEMP for errata 66 as the next in-claim step.
