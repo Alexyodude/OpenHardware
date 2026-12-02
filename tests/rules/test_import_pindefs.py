@@ -4900,7 +4900,7 @@ def test_every_seeed_pcb_zip_states_no_licence_and_says_so_in_its_board_files():
     sheets is seen and not taken as a grant (OH-234, option 1)."""
     assert PACKAGES["seeed-pcb"].licence == board_sources.NONE_STATED
     traced = {}
-    for path in sorted(pindefs.board_path("XIAO-ESP32-C5-DIP").parent.glob("*.json")):
+    for path in sorted(pindefs.BOARDS_DIR.glob("*.json")):
         packages = json.loads(path.read_text(encoding="utf-8")).get("pindefs", {}).get("packages", [])
         traced.update({path.stem: one["licence"] for one in packages if one["name"] == "seeed-pcb"})
     assert traced == dict.fromkeys(
