@@ -57,7 +57,6 @@ touches:
 - webui/api.py
 - webui/static/emulator.js
 - tests/webui/test_board_run.py
-- core/cortexm0/abi.py
 - tests/webui/test_pin_view.py
 ---
 
@@ -868,3 +867,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-11-05:** 2026-11-05: lends tests/webui/test_pin_view.py to OH-64: the two XIAO-nRF52840 boards now read levels through webui/boards/nrf52840.py, so they leave the silent list and nrf52840 joins the modules that name their pins; it comes back when OH-64 lands.
 
 **Note 2026-11-06:** takes back core/cortexm0/abi.py and tests/webui/test_pin_view.py from OH-64 (done).
+
+**Note 2026-12-03:** lends core/cortexm0/abi.py to OH-271 (the core gains FP register get/set and a UsageFault step result); dropped from touches until OH-271 lands.
