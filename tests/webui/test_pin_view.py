@@ -795,8 +795,9 @@ def test_a_view_says_whether_any_levels_were_read_at_all():
     # C6, whose file names 20; 35 until the Olimex ESP32-C3-DevKit-Lipo,
     # whose file names 13; 36 until the SparkFun Thing Plus ESP32-C5, whose
     # file names 19; 37 until OH-198 added the Olimex ESP32-C6-EVB, whose
-    # file names 5.
-    assert len(boards) == 38, boards
+    # file names 5; 38 until OH-248 added the Adafruit HUZZAH32 ESP32 Feather,
+    # whose file names 21, and the Olimex ESP32-POE, whose file names 16.
+    assert len(boards) == 40, boards
     # Every board, picked and not loaded: nothing was read.
     picked = {board: api.pad_view(board, api.description_for(board), None)
               for board in boards}
@@ -816,9 +817,12 @@ def test_a_view_says_whether_any_levels_were_read_at_all():
             for pad in view["pads"])
     )
     # The two XIAO-nRF52840 boards left this list when OH-64 gave them
-    # `webui/boards/nrf52840.py`: a pad with a `chip_pin` is now read.
+    # `webui/boards/nrf52840.py`: a pad with a `chip_pin` is now read. The
+    # HUZZAH32 and the ESP32-POE joined it with OH-248: the first ESP32 has no
+    # core and no chip module, so nothing models a pad of theirs.
     silent = sorted(set(boards) - set(would_have_lied))
     assert silent == [
+        "Adafruit HUZZAH32 ESP32 Feather", "Olimex ESP32-POE",
         "XIAO-ESP32-S3-DIP", "XIAO-ESP32-S3-SMD", "XIAO-ESP32-S3-SMD_PAD",
         "XIAO-MG24-DIP", "XIAO-MG24-SMD", "XIAO-STM32C5-SMD",
         "XIAO-nRF54LM20A-DIP", "XIAO-nRF54LM20A-SMD", "XIAO-nRF54l15-DIP",
@@ -1207,6 +1211,19 @@ CHIP_BLINKS = {"ESP32-C3": "riscv32/c3blink", "ESP32-C5": "riscv32/c5blink",
                "ESP32-C6": "riscv32/c6blink", "RP2040": "cortexm0/blink"}
 
 
+def _running_rows():
+    """The manifest rows on a chip that runs firmware here. A row on a chip
+    with no core -- the first ESP32's two since OH-248 -- has no session to
+    look at and no chip module to agree with, so it is left out by that
+    property and never by name; the assert keeps a new such chip from
+    dropping out unnoticed."""
+    from tools import board_manifest
+
+    rows = [row for row in board_manifest.ROWS if row.chip in catalogue.FIRMWARE_VERIFIED]
+    assert {row.chip for row in board_manifest.ROWS} - {row.chip for row in rows} <= {"ESP32"}
+    return rows
+
+
 def test_a_running_manifest_board_lists_its_own_pads_and_no_xiao_label():
     """The ticket's condition, on each row: the view lists the board file's
     pads in its order and nothing else -- the pilot's 28 -- each with its
@@ -1217,12 +1234,12 @@ def test_a_running_manifest_board_lists_its_own_pads_and_no_xiao_label():
     the Glyph Mini's, read levels since OH-196."""
     pytest.importorskip("core.riscv32.abi")
     pytest.importorskip("core.cortexm0.abi")
-    from tools import board_manifest
 
     tests = pathlib.Path(__file__).resolve().parents[1]
     counts = {}
-    assert {row.chip for row in board_manifest.ROWS} <= set(CHIP_BLINKS), CHIP_BLINKS
-    for row in board_manifest.ROWS:
+    rows = _running_rows()
+    assert {row.chip for row in rows} <= set(CHIP_BLINKS), CHIP_BLINKS
+    for row in rows:
         module = api.description_for(row.board)
         own = json.loads((pinmap.BOARDS_DIR / f"{row.board}.json").read_text(encoding="utf-8"))
         image = (tests / CHIP_BLINKS[row.chip] / "blink.bin").read_bytes()
@@ -1252,12 +1269,11 @@ def test_a_manifest_boards_levels_agree_with_its_chip_module_on_every_gpio_both_
     only where `FUNCSEL` selects SIO, so it is selected on every GPIO here:
     `test_an_rp2040_rows_pad_reads_sio_only_where_its_funcsel_selects_sio`
     is the rest."""
-    from tools import board_manifest
-
     shared = {}
-    assert [row.board for row in board_manifest.ROWS
+    rows = _running_rows()
+    assert [row.board for row in rows
             if not hasattr(api.description_for(row.board), "GPIO")] == []
-    for row in board_manifest.ROWS:
+    for row in rows:
         module = api.description_for(row.board)
         runtime = api.Runtime(board=row.board, chip=row.chip,
                               core=api.catalogue.CHIPS[row.chip][1],

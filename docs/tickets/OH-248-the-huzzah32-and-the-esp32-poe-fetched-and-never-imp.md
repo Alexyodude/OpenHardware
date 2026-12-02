@@ -15,6 +15,8 @@ touches:
 - webui/boards/catalogue.py
 - tests/webui/test_board_catalogue.py
 - README.md
+- tests/webui/test_pin_view.py
+- tools/site_licences.py
 ---
 
 Slice of OH-174 (its fourth: 'the other two fetched sources, HUZZAH32 and ESP32-POE'). Filed 2026-11-05 with no claims; take it and claim with tickets.py set --touches.
@@ -38,3 +40,5 @@ DONE WHEN both boards are manifest rows that pass board_manifest.py --check, eac
 **Note 2026-12-03:** M5 diagnosis: checkall exited 1 on its ticket_claims row because check_ticket_claims defaults to --base master and this worktree's local master is 95 commits behind origin, so other tickets' work on master read as OH-248's. After rebasing onto origin/master, 'python tools/check_ticket_claims.py --base origin/master' is OK (284 tickets). The full pytest is rerunning on the rebased tree.
 
 **Note 2026-12-03:** Filed OH-300 for the stale-base claim check found while diagnosing M5.
+
+**Note 2026-12-03:** Borrows tests/webui/test_pin_view.py from OH-161 and tools/site_licences.py from OH-245 (lends c5fd292, 5d7d874): the board count becomes 40, the two manifest-row tests keep only rows whose chip is in FIRMWARE_VERIFIED, and BOARD_MODELS gains the two composed GLBs. Both go back at landing.

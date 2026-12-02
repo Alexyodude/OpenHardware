@@ -118,6 +118,10 @@ _CERN = Withheld(
     "CERN-OHL, stated in Olimex's README; whether a model drawn from the board "
     "file is modified Documentation under it is left to the owner before "
     "anything built from it is published (PROVENANCE.md 2g)")
+_APACHE = Withheld(
+    "Apache-2.0, read from OLIMEX/ESP32-POE's LICENSE: not in SHIPPABLE, and "
+    "whether a model drawn from the board file ships under CC BY-SA 4.0 beside "
+    "Apache's notice is left to the owner (PROVENANCE.md 2g)")
 
 #: One row per `.glb` in `webui/static/models/`, keyed by file name.
 BOARD_MODELS: dict[str, Ships | Withheld] = {
@@ -129,12 +133,14 @@ BOARD_MODELS: dict[str, Ships | Withheld] = {
     "Adafruit-QT-Py-ESP32-C3.glb": Ships("adafruit-qt-py-esp32-c3", ("Adafruit_CAD_Parts",)),
     "Adafruit-Feather-ESP32-C6.glb": Ships("adafruit-feather-esp32-c6", ("Adafruit_CAD_Parts",)),
     "Adafruit-KB2040.glb": Ships("adafruit-kb2040", ("Adafruit_CAD_Parts",)),
+    "Adafruit-HUZZAH32-ESP32-Feather.glb": Ships("adafruit-huzzah32"),
     "PCBCUPID-Glyph-Mini-RP2040.glb": Ships("pcbcupid-glyph-mini-2040",
                                            ("PCBCUPID glyph-mini-2040",)),
     "PCBCUPID-Glyph-C3.glb": _STATED,
     "PCBCUPID-Glyph-C6.glb": _STATED,
     "Olimex-ESP32-C3-DevKit-Lipo.glb": _CERN,
     "Olimex-ESP32-C6-EVB.glb": _CERN,
+    "Olimex-ESP32-POE.glb": _APACHE,
     "XIAO-ESP32-C3-DIP.glb": _SEEED_PCB,
     "XIAO-ESP32-C3-SMD.glb": _SEEED_PCB,
     "XIAO-ESP32-C5-DIP.glb": _SEEED_PCB,
