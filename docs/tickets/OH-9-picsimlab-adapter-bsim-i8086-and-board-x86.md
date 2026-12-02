@@ -12,6 +12,7 @@ touches:
 - tests/rules/test_patch_0002.py
 - docs/features/i8086.md
 - patches/README.md
+- tools/x86_board_probe.py
 ---
 
 Slices 2a and 2f. BLOCKED: needs a working PICSimLab build, and known-issues 4a.6 records that the NOGUI build cannot link (LTO ICE, GCC 11.4).
