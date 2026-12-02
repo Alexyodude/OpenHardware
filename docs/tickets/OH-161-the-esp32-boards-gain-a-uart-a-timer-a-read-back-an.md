@@ -52,7 +52,6 @@ touches:
 - webui/compile.py
 - webui/static/emulator.js
 - tests/webui/test_board_run.py
-- tests/webui/test_pin_view.py
 - webui/static/board3d.js
 ---
 
@@ -871,3 +870,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-03:** lends webui/static/board3d.js to OH-298 (a fetched mesh centred on its topside pads, and a refused placement said on the page); dropped from touches until OH-298 lands. It has not been edited under OH-161 since 2026-10-15.
 
 **Note 2026-12-03:** webui/static/board3d.js back from OH-298, which landed in 9118f92.
+
+**Note 2026-12-03:** lends tests/webui/test_pin_view.py to OH-248, which adds the HUZZAH32 and ESP32-POE manifest rows: the board count 38 becomes 40, and the two manifest-row tests leave out the rows that run no firmware. No session held OH-161 when OH-248 needed it, so OH-248's session made this lend on OH-161's behalf; the file comes back when OH-248 lands, and no other claim of OH-161's changed.
