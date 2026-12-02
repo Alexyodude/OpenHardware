@@ -543,8 +543,49 @@ export class Rope {
    * guard sees nothing to do and leaves the node 0.11 inside the first
    * solid, for ever, because it is a fixed point. Whether a push EXECUTED
    * cannot be fooled that way, and it is the same skip rate.
+   *
+   * **And the SEGMENTS, because a lead is not its nodes** (OH-251). Keeping
+   * every node out of every solid left two ways through one, both with
+   * `contact()` reading clean. A solid narrower than a segment falls between
+   * two nodes: a 28-unit lead over an Uno header, 1.43 across, ran through
+   * its exact centre. And a solid WIDER than a segment is torn across: a
+   * lead laid 2.5 deep through a box 3 across has its nodes each pushed out
+   * of the nearest side face, the two middle ones out of opposite faces, and
+   * the segment between them held across the box at 158% over rest. Both
+   * measured 2026-12-03; both read 0 through since, stretch under 2%.
+   *
+   * Every segment, the two at the pinned ends included -- a pinned end is
+   * never moved, so its segment turns about it. And both passes again, the
+   * grown one first and the ungrown one only where it pushed, for the
+   * reason above. Boxes only: `board3d.js` sends no spheres, and a segment
+   * against a sphere is its own ticket.
+   *
+   * **The segments go first and the nodes last**, so the guarantee above --
+   * at the end of a pass no free node is inside anything -- is still the
+   * node pass's to keep, untouched. A segment push knows one box: on OH-162's
+   * chip-on-a-board fixture with no radius it pushed a segment down out of
+   * the chip and its node 0.031 into the board, with nothing left to run.
+   * What the order costs is that the last word on a segment is a node's, and
+   * the fourteen passes are what settle the two.
+   *
+   * The two halves are methods of their own so a test can drive one: a
+   * fixture asking where the NODE pass leaves a node has to say so now that
+   * `collide` moves more than nodes.
    */
   collide() {
+    this.collideSegments();
+    this.collideNodes();
+  }
+
+  /** The segment half of `collide`: each segment out of every box. */
+  collideSegments() {
+    for (let i = 0; i < this.count - 1; i++) {
+      if (this.segmentOutOfBoxes(i, this.radius)) this.segmentOutOfBoxes(i, 0);
+    }
+  }
+
+  /** The node half of `collide`: each free node above the bench and out of every solid. */
+  collideNodes() {
     // The bench is a plane, so the centre stops a radius above it. Written as
     // its own name rather than folded into `this.floor`, because the caller's
     // floor is where the bench is and not where a wire's middle may go.
@@ -554,6 +595,107 @@ export class Rope {
       if (this.position[at + 1] < bench) this.position[at + 1] = bench;
       if (this.outOfSolids(at, this.radius)) this.outOfSolids(at, 0);
     }
+  }
+
+  /**
+   * Push segment `i` clear of every box, each grown by `r` (OH-251).
+   *
+   * Returns whether any pushed, which gates the second, ungrown pass exactly
+   * as `outOfSolids` does for a node.
+   */
+  segmentOutOfBoxes(i, r) {
+    let pushed = false;
+    for (const solid of this.colliders) {
+      if (solid.kind === "sphere") continue;
+      if (this.segmentOutOfBox(i, solid, r)) pushed = true;
+    }
+    return pushed;
+  }
+
+  /**
+   * Push segment `i` clear of one box grown by `r`, along one of its axes.
+   *
+   * **Along an axis the segment does not run all the way across.** A
+   * segment that enters one side face and leaves by the opposite one cannot
+   * get out sideways by moving less than the box is wide, and moving it that
+   * far is the tear this exists to stop -- so it goes over, under, or round
+   * the end, whichever is least. A segment that crosses on all three axes
+   * has no such axis, and is allowed all three.
+   *
+   * How far is enough is read at the two ends of the part of the segment
+   * inside the box's other two slabs: each must reach the face. The two
+   * nodes then move in the share of that point they carry -- a point `u` of
+   * the way along moves `1 - u` of node `a`'s move and `u` of `b`'s -- which
+   * is the least move that clears the deeper point, scaled until it clears
+   * the other too; or, where that is more, both points exactly. A pinned
+   * end does not move, so the segment turns about it, and a point AT a
+   * pinned end cannot move at all: that direction is not a way out.
+   *
+   * **Neither node is ever moved backwards, and it is not a translation**,
+   * each found the hard way on a lead draped over a 12-unit box, measured
+   * 2026-12-03 by how much it was still moving, both while nodes still
+   * collided before segments: a translation of both ends kept sliding the
+   * node resting on the top face sideways off its edge with the segment
+   * that cut the corner below it, and the lead never came to rest (0.01 to
+   * 0.07 for 6,000 frames); the exact two-point move as the only move,
+   * which may pull one end back to push the other further, was worse (0.2,
+   * and 10% over rest). As it stands that lead is under 1e-26 by 2,400
+   * frames, its tube resting on the box.
+   *
+   * Down is not a way out if it puts a free end under the bench: a box
+   * standing on the bench has its grown bottom face a radius below it, and
+   * a 12-unit lead dipping into one was pushed out of that face and right
+   * under the bench, 0.48 deep, before this was ruled out.
+   *
+   * Returns whether it pushed.
+   */
+  segmentOutOfBox(i, solid, r) {
+    const P = this.position;
+    const a = i * 3;
+    const b = a + 3;
+    for (let axis = 0; axis < 3; axis++) {
+      LO[axis] = solid.min[axis] - r;
+      HI[axis] = solid.max[axis] + r;
+    }
+    if (!clipToBox(P, a, b, -1)) return false;
+    const pinA = i === 0;
+    const pinB = i + 1 === this.count - 1;
+    let crossed = 0;
+    for (let axis = 0; axis < 3; axis++) {
+      if (crosses(P[a + axis], P[b + axis], axis)) crossed += 1;
+    }
+    let bestAxis = -1;
+    let bestSign = 0;
+    let bestCost = Infinity;
+    let bestA = 0;
+    let bestB = 0;
+    for (let axis = 0; axis < 3; axis++) {
+      if (crossed < 3 && crosses(P[a + axis], P[b + axis], axis)) continue;
+      clipToBox(P, a, b, axis);
+      for (let sign = 1; sign >= -1; sign -= 2) {
+        const need0 = depthAlong(P, a, b, axis, sign, SPAN[0]);
+        const need1 = depthAlong(P, a, b, axis, sign, SPAN[1]);
+        const cost = leastPush(need0, SPAN[0], need1, SPAN[1], pinA, pinB);
+        if (!(cost < bestCost)) continue;
+        if (axis === 1 && sign < 0 && this.belowBench(a, b, PUSH[0], PUSH[1])) continue;
+        bestCost = cost;
+        bestAxis = axis;
+        bestSign = sign;
+        bestA = PUSH[0];
+        bestB = PUSH[1];
+      }
+    }
+    if (bestAxis < 0 || bestCost === 0) return false;
+    P[a + bestAxis] += bestSign * bestA;
+    P[b + bestAxis] += bestSign * bestB;
+    return true;
+  }
+
+  /** Whether lowering `a` by `downA` and `b` by `downB` puts either under the bench. */
+  belowBench(a, b, downA, downB) {
+    const bench = this.floor + this.radius;
+    const P = this.position;
+    return (downA !== 0 && P[a + 1] - downA < bench) || (downB !== 0 && P[b + 1] - downB < bench);
   }
 
   /**
@@ -1038,6 +1180,117 @@ export class Rope {
   }
 }
 
+//: How far a lead's SEGMENTS reach into a solid (OH-165).
+//:
+//: `contact()` reports about NODES, and a solid narrower than the gap
+//: between two nodes falls between them: on an Arduino Uno pin header at the
+//: Uno's own scale, a 28-unit lead's worst segment passed through the
+//: header's exact centre while `inside`, `proud` and `worstStretch` all read
+//: clean. This asks the question about every point of every segment, with
+//: depth measured as `inside` measures it -- to the NEAREST face of a box, or
+//: in from a sphere's surface -- so for a segment that is a single point the
+//: two answers are the same number.
+//:
+//: It is a probe and not a collider: nothing here moves a node. The collider
+//: that keeps a segment out is `Rope.segmentOutOfBox` (OH-251), and it is
+//: held to this, which is written separately and exactly.
+
+/**
+ * The worst depth any point of any segment of `rope` reaches inside any of
+ * its colliders, or 0 if none does.
+ *
+ * **Every segment, the two at the pinned ends included.** A segment whose
+ * pinned end is itself inside a solid reports at least that end's depth --
+ * the same number `contact().pinned` gives -- because a probe that skipped
+ * those two would be blind to a lead whose end is fine and whose first
+ * segment is not.
+ *
+ * @param {{position: Float64Array, count: number,
+ *          colliders: Array<object>}} rope
+ * @returns {number}
+ */
+export function segmentThroughSolid(rope) {
+  let worst = 0;
+  const P = rope.position;
+  for (let i = 0; i < rope.count - 1; i++) {
+    const a = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+    const b = [P[i * 3 + 3], P[i * 3 + 4], P[i * 3 + 5]];
+    for (const solid of rope.colliders) {
+      const depth = solid.kind === "sphere"
+        ? segmentInSphere(a, b, solid)
+        : segmentInBox(a, b, solid);
+      if (depth > worst) worst = depth;
+    }
+  }
+  return worst;
+}
+
+/**
+ * The deepest any point of the segment `a`-`b` lies inside a box, measured
+ * to the box's nearest face, or 0 if no point of it is strictly inside.
+ *
+ * **Exact, not sampled.** A point's depth is the least of six signed
+ * distances, one per face, and each is a linear function of the parameter
+ * `t` along the segment. The least of linear functions is concave, so its
+ * maximum over `t in [0, 1]` is at an end or where two of the six cross --
+ * fifteen crossings and two ends, every one of them evaluated. Sampling
+ * would be cheaper to write and would miss exactly the case this file is
+ * for: a solid thinner than the spacing of the samples.
+ *
+ * @param {number[]} a
+ * @param {number[]} b
+ * @param {{min: number[], max: number[]}} solid
+ * @returns {number}
+ */
+export function segmentInBox(a, b, solid) {
+  // Face k's signed distance at t is `offset[k] + slope[k] * t`, positive
+  // on the box's side of that face.
+  const offset = [];
+  const slope = [];
+  for (let axis = 0; axis < 3; axis++) {
+    const d = b[axis] - a[axis];
+    offset.push(a[axis] - solid.min[axis], solid.max[axis] - a[axis]);
+    slope.push(d, -d);
+  }
+  const depthAt = (t) => {
+    let least = Infinity;
+    for (let k = 0; k < 6; k++) least = Math.min(least, offset[k] + slope[k] * t);
+    return least;
+  };
+  let best = Math.max(depthAt(0), depthAt(1));
+  for (let j = 0; j < 6; j++) {
+    for (let k = j + 1; k < 6; k++) {
+      const turn = slope[j] - slope[k];
+      if (turn === 0) continue;
+      const t = (offset[k] - offset[j]) / turn;
+      if (t > 0 && t < 1) best = Math.max(best, depthAt(t));
+    }
+  }
+  // On a face is not inside, matching `depthInBox` in `wires.js`.
+  return best > 0 ? best : 0;
+}
+
+/**
+ * The deepest any point of the segment `a`-`b` lies inside a sphere, or 0
+ * if no point of it is strictly inside: the radius less the distance from
+ * the centre to the segment's nearest point.
+ *
+ * @param {number[]} a
+ * @param {number[]} b
+ * @param {{at: number[], r: number}} solid
+ * @returns {number}
+ */
+export function segmentInSphere(a, b, solid) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const w = [solid.at[0] - a[0], solid.at[1] - a[1], solid.at[2] - a[2]];
+  const dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+  // A zero-length segment is a point, and its nearest point is itself.
+  let t = dd === 0 ? 0 : (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / dd;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const gap = Math.hypot(w[0] - d[0] * t, w[1] - d[1] * t, w[2] - d[2] * t);
+  return gap >= solid.r ? 0 : solid.r - gap;
+}
+
 function distance(a, b) {
   return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 }
@@ -1051,6 +1304,107 @@ function distance(a, b) {
 //: two numbers. Nothing here is re-entrant or asynchronous, so the one pair
 //: is safe; read it before calling again.
 const CLOSEST = [0, 0];
+
+//: The box `segmentOutOfBox` is working against, grown, and the span of the
+//: segment `clipToBox` found inside it. Module-level for the reason `CLOSEST`
+//: is.
+const LO = [0, 0, 0];
+const HI = [0, 0, 0];
+const SPAN = [0, 1];
+const PUSH = [0, 0];
+
+/** Whether `from`-`to` runs from one side of `LO`/`HI` on `axis` to the other. */
+function crosses(from, to, axis) {
+  return (from <= LO[axis] && to >= HI[axis]) || (to <= LO[axis] && from >= HI[axis]);
+}
+
+/**
+ * The part of the segment `P[a]`-`P[b]` strictly inside the box `LO`/`HI` on
+ * every axis but `skip`, as parameters in `SPAN`; whether there is any.
+ */
+function clipToBox(P, a, b, skip) {
+  let t0 = 0;
+  let t1 = 1;
+  for (let axis = 0; axis < 3; axis++) {
+    if (axis === skip) continue;
+    const from = P[a + axis];
+    const d = P[b + axis] - from;
+    if (d === 0) {
+      if (from <= LO[axis] || from >= HI[axis]) return false;
+      continue;
+    }
+    const u = (LO[axis] - from) / d;
+    const v = (HI[axis] - from) / d;
+    t0 = Math.max(t0, Math.min(u, v));
+    t1 = Math.min(t1, Math.max(u, v));
+  }
+  SPAN[0] = t0;
+  SPAN[1] = t1;
+  return t0 < t1 || (t0 === t1 && skip >= 0);
+}
+
+/**
+ * How far the point `t` of the way along `P[a]`-`P[b]` must go along `axis`,
+ * in direction `sign`, to reach the far side of the box `LO`/`HI`.
+ */
+function depthAlong(P, a, b, axis, sign, t) {
+  const here = along(P, a, b, axis, t);
+  return sign > 0 ? HI[axis] - here : here - LO[axis];
+}
+
+/**
+ * How far to move the two ends of a segment, along one axis and never back
+ * the other way, so that its point `u0` of the way along moves at least
+ * `need0` and its point `u1` at least `need1`; a pinned end does not move.
+ * The two moves land in `PUSH` and the return is their length together:
+ * 0 where neither point needs to move, Infinity where no move will do.
+ */
+function leastPush(need0, u0, need1, u1, pinA, pinB) {
+  PUSH[0] = 0;
+  PUSH[1] = 0;
+  if (need0 <= 0 && need1 <= 0) return 0;
+  let best = Infinity;
+  // The least multiple of the end moves `wa`, `wb` that meets both demands.
+  const offer = (wa, wb) => {
+    let scale = 0;
+    for (const [need, u] of [[need0, u0], [need1, u1]]) {
+      if (need <= 0) continue;
+      const carried = (1 - u) * wa + u * wb;
+      scale = Math.max(scale, carried > 0 ? need / carried : Infinity);
+    }
+    const length = scale * Math.hypot(wa, wb);
+    if (length < best) {
+      best = length;
+      PUSH[0] = scale * wa;
+      PUSH[1] = scale * wb;
+    }
+  };
+  if (pinA && pinB) return best;
+  if (pinA) {
+    offer(0, 1);
+  } else if (pinB) {
+    offer(1, 0);
+  } else {
+    // Each end in proportion to how much of a point it carries, which is the
+    // least move for that point alone...
+    offer(1 - u0, u0);
+    offer(1 - u1, u1);
+    // ...or, where both points ask and that leaves one short, both met
+    // exactly. That move is offered even where it takes one end backwards,
+    // because there it is never the least: one of the two shares above is
+    // always shorter, which 2,000,000 random needs and positions sampled on
+    // 2026-12-03 found no exception to. A `wa >= 0 && wb >= 0` gate here
+    // was removed for that reason -- no test could fail without it.
+    const spread = u1 - u0;
+    if (need0 > 0 && need1 > 0 && spread > 1e-9) {
+      offer(
+        (u1 * need0 - u0 * need1) / spread,
+        ((1 - u0) * need1 - (1 - u1) * need0) / spread,
+      );
+    }
+  }
+  return best;
+}
 
 function clamped(value) {
   return value < 0 ? 0 : value > 1 ? 1 : value;

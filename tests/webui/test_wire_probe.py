@@ -7,13 +7,14 @@
 #
 # `Rope.contact()` and `worstStretch()` are about NODES, and a solid narrower
 # than the gap between two nodes falls between them (OH-165). So
-# `webui/static/wire_probe.js` asks the question about the segments, and this
-# file holds it to two things: that its answer is exact on shapes whose answer
-# is known by hand, and that on a real settled lead it sees what the node
-# readings cannot.
+# `segmentThroughSolid` in `webui/static/wires.js` asks the question about the
+# segments, and this file holds it to two things: that its answer is exact on
+# shapes whose answer is known by hand, and that on a real settled lead -- now
+# that `collide` keeps segments out as well as nodes (OH-251) -- nothing it
+# asks about is inside anything.
 #
-# It runs node for the reason `tests/webui/test_wires.py` gives: both files
-# import nothing, so their arithmetic can be executed rather than grepped.
+# It runs node for the reason `tests/webui/test_wires.py` gives: wires.js
+# imports nothing, so its arithmetic can be executed rather than grepped.
 #
 # ## The fixture
 #
@@ -21,9 +22,9 @@
 # across and 11.54 mm tall in the Uno's composed model -- at the Uno's own
 # scale of 0.5638 scene units per mm, standing on a bench at y = 0, with a
 # lead of radius 0.16 pinned 8 units up either side of it. That is the
-# fixture whose free and over stretch columns reproduce OH-165's table to the
-# digit; its `through` column was measured another way and agrees to within
-# 0.01 of a unit, the 28-span row being the header's own half-width.
+# fixture whose free and over stretch columns reproduced OH-165's table to the
+# digit on the solver before OH-251, and whose 28-span lead then threaded the
+# header through its exact centre.
 
 import json
 import pathlib
@@ -35,7 +36,6 @@ import pytest
 
 STATIC = pathlib.Path(__file__).resolve().parents[2] / "webui" / "static"
 WIRES = STATIC / "wires.js"
-PROBE = STATIC / "wire_probe.js"
 
 #: Scene units per mm on the Uno, and the header's half-width in them.
 SCALE = 0.5638
@@ -59,28 +59,24 @@ function settle(span, solids) {{
 
 
 def run(tmp_path: pathlib.Path, body: str) -> dict:
-    """Run a fragment against the real `wires.js` and `wire_probe.js`.
+    """Run a fragment against the real `wires.js`.
 
     The imports are `file://` URLs for the reason `test_wires.run` gives.
     """
     node = shutil.which("node")
     if node is None:
-        pytest.skip("no node on PATH; wire_probe.js is ES module arithmetic "
+        pytest.skip("no node on PATH; wires.js is ES module arithmetic "
                     "and needs one to run")
-    for path in (WIRES, PROBE):
-        if not path.is_file():
-            pytest.skip(f"no {path}")
+    if not WIRES.is_file():
+        pytest.skip(f"no {WIRES}")
 
     script = tmp_path / "probe.mjs"
     script.write_text(
-        f"import {{ Rope }} from {WIRES.as_uri()!r};\n"
-        f"import {{ segmentThroughSolid, segmentInBox, segmentInSphere }} "
-        f"from {PROBE.as_uri()!r};\n" + FIXTURE + textwrap.dedent(body),
+        f"import {{ Rope, segmentThroughSolid, segmentInBox, segmentInSphere }} "
+        f"from {WIRES.as_uri()!r};\n" + FIXTURE + textwrap.dedent(body),
         encoding="utf-8")
     done = subprocess.run([node, str(script)], capture_output=True, text=True)
     if done.returncode != 0:
-        # Not AssertionError, which the xfail below expects: a crash in the
-        # probe must fail that test, not satisfy it.
         raise RuntimeError(f"node exited {done.returncode}\n{done.stderr}")
     return json.loads(done.stdout.strip().splitlines()[-1])
 
@@ -206,7 +202,7 @@ def test_a_short_lead_over_a_header_reports_nothing(tmp_path):
 def test_the_probe_sees_a_lead_the_node_readings_call_clean(tmp_path):
     """OH-165's table, row by row, at the fixture's own numbers.
 
-    Measured 2026-11-05 with this fixture:
+    Measured 2026-11-05 with this fixture, on the solver before OH-251:
 
         span  segment  free %  over %  through  /half
            3   0.193    0.58    0.58   0.0000   0.000
@@ -216,19 +212,17 @@ def test_the_probe_sees_a_lead_the_node_readings_call_clean(tmp_path):
           20   1.286    0.24    1.33   0.2469   0.345
           28   1.800    0.65    1.46   0.7160   1.000
 
-    with `contact()` reading no node inside and none proud in every row.
+    with `contact()` reading no node inside and none proud in every row: from
+    12 on the lead went through the header between two clear nodes, to its
+    exact centre at 28. Measured 2026-12-03 once `collide` kept segments out
+    (OH-251), worst stretch 0.58 / 1.13 / 1.09 / 1.17 / 1.30 / 1.33 % and
+    every row's `through` 0.
+
     What is asserted is the shape of that, not its digits: every row's node
     readings are clean -- `proud` measured at the lead's own radius, since
-    at none it is not measured -- and its stretch a couple of per cent at
-    most (8 reads 1.99), the probe finds nothing
-    where segments are short against the header, and from 12 on it finds
-    the lead going deeper as the segment grows -- to the header's exact
-    centre at 28, where a node either side of it is clear.
-
-    **This test records the defect, and OH-251's fix will make it fail.**
-    That is right: once a segment cannot be inside a solid, the rows from 12
-    on read 0, and the fix rewrites the last three assertions as "every row
-    reads 0" -- which is the xfail below, generalised to every span.
+    at none it is not measured -- its stretch a couple of per cent at most,
+    and no segment of any of them inside the header. The test beside this
+    one is the 28 row alone, kept as the statement OH-165 wrote of it.
     """
     result = run(tmp_path, """
         const rows = [];
@@ -245,27 +239,98 @@ def test_the_probe_sees_a_lead_the_node_readings_call_clean(tmp_path):
         assert row["inside"] == 0, row
         assert row["proud"] == 0, row
         assert row["stretch"] < 0.025, row
-    by_span = {row["span"]: row["through"] for row in result}
-    for span in (3, 5, 8):
-        assert by_span[span] == 0, (span, by_span)
-    assert 0 < by_span[12] < by_span[20] < by_span[28], by_span
-    assert abs(by_span[28] - HALF) < 1e-3, (
-        f"a 28-span lead's worst segment should pass through the header's "
-        f"centre, {HALF:.4f} from its faces; it reached {by_span[28]:.4f}")
+        assert row["through"] < 1e-9, row
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "OH-165 step 2, a statement of the defect: the solver keeps nodes out of "
-    "solids and nothing keeps segments out, so a 28-unit lead threads an Uno "
-    "header. Passing is the fix (OH-251); strict so the fix has to remove "
-    "this mark."), raises=AssertionError)
 def test_a_lead_over_the_narrowest_real_solid_does_not_pass_through_it(tmp_path):
+    """OH-165 step 2, the statement of the defect, passing since OH-251.
+
+    It was `xfail(strict=True)` until the fix: the solver kept nodes out of
+    solids and nothing kept segments out, so a 28-unit lead threaded an Uno
+    header through its centre, 0.7160 in.
+    """
     result = run(tmp_path, """
         const rope = settle(28, [HEADER]);
         console.log(JSON.stringify({ through: segmentThroughSolid(rope) }));
     """)
-    # Not `== 0`: a fix that leaves a segment lying on a face may leave it a
-    # rounding error inside, and that is not a lead through a header.
+    # Not `== 0`: a segment left lying on a face may be a rounding error
+    # inside, and that is not a lead through a header.
     assert result["through"] < 1e-9, (
         f"a segment of the lead is {result['through']:.4f} units inside the "
         f"header")
+
+
+def test_a_lead_dipping_into_a_part_is_not_torn_across_it(tmp_path):
+    """The other half of OH-251: segments SHORTER than the solid.
+
+    A box 3 across and 4.5 tall on the bench, and a lead pinned 2 up either
+    side of it -- so laid straight, it runs 2.5 deep through the box, deeper
+    than half its width. At a span of 20 its segments are 1.29 long. Before OH-251 the nodes were each pushed out
+    of the NEAREST side face, the ones either side of the middle out of
+    opposite faces, and the segment between them was left across the box:
+    measured 2026-12-03 at span 20, worst stretch 158% over rest and a
+    segment 1.43 inside, with `contact()` reading no node inside and none proud. A lead
+    cannot pass through a part, so it has to go over it, and does: worst
+    stretch 2.42% at span 12 and 1.50% at 20 since, `through` 0 in both.
+
+    The stretch bound is 5% and not the 2.5% the header table holds to,
+    because the first version of the fix read 1.96% at span 12 and the one
+    that shipped 2.42%, and a bound a quarter of a per cent from the number
+    it bounds is a test of the weighting rather than of the tear. The tear
+    is 158%; the file's other drapes are held to 5% for the same reason.
+    """
+    result = run(tmp_path, """
+        const box = { kind: "box", min: [-10, 0, -1.5], max: [10, 4.5, 1.5] };
+        const rows = [];
+        for (const span of [12, 20]) {
+          const rope = new Rope([0, 2, -span / 2], [0, 2, span / 2]);
+          rope.floor = 0;
+          rope.radius = 0.16;
+          rope.colliders = [box];
+          for (let frame = 0; frame < 600; frame++) rope.advance(1 / 60);
+          const c = rope.contact(rope.radius);
+          let low = Infinity, top = -Infinity;
+          for (let i = 0; i < rope.count; i++) {
+            low = Math.min(low, rope.position[i * 3 + 1]);
+            top = Math.max(top, rope.position[i * 3 + 1]);
+          }
+          rows.push({ span, inside: c.inside, proud: c.proud, low, top,
+                      stretch: rope.worstStretch(),
+                      through: segmentThroughSolid(rope) });
+        }
+        console.log(JSON.stringify(rows));
+    """)
+    for row in result:
+        assert row["stretch"] < 0.05, row
+        assert row["through"] < 1e-9, row
+        assert row["inside"] == 0 and row["proud"] == 0, row
+        # The bench is a solid too: a push down and out of the box's bottom
+        # took the 12-span lead UNDER it, 0.48 through the bench, until a
+        # downward push that would sink a node was ruled out.
+        assert row["low"] >= 0.16 - 1e-9, ("a node is under the bench", row)
+        assert row["top"] > 4.5, ("the lead should go over the box", row)
+
+
+def test_a_segment_push_never_moves_a_pinned_end(tmp_path):
+    """`collide` moves no pinned end, and a segment at an end is no exception.
+
+    Three nodes, the first segment through a slab 0.2 thick across z = -2.5
+    and neither node in it. The only way out that leaves the pinned end where
+    it is turns the segment about that end, so the free node has to move by
+    more than the slab is tall -- 1 / 0.48 of it, the slab's near face being
+    0.48 of the way along -- and the pinned end must not move at all.
+    """
+    result = run(tmp_path, """
+        const rope = new Rope([0, 0, -5], [0, 0, 5], 3);
+        rope.position.set([0, 0, -5, 0, 0, 0, 0, 0, 5]);
+        rope.colliders = [{ kind: "box", min: [-1, -1, -2.6], max: [1, 1, -2.4] }];
+        const before = Array.from(rope.position);
+        rope.collide();
+        console.log(JSON.stringify({ before, after: Array.from(rope.position),
+                                     through: segmentThroughSolid(rope) }));
+    """)
+    before, after = result["before"], result["after"]
+    assert after[0:3] == before[0:3], "the head moved"
+    assert after[6:9] == before[6:9], "the tail moved"
+    assert after[3:6] != before[3:6], "nothing pushed the free node"
+    assert result["through"] < 1e-9, result

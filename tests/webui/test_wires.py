@@ -467,6 +467,14 @@ def test_a_wire_told_its_thickness_rests_its_tube_on_a_solid_not_its_centre(tmp_
     pass growing every solid by twice the radius (`aboveTheTop`); and the
     whole change reverted (`solved.proud`).
 
+    **The first two no longer fail here, since OH-251, 2026-12-03.** The
+    segment pass grows a box by the same radius, so a lead lying along a
+    face is held a radius off it by its segments whatever `outOfBox` does
+    with its nodes, and `aboveTheTop` reads 0.16 under both. Both are caught
+    by the next test but one instead, which drives the node pass alone: the
+    ungrown snap at `pushedX`, and the ungrown early-out at `fromTheBand`,
+    added for it when that mutation was found to pass the whole file.
+
     Two more, against `collide`'s second resolution pass, are in
     `test_a_node_pushed_off_one_solid_is_not_left_inside_the_one_beside_it`,
     which is where that pass is measured.
@@ -478,6 +486,18 @@ def test_a_wire_told_its_thickness_rests_its_tube_on_a_solid_not_its_centre(tmp_
     number with the sphere's needs them side by side. The two things that are
     NOT that behaviour were split out below rather than added here: which
     AXES grow, and the sphere's at-the-centre branch.
+
+    **The drape is pinned at x = +/-10 and not +/-14 since OH-251**, and the
+    old fixture was resting on a defect. Pinned at 14 the lead is stiff enough
+    to arch across the whole 12-unit top, and the only nodes that reached the
+    face did it by having the segments beside them cut through the box's top
+    corners -- which is what OH-251 stopped. Kept out, that arch rests on the
+    two top EDGES and on no face at all: `aboveTheTop` read 0.223 with the
+    radius, and `proud` 0.096 without it, from a node 0.064 past an edge,
+    because `proudOfBox` measures across faces and a node exactly on an edge
+    reads 0. Pinned at 10 the lead lies along the top as the table says,
+    both before OH-251 and after; measured 2026-12-03, stretch 1.35% never
+    told and 1.37% with the radius.
     """
     result = run(tmp_path, """
         const R = 0.16;
@@ -490,7 +510,7 @@ def test_a_wire_told_its_thickness_rests_its_tube_on_a_solid_not_its_centre(tmp_
         // leave that default unexercised -- which it was, until a mutation
         // setting it to 0.16 survived this test.
         function settle(solid, radius) {
-          const rope = new Rope([-14, 6, 0], [14, 6, 0]);
+          const rope = new Rope([-10, 6, 0], [10, 6, 0]);
           rope.colliders = [solid];
           rope.floor = -2;
           if (radius !== undefined) rope.radius = radius;
@@ -598,7 +618,7 @@ def test_a_wire_told_its_thickness_rests_its_tube_on_a_solid_not_its_centre(tmp_
     assert result["solved"]["inside"] == 0, result["solved"]
     assert result["solvedCentres"]["inside"] == 0, result["solvedCentres"]
     # A thicker wire is a slightly longer path over the same box, so the
-    # segments take up a little more of their slack. 1.38% to 1.51% measured;
+    # segments take up a little more of their slack. 1.35% to 1.37% measured;
     # what would be a defect is the tens a fighting constraint produces.
     assert result["stretch"] < 0.05, f"{result['stretch'] * 100:.2f}% over rest"
     # The sphere is a separate branch and would otherwise go unmeasured.
@@ -652,6 +672,12 @@ def test_a_node_pushed_off_one_solid_is_not_left_inside_the_one_beside_it(tmp_pa
     `clear` is the fixture that must report nothing: the same two solids, with
     the wire strung far enough away that neither is ever reached.
 
+    The fixed point is driven through `collideNodes`, the node half of
+    `collide`, since OH-251 made `collide` keep segments out too: this rope
+    is pinned either side of both boxes, so its two segments run straight
+    through them, and the segment pass carried the node out past the near
+    box's far side, to -4.16, before the node pass saw it.
+
     **Four mutations run, 2026-09-05**, each failing here: the second pass
     deleted; the second pass run at `this.radius` instead of 0, which is the
     same thing because the first pass already left the node on a grown face;
@@ -698,7 +724,7 @@ def test_a_node_pushed_off_one_solid_is_not_left_inside_the_one_beside_it(tmp_pa
           rope.position[3] = startX;
           rope.position[4] = 3;
           rope.position[5] = 0;
-          for (let pass = 0; pass < 14; pass++) rope.collide();
+          for (let pass = 0; pass < 14; pass++) rope.collideNodes();
           return rope.position[3];
         }
 
@@ -755,19 +781,29 @@ def test_a_solid_is_grown_on_all_three_axes_and_not_only_the_two_drawn(tmp_path)
     their respective grown faces, so the three answers are the same shape and
     a growth applied to two axes out of three cannot hide.
 
-    Not settled, deliberately: one `collide` call on a rope whose nodes were
-    placed by hand. A settled drape is an emergent shape and would say less.
+    Not settled, deliberately: one `collideNodes` call on a rope whose nodes
+    were placed by hand. A settled drape is an emergent shape and would say
+    less. It was one `collide` call until OH-251 gave `collide` a segment
+    pass, which these pins far above the box string straight through it --
+    so `collide` measured that pass as well, and lifted the X node to y 3.66.
 
     **Mutations run, 2026-09-05**, each failing here: growing only x and y
     (`pushedZ`), only y and z (`pushedX`), only x and z (`pushedY`), and
     growing the min faces without the max ones (all three).
+
+    `fromTheBand` is a node outside the real box and inside the grown one,
+    0.05 above the top face. It is here because the test above stopped
+    catching an early-out that tests the UNGROWN box while the faces it
+    snaps to stay grown, once OH-251's segment pass began holding that
+    drape off the face by itself; that mutation then passed every test in
+    this file (2026-12-03), and fails here.
     """
     result = run(tmp_path, """
         const R = 0.16;
         const box = {kind: "box", min: [-6, 0, -3], max: [6, 3.5, 3]};
         // Placed by hand into the middle slot of a three-node rope, then
         // resolved once. The two ends are pinned and far away, so nothing
-        // but `collide` touches the node under test.
+        // but the node pass touches the node under test.
         function nudge(to) {
           const rope = new Rope([-40, 20, 0], [40, 20, 0], 3);
           rope.colliders = [box];
@@ -776,7 +812,7 @@ def test_a_solid_is_grown_on_all_three_axes_and_not_only_the_two_drawn(tmp_path)
           rope.position[3] = to[0];
           rope.position[4] = to[1];
           rope.position[5] = to[2];
-          rope.collide();
+          rope.collideNodes();
           return [rope.position[3], rope.position[4], rope.position[5]];
         }
         console.log(JSON.stringify({
@@ -784,6 +820,7 @@ def test_a_solid_is_grown_on_all_three_axes_and_not_only_the_two_drawn(tmp_path)
           pushedX: nudge([5.9, 1.75, 0]),
           pushedY: nudge([0, 3.4, 0]),
           pushedZ: nudge([0, 1.75, 2.9]),
+          fromTheBand: nudge([0, 3.55, 0]),
         }));
     """)
     radius = result["radius"]
@@ -791,6 +828,7 @@ def test_a_solid_is_grown_on_all_three_axes_and_not_only_the_two_drawn(tmp_path)
     assert result["pushedX"] == [top[0] + radius, 1.75, 0], result["pushedX"]
     assert result["pushedY"] == [0, top[1] + radius, 0], result["pushedY"]
     assert result["pushedZ"] == [0, 1.75, top[2] + radius], result["pushedZ"]
+    assert result["fromTheBand"] == [0, top[1] + radius, 0], result["fromTheBand"]
 
 
 def test_a_node_at_a_spheres_centre_leaves_by_the_two_radii_together(tmp_path):
