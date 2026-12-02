@@ -29,17 +29,17 @@ ticket needs `tools/compose_board_3d.py` and its tests, which OH-199 holds, or
 
 ## Milestones
 
-- [ ] M1. A curved silkscreen wire is drawn as an unbroken chain of strokes on
+- [x] M1. A curved silkscreen wire is drawn as an unbroken chain of strokes on
   its arc, where its element puts it, on the face a mirror sends it to:
   `test_a_curved_silkscreen_wire_is_drawn_along_its_arc_where_its_element_puts_it`.
-- [ ] M2. A ring circle is drawn as a closed ring of strokes, and a filled
+- [x] M2. A ring circle is drawn as a closed ring of strokes, and a filled
   circle as a filled disc: `test_a_silkscreen_circle_is_a_ring_of_strokes_or_a_filled_disc`.
-- [ ] M3. A dot -- a pen at least as wide as its radius -- is drawn as a disc
+- [x] M3. A dot -- a pen at least as wide as its radius -- is drawn as a disc
   of radius plus half its pen, with at least `CIRCLE_SEGMENTS` vertices, never
   a 4-point fill the composer would count as a Feather quad: same test.
-- [ ] M4. No fetched EAGLE board leaves an `arc` or `circle` unread:
+- [x] M4. No fetched EAGLE board leaves an `arc` or `circle` unread:
   `test_no_fetched_eagle_board_leaves_a_silkscreen_arc_or_circle_undrawn`.
-- [ ] M5. The Uno's silkscreen counts are re-pinned to what is now drawn:
+- [x] M5. The Uno's silkscreen counts are re-pinned to what is now drawn:
   `test_the_unos_silkscreen_is_gathered_into_strokes`.
 - [ ] M6. `python tools/checkall.py` and bare `pytest` pass, including the
   composer's `test_no_composed_boards_artwork_lies_in_a_hole_and_what_would_is_counted`

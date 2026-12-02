@@ -469,8 +469,9 @@ def test_a_silkscreen_circle_is_a_ring_of_strokes_or_a_filled_disc(tmp_path):
     a fill with no pen. **So is a dot**, a circle whose pen is at least as
     wide as its radius: no hole is left, and as strokes -- each the rectangle
     its pen sweeps -- it drew as a notched cross. It is the disc its outer
-    edge bounds, and no circle has fewer than 16 sides. Each goes where its
-    element puts it, a mirrored one to the other face. One with no radius
+    edge bounds, and no disc has fewer than 16 sides, however small -- a
+    disc is never chained, so a ring's step floor is not its. Each goes
+    where its element puts it, a mirrored one to the other face. One with no radius
     stays counted; one on tDocu is no ink at all."""
     board = _inked(
         tmp_path,
@@ -478,7 +479,8 @@ def test_a_silkscreen_circle_is_a_ring_of_strokes_or_a_filled_disc(tmp_path):
         '<circle x="3" y="3" radius="0" width="0.2" layer="21"/>'
         '<circle x="3" y="3" radius="1" width="0.2" layer="51"/>',
         '<circle x="1" y="0" radius="0.5" width="0" layer="21"/>'
-        '<circle x="0" y="1" radius="0.1" width="0.3" layer="21"/>')
+        '<circle x="0" y="1" radius="0.1" width="0.3" layer="21"/>'
+        '<circle x="2" y="0" radius="0.005" width="0.02" layer="21"/>')
     ring = [s for s in board.silk if s.layer == "B.SilkS"]
     assert ring and not [s for s in board.silk if s.layer == "F.SilkS"], board.silk
     assert {s.width_mm for s in ring} == {0.2}
@@ -489,14 +491,16 @@ def test_a_silkscreen_circle_is_a_ring_of_strokes_or_a_filled_disc(tmp_path):
             min(y for _, y in ends), max(y for _, y in ends)) == pytest.approx((2, 4, 2, 4))
     assert (ring[0].x1_mm, ring[0].y1_mm) == (ring[-1].x2_mm, ring[-1].y2_mm), "closed"
 
-    assert len(board.silk_fills) == 4, board.silk_fills
+    assert len(board.silk_fills) == 6, board.silk_fills
     # (1, 0) turned a quarter about (10, 5) is (10, 6); mirrored, (9, 5).
-    # (0, 1) turned is (9, 5); mirrored, (10, 6). The dot's disc is r + w/2.
+    # (0, 1) turned is (9, 5); mirrored, (10, 6). (2, 0) turned is (10, 7);
+    # mirrored, (8, 5). A dot's disc is r + w/2.
     discs = {(fill.layer, round(sum(x for x, _ in fill.points) / len(fill.points), 6),
               round(sum(y for _, y in fill.points) / len(fill.points), 6)): fill
              for fill in board.silk_fills}
     for layer, centre, radius in (("F.SilkS", (10, 6), 0.5), ("B.SilkS", (9, 5), 0.5),
-                                  ("F.SilkS", (9, 5), 0.25), ("B.SilkS", (10, 6), 0.25)):
+                                  ("F.SilkS", (9, 5), 0.25), ("B.SilkS", (10, 6), 0.25),
+                                  ("F.SilkS", (10, 7), 0.015), ("B.SilkS", (8, 5), 0.015)):
         disc = discs[(layer, *centre)]
         assert disc.width_mm == 0.0
         assert disc.points[0] != disc.points[-1], "walked, not closed"

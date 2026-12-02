@@ -731,9 +731,10 @@ def _open(path: pathlib.Path, wanted: str, text: str | None = None) -> ET.Elemen
 INK_LAYERS = {"21": "F.SilkS", "22": "B.SilkS"}
 
 #: The fewest segments a silkscreen circle is drawn with (OH-262): a dot of
-#: r 0.1 mm flattened at `ARC_CHORD_MM` alone would be a square. Its steps
-#: are kept no shorter than `CIRCLE_STEP_FLOOR_MM`, the composer's
-#: `CHAIN_TOLERANCE_MM`, which a reader must not import.
+#: r 0.1 mm flattened at `ARC_CHORD_MM` alone would be a square. A ring's
+#: steps are kept no shorter than `CIRCLE_STEP_FLOOR_MM`, the composer's
+#: `CHAIN_TOLERANCE_MM`, which a reader must not import; a disc is a fill,
+#: never chained, so it always has at least `CIRCLE_SEGMENTS`.
 CIRCLE_SEGMENTS = 16
 CIRCLE_STEP_FLOOR_MM = 0.02
 
@@ -807,23 +808,28 @@ def _ink(board: ET.Element, elements: list[Element], packages: dict
         # EAGLE's `width` is the pen a circle is drawn at, centred on its
         # `radius`, and a width of 0 is a filled disc (OH-262). A pen at
         # least as wide as the radius leaves no hole, so that ring is the
-        # disc its outer edge bounds: most fetched circles are such dots,
-        # r 0.07-0.127 mm under a 0.13-0.3 mm pen, and as strokes -- each the
-        # rectangle its pen sweeps -- they drew as notched crosses.
+        # disc its outer edge bounds: pin-1 dots of r 0.07-0.127 mm under a
+        # 0.13-0.3 mm pen, which as strokes -- each the rectangle its pen
+        # sweeps -- drew as notched crosses.
         x, y = float(node.get("x")), float(node.get("y"))
         radius = float(node.get("radius"))
         width = float(node.get("width") or 0.0)
         if not radius > 0:
             unread["circle"] += 1
             return
-        disc = width / 2 >= radius
-        drawn = radius + width / 2 if disc else radius
+        filled = width / 2 >= radius or width == 0
+        drawn = radius + width / 2 if width / 2 >= radius else radius
+        step = 2 * math.pi * drawn / CIRCLE_SEGMENTS
+        if not filled:
+            # Only strokes are chained end to end, so only a ring's steps
+            # are kept above the composer's chaining tolerance; a disc keeps
+            # all `CIRCLE_SEGMENTS` however small it is.
+            step = max(step, CIRCLE_STEP_FLOOR_MM)
+        chord = min(ARC_CHORD_MM, step)
         # Two half turns, because `arc_points` has no radius for a whole one.
-        chord = min(ARC_CHORD_MM, max(2 * math.pi * drawn / CIRCLE_SEGMENTS,
-                                      CIRCLE_STEP_FLOOR_MM))
         ring = (arc_points(x + drawn, y, x - drawn, y, 180.0, chord)
                 + arc_points(x - drawn, y, x + drawn, y, 180.0, chord)[1:])
-        if not (disc or width == 0):
+        if not filled:
             trace(ring, layer, width, transform)
             return
         ring = ring[:-1]
