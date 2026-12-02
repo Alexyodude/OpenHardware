@@ -32,9 +32,11 @@ before `main` (OH-273):
 
 - CLOCK's start tasks and their events, and the CLOCK registers that
   errata 36's workaround and Seeed's `init()` write;
-- POWER's RESETREAS;
+- POWER's RESETREAS, and the USB supply, DC/DC and interrupt-enable
+  registers TinyUSB reaches with no cable attached (OH-279);
 - the NVMC's READY and CONFIG registers;
-- the FICR words that describe the part and its flash;
+- the FICR words that describe the part and its flash, and the two the
+  errata checks read;
 - the UICR configuration words.
 
 `install_clock` and `install_nvm` list each one with its PS section.
@@ -44,8 +46,10 @@ before `main` (OH-273):
 and no clock status registers. An image that touches any of them faults at a
 named address. It does not get a zero that it then acts on, and this
 repository ranks that loud stop above a plausible wrong value. A vendor
-Arduino image still stops before its first LED toggle. Its FreeRTOS tick
-needs RTC1, and its USB stack needs USBD.
+Arduino image still stops before its first LED toggle. Its errata 66
+workaround needs FICR's TEMP calibration words, and its FreeRTOS tick needs
+RTC1 and an NVIC. With no cable its USB stack reaches no USBD register.
+OH-279 lists the rest.
 """
 
 from __future__ import annotations
@@ -190,6 +194,11 @@ CLOCK_EVENTS_CTTO = 0x110
 CLOCK_LFCLKSRC = 0x518
 CLOCK_CTIV = 0x538
 POWER_RESETREAS = 0x400
+POWER_INTENSET = 0x304
+POWER_INTENCLR = 0x308
+POWER_USBREGSTATUS = 0x438
+POWER_DCDCEN = 0x578
+POWER_DCDCEN0 = 0x580
 
 #: NVMC, PS v1.7 section 4.3.9.
 NVMC = 0x4001E000
@@ -201,12 +210,15 @@ NVMC_CONFIG = 0x504
 #: register table prints CODEPAGESIZE and CODESIZE as 0xFFFFFFFF because
 #: the factory programs them. Section 4.2.2 gives the values: flash "is
 #: divided into 256 pages of 4 kB each". INFO.PART's reset value is
-#: printed in its own table.
+#: printed in its own table. 0x130 and 0x134 are not in the PS;
+#: `install_nvm` says where they come from.
 FICR = 0x10000000
 FICR_VALUES: dict[int, int] = {
     0x010: 4096,                    # CODEPAGESIZE
     0x014: FLASH_SIZE // 4096,      # CODESIZE, in pages
     0x100: 0x52840,                 # INFO.PART
+    0x130: 0x08,                    # errata part code; see install_nvm
+    0x134: 0x03,                    # errata revision, a judgement; see install_nvm
 }
 
 #: UICR, PS v1.7 section 4.5.1: PSELRESET[0], PSELRESET[1], APPROTECT,
@@ -295,7 +307,7 @@ def install_port(cpu: Cpu) -> None:
 
 
 def install_clock(cpu: Cpu) -> None:
-    """The CLOCK and POWER registers that vendor startup code touches.
+    """The CLOCK and POWER registers that vendor startup code and TinyUSB touch.
 
     **A task raises its event at once.** TASKS_HFCLKSTART and
     TASKS_LFCLKSTART are write-only, so they read as zero. A write ORs into
@@ -314,6 +326,25 @@ def install_clock(cpu: Cpu) -> None:
     by writing 1. This model has no other reset source, so no write can
     leave a field reading 1, and a constant is exact.
 
+    **POWER's USB registers are the no-cable ones** (OH-279). TinyUSB's
+    `usb_hardware_init` (adafruit/Adafruit_TinyUSB_Arduino e58ed11,
+    `Adafruit_TinyUSB_nrf.cpp`) reads USBREGSTATUS and goes on to USBD only
+    if VBUSDETECT is set; on the way it calls nrfx_power, which writes
+    DCDCEN0 and DCDCEN and then INTENCLR and INTENSET with the three USB
+    event bits. Section 5.3.7 gives USBREGSTATUS as read-only, VBUSDETECT
+    bit 0 and OUTPUTRDY bit 1, and nothing is plugged into this board, so
+    it is a constant 0. DCDCEN and DCDCEN0 are RW, reset 0. The USB events
+    themselves stay unmapped: with no cable nothing raises them and nothing
+    reads them.
+
+    **INTENSET and INTENCLR are one mask that CLOCK and POWER share**, at
+    the shared base address: CLOCK owns bits 0, 1, 3, 4, 10 and 11 and
+    POWER bits 2, 5 to 9. A 1 written to INTENSET sets a bit, a 1 written
+    to INTENCLR clears it, and both read the mask, reset 0. Nothing is
+    raised by it: this core has no NVIC, so an enabled interrupt is stored
+    and never taken. A write to a bit neither peripheral defines is stored
+    too, where the part would ignore it; no driver here writes one.
+
     **HFCLKSTAT and LFCLKSTAT are left unmapped.** Their STATE says whether
     a clock is running, and that depends on timing this model does not keep.
     A read of either faults at its address.
@@ -325,6 +356,11 @@ def install_clock(cpu: Cpu) -> None:
     for offset in (CLOCK_EVENTS_DONE, CLOCK_EVENTS_CTTO, CLOCK_LFCLKSRC, CLOCK_CTIV):
         cpu.map_register(CLOCK + offset, 0)
     cpu.map_constant(POWER + POWER_RESETREAS, 0)
+    cpu.map_constant(POWER + POWER_USBREGSTATUS, 0)
+    cpu.map_register(POWER + POWER_DCDCEN, 0)
+    cpu.map_register(POWER + POWER_DCDCEN0, 0)
+    cpu.map_alias(CLOCK + POWER_INTENSET, CLOCK + POWER_INTENSET, "set")
+    cpu.map_alias(CLOCK + POWER_INTENCLR, CLOCK + POWER_INTENSET, "clear")
 
 
 def install_nvm(cpu: Cpu) -> None:
@@ -342,6 +378,23 @@ def install_nvm(cpu: Cpu) -> None:
     DEVICEADDR and the rest are different on every chip, and they stay
     unmapped. A made-up serial number is exactly the plausible wrong value
     this repository avoids.
+
+    **The errata checks read FICR 0x130 and 0x134, which the PS does not
+    list.** Each check in Nordic's MDK `nrf52_erratas.h` (Seeed core
+    667f05f) reads them unless 0x130 is erased, and only then falls back to
+    the ROM-table words at 0xF0000FE0 and 0xF0000FE8, which stay unmapped.
+    0x130 = 0x08 is the code that file accepts as an nRF52840, which agrees
+    with INFO.PART. Seeed does not state the XIAO's silicon revision, so
+    0x134 = 0x03 is a judgement, as `BOARD_MASK` is: it is the newest
+    nRF52840 revision that file names, and revisions 1 to 3 give the same
+    answer for every erratum `SystemInit` checks (36, 66, 98, 103, 115, 120
+    and 136). Only revision 0 differs, and its workarounds write addresses
+    the PS does not document. A value the file does not list was refused:
+    it has no `default:` case, so every workaround would silently turn off.
+    Revisit this when USBD is modelled, since errata 186, 189 and 192 do
+    differ between revisions. At revision 3 errata 66 runs, and its first
+    read, FICR TEMP.A0 at 0x10000404, is not modelled yet, so that is where
+    `SystemInit` stops.
     """
     cpu.map_constant(NVMC + NVMC_READY, 1)
     cpu.map_constant(NVMC + NVMC_READYNEXT, 1)
