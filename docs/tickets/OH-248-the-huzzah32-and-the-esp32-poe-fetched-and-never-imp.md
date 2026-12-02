@@ -2,8 +2,9 @@
 id: OH-248
 title: 'The HUZZAH32 and the ESP32-POE, fetched and never imported, become manifest
   boards: three twin layers on a chip with no core'
-status: open
+status: in-progress
 priority: P2
+owner: oh-248
 created: '2026-11-05'
 ---
 
