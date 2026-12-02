@@ -2,7 +2,7 @@
 id: OH-234
 title: 'For the owner: Seeed''s XIAO KiCad zips state no licence, carry a CC BY-SA
   logo, and the repo records their basis two contradictory ways'
-status: in-progress
+status: done
 priority: P2
 owner: oh-234-a3
 created: '2026-10-13'
@@ -50,3 +50,5 @@ Claims: none until decided; tools/import_pindefs.py (OH-172's, lent to OH-231), 
 **Note 2026-12-03:** MILESTONES: M1 done (new test red on 53a73db, green at 14b78ba). M2 done (grep finds no 'OSHW, per Seeed' in webui/boards or tools; all ten seeed-pcb board files say 'none stated'). M3 done (test_import_pindefs + test_board_sources + test_site_licences: 151 passed, 60 skipped). Review approved; deslop pass found nothing to remove. M4 pending: full-suite failures are being compared against a clean origin/master run.
 
 **Note 2026-12-03:** MILESTONES: M4 done. Full suite at 0b6bfdb: 8 failed, 2694 passed. All 8 also fail on a clean origin/master (2643d34) worktree: five in test_compose_board_3d (no OCP here) and three 413/100-continue tests in test_emulator. The baseline had 13 failures, so this change adds none. The claim check against origin/master passes (262 tickets). The checkall FAIL row came from diffing against the stale local master. The baseline worktree /tmp/oh234-base is left for the owner to remove.
+
+**Note 2026-12-03:** Landed on master; the five files lent by OH-172 (tools/import_pindefs.py, tests/rules/test_import_pindefs.py, webui/boards/XIAO-MG24-SMD.json, XIAO-nRF54l15-SMD.json, XIAO-nRF54LM20A-SMD.json) go back to OH-172.
