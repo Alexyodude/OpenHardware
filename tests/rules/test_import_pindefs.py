@@ -5150,3 +5150,53 @@ def test_the_xiao_stm32c5_reset_and_boot_are_captions_and_the_rest_say_what_they
     assert "`PH2-BOOT0_44`, with no GPIO number" not in assumption
     assert ("on the net the vendor names for that header label or, for a pad the vendor "
             "names no net for, on the net its test point lands on by position") in assumption
+
+
+def test_the_no_pin_side_of_a_variant_and_copper_dispute_names_the_traced_file(
+        tmp_path, monkeypatch):
+    """A manifest row's variant names a pin on a pad its own traced copper
+    reaches no pin of the chip from: the two sources disagree (OH-194). Each
+    side of the dispute names who said it, and the "no pin" side said
+    `[]` while `disputed_by` named the board file for it, so
+    `python tools/import_pindefs.py <board>` printed a side nobody stated
+    (OH-202). It names the traced file, as that file's other claims cite it.
+
+    Fake: `IO5` both sources answer alike; `Z/SDA` the variant answers as
+    `SDA` and the trace answers nothing."""
+    bsp, boards = _fake_tree(tmp_path, monkeypatch)
+    variant, cad = tmp_path / "variant", tmp_path / "cad"
+    variant.mkdir()
+    cad.mkdir()
+    (variant / "pins_arduino.h").write_text("// fake variant\n", encoding="utf-8")
+    (cad / "fake.kicad_pcb").write_text("(kicad_pcb)\n", encoding="utf-8")
+    _board_file(boards, "FAKE-ROW", [("IO5", "1"), ("Z/SDA", "2")])
+    table = next(row.pin_table for row in board_manifest.ROWS if row.pin_table is not None)
+    monkeypatch.setattr(pindefs, "PACKAGES", dict(pindefs.PACKAGES) | {
+        "fake-variant": pindefs.Package("fake-variant", "https://example.invalid/v", (),
+                                        "MIT", cloned=False),
+        "fake-cad": pindefs.Package("fake-cad", "https://example.invalid/c", (), "none",
+                                    cloned=False, firmware=False, pin_table=table),
+    })
+    row = pindefs.Board("FAKE", (
+        pindefs.Source("fake-variant", ("pins_arduino.h",),
+                       lambda texts: {"IO5": ChipPin("GPIO5", 5), "SDA": ChipPin("GPIO23", 23)},
+                       root=variant),
+        pindefs.Source("fake-cad", ("fake.kicad_pcb",),
+                       lambda texts: {"IO5": pindefs.Traced(ChipPin("GPIO5", 5), "U1 pad 7")},
+                       root=cad),
+    ))
+    monkeypatch.setattr(pindefs, "BOARDS", {"FAKE-ROW": row})
+    monkeypatch.setattr(pindefs, "MANIFEST", {"FAKE-ROW": row})
+
+    report = board_report("FAKE-ROW", bsp, boards)
+    (pad,) = [pad for pad in report["pads"] if pad["label"] == "Z/SDA"]
+    (revision,) = [package["revision"] for package in report["packages"]
+                   if package["name"] == "fake-cad"]
+    assert pad["chip_pin"] is None, pad
+    assert pad["disputed_by"] == [
+        {"chip_pin": "GPIO23", "chip_pin_from": ["fake-variant"]},
+        {"chip_pin": None, "chip_pin_from": ["fake-cad"]}], pad
+    (named, unnamed) = pad["disputed"]
+    assert named["sources"] and all(s.startswith("fake-variant ") for s in named["sources"]), pad
+    assert unnamed == {"chip_pin": None,
+                       "sources": [f"fake-cad fake.kicad_pcb @ {revision}"]}, pad

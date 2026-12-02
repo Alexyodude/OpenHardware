@@ -235,8 +235,13 @@ def test_a_licence_read_from_a_fetched_file_is_in_that_file():
             f"{candidate.name}: {candidate.dest(REPO).as_posix()} is fetched and "
             f"does not hold {candidate.licence.file}, the file its licence is read from")
         text = " ".join(path.read_text(encoding="utf-8", errors="replace").split())
-        for words in (candidate.licence.quote, candidate.licence.notice):
-            assert " ".join(words.split()) in text, f"{path} does not read {words!r}"
+        quote = candidate.licence.quote
+        assert " ".join(quote.split()) in text, f"{path} does not read {quote!r}"
+        # A notice is the file IN FULL, as the board files say it is, so it is
+        # compared whole: containment passed a README with text added above
+        # the notice, and then that sentence would be false (OH-202).
+        if notice := candidate.licence.notice:
+            assert text == " ".join(notice.split()), f"{path} is not, in full, {notice!r}"
         checked.append(candidate.name)
     if unfetched:
         pytest.skip(f"SKIPPED after checking {checked}: {unfetched} not fetched; "

@@ -3377,6 +3377,13 @@ def board_report(
     if name in MANIFEST:
         traced_by = sorted({source.package for source in board.sources
                             if PACKAGES[source.package].pin_table})
+        # The file the trace read, as its claims cite it: a traced claim's
+        # `source` is that citation and then the path it traced. A disputed
+        # pad has no traced claim of its own, so its "no pin" side cites the
+        # file as the board's other pads do, not `[]` (OH-202).
+        tracing = sorted({claim.source.removesuffix(f": {claim.via}")
+                          for one in entries for claim in one.claims
+                          if claim.package in traced_by})
         for pad, entry in zip(pads, entries, strict=True):
             named_by = sorted({claim.package for claim in entry.claims})
             if pad["chip_pin"] is not None and traced_by and not set(named_by) & set(traced_by):
@@ -3389,7 +3396,7 @@ def board_report(
                 pad["disputed"] = [
                     {"chip_pin": pad["chip_pin"],
                      "sources": [claim.source for claim in entry.claims]},
-                    {"chip_pin": None, "sources": []}]
+                    {"chip_pin": None, "sources": tracing}]
                 pad["disputed_by"] = [{"chip_pin": pad["chip_pin"], "chip_pin_from": named_by},
                                       {"chip_pin": None, "chip_pin_from": traced_by}]
                 pad.update(chip_pin=None, index=None, reason=DISPUTED)
