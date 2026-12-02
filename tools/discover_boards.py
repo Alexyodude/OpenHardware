@@ -70,7 +70,6 @@ import subprocess
 import sys
 import tempfile
 import typing
-import urllib.error
 import urllib.request
 
 try:

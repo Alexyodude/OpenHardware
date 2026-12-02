@@ -5,6 +5,7 @@
 
 import hashlib
 import pathlib
+import urllib.error
 
 import pytest
 
@@ -271,7 +272,7 @@ def test_a_fetch_never_overwrites_the_pinned_listing(tmp_path, monkeypatch):
 
 def test_a_fetch_that_cannot_reach_github_says_so_and_writes_nothing(tmp_path, monkeypatch):
     def unreachable(row):
-        raise discover_boards.urllib.error.URLError("no route to host")
+        raise urllib.error.URLError("no route to host")
     monkeypatch.setattr(discover_boards, "list_repositories", unreachable)
     with pytest.raises(DiscoveryError, match="no route to host"):
         discover_boards.fetch(ROW, _bsp(tmp_path), tmp_path)
