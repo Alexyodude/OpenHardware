@@ -138,7 +138,7 @@ REFUSED: dict[str, str] = {
     # Neither the disassembler nor the random generator names these, so they
     # are listed by what `MRS` and `MSR` move rather than by mnemonic.
     **{f"{op} {reg}": "a special register the core does not model: it has one "
-       "stack pointer, and no execution priority but PRIMASK's"
+       "stack pointer, and no execution priority but PRIMASK's (OH-288)"
        for op in ("mrs", "msr")
        for reg in ("msp", "psp", "basepri", "basepri_max", "faultmask", "control")},
 }

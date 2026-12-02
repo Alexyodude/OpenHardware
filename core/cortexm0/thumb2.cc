@@ -7,7 +7,8 @@
 //
 // `disasm.py`'s `_wide` tree, group for group and bit for bit. The decoder was
 // written first (OH-50) and held to objdump across the whole 32-bit space; this
-// file executes what that one names, and declines what that one declines. The
+// file executes what that one names, and declined what that one declines until
+// OH-272 gave this one groups the decoder still prints as `.word` (OH-285). The
 // split is the same one -- `op1 = hw1[12:11]` and then a few bits of each half
 // -- so a reader holding the two side by side can check one against the other
 // line by line, and a disagreement between them is a bug in one of the two.
@@ -31,8 +32,9 @@
 //     immediate (which would change to Arm state, which an M-profile part does
 //     not have), every coprocessor but the FPU (vfp.cc), and the special
 //     registers this core does not model (`MSP`, `PSP`, `BASEPRI`,
-//     `FAULTMASK`, `CONTROL`). Each would need vectors of its own before it
-//     could be trusted, and `m4_oracle.REFUSED` lists what it never generated.
+//     `FAULTMASK`, `CONTROL`; OH-288). Each would need vectors of its own
+//     before it could be trusted, and `m4_oracle.REFUSED` lists what it never
+//     generated.
 //
 // The PC-relative loads, ADR, the table branches, the exclusives, the
 // system group (`MSR`/`MRS` of xPSR and PRIMASK, the barriers, the wide
