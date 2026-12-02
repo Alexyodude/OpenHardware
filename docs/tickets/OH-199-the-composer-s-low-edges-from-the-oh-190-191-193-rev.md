@@ -2,8 +2,9 @@
 id: OH-199
 title: 'The composer''s low edges from the OH-190/191/193 review: stem citations,
   FB two ways, first word wins, and a skipped board''s stale model'
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-9
 created: '2026-09-30'
 touches:
 - docs/tickets/OH-199-*
