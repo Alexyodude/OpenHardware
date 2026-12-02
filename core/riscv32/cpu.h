@@ -313,7 +313,7 @@ public:
     /// source that is a FIFO or a doorbell faults for the reason an alias
     /// onto one does.
     void map_mirror(uint32_t address, uint32_t source, bool invert,
-                    uint32_t mask = 0xFFFFFFFFu);
+                    uint32_t mask);
 
     /// An address whose writes append a byte to a captured stream.
     ///
