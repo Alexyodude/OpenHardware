@@ -2,9 +2,14 @@
 id: OH-273
 title: 'nRF52840 peripherals an SDK image waits on before main: CLOCK, POWER, NVMC,
   FICR/UICR'
-status: open
+status: in-progress
 priority: P2
+owner: oh-273
 created: '2026-11-05'
+touches:
+- docs/tickets/OH-273-*
+- webui/boards/nrf52840.py
+- tests/webui/test_nrf52840_peripherals.py
 ---
 
 Found 2026-11-05 under OH-64. webui/boards/nrf52840.py models GPIO OUT, DIR, their SET/CLR windows and PIN_CNF.DIR, and nothing else; the blink image (tests/webui/nrf52840/blink.c) is bare metal for exactly that reason. A Zephyr, nRF5 SDK or Seeed Arduino image starts HFCLK and polls EVENTS_HFCLKSTARTED, reads FICR and UICR, may write NVMC and POWER, and starts RTC1 or a TIMER for its tick, so it spins or stops before main.
