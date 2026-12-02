@@ -2,8 +2,9 @@
 id: OH-166
 title: Three tests assert facts about the machine rather than the code, and fail when
   another session is working
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-9
 created: '2026-09-05'
 touches:
 - tests/webui/test_emulator.py
