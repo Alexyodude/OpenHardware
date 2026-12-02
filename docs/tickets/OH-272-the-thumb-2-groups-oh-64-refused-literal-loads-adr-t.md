@@ -2,7 +2,7 @@
 id: OH-272
 title: 'The Thumb-2 groups OH-64 refused: literal loads, ADR, TBB/TBH, the exclusives,
   the system group and DSP'
-status: open
+status: in-progress
 priority: P2
 created: '2026-11-05'
 ---
