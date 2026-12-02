@@ -1349,7 +1349,23 @@ async function loadModel(layout, model) {
   }
   // `showBoard` may have run again while the mesh was in flight.
   if (!view.board || view.board.userData.board !== layout.board) return;
-  placeModel(loaded, layout);
+  // **A refusal is said on the page, not only in the console** (OH-298).
+  // Nothing awaits this function, so a throw out of `placeModel` reached
+  // only devtools: the footprint stayed and nothing said why. Only a
+  // `PlacementRefused` is caught, because only those are thrown before
+  // `placeModel` changes anything -- a failure after it has hidden the slab
+  // would make "the footprint is drawn instead" false, so it still throws.
+  try {
+    placeModel(loaded, layout);
+  } catch (error) {
+    if (!(error instanceof PlacementRefused)) throw error;
+    console.warn(`the vendor model for ${layout.board} was not placed:`, error.message);
+    view.placement = { by: "refused", reason: error.message };
+    view.renderer?.domElement?.dispatchEvent(new CustomEvent("model-refused", {
+      bubbles: true,
+      detail: { board: layout.board, file: model.file, reason: error.message },
+    }));
+  }
 }
 
 /** Scene units per model millimetre, from the pad field both sources describe.
@@ -1569,6 +1585,20 @@ function middleOf(points) {
 }
 
 /**
+ * A vendor model the page will not place, and why (OH-298).
+ *
+ * **The one kind of throw `loadModel` catches and says on the page.**
+ * `placeModel` throws it only before it has changed anything in the scene,
+ * so where it is thrown the footprint is still what is drawn.
+ */
+class PlacementRefused extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PlacementRefused";
+  }
+}
+
+/**
  * The quarter turn and the place that land a board file's pads on the
  * model's own header pads (OH-216), or an error naming the pads none does.
  *
@@ -1596,11 +1626,17 @@ function middleOf(points) {
  * nothing and whose pads are symmetric.
  *
  * Refused by name in two ways, each its own message: when no turn lands
- * every pad, and when the turn taken lands every pad but more of the pads
- * whose name the model gives a header pad land on one of ANOTHER name than
- * land on their own -- the names say the landing is wrong. One such pad is
- * not that: a traced map's silkscreen label can be the number a model
- * names a pad on no net by, as the Arduino Uno's "1" is.
+ * every pad, and when the turn taken lands every pad but the names say the
+ * landing is wrong. A pad counts as crossed only when the model has a header
+ * pad of the pad's own name and the pad lands on one of another name; a pad
+ * whose name the model never uses is neither crossed nor named. **The names
+ * refuse only when more pads are crossed than land on their namesakes**, so
+ * a tie is placed -- none of either included, which is a model whose names
+ * share nothing with its board and is set by where its pads are. Crossed
+ * pads are weighed against named ones rather than any one refusing, because
+ * a traced map's silkscreen label can be the number a model names a pad on
+ * no net by, as the Arduino Uno's "1" is: one crossed pad among many named
+ * is placed, and one crossed with none named is not.
  */
 function landOnHeaderPads(board, pads, header, scale, preferred) {
   const tried = [];
@@ -1640,7 +1676,7 @@ function landOnHeaderPads(board, pads, header, scale, preferred) {
   if (chosen.landed.length < pads.length) {
     const astray = pads.filter((pad) => !chosen.landed.some((m) => m.pad === pad))
       .map((pad) => pad.label);
-    throw new Error(
+    throw new PlacementRefused(
       `${board}: no quarter turn lands every pad of its board file on one of ` +
       `the model's header pads -- turned 0/90/180/270 degrees, ` +
       `${tried.map((one) => one.landed.length).join("/")} of ${pads.length} ` +
@@ -1649,8 +1685,12 @@ function landOnHeaderPads(board, pads, header, scale, preferred) {
   const names = new Set(header.map((row) => row[4]));
   const crossed = chosen.landed.filter((match) => names.has(match.pad.label)
                                        && match.own.name !== match.pad.label);
+  // **Strictly more, never as many** (OH-298): with `>=`, a model whose
+  // header-pad names share nothing with its board's -- none crossed, none
+  // named -- would always be refused, though it lands by its header pads and
+  // the outline's quarter only breaks ties. A tie never refuses.
   if (crossed.length > chosen.named) {
-    throw new Error(
+    throw new PlacementRefused(
       `${board}: turned ${chosen.quarter * 90} degrees, every pad of its board ` +
       `file lands on one of the model's header pads, but their names disagree: ` +
       `${crossed.length} land on a header pad of another name where the model ` +
@@ -1667,7 +1707,7 @@ function landOnHeaderPads(board, pads, header, scale, preferred) {
 function placeModel(loaded, layout) {
   const { group, extras } = loaded;
   const pcb = extras.pcb;
-  if (!pcb) throw new Error("the model does not say how thick its PCB is");
+  if (!pcb) throw new PlacementRefused("the model does not say how thick its PCB is");
 
   const width = layout.width * SCALE;
   const depth = layout.height * SCALE;
@@ -2213,7 +2253,8 @@ export function describe() {
     // the number that tells them apart, and it is what the test asserts.
     realPins: view.realPins ?? [],
     // What set the model: its own header pads, or -- a fetched mesh, which
-    // states none -- its outline (OH-216).
+    // states none -- its outline (OH-216); or `{by: "refused", reason}` where
+    // `placeModel` would not place it and the footprint stays (OH-298).
     placement: view.placement ?? null,
     // Each underside pad, and whether it found metal under the board or kept
     // only its invisible collider (OH-216). Never topside metal: `carvePins`.

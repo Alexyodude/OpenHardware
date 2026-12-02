@@ -2705,7 +2705,9 @@ export async function load(url, context, next) {
 #: MODEL's frame -- the millimetres the composer writes -- by its index in the
 #: layout, its height `y` there, with the centroid `[x, z, y]` of every
 #: triangle `carvePins` gave it and whether the page holds it to be on the
-#: underside.
+#: underside. A model the page refuses to place (OH-298) is printed instead
+#: as its `placement`, the "model-refused" events the canvas was sent, and
+#: whether the footprint's slab is still drawn, with no pads.
 PLACEMENT_PROBE = r"""
 import { register } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -2724,8 +2726,14 @@ globalThis.fetch = async (file) => {
   return { ok: true, arrayBuffer: async () => bytes.buffer.slice(
     bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
 };
-// What `mount` would have made: enough of a scene for `showBoard` to draw in.
-view.renderer = {};
+// What `mount` would have made: enough of a scene for `showBoard` to draw in,
+// and a canvas that keeps the refusals it is told of (OH-298).
+const refusals = [];
+view.renderer = { domElement: { dispatchEvent(event) {
+  if (event.type === "model-refused") {
+    refusals.push({ bubbles: event.bubbles, ...event.detail });
+  }
+} } };
 view.scene = new THREE.Scene();
 view.camera = new THREE.PerspectiveCamera();
 view.controls = { target: new THREE.Vector3(), update() {} };
@@ -2737,7 +2745,14 @@ const out = [];
 const at = new THREE.Vector3();
 for (const { layout, file } of JSON.parse(readFileSync(CASES, "utf-8"))) {
   page.showBoard(layout, null);
+  refusals.length = 0;
   await loadModel(layout, { file });
+  if (view.placement?.by === "refused") {
+    out.push({ board: layout.board, placement: view.placement,
+               refused_events: [...refusals], model: Boolean(view.model),
+               slab_visible: view.board.children[0].visible, pads: [] });
+    continue;
+  }
   const model = view.model;
   view.board.updateWorldMatrix(true, true);
   const pads = [];
@@ -2805,7 +2820,7 @@ def placed_by_the_page(directory: pathlib.Path, cases: list[dict]) -> list[dict]
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
-def one_triangle_glb(path: pathlib.Path, pcb: dict[str, float],
+def one_triangle_glb(path: pathlib.Path, pcb: dict[str, float] | None,
                      header_pads: list | None = None) -> None:
     """The narrowest file `readGlb` accepts -- one triangle, one material --
     carrying the `pcb` extra a turn is read from, and `header_pads` where
@@ -3357,12 +3372,12 @@ def test_a_model_no_turn_of_which_lands_the_pads_is_refused_by_name(tmp_path):
     far = tmp_path / "far.glb"
     one_triangle_glb(far, {"long": 20.0, "short": 10.0, "thickness": 1.6},
                      [[-4.0, 0.0, 1.0, 1.0, "A"], [4.0, 0.0, 1.0, 1.0, "B"]])
-    with pytest.raises(AssertionError) as caught:
-        placed_by_the_page(tmp_path, [{
-            "layout": named_pad_map("nowhere", 200, 100,
-                                    [("A", -4, 0), ("B", 1, 0), ("C", 0, 3)]),
-            "file": str(far)}])
-    message = str(caught.value)
+    (case,) = placed_by_the_page(tmp_path, [{
+        "layout": named_pad_map("nowhere", 200, 100,
+                                [("A", -4, 0), ("B", 1, 0), ("C", 0, 3)]),
+        "file": str(far)}])
+    assert case["placement"]["by"] == "refused", case
+    message = case["placement"]["reason"]
     assert ("nowhere: no quarter turn lands every pad of its board file on one "
             "of the model's header pads -- turned 0/90/180/270 degrees, 0/0/0/0 "
             "of 3 land, and at the best these do not: A, B, C") in message, message
@@ -3389,18 +3404,108 @@ def test_pads_that_all_land_on_pads_of_other_names_are_refused_as_names_that_dis
                      [[-3.0, 0.0, 1.0, 1.0, "A"], [-1.0, 0.0, 1.0, 1.0, "B"],
                       [1.0, 0.0, 1.0, 1.0, "C"], [3.0, 0.0, 1.0, 1.0, "D"],
                       [0.0, 1.5, 1.0, 1.0, "X"]])
-    with pytest.raises(AssertionError) as caught:
-        placed_by_the_page(tmp_path, [{
-            "layout": named_pad_map("reversed", 200, 100,
-                                    [("D", -3, 0), ("C", -1, 0), ("B", 1, 0), ("A", 3, 0),
-                                     ("W", 0, 1.5)]),
-            "file": str(row)}])
-    message = str(caught.value)
+    (case,) = placed_by_the_page(tmp_path, [{
+        "layout": named_pad_map("reversed", 200, 100,
+                                [("D", -3, 0), ("C", -1, 0), ("B", 1, 0), ("A", 3, 0),
+                                 ("W", 0, 1.5)]),
+        "file": str(row)}])
+    assert case["placement"]["by"] == "refused", case
+    message = case["placement"]["reason"]
     assert ("reversed: turned 0 degrees, every pad of its board file lands on one "
             "of the model's header pads, but their names disagree: 4 land on a "
             "header pad of another name where the model has one of their own, and "
             "0 on their namesakes") in message, message
     assert "no quarter turn lands every pad" not in message, message
+
+
+def test_a_refused_placement_keeps_the_footprint_and_tells_the_page_why(tmp_path):
+    """**OH-298: a refusal reached only the browser console.** `loadModel` is
+    not awaited, so a throw out of `placeModel` went nowhere a reader looks:
+    the footprint stayed and nothing on the page said why. Two of its three
+    refusals, each a model the page cannot place: one that does not say how
+    thick its PCB is, and one whose header pads no quarter turn lands the
+    board file's on. Each is caught, `describe().placement` says it was
+    refused and why, the canvas is sent one "model-refused" event naming the
+    board, and the footprint's slab is still drawn. The third refusal, names
+    that disagree, is the test above.
+
+    Seen red (2026-12-03), on board3d.js as OH-216 left it: the probe died on
+    the uncaught "Error: the model does not say how thick its PCB is", and
+    with that case taken out, on "nowhere: no quarter turn lands every pad".
+    """
+    thin = tmp_path / "thin.glb"
+    one_triangle_glb(thin, None)
+    far = tmp_path / "far.glb"
+    one_triangle_glb(far, {"long": 20.0, "short": 10.0, "thickness": 1.6},
+                     [[-4.0, 0.0, 1.0, 1.0, "A"], [4.0, 0.0, 1.0, 1.0, "B"]])
+    placed = placed_by_the_page(tmp_path, [
+        {"layout": named_pad_map("thin", 200, 100, [("A", -4, 0), ("B", 4, 0)]),
+         "file": str(thin)},
+        {"layout": named_pad_map("nowhere", 200, 100,
+                                 [("A", -4, 0), ("B", 1, 0), ("C", 0, 3)]),
+         "file": str(far)},
+    ])
+    causes = {"thin": "the model does not say how thick its PCB is",
+              "nowhere": "nowhere: no quarter turn lands every pad"}
+    for case in placed:
+        board = case["board"]
+        assert case["placement"]["by"] == "refused", case
+        assert causes[board] in case["placement"]["reason"], case
+        assert [(event["board"], event["bubbles"]) for event in case["refused_events"]] \
+            == [(board, True)], case
+        assert case["refused_events"][0]["reason"] == case["placement"]["reason"], case
+        assert case["refused_events"][0]["file"].endswith(".glb"), case
+        assert case["slab_visible"] is True and case["model"] is False, case
+    assert [case["board"] for case in placed] == ["thin", "nowhere"], placed
+
+
+def test_a_failure_that_is_not_a_refusal_still_throws(tmp_path):
+    """**OH-298: only a refusal is caught.** `loadModel` says a refusal on
+    the page as "the footprint is drawn instead", which is true only because
+    each refusal is thrown before `placeModel` has changed anything. Any
+    other failure may come after it has hidden the slab, so it must still
+    throw rather than be reported as a refusal. A header pad that is not a
+    row -- a bare number -- fails in `landOnHeaderPads`' destructuring, a
+    TypeError and not a `PlacementRefused`.
+
+    Seen red (2026-12-03), with `loadModel`'s `instanceof PlacementRefused`
+    test taken out: the TypeError was caught, and the probe printed a
+    placement "refused" because "number 5 is not iterable".
+    """
+    broken = tmp_path / "broken.glb"
+    one_triangle_glb(broken, {"long": 20.0, "short": 10.0, "thickness": 1.6}, [5])
+    with pytest.raises(AssertionError) as died:
+        placed_by_the_page(tmp_path, [{
+            "layout": named_pad_map("broken", 200, 100, [("A", -4, 0), ("B", 4, 0)]),
+            "file": str(broken)}])
+    assert "TypeError" in str(died.value), died.value
+    assert "PlacementRefused" not in str(died.value), died.value
+
+
+def test_a_model_whose_names_share_nothing_with_its_board_is_placed_by_its_pads(tmp_path):
+    """**OH-298, from OH-216's review: a tie of names never refuses.** A model
+    whose header pads are named P1, P2 and P3 on a board file whose pads are
+    A, B and C: no pad is crossed, for the model has no header pad of its
+    name, and none is named. Its pads land only turned a quarter, so it is
+    placed there, by its header pads, with none named.
+
+    Seen red (2026-12-03), with `crossed.length > chosen.named` made `>=`:
+    the page refused it, "names disagree: 0 land on a header pad of another
+    name ... and 0 on their namesakes".
+    """
+    strangers = tmp_path / "strangers.glb"
+    one_triangle_glb(strangers, {"long": 10.0, "short": 10.0, "thickness": 1.6},
+                     [[-2.0, 0.0, 1.0, 1.0, "P1"], [2.0, 0.0, 1.0, 1.0, "P2"],
+                      [0.0, -1.0, 1.0, 1.0, "P3"]])
+    # A quarter round, a model point (x, z) lands at (z, -x).
+    (case,) = placed_by_the_page(tmp_path, [{
+        "layout": named_pad_map("strangers", 100, 100,
+                                [("A", 0, 2), ("B", 0, -2), ("C", -1, 0)]),
+        "file": str(strangers)}])
+    placement = case["placement"]
+    got = (placement["by"], placement.get("turn"), placement.get("named"),
+           placement.get("landed"))
+    assert got == ("header pads", 90, 0, 3), placement
 
 
 #: How near a pad must land to its namesake where the board file and the
@@ -3671,7 +3776,9 @@ class El {
   addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
   setAttribute(name, value) { this.attrs[name] = value; }
   scrollIntoView() {}
-  fire(type) { for (const fn of this.listeners[type] ?? []) fn({ target: this }); }
+  fire(type, extra = {}) {
+    for (const fn of this.listeners[type] ?? []) fn({ target: this, ...extra });
+  }
 }
 const elements = {};
 const windowListeners = {};
@@ -3689,8 +3796,13 @@ globalThis.document = {
   },
 };
 elements["board-pick"] = Object.assign(new El("select"), { value: given.layout.board });
+// What `/api/board/pins` answers, where a step changes it (OH-298): `ok`
+// false is the server's refusal, and `view` is laid over the board's layout.
+let pins = {};
 globalThis.fetch = async (url) => {
-  if (url.startsWith("/api/board/pins")) return { ok: true, json: async () => given.layout };
+  if (url.startsWith("/api/board/pins")) {
+    return { ok: pins.ok ?? true, json: async () => ({ ...given.layout, ...pins.view }) };
+  }
   if (url === "/models/index.json") return { ok: true, json: async () => ({ boards: {} }) };
   if (url.startsWith("/api/board/state")) {
     fetched.push(url);
@@ -3713,7 +3825,9 @@ let circuit = null;
 let reported = {};
 const calls = [];
 globalThis.__scene = {
-  mount() {}, showBoard() {}, setLevels() {}, refreshTheme() {},
+  // `no_webgl` is a page whose renderer could not start (OH-298).
+  mount() { if (given.no_webgl) throw new Error("no WebGL here"); },
+  showBoard() {}, setLevels() {}, refreshTheme() {},
   connections: () => wires, circuit: () => circuit, parts: () => bench,
   // The drive lands after `post_delay`, and what the board then reports is
   // `landing`: a refetch made before that sees the old state.
@@ -3728,7 +3842,7 @@ await import(pathToFileURL(PANEL).href);
 await window.boardPins.reload();
 
 const all = (node, keep) => [node, ...node.children.flatMap((child) => all(child, keep))].filter(keep);
-const list = () => elements["bench-list"];
+const list = () => document.getElementById("bench-list");
 const fields = () => all(list(), (el) => el.tag === "input");
 const lines = () => all(list(), (el) => el.dataset.served !== undefined)
   .map((el) => [el.dataset.served, el.textContent]);
@@ -3743,9 +3857,11 @@ let uid = 0;
 const snapshot = () => ({
   fields: fields().map((el) => ({ owner: el.dataset.celsius, value: el.value,
                                   uid: (el.uid ??= ++uid) })),
-  lines: lines(), note: elements["bench-note"].textContent,
-  unwire: elements["bench-clear"].disabled, calls: [...calls],
+  lines: lines(), note: document.getElementById("bench-note").textContent,
+  unwire: document.getElementById("bench-clear").disabled, calls: [...calls],
   rows: list().children.length, state_fetches: fetched.length,
+  fallback: { hidden: document.getElementById("board-pins-fallback").hidden,
+              text: document.getElementById("board-pins-fallback").textContent },
 });
 for (const one of given.scenarios) {
   bench = one.bench; accept = one.accept ?? true; calls.length = 0;
@@ -3780,6 +3896,8 @@ for (const one of given.scenarios) {
     if (step.reported) reported = step.reported;
     if (step.accept !== undefined) accept = step.accept;
     if (step.state_delays) stateDelays.push(...step.state_delays);
+    if (step.pick !== undefined) elements["board-pick"].value = step.pick;
+    if (step.pins) pins = step.pins;
     if (step.do === "levels") window.boardPins.levels({ D1: "input" }, step.devices);
     if (step.do === "focus") document.activeElement = fields()[step.at ?? 0];
     if (step.do === "blur") {
@@ -3788,6 +3906,12 @@ for (const one of given.scenarios) {
       held.fire("blur");
     }
     if (step.do === "wires") elements["board-pins-canvas"].fire("wires-changed");
+    // What `loadModel` sends when `placeModel` refuses a model (OH-298).
+    if (step.do === "refused") {
+      elements["board-pins-canvas"].fire("model-refused", {
+        detail: { board: step.board ?? given.layout.board, reason: step.reason } });
+    }
+    if (step.do === "reload") await window.boardPins.reload();
     if (step.do === "type") {
       const typed = fields()[step.at ?? 0];
       typed.value = step.value;
@@ -3827,9 +3951,11 @@ PANEL_VIEW = {"address": 0x18, "powered": True, "celsius": 25.0, "pointer": 5,
               "config": 0, "resolution": 3, "ta": 0xC190}
 
 
-def run_panel(directory: pathlib.Path, scenarios: list[dict]) -> list[dict]:
+def run_panel(directory: pathlib.Path, scenarios: list[dict],
+              **page: object) -> list[dict]:
     """`board3d-panel.js` under node, once per scenario in `scenarios`; skips
-    without node."""
+    without node. `page` is written beside them: `no_webgl=True` makes the
+    renderer fail to start."""
     node = shutil.which("node")
     if node is None:
         pytest.skip("no node on PATH; the panel is the page's own JS and needs "
@@ -3841,7 +3967,8 @@ def run_panel(directory: pathlib.Path, scenarios: list[dict]) -> list[dict]:
               "pads": [{"pin": "D1", "label": "D1", "state": "input", "x": 0, "y": 0,
                         "chip_pin": "GPIO3", "modelled": True}]}
     (directory / "case.json").write_text(
-        json.dumps({"layout": layout, "scenarios": scenarios}), encoding="utf-8")
+        json.dumps({"layout": layout, "scenarios": scenarios, **page}),
+        encoding="utf-8")
     done = subprocess.run(
         [node, str(directory / "probe.mjs"), str(PANEL), str(directory / "hooks.mjs"),
          str(directory / "stub.mjs"), str(directory / "case.json")],
@@ -4134,6 +4261,52 @@ def test_a_press_that_never_ends_does_not_hold_the_bench_back(tmp_path):
         assert (one["snaps"][3]["rows"], one["snaps"][4]["rows"]) == (1, 2), (name, one["snaps"])
     fingers = got[2]["snaps"]
     assert [fingers[i]["rows"] for i in (4, 5, 6)] == [1, 1, 2], fingers
+
+
+def test_a_refused_model_is_said_under_the_canvas_until_the_next_board_is_drawn(tmp_path):
+    """**OH-298: the page says why the vendor model is not drawn.** A
+    "model-refused" from the canvas for the board on screen shows the
+    fallback paragraph with the board and the reason, and says the footprint
+    is drawn instead; the next `reload` hides it, and one naming another
+    board -- a mesh that arrived after the reader picked a different one --
+    is not shown at all. The same paragraph says why the 3D view could not
+    start where WebGL failed, and a reload must not take that back.
+
+    Seen red (2026-12-03), on board3d-panel.js as OH-161 left it: nothing
+    listened for "model-refused", so the paragraph's text stayed empty. With
+    `hideRefusal`'s `!scene` guard taken out, the reload erased the WebGL
+    failure's sentence; with the `hideRefusal()` at each of `reload`'s three
+    early exits taken out, each exit left the refusal showing beside no board.
+    """
+    reason = "XIAO-ESP32-C3-DIP: no quarter turn lands every pad"
+    got = run_panel(tmp_path, [{"bench": [], "devices": {}, "steps": [
+        {"do": "refused", "reason": reason},
+        {"do": "reload"},
+        {"do": "refused", "board": "XIAO-RP2040-DIP", "reason": "not this one"},
+    ]}])[0]["snaps"]
+    shown, reloaded, elsewhere = (snap["fallback"] for snap in got)
+    assert shown["hidden"] is False, shown
+    assert shown["text"] == ("The vendor model was not drawn: "
+                             f"{reason}. The footprint is drawn instead."), shown
+    assert reloaded == {"hidden": True, "text": ""}, reloaded
+    assert elsewhere == {"hidden": True, "text": ""}, elsewhere
+
+    # Each of `reload`'s three ways out before a board is drawn -- nothing
+    # picked, the server refusing, a board with no header pins -- takes the
+    # sentence back too: no board is drawn for it to be about.
+    exits = {"nothing picked": {"pick": ""}, "refused by the server": {"pins": {"ok": False}},
+             "no header pins": {"pins": {"view": {"present": False, "note": "none"}}}}
+    for name, change in exits.items():
+        snaps = run_panel(tmp_path, [{"bench": [], "devices": {}, "steps": [
+            {"do": "refused", "reason": reason}, {"do": "reload", **change},
+        ]}])[0]["snaps"]
+        assert snaps[0]["fallback"]["hidden"] is False, (name, snaps)
+        assert snaps[1]["fallback"] == {"hidden": True, "text": ""}, (name, snaps)
+
+    (lost,) = run_panel(tmp_path, [{"bench": [], "devices": {}, "steps": [
+        {"do": "reload"}]}], no_webgl=True)[0]["snaps"]
+    assert lost["fallback"]["hidden"] is False, lost
+    assert lost["fallback"]["text"].startswith("The 3D view could not start"), lost
 
 
 def test_the_page_hands_the_devices_of_the_state_to_the_panel():

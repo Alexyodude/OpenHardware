@@ -199,6 +199,21 @@ async function renderer() {
 }
 
 /**
+ * Take back what `model-refused` said, before another board is drawn or the
+ * panel draws none (OH-298).
+ *
+ * **Never the WebGL failure's sentence**, which `renderer` writes into the
+ * same paragraph and which stays true for the life of the page: that is the
+ * only case where `scene` is false, and before `renderer` has run (`scene`
+ * null) no refusal can have been shown.
+ */
+function hideRefusal() {
+  if (!scene) return;
+  $(FALLBACK).hidden = true;
+  $(FALLBACK).textContent = "";
+}
+
+/**
  * Numbered pins first in numeric order -- the pins a sketch drives -- then
  * everything else in natural alphabetical order, digit runs compared as
  * NUMBERS so D10 follows D9 rather than D1 (OH-145).
@@ -344,6 +359,7 @@ async function reload() {
     // handoffs. Nothing is picked, so there is nothing to ask: this is the
     // 400 handler's exact outcome without the doomed round-trip.
     layout = null;
+    hideRefusal();
     renderTable([]);
     // **The waiting sentence goes on the note line** (OH-168). The
     // caption under the canvas was removed with the geometry sentences it
@@ -365,6 +381,7 @@ async function reload() {
     // which is exactly what it looks like. The `!view.present` branch below
     // has always spoken; this is the exit that forgot to.
     layout = null;
+    hideRefusal();
     renderTable([]);
     // **The waiting sentence goes on the note line** (OH-168). The
     // caption under the canvas was removed with the geometry sentences it
@@ -382,6 +399,7 @@ async function reload() {
     // for the same reason: an empty table reads as a program that has driven
     // nothing, which is a claim about the sketch rather than about the model.
     layout = null;
+    hideRefusal();
     renderTable([]);
     $(NOTE).textContent =
       `no header pins in this board description — ${view.note}`;
@@ -391,6 +409,13 @@ async function reload() {
   }
 
   layout = view;
+  // Here and at each `layout = null` above, rather than once at the top:
+  // `layout` is what the listener checks a refusal against, so a refusal of
+  // the last board that arrives during the awaits above is shown and then
+  // taken back here, and one that arrives after this line is ignored unless
+  // it is this board's. Hidden only at the top, the first kind would stay
+  // beside a board that placed its model.
+  hideRefusal();
   renderTable(view.pads);
   renderCount();
   $(CANVAS).hidden = false;
@@ -845,6 +870,18 @@ function mountBench() {
   // A wire made by dragging happens inside the canvas and nothing else sees
   // it; `board3d.js` says so with an event rather than calling in here.
   $(CANVAS).addEventListener("wires-changed", renderBench);
+  // **A vendor model the page would not place is said here** (OH-298), and
+  // only for the board on screen: a refusal is decided after a mesh has
+  // arrived, by which time the reader may have picked another board.
+  $(CANVAS).addEventListener("model-refused", (event) => {
+    const { board, reason } = event.detail ?? {};
+    if (!layout || board !== layout.board) return;
+    const fallback = $(FALLBACK);
+    fallback.hidden = false;
+    fallback.textContent =
+      `The vendor model was not drawn: ${reason}. The footprint ` +
+      `is drawn instead.`;
+  });
   // After the click that follows the release, not before it.
   const flush = () => {
     if (pressing.size || !rebuildOwed) return;
