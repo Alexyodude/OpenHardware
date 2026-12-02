@@ -635,7 +635,16 @@ StepResult execute_rest(Cpu& cpu, uint16_t encoding, uint32_t address) {
         return StepResult::Unimplemented;
     }
 
-    // Format 16: conditional branch, 0xD000-0xDEFF. The offset counts
+    // UDF, 0xDE00-0xDEFF: permanently undefined, and refused (OH-270). It
+    // sits inside Format 16's prefix with condition 0xE, which
+    // `condition_holds` reads as "always", so without this a `udf` -- what
+    // GCC emits for `__builtin_trap` -- ran as a taken branch. Silicon takes
+    // a HardFault; stopping here names the address instead.
+    if ((encoding & 0xFF00u) == 0xDE00u) {
+        return StepResult::Unimplemented;
+    }
+
+    // Format 16: conditional branch, 0xD000-0xDDFF. The offset counts
     // halfwords, so it doubles.
     if ((encoding & 0xF000u) == 0xD000u) {
         if (condition_holds(cpu, (encoding >> 8) & 0xFu)) {
@@ -745,9 +754,8 @@ StepResult execute_v7em(Cpu& cpu, uint16_t encoding, uint16_t second,
         if (in_it && (is_it || is_cbz || is_bcond || ((is_b || is_bx) && !last_in_it))) {
             return StepResult::Unimplemented;
         }
-        // UDF, 0xDE00-0xDEFF: permanently undefined, and refused. Under
-        // Armv6-M this core still runs it as a branch on condition 0xE, which
-        // is a bug with a ticket of its own rather than a fix made here.
+        // UDF, 0xDE00-0xDEFF: permanently undefined, and refused -- here
+        // before the IT condition is asked, as under Armv6-M (OH-270).
         if ((encoding & 0xFF00u) == 0xDE00u) {
             return StepResult::Unimplemented;
         }

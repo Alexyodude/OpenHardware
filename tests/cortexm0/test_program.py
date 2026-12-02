@@ -21,6 +21,9 @@
 # Each test names the trap it guards. Every one of them is a rule where the
 # obvious implementation is silently wrong rather than obviously broken.
 
+import pytest
+
+from core.cortexm0.abi import Unimplemented
 from tests.cortexm0.conftest import PC
 
 FLASH = 0x10000000
@@ -108,6 +111,23 @@ def test_a_conditional_branch_not_taken_falls_through(cpu):
     run(cpu, 1)                                    # Z set by MOVS r0,#0
     regs = run(cpu, 2)
     assert regs.r[0] == 7
+
+
+def test_udf_is_refused_not_run_as_a_branch_on_condition_e(cpu):
+    """The trap: 0xDE00-0xDEFF sits inside the 0xD000 prefix of the
+    conditional branch, and condition 0xE reads as "always". So a decoder
+    that tests only the top nibble runs `udf #imm8` -- what GCC emits for
+    `__builtin_trap` -- as a taken branch, and a program that traps carries on
+    somewhere else. Refused, PC naming it, and nothing else moved."""
+    for encoding in (0xDE00, 0xDE7F, 0xDEFF):
+        load(cpu, [encoding], regs={0: 0x12345678})
+        before = cpu.get_regs()
+        with pytest.raises(Unimplemented):
+            cpu.step()
+        after = cpu.get_regs()
+        assert after.r[15] == PC, f"{encoding:#06x}: PC moved"
+        assert (list(after.as_list()), after.apsr) == (
+            list(before.as_list()), before.apsr), f"{encoding:#06x}: refused, but the processor moved"
 
 
 def test_bl_is_one_instruction_of_four_bytes_not_two_of_two(cpu):
