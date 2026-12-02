@@ -2,9 +2,8 @@
 id: OH-210
 title: 'The RP2350''s edges after OH-157: one half shown as both, an unchecked IMAGE_DEF,
   RESETS stored not obeyed'
-status: in-progress
-priority: P3
-owner: batch-oh-9
+status: open
+priority: P2
 created: '2026-10-08'
 touches:
 - rules/board-claims.md
@@ -45,3 +44,5 @@ Done when each is fixed with a test that fails when reverted where it is behavio
 **Note 2026-11-06:** takes back webui/boards/catalogue.py and tests/webui/test_board_catalogue.py from OH-64 (done).
 
 **Note 2026-12-03:** 2026-12-03: lends webui/boards/catalogue.py and tests/webui/test_board_catalogue.py to OH-248, which adds the ESP32 (Xtensa LX6) to CHIPS for the HUZZAH32 and ESP32-POE rows; dropped from touches until OH-248 lands. Items 4, 5 and 7 do not edit them.
+
+**Note 2026-12-03:** Skipped by the batch-oh-9 small-ticket run and raised to P2: items 4, 5 and 7 are what is left. Item 4's load check is in webui/boards/rp2350.py and item 5 needs that file and core/riscv32 (a mirrored register); OH-161 claims both, in progress. Item 7 is a remark for OH-36's holder about OH-36's own text, and OH-36 is blocked; it was not edited. Nothing was edited. Take this once OH-161 is done.
