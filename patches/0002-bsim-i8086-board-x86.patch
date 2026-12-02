@@ -1,0 +1,1025 @@
+diff --git a/share/boards/x86/board.map b/share/boards/x86/board.map
+new file mode 100644
+index 0000000..108324b
+--- /dev/null
++++ b/share/boards/x86/board.map
+@@ -0,0 +1,13 @@
++<img src="x86" width="400" height="260" border="0" usemap="#map" />
++
++<map name="map">
++<!-- #$-:Image map file created by GIMP Image Map plug-in -->
++<!-- #$-:GIMP Image Map plug-in by Maurits Rijk -->
++<!-- #$-:Please do not edit lines starting with "#$" -->
++<!-- #$VERSION:2.3 -->
++<!-- #$AUTHOR:the OpenHardware authors -->
++<area shape="rect" coords="320,15,385,60" href="I_SW_PWR" />
++<area shape="rect" coords="340,140,370,170" href="I_PB_RST" />
++<area shape="rect" coords="290,22,302,32" href="O_LD_LPWR" />
++<area shape="rect" coords="40,110,328,198" href="O_IC_CPU" />
++</map>
+diff --git a/share/boards/x86/board.svg b/share/boards/x86/board.svg
+new file mode 100644
+index 0000000..2ce5559
+--- /dev/null
++++ b/share/boards/x86/board.svg
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<svg width="400" height="260" version="1.1" viewBox="0 0 400 260" xmlns="http://www.w3.org/2000/svg">
++ <rect x="0" y="0" width="400" height="260" fill="#119124" stroke="#000000" stroke-width="1"/>
++ <g fill="#9c6b28">
++  <circle cx="12" cy="12" r="5"/>
++  <circle cx="388" cy="12" r="5"/>
++  <circle cx="12" cy="248" r="5"/>
++  <circle cx="388" cy="248" r="5"/>
++ </g>
++ <text x="40" y="45" fill="#ffffff" font-family="sans-serif" font-size="28" font-weight="bold">x86</text>
++ <text x="40" y="70" fill="#ffffff" font-family="sans-serif" font-size="12">8086, minimum mode</text>
++ <rect x="320" y="15" width="65" height="45" fill="#333333" stroke="#000000"/>
++ <rect x="328" y="25" width="24" height="25" fill="#cccccc"/>
++ <text x="322" y="75" fill="#ffffff" font-family="sans-serif" font-size="11">POWER</text>
++ <rect x="288" y="20" width="16" height="14" fill="#202020"/>
++ <rect x="340" y="140" width="30" height="30" fill="#606060" stroke="#000000"/>
++ <circle cx="355" cy="155" r="10" fill="#202020"/>
++ <text x="336" y="186" fill="#ffffff" font-family="sans-serif" font-size="11">RESET</text>
++ <rect x="38" y="108" width="292" height="92" fill="none" stroke="#ffffff" stroke-width="1"/>
++</svg>
+diff --git a/src/boards/board_x86.cc b/src/boards/board_x86.cc
+new file mode 100644
+index 0000000..cc2ad6e
+--- /dev/null
++++ b/src/boards/board_x86.cc
+@@ -0,0 +1,262 @@
++/* ########################################################################
++
++   PICSimLab - Programmable IC Simulator Laboratory
++
++   ########################################################################
++
++   Copyright (c) : 2026  the OpenHardware authors
++
++   This program is free software; you can redistribute it and/or modify
++   it under the terms of the GNU General Public License as published by
++   the Free Software Foundation; either version 2, or (at your option)
++   any later version.
++
++   This program is distributed in the hope that it will be useful,
++   but WITHOUT ANY WARRANTY; without even the implied warranty of
++   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++   GNU General Public License for more details.
++
++   You should have received a copy of the GNU General Public License
++   along with this program; if not, write to the Free Software
++   Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++
++   ######################################################################## */
++
++// include files
++
++#include "board_x86.h"
++#include "../lib/picsimlab.h"
++
++/* ids of inputs of input map*/
++enum {
++    I_PWR,  // Power switch
++    I_RST,  // Reset button
++};
++
++/* ids of outputs of output map*/
++enum {
++    O_LPWR,  // Power LED
++    O_CPU    // the 8086
++};
++
++// return the input ids numbers of names used in input map
++
++unsigned short cboard_x86::GetInputId(char* name) {
++    if (strcmp(name, "SW_PWR") == 0)
++        return I_PWR;
++    if (strcmp(name, "PB_RST") == 0)
++        return I_RST;
++
++    printf("Error input '%s' don't have a valid id! \n", name);
++    return INVALID_ID;
++}
++
++// return the output ids numbers of names used in output map
++
++unsigned short cboard_x86::GetOutputId(char* name) {
++    if (strcmp(name, "IC_CPU") == 0)
++        return O_CPU;
++    if (strcmp(name, "LD_LPWR") == 0)
++        return O_LPWR;
++
++    printf("Error output '%s' don't have a valid id! \n", name);
++    return INVALID_ID;
++}
++
++// Constructor called once on board creation
++
++cboard_x86::cboard_x86(void) {
++    Proc = "8086";  // default processor if none defined in preferences
++    ReadMaps();     // Read input and output board maps
++    micbmp = -1;    // the IC picture is loaded in MInit
++}
++
++// Destructor called once on board destruction
++
++cboard_x86::~cboard_x86(void) {
++    if (micbmp >= 0)
++        PICSimLab.CanvasCmd({.cmd = CC_FREEBITMAP, .FreeBitmap{micbmp}});
++    micbmp = -1;
++}
++
++// Reset board status
++
++void cboard_x86::Reset(void) {
++    MReset(1);
++}
++
++// Called to save board preferences in configuration file
++
++void cboard_x86::WritePreferences(void) {
++    // write selected processor of board_x86 to preferences
++    PICSimLab.SavePrefs("x86_proc", Proc);
++    // write processor clock to preferences
++    PICSimLab.SavePrefs("x86_clock", FloatStrFormat("%2.1f", PICSimLab.GetClock()));
++}
++
++// Called whe configuration file load  preferences
++
++void cboard_x86::ReadPreferences(char* name, char* value) {
++    // read processor of preferences
++    if (!strcmp(name, "x86_proc")) {
++        Proc = value;
++    }
++    // read processor clock
++    if (!strcmp(name, "x86_clock")) {
++        PICSimLab.SetClock(atof(value));
++    }
++}
++
++// Event on the board
++
++void cboard_x86::EvKeyPress(unsigned int key, unsigned int mask) {}
++
++// Event on the board
++
++void cboard_x86::EvKeyRelease(unsigned int key, unsigned int mask) {}
++
++// Event on the board
++
++void cboard_x86::EvMouseButtonPress(unsigned int button, unsigned int x, unsigned int y, unsigned int state) {
++    int i;
++
++    // search for the input area which owner the event
++    for (i = 0; i < inputc; i++) {
++        if (((input[i].x1 <= x) && (input[i].x2 >= x)) && ((input[i].y1 <= y) && (input[i].y2 >= y))) {
++            switch (input[i].id) {
++                // if event is over I_PWR area then toggle board on/off
++                case I_PWR:
++                    PICSimLab.SetMcuPwr(!PICSimLab.GetMcuPwr());
++                    output_ids[O_LPWR]->update = 1;
++                    break;
++                // if event is over I_RST area then reset the processor
++                case I_RST:
++                    Reset();
++                    break;
++            }
++        }
++    }
++}
++
++// Event on the board
++
++void cboard_x86::EvMouseButtonRelease(unsigned int button, unsigned int x, unsigned int y, unsigned int state) {}
++
++// Called ever 100ms to draw board
++// This is the critical code for simulator running speed
++
++void cboard_x86::Draw(void) {
++    int i;
++    Rect_t rec;
++    unsigned int w, h;
++    int update = 0;  // verifiy if updated is needed
++
++    // board_x86 draw
++    for (i = 0; i < outputc; i++)  // run over all outputs
++    {
++        if (output[i].update)  // only if need update
++        {
++            output[i].update = 0;
++
++            if (!update) {
++                PICSimLab.CanvasCmd({.cmd = CC_INIT, .Init{Scale, Scale, 0}});
++                PICSimLab.CanvasCmd({.cmd = CC_SETFONTWEIGHT, .SetFontWeight{CC_FONTWEIGHT_BOLD}});
++            }
++            update++;  // set to update buffer
++
++            if (!output[i].r)  // if output shape is a rectangle
++            {
++                PICSimLab.CanvasCmd({.cmd = CC_SETFGCOLOR, .SetFgColor{0, 0, 0}});  // black
++
++                switch (output[i].id)  // search for color of output
++                {
++                    case O_LPWR:  // Red using mcupwr value
++                        PICSimLab.CanvasCmd(
++                            {.cmd = CC_SETCOLOR, .SetColor{(unsigned int)(200 * PICSimLab.GetMcuPwr() + 55), 0, 0}});
++                        PICSimLab.CanvasCmd({.cmd = CC_RECTANGLE,
++                                             .Rectangle{1, output[i].x1, output[i].y1, output[i].x2 - output[i].x1,
++                                                        output[i].y2 - output[i].y1}});
++                        break;
++                    case O_CPU:
++                        if (micbmp < 0)
++                            break;
++                        PICSimLab.CanvasCmd({.cmd = CC_SETFONTSIZE, .SetFontSize{12}});
++
++                        PICSimLab.CanvasCmd({.cmd = CC_GETBITMAPSIZE, .GetBitmapSize{micbmp, &w, &h}});
++                        PICSimLab.CanvasCmd({.cmd = CC_CHANGESCALE, .ChangeScale{1.0, 1.0}});
++                        PICSimLab.CanvasCmd(
++                            {.cmd = CC_PUTBITMAP, .PutBitmap{micbmp, output[i].x1 * Scale, output[i].y1 * Scale}});
++                        PICSimLab.CanvasCmd({.cmd = CC_CHANGESCALE, .ChangeScale{Scale, Scale}});
++                        PICSimLab.CanvasCmd({.cmd = CC_SETFGCOLOR, .SetFgColor{230, 230, 230}});
++
++                        rec.x = output[i].x1;
++                        rec.y = output[i].y1;
++                        rec.width = w / Scale;
++                        rec.height = h / Scale;
++                        PICSimLab.CanvasCmd(
++                            {.cmd = CC_TEXTONRECT,
++                             .TextOnRect{Proc.c_str(), rec, CC_ALIGN_CENTER | CC_ALIGN_CENTER_VERTICAL}});
++                        break;
++                }
++            }
++        }
++    }
++
++    // end draw
++    if (update) {
++        PICSimLab.CanvasCmd({.cmd = CC_END});
++    }
++}
++
++// No pin changes, so none of the pin or oscilloscope bookkeeping of the other
++// boards: just the steps of one 100ms frame.
++void cboard_x86::Run_CPU(void) {
++    if ((cpu == nullptr) || !PICSimLab.GetMcuPwr())
++        return;
++
++    const long int NSTEP = PICSimLab.GetNSTEP();  // number of steps in 100ms
++
++    for (long int i = 0; i < NSTEP; i++) {
++        MStep();
++        InstCounterInc();
++    }
++}
++
++int cboard_x86::LoadIC(void) {
++    return PICSimLab.CanvasCmd(
++        {.cmd = CC_LOADIMAGE, .LoadImage{(PICSimLab.GetSharePath() + "boards/Common/ic40.svg").c_str(), Scale, 1, 0}});
++}
++
++int cboard_x86::MInit(const char* processor, const char* fname, float freq) {
++    int ret = bsim_i8086::MInit(processor, fname, freq);
++
++    if ((ret == -1) && strcmp(processor, "8086")) {
++        PICSimLab.RegisterError("PICSimLab", "Unknown processor " + std::string(processor) + "! Loading Default.");
++        Proc = "8086";
++        ret = bsim_i8086::MInit("8086", fname, freq);
++    }
++
++    int bmp = LoadIC();
++
++    if (micbmp >= 0)
++        PICSimLab.CanvasCmd({.cmd = CC_FREEBITMAP, .FreeBitmap{micbmp}});
++    micbmp = bmp;
++
++    return ret;
++}
++
++void cboard_x86::SetScale(double scale) {
++    if (Scale == scale)
++        return;
++
++    Scale = scale;
++
++    int bmp = LoadIC();
++
++    if (micbmp >= 0)
++        PICSimLab.CanvasCmd({.cmd = CC_FREEBITMAP, .FreeBitmap{micbmp}});
++    micbmp = bmp;
++}
++
++// Register the board in PICSimLab
++board_init(BOARD_x86_Name, cboard_x86);
+diff --git a/src/boards/board_x86.h b/src/boards/board_x86.h
+new file mode 100644
+index 0000000..c1aadec
+--- /dev/null
++++ b/src/boards/board_x86.h
+@@ -0,0 +1,75 @@
++/* ########################################################################
++
++   PICSimLab - Programmable IC Simulator Laboratory
++
++   ########################################################################
++
++   Copyright (c) : 2026  the OpenHardware authors
++
++   This program is free software; you can redistribute it and/or modify
++   it under the terms of the GNU General Public License as published by
++   the Free Software Foundation; either version 2, or (at your option)
++   any later version.
++
++   This program is distributed in the hope that it will be useful,
++   but WITHOUT ANY WARRANTY; without even the implied warranty of
++   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++   GNU General Public License for more details.
++
++   You should have received a copy of the GNU General Public License
++   along with this program; if not, write to the Free Software
++   Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++
++   ######################################################################## */
++
++#ifndef BOARD_x86_H
++#define BOARD_x86_H
++
++#include "../sim_backend/bsim_i8086.h"
++
++#define BOARD_x86_Name "x86"
++
++// An 8086 on a plain board: power switch, reset button, power LED and the IC.
++class cboard_x86 : public bsim_i8086 {
++private:
++    int micbmp;
++    int LoadIC(void);  // boards/Common/ic40.svg at the current scale
++
++public:
++    void SetScale(double scale) override;
++    // Return the board name
++    std::string GetName(void) override { return BOARD_x86_Name; };
++    std::string GetAboutInfo(void) override {
++        return "OpenHardware \n x86-16 core: libi8086";
++    };
++    // Constructor called once on board creation
++    cboard_x86(void);
++    // Destructor called once on board destruction
++    ~cboard_x86(void);
++    // Called ever 100ms to draw board
++    void Draw(void) override;
++    void Run_CPU(void) override;
++    int MInit(const char* processor, const char* fname, float freq) override;
++    // Return a list of board supported microcontrollers
++    std::string GetSupportedDevices(void) override { return "8086,"; };
++    // Reset board status
++    void Reset(void) override;
++    // Event on the board
++    void EvMouseButtonPress(unsigned int button, unsigned int x, unsigned int y, unsigned int state) override;
++    // Event on the board
++    void EvMouseButtonRelease(unsigned int button, unsigned int x, unsigned int y, unsigned int state) override;
++    // Event on the board
++    void EvKeyPress(unsigned int key, unsigned int mask) override;
++    // Event on the board
++    void EvKeyRelease(unsigned int key, unsigned int mask) override;
++    // Called to save board preferences in configuration file
++    void WritePreferences(void) override;
++    // Called whe configuration file load  preferences
++    void ReadPreferences(char* name, char* value) override;
++    // return the input ids numbers of names used in input map
++    unsigned short GetInputId(char* name) override;
++    // return the output ids numbers of names used in output map
++    unsigned short GetOutputId(char* name) override;
++};
++
++#endif /* BOARD_x86_H */
+diff --git a/src/sim_backend/bsim_i8086.cc b/src/sim_backend/bsim_i8086.cc
+new file mode 100644
+index 0000000..8bf77da
+--- /dev/null
++++ b/src/sim_backend/bsim_i8086.cc
+@@ -0,0 +1,521 @@
++/* ########################################################################
++
++   PICSimLab - Programmable IC Simulator Laboratory
++
++   ########################################################################
++
++   Copyright (c) : 2026  the OpenHardware authors
++
++   This program is free software; you can redistribute it and/or modify
++   it under the terms of the GNU General Public License as published by
++   the Free Software Foundation; either version 2, or (at your option)
++   any later version.
++
++   This program is distributed in the hope that it will be useful,
++   but WITHOUT ANY WARRANTY; without even the implied warranty of
++   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++   GNU General Public License for more details.
++
++   You should have received a copy of the GNU General Public License
++   along with this program; if not, write to the Free Software
++   Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++
++   ######################################################################## */
++
++// Backend for the x86-16 core of OpenHardware (libi8086).
++//
++// The core is not linked, it is loaded: libi8086 is a separate, separately
++// licensed program-level component, opened with dlopen (LoadLibrary on
++// Windows) the way bsim_qemu opens QEMU. No makefile change is needed.
++
++#ifndef _WIN_
++#include <dlfcn.h>
++#else
++#include <windows.h>
++#endif
++#include <stdint.h>
++#include <stdio.h>
++
++#include "../lib/picsimlab.h"
++#include "bsim_i8086.h"
++
++// Value of I8086_ABI_VERSION in OpenHardware's core/i8086/abi.h, which cannot
++// be included here. A library reporting any other version is refused.
++#define I8086_ABI_VERSION 10
++
++// Layout of I8086Registers in core/i8086/abi.h, field for field.
++typedef struct {
++    uint16_t ax, bx, cx, dx;
++    uint16_t si, di, bp, sp;
++    uint16_t cs, ds, es, ss;
++    uint16_t ip;
++    uint16_t flags;
++} i8086_regs_t;
++
++// The library's entry points, resolved once and never unloaded.
++static struct {
++    int (*i8086_abi_version)(void);
++    I8086Cpu* (*i8086_new)(void);
++    void (*i8086_free)(I8086Cpu* cpu);
++    void (*i8086_reset)(I8086Cpu* cpu);
++    void (*i8086_get_regs)(const I8086Cpu* cpu, i8086_regs_t* out);
++    int (*i8086_step)(I8086Cpu* cpu);
++    void (*i8086_write_block)(I8086Cpu* cpu, uint32_t address, const uint8_t* data, uint32_t length);
++    void (*i8086_read_block)(const I8086Cpu* cpu, uint32_t address, uint8_t* out, uint32_t length);
++    void (*i8086_clear_memory)(I8086Cpu* cpu);
++} lib;
++
++static int lib_loaded = 0;
++
++// Returns 1 when the library is loaded; else 0 with `err` naming what failed.
++static int load_i8086_lib(std::string& err) {
++    if (lib_loaded)
++        return 1;
++
++#ifndef _WIN_  // LINUX
++    std::string fullpath = PICSimLab.GetLibPath() + "i8086/libi8086.so";
++
++    void* handle = dlopen((const char*)fullpath.c_str(), RTLD_NOW);
++    if (handle == nullptr) {
++        const char* why = dlerror();
++        err = "Error loading " + fullpath + ": " + std::string(why ? why : "unknown error");
++        return 0;
++    }
++
++#define GET_SYMBOL_AND_CHECK(X)                                     \
++    *((void**)(&lib.X)) = dlsym(handle, #X);                        \
++    if (nullptr == lib.X) {                                         \
++        err = "Error loading " + fullpath + ": lost symbol " + #X; \
++        return 0;                                                   \
++    }
++#else  // WINDOWS
++    char expath[512];
++    char dpath[512];
++    PICSimLab.SystemCmd(PSC_GETEXECUTABLEPATH, NULL, expath);
++    PICSimLab.SystemCmd(PSC_DIRNAME, expath, dpath);
++    std::string fullpath = std::string(dpath) + "/lib/i8086/i8086.dll";
++
++    HMODULE handle = LoadLibraryA((const char*)fullpath.c_str());
++    if (handle == NULL) {
++        char code[32];
++        snprintf(code, sizeof(code), "0x%lX", GetLastError());
++        err = "Error [" + std::string(code) + "] loading " + fullpath;
++        return 0;
++    }
++
++#define GET_SYMBOL_AND_CHECK(X)                                     \
++    *((void**)(&lib.X)) = (void*)GetProcAddress(handle, #X);        \
++    if (nullptr == lib.X) {                                         \
++        err = "Error loading " + fullpath + ": lost symbol " + #X; \
++        return 0;                                                   \
++    }
++#endif
++    GET_SYMBOL_AND_CHECK(i8086_abi_version);
++    GET_SYMBOL_AND_CHECK(i8086_new);
++    GET_SYMBOL_AND_CHECK(i8086_free);
++    GET_SYMBOL_AND_CHECK(i8086_reset);
++    GET_SYMBOL_AND_CHECK(i8086_get_regs);
++    GET_SYMBOL_AND_CHECK(i8086_step);
++    GET_SYMBOL_AND_CHECK(i8086_write_block);
++    GET_SYMBOL_AND_CHECK(i8086_read_block);
++    GET_SYMBOL_AND_CHECK(i8086_clear_memory);
++#undef GET_SYMBOL_AND_CHECK
++
++    int found = lib.i8086_abi_version();
++    if (found != I8086_ABI_VERSION) {
++        err = fullpath + " has ABI version " + std::to_string(found) + ", expected " +
++              std::to_string(I8086_ABI_VERSION);
++        return 0;
++    }
++
++    lib_loaded = 1;
++    return 1;
++}
++
++// Intel 8086 datasheet, minimum mode.
++static const char pinnames[I8086_PIN_COUNT][10] = {
++    "GND",  "AD14", "AD13", "AD12", "AD11",   "AD10",   "AD9",    "AD8",    "AD7",    "AD6",
++    "AD5",  "AD4",  "AD3",  "AD2",  "AD1",    "AD0",    "NMI",    "INTR",   "CLK",    "GND",
++    "RESET", "READY", "TEST", "INTA", "ALE",  "DEN",    "DT/R",   "M/IO",   "WR",     "HLDA",
++    "HOLD", "RD",   "MN/MX", "BHE/S7", "A19/S6", "A18/S5", "A17/S4", "A16/S3", "AD15", "VCC"};
++
++static unsigned char I8086_NOPORT = 0xFF;
++
++bsim_i8086::bsim_i8086(void) {
++    cpu = nullptr;
++    halted = 0;
++    freq = 0;
++    vcc = 5.0;
++    dirty = 0;
++    memset(mem, 0, sizeof(mem));
++    memset(pins, 0, sizeof(pins));
++    pins_reset();
++}
++
++void bsim_i8086::MSetSerial(const char* port) {}
++
++int bsim_i8086::MInit(const char* processor, const char* fname, float freq_) {
++    if (strcmp(processor, "8086"))
++        return -1;
++
++    MEnd();
++
++    std::string err;
++    if (!load_i8086_lib(err)) {
++        PICSimLab.RegisterError("x86", err);
++        return -1;
++    }
++
++    cpu = lib.i8086_new();
++    if (cpu == nullptr) {
++        PICSimLab.RegisterError("x86", "i8086_new failed");
++        return -1;
++    }
++
++    freq = freq_;
++    lib.i8086_clear_memory(cpu);
++    int ret = load_hex(fname);
++    lib.i8086_reset(cpu);
++    halted = 0;
++    pins_reset();
++    dirty = 1;
++
++    return ret;
++}
++
++void bsim_i8086::MEnd(void) {
++    if (cpu != nullptr) {
++        lib.i8086_free(cpu);
++        cpu = nullptr;
++    }
++    memset(mem, 0, sizeof(mem));
++    dirty = 0;
++}
++
++int bsim_i8086::MGetArchitecture(void) {
++    return ARCH_X86;
++}
++
++void bsim_i8086::MEraseFlash(void) {
++    if (cpu == nullptr)
++        return;
++    lib.i8086_clear_memory(cpu);
++    dirty = 1;
++}
++
++void bsim_i8086::MSetFreq(float freq_) {
++    freq = freq_;
++    TimerUpdateFrequency(freq);
++}
++
++float bsim_i8086::MGetFreq(void) {
++    return freq;
++}
++
++void bsim_i8086::MSetVCC(float vcc_) {
++    vcc = vcc_;
++}
++
++float bsim_i8086::MGetVCC(void) {
++    return vcc;
++}
++
++// No cycle claim is made: one instruction per tick of the set clock.
++float bsim_i8086::MGetInstClockFreq(void) {
++    return freq;
++}
++
++int bsim_i8086::CpuInitialized(void) {
++    return 1;
++}
++
++void bsim_i8086::DebugLoop(void) {}
++
++int bsim_i8086::DebugInit(int dtyppe) {
++    return 0;  // no debugger is offered
++}
++
++int bsim_i8086::MGetPinCount(void) {
++    return I8086_PIN_COUNT;
++}
++
++std::string bsim_i8086::MGetPinName(int pin) {
++    std::string pinname = "error";
++
++    if ((pin > 0) && (pin <= MGetPinCount()))
++        pinname = pinnames[pin - 1];
++
++    return pinname;
++}
++
++// No bus is driven: every pin is a static input, VCC high and GND low.
++void bsim_i8086::pins_reset(void) {
++    for (int p = 0; p < MGetPinCount(); p++) {
++        pins[p].port = &I8086_NOPORT;
++        pins[p].pord = -1;
++        pins[p].avalue = 0;
++        pins[p].lvalue = 0;
++        pins[p].value = 0;
++        pins[p].ptype = PT_DIGITAL;
++        pins[p].dir = PD_IN;
++        pins[p].ovalue = 0;
++        pins[p].oavalue = 55;
++    }
++    pins[40 - 1].value = 1;  // VCC
++}
++
++void bsim_i8086::MSetPin(int pin, unsigned char value) {
++    if ((pin > 0) && (pin <= MGetPinCount()))
++        pins[pin - 1].value = value;
++}
++
++void bsim_i8086::MSetPinDOV(int pin, unsigned char ovalue) {
++    if ((pin > 0) && (pin <= MGetPinCount()))
++        pins[pin - 1].ovalue = ovalue;
++}
++
++void bsim_i8086::MSetPinOAV(int pin, float value) {
++    if ((pin > 0) && (pin <= MGetPinCount()))
++        pins[pin - 1].oavalue = value;
++}
++
++void bsim_i8086::MSetAPin(int pin, float value) {
++    if ((pin > 0) && (pin <= MGetPinCount()))
++        pins[pin - 1].avalue = value;
++}
++
++unsigned char bsim_i8086::MGetPin(int pin) {
++    if ((pin > 0) && (pin <= MGetPinCount()))
++        return pins[pin - 1].value;
++    return 0;
++}
++
++const picpin* bsim_i8086::MGetPinsValues(void) {
++    return pins;
++}
++
++float* bsim_i8086::MGetPinOAVPtr(int pin) {
++    return &pins[pin - 1].oavalue;
++}
++
++// Registers only (CS=FFFF IP=0). Memory is RAM and survives a reset, as on
++// silicon.
++int bsim_i8086::MReset(int flags) {
++    if (cpu == nullptr)
++        return 0;
++    lib.i8086_reset(cpu);
++    halted = 0;
++    dirty = 1;
++    return 0;
++}
++
++int bsim_i8086::MGetResetPin(void) {
++    return 21;
++}
++
++int bsim_i8086::MGetIOUpdated(void) {
++    return ioupdated;
++}
++
++void bsim_i8086::MClearIOUpdated(void) {
++    ioupdated = 0;
++}
++
++void bsim_i8086::MStep(void) {
++    if ((cpu == nullptr) || halted)
++        return;
++
++    int r = lib.i8086_step(cpu);
++    dirty = 1;
++
++    if (r == 2) {  // HLT: the program has finished
++        halted = 1;
++    } else if (r == 1) {  // a hole in the emulator; IP is left on it
++        i8086_regs_t regs;
++        lib.i8086_get_regs(cpu, &regs);
++        printf("PICSimLab x86: unimplemented opcode at %04X:%04X, CPU halted\n", regs.cs, regs.ip);
++        halted = 1;
++    }
++}
++
++void bsim_i8086::MStepResume(void) {}
++
++void bsim_i8086::mirror_refresh(void) {
++    if (dirty && (cpu != nullptr)) {
++        lib.i8086_read_block(cpu, 0, mem, I8086_MEM_SIZE);
++    }
++    dirty = 0;
++}
++
++unsigned char* bsim_i8086::DBGGetRAM_p(void) {
++    mirror_refresh();
++    return mem;
++}
++
++unsigned char* bsim_i8086::DBGGetROM_p(void) {
++    mirror_refresh();
++    return mem + I8086_ROM_BASE;
++}
++
++// Intel HEX -------------------------------------------------------------------
++
++static int hex_byte(const char* s, unsigned char* out) {
++    unsigned int v = 0;
++    for (int i = 0; i < 2; i++) {
++        char c = s[i];
++        v <<= 4;
++        if ((c >= '0') && (c <= '9'))
++            v |= c - '0';
++        else if ((c >= 'A') && (c <= 'F'))
++            v |= c - 'A' + 10;
++        else if ((c >= 'a') && (c <= 'f'))
++            v |= c - 'a' + 10;
++        else
++            return 0;
++    }
++    *out = (unsigned char)v;
++    return 1;
++}
++
++// Records 00, 01, 02 (extended segment) and 04 (extended linear). 03 and 05
++// (start address) are ignored: an 8086 always starts at FFFF:0000, so an
++// image carries its own far jump at physical FFFF0. Addresses wrap at 20 bits.
++int bsim_i8086::load_hex(const char* fname) {
++    if ((fname == NULL) || (fname[0] == 0))
++        return HEX_NFOUND;
++
++    FILE* fin = fopen_UTF8(fname, "r");
++    if (fin == NULL)
++        return HEX_NFOUND;
++
++    char line[1024];
++    unsigned char rec[512];
++    unsigned int base = 0;
++    int ret = 0;
++    int done = 0;
++
++    while (!done && fgets(line, sizeof(line), fin)) {
++        size_t len = strlen(line);
++        while (len && ((line[len - 1] == '\n') || (line[len - 1] == '\r') || (line[len - 1] == ' ') ||
++                       (line[len - 1] == '\t'))) {
++            line[--len] = 0;
++        }
++        if (len == 0)
++            continue;
++
++        if ((line[0] != ':') || (len < 11) || (((len - 1) & 1) != 0)) {
++            ret = HEX_CHKSUM;
++            break;
++        }
++
++        unsigned int n = (len - 1) / 2;
++        unsigned char sum = 0;
++        for (unsigned int i = 0; i < n; i++) {
++            if (!hex_byte(line + 1 + 2 * i, &rec[i])) {
++                ret = HEX_CHKSUM;
++                break;
++            }
++            sum += rec[i];
++        }
++        if (ret)
++            break;
++
++        unsigned int count = rec[0];
++        if ((n != count + 5) || (sum != 0)) {
++            ret = HEX_CHKSUM;
++            break;
++        }
++
++        unsigned int offset = (rec[1] << 8) | rec[2];
++        const unsigned char* data = rec + 4;
++
++        switch (rec[3]) {
++            case 0x00: {
++                unsigned int addr = (base + offset) & (I8086_MEM_SIZE - 1);
++                unsigned int first = count;
++                if (addr + count > I8086_MEM_SIZE)
++                    first = I8086_MEM_SIZE - addr;
++                lib.i8086_write_block(cpu, addr, data, first);
++                if (first < count)
++                    lib.i8086_write_block(cpu, 0, data + first, count - first);
++            } break;
++            case 0x01:
++                done = 1;
++                break;
++            case 0x02:
++                if (count != 2) {
++                    ret = HEX_CHKSUM;
++                    break;
++                }
++                base = ((data[0] << 8) | data[1]) << 4;
++                break;
++            case 0x04:
++                if (count != 2) {
++                    ret = HEX_CHKSUM;
++                    break;
++                }
++                base = ((data[0] << 8) | data[1]) << 16;
++                break;
++            case 0x03:
++            case 0x05:
++                break;
++            default:
++                ret = HEX_CHKSUM;
++                break;
++        }
++        if (ret)
++            break;
++    }
++
++    fclose(fin);
++    return ret;
++}
++
++static void hex_record(FILE* fout, unsigned int count, unsigned int offset, unsigned int type,
++                       const unsigned char* data) {
++    unsigned char sum = count + (offset >> 8) + (offset & 0xFF) + type;
++    fprintf(fout, ":%02X%04X%02X", count, offset & 0xFFFF, type);
++    for (unsigned int i = 0; i < count; i++) {
++        fprintf(fout, "%02X", data[i]);
++        sum += data[i];
++    }
++    fprintf(fout, "%02X\n", (unsigned char)(0x100 - sum) & 0xFF);
++}
++
++// Every 16-byte line of the 1 MB that is not all zero, with a type 04 record
++// at each 64K boundary crossed. Round-trips through load_hex, because MInit
++// zeroes memory before loading.
++int bsim_i8086::MDumpMemory(const char* fname) {
++    if (cpu == nullptr)
++        return 1;
++
++    FILE* fout = fopen_UTF8(fname, "w");
++    if (fout == NULL)
++        return 1;
++
++    mirror_refresh();
++
++    unsigned int upper = 0;
++    for (unsigned int a = 0; a < I8086_MEM_SIZE; a += 16) {
++        int used = 0;
++        for (int i = 0; i < 16; i++) {
++            if (mem[a + i]) {
++                used = 1;
++                break;
++            }
++        }
++        if (!used)
++            continue;
++
++        if ((a >> 16) != upper) {
++            upper = a >> 16;
++            unsigned char ext[2] = {(unsigned char)(upper >> 8), (unsigned char)(upper & 0xFF)};
++            hex_record(fout, 2, 0, 0x04, ext);
++        }
++        hex_record(fout, 16, a & 0xFFFF, 0x00, mem + a);
++    }
++    hex_record(fout, 0, 0, 0x01, NULL);
++
++    fclose(fout);
++    return 0;
++}
+diff --git a/src/sim_backend/bsim_i8086.h b/src/sim_backend/bsim_i8086.h
+new file mode 100644
+index 0000000..a0a49ca
+--- /dev/null
++++ b/src/sim_backend/bsim_i8086.h
+@@ -0,0 +1,98 @@
++/* ########################################################################
++
++   PICSimLab - Programmable IC Simulator Laboratory
++
++   ########################################################################
++
++   Copyright (c) : 2026  the OpenHardware authors
++
++   This program is free software; you can redistribute it and/or modify
++   it under the terms of the GNU General Public License as published by
++   the Free Software Foundation; either version 2, or (at your option)
++   any later version.
++
++   This program is distributed in the hope that it will be useful,
++   but WITHOUT ANY WARRANTY; without even the implied warranty of
++   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++   GNU General Public License for more details.
++
++   You should have received a copy of the GNU General Public License
++   along with this program; if not, write to the Free Software
++   Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++
++   ######################################################################## */
++
++#ifndef BSIM_I8086_H
++#define BSIM_I8086_H
++
++#include "../lib/board.h"
++
++// Opaque handle of the i8086 core (libi8086). The library is loaded at run
++// time, never linked, so nothing of its own headers is included here.
++struct I8086Cpu;
++
++#define I8086_MEM_SIZE 0x100000  // the whole 20-bit address space
++#define I8086_ROM_BASE 0xF0000   // the boot window: the top 64K
++#define I8086_ROM_SIZE 0x10000
++#define I8086_PIN_COUNT 40
++
++class bsim_i8086 : virtual public board {
++public:
++    bsim_i8086(void);
++    int DebugInit(int dtyppe) override;
++    std::string GetDebugName(void) override { return ""; };
++    void DebugLoop(void) override;
++    int CpuInitialized(void) override;
++    void MSetSerial(const char* port) override;
++    int MInit(const char* processor, const char* fname, float freq) override;
++    void MEnd(void) override;
++    int MGetArchitecture(void) override;
++    std ::string GetSimBackends(void) override { return "i8086,"; };
++    std ::string GetDebuggers(void) override { return ""; };
++    int MDumpMemory(const char* fname) override;
++    void MEraseFlash(void) override;
++    void MSetFreq(float freq) override;
++    float MGetFreq(void) override;
++    void MSetVCC(float vcc) override;
++    float MGetVCC(void) override;
++    float MGetInstClockFreq(void) override;
++    int MGetPinCount(void) override;
++    std::string MGetPinName(int pin) override;
++    void MSetPin(int pin, unsigned char value) override;
++    void MSetPinDOV(int pin, unsigned char ovalue) override;
++    void MSetPinOAV(int pin, float value) override;
++    void MSetAPin(int pin, float value) override;
++    unsigned char MGetPin(int pin) override;
++    const picpin* MGetPinsValues(void) override;
++    float* MGetPinOAVPtr(int pin) override;
++    void MStep(void) override;
++    void MStepResume(void) override;
++    int MReset(int flags) override;
++    int MGetResetPin(void) override;
++    int MGetIOUpdated(void) override;
++    void MClearIOUpdated(void) override;
++
++    // Debug memory view (rcontrol dumpr/dumpf). The core's memory is behind
++    // its ABI, so these return a mirror refreshed with one bulk read whenever
++    // the core may have changed it.
++    unsigned char* DBGGetRAM_p(void) override;
++    unsigned char* DBGGetROM_p(void) override;
++    unsigned int DBGGetRAMSize(void) override { return I8086_MEM_SIZE; };
++    unsigned int DBGGetROMSize(void) override { return I8086_ROM_SIZE; };
++
++protected:
++    void pins_reset(void);
++    picpin pins[MAX_PIN_COUNT];
++    float freq;
++    float vcc;
++    struct I8086Cpu* cpu;  ///< null until the library loaded and MInit ran
++    int halted;            ///< HLT or an unimplemented opcode stopped the CPU
++
++private:
++    void mirror_refresh(void);
++    int load_hex(const char* fname);
++    unsigned char mem[I8086_MEM_SIZE];  ///< mirror of the core's memory
++    int dirty;                          ///< mirror is stale
++};
++
++#endif /* BSIM_I8086_H */

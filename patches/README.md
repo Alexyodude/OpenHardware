@@ -55,3 +55,44 @@ rather than edits to a 100-column single line.
 **This patch should not be permanent.** One enum member is an obvious upstream
 contribution. Offering it to `lcgamboa/picsimlab` would retire this file and
 leave the project with no patches at all, which is the goal.
+
+### `0002-bsim-i8086-board-x86.patch`
+
+Adds an `x86` board to PICSimLab, driven by this repository's 8086 core
+(`i8086.int.bsim-skeleton` and `i8086.int.board-skeleton` in
+`docs/features/i8086.md`). Applied after 0001, whose `ARCH_X86` it returns.
+
+It adds files and edits none: a backend in `src/sim_backend/bsim_i8086.{h,cc}`,
+a board in `src/boards/board_x86.{h,cc}`, and the board's picture and image
+map in `share/boards/x86/`. Upstream's makefile already globs
+`sim_backend/bsim*.cc` and `boards/board*.cc`, so nothing else changes.
+
+**The core is loaded, not linked.** libi8086 is MIT and this patch is GPL, so
+the backend opens it at run time with `dlopen` (`LoadLibrary` on Windows), the
+way `bsim_qemu` opens QEMU, and the core stays a separate component. It looks
+in the same place QEMU's libraries live: `<lib path>/i8086/libi8086.so` on
+Linux, `<executable dir>/lib/i8086/i8086.dll` on Windows, where
+`tools/build_core.py` puts the DLL under that name. A library that is missing,
+lacks a symbol, or reports an ABI version other than the one in
+`core/i8086/abi.h` is a named error from the board, never a crash: every call
+that would reach the core checks for it first.
+
+**The debug memory view is a mirror.** The core's memory sits behind its ABI,
+and rcontrol reads the board's memory a byte at a time through a pointer. So
+the backend keeps a 1 MB copy, refreshed with one bulk read whenever a step,
+reset, load or erase may have changed it. `dumpr` shows the whole 20-bit
+address space; `dumpf` shows the top 64K, physical `F0000`-`FFFFF`. The 8086
+has no ROM of its own: "flash" on this board means the boot window, where the
+reset vector and the image live, and nothing more.
+
+**An image must carry its own reset jump.** An 8086 starts at `FFFF:0000`,
+physical `FFFF0`, whatever the hex file says, so the loader ignores the start
+address records (03 and 05) and an image has to put a far jump at `FFFF0`
+itself. Memory is RAM and survives a reset, as it does on silicon.
+
+**A bare `dumpr` prints 65,536 lines**, one per 16 bytes of the megabyte. Give
+it an address and a length.
+
+**This patch should go upstream with 0001.** It needs 0001's enum member and
+nothing else, and the two together are a new board in upstream's own shape.
+Offered as a pair, they would retire both files.

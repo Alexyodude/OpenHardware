@@ -1,0 +1,265 @@
+# The oracle for patches/0002 (bsim_i8086 + board_x86): build PICSimLab's
+# NOGUI binary with every patch applied, run the x86 board on a demo image, and
+# assert over rcontrol that it ran, reset, stopped and started.
+#
+# Design: .omc/plans/oh-9-design.md section 5, steps 1-8, in that order. The
+# assertions live in tools/x86_board_probe.py; this file only gets a binary to
+# the point where they can be asked.
+#
+# **Each dependency builds in its own named step**, so the first failure names
+# what failed. Commands and package names are upstream's own, from
+# bscripts/install_deps.sh, bscripts/build_all_static.sh and
+# bscripts/build_appimage.sh, cut to what src/Makefile.NOGUI includes and
+# links. qemu is not built: Makefile.NOGUI does not link it -- its backends
+# dlopen it -- and nothing here runs a qemu board.
+#
+# Unlike nogui-probe.yml this is a gate, not a probe: no step carries
+# continue-on-error, and an unreachable simulator fails the job
+# (rules/conformance-fixtures.md section 4).
+
+name: x86 board probe
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "patches/**"
+      - "core/i8086/**"
+      - "tools/x86_board_probe.py"
+      - "tools/build_core.py"
+      - ".github/workflows/x86-board-probe.yml"
+  workflow_dispatch:
+
+env:
+  OH: ${{ github.workspace }}/openhardware
+  PSL: ${{ github.workspace }}/picsimlab
+  # Relative to picsimlab/src, as Makefile.NOGUI's default and upstream's
+  # scripts have it: the dependencies live in picsimlab/build_all.
+  DEPS: ${{ github.workspace }}/picsimlab/build_all
+  DEMO: ${{ github.workspace }}/demo.hex
+  LOGS: ${{ github.workspace }}/logs
+  PORT: "5000"
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      # -- step 1 ------------------------------------------------------------
+      - uses: actions/checkout@v4
+        with:
+          path: openhardware
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Clone PICSimLab
+        run: |
+          git clone --depth 1 https://github.com/lcgamboa/picsimlab "$PSL"
+          echo "PICSimLab at $(git -C "$PSL" rev-parse HEAD)"
+          mkdir -p "$LOGS"
+
+      # Explicit target: bare, apply_patches.sh resolves through
+      # source_root(), which is not this clone. It refuses a dirty tree, so it
+      # runs before anything (build_all, symlinks, objects) is written there.
+      - name: Apply our patches
+        run: |
+          "$OH/tools/apply_patches.sh" "$PSL"
+          git -C "$PSL" status --short
+
+      # -- step 2 ------------------------------------------------------------
+      # From bscripts/install_deps.sh, the groups NOGUI needs:
+      #   common   git gcc g++ make libncurses-dev sed wget unzip
+      #   lxrad    libopenal-dev cmake  (lxrad_nogui links -lopenal -lminizip;
+      #            wx is GUI lxrad's and doxygen builds docs nobody reads here)
+      #   picsimlab libcurl4-openssl-dev  (picsimlab1.cc includes curl.h
+      #            unconditionally; the code using it is under #ifndef
+      #            NO_TOOLS, which NOGUI defines, so -lcurl is never linked)
+      #   simavr   libelf-dev gcc-avr avr-libc  (freeglut3-dev is for its
+      #            examples, which build-simavr does not build)
+      #   ucsim    bison flex file
+      #   gpsim    gpsim-dev libglib2.0-dev  (Makefile.NOGUI: -lgpsim, and
+      #            pkg-config glib-2.0 for bridge_gpsim.cc)
+      #   appimage libminizip-dev  (Makefile.NOGUI: -lminizip)
+      # Left out: cutecom gtkwave gedit pulseview, tty0tty, qemu, flatpak,
+      # debian packaging and the mingw cross compilers.
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get -y install \
+            git gcc g++ make libncurses-dev sed wget unzip pkg-config \
+            libopenal-dev cmake ninja-build \
+            libcurl4-openssl-dev \
+            libelf-dev gcc-avr avr-libc \
+            bison flex file \
+            gpsim-dev libglib2.0-dev \
+            libminizip-dev
+
+      # -- step 3 ------------------------------------------------------------
+      # bscripts/build_all_static.sh, "build picsim".
+      - name: Build lcgamboa/picsim
+        run: |
+          mkdir -p "$DEPS" && cd "$DEPS"
+          git clone --depth=1 https://github.com/lcgamboa/picsim.git
+          cd picsim
+          echo "picsim at $(git rev-parse HEAD)"
+          make -j"$(nproc)"
+          ln -s ../include/ include/picsim
+
+      # bscripts/build_appimage.sh lines 10-15 -- NOT the GUI lxrad that
+      # build_all_static.sh builds. Makefile.NOGUI reads its headers and its
+      # static library from build_all/lxrad_nogui, so `make install` (which
+      # upstream's script runs with sudo) is not needed.
+      - name: Build lcgamboa/lxrad_nogui
+        run: |
+          cd "$DEPS"
+          git clone --depth=1 https://github.com/lcgamboa/lxrad_nogui.git
+          cd lxrad_nogui
+          echo "lxrad_nogui at $(git rev-parse HEAD)"
+          make -j"$(nproc)"
+          test -f lib/liblxrad_NOGUI.a
+
+      # bscripts/build_all_static.sh, "build simavr".
+      - name: Build lcgamboa/simavr
+        run: |
+          cd "$DEPS"
+          git clone --depth=1 https://github.com/lcgamboa/simavr.git
+          cd simavr
+          echo "simavr at $(git rev-parse HEAD)"
+          make build-simavr -j"$(nproc)"
+          ln -s ../sim/ simavr/sim/simavr
+          test -f simavr/obj-x86_64-linux-gnu/libsimavr.a
+
+      # bscripts/build_all_static.sh, "build uCsim". Upstream runs the
+      # picsimlab/ make twice (`make clean;make` then `cl make clean;make`);
+      # kept as it is, since a first pass that fails is what it absorbs.
+      - name: Build lcgamboa/uCsim_picsimlab
+        run: |
+          cd "$DEPS"
+          git clone --depth=1 https://github.com/lcgamboa/uCsim_picsimlab.git
+          cd uCsim_picsimlab
+          echo "uCsim_picsimlab at $(git rev-parse HEAD)"
+          ./config_linux.sh
+          make -j"$(nproc)"
+          cd picsimlab
+          make clean; make || echo "first picsimlab/ make failed; upstream makes it twice"
+          make clean; make
+          ln -s . ucsim
+          test -f libucsim.a
+
+      # -- step 4 ------------------------------------------------------------
+      # A direct in-tree build, so the patches need not be committed.
+      #
+      # If (and only if) the build dies of an LTO internal compiler error, it
+      # is rebuilt without LTO. That cannot be done through EFLAGS:
+      # Makefile.Common appends $(EFLAGS) when Makefile.NOGUI includes it on
+      # its first line, so -fno-lto would land BEFORE Makefile.NOGUI's own
+      # `override CXXFLAGS+= -flto=auto`, and the last of the two wins. A CXX
+      # wrapper puts -fno-lto at the very end of every compile and link line.
+      - name: Build PICSimLab NOGUI
+        run: |
+          set -o pipefail
+          if make -C "$PSL/src" -f Makefile.NOGUI LIBPATH=../build_all/ -j"$(nproc)" \
+               2>&1 | tee "$LOGS/build-nogui.log"; then
+            :
+          elif grep -Eq "internal compiler error|lto-wrapper: fatal error" "$LOGS/build-nogui.log"; then
+            echo "::warning::LTO internal compiler error; rebuilding with -fno-lto"
+            printf '#!/bin/sh\nexec g++ "$@" -fno-lto\n' > "$RUNNER_TEMP/g++-nolto"
+            chmod +x "$RUNNER_TEMP/g++-nolto"
+            make -C "$PSL/src" -f Makefile.NOGUI clean
+            make -C "$PSL/src" -f Makefile.NOGUI LIBPATH=../build_all/ \
+              CXX="$RUNNER_TEMP/g++-nolto" -j"$(nproc)" 2>&1 | tee "$LOGS/build-nogui-nolto.log"
+          else
+            exit 1
+          fi
+          test -x "$PSL/src/picsimlab_NOGUI"
+
+      # -- step 5 ------------------------------------------------------------
+      # The binary resolves _SHARE_ and _LIB_ ("../share/picsimlab/",
+      # "../lib/picsimlab/") against its own directory, src/. Run in place,
+      # those need the two links build_all_static.sh makes for the same
+      # purpose; with them, GetLibPath() + "i8086/libi8086.so" is
+      # picsimlab/lib/i8086/libi8086.so.
+      - name: Build the i8086 core and install it where the board loads it
+        working-directory: openhardware
+        run: |
+          python tools/build_core.py
+          lib="$(python tools/build_core.py --path | tail -n 1)"
+          echo "core: $lib"
+          ln -sfn ../share/ "$PSL/share/picsimlab"
+          ln -sfn ../lib/ "$PSL/lib/picsimlab"
+          mkdir -p "$PSL/lib/i8086"
+          cp "$lib" "$PSL/lib/i8086/libi8086.so"
+          ls -l "$PSL/lib/picsimlab/i8086/libi8086.so"
+
+      # -- step 6 ------------------------------------------------------------
+      - name: Write the demo image
+        run: |
+          python "$OH/tools/x86_board_probe.py" --write-hex "$DEMO"
+          cat "$DEMO"
+
+      # -- step 7 ------------------------------------------------------------
+      # argv's board and processor reach the prefs only when picsimlab.ini
+      # already exists (picsimlab1.cc, the Aargc 2..5 branch); otherwise the
+      # default board runs. So the first launch exists to create the ini:
+      # `exit` saves prefs. Its board does not matter, and `info` in the probe
+      # is the guard either way. NOGUI needs no display, so none is provided.
+      - name: First launch (creates picsimlab.ini)
+        run: |
+          unset DISPLAY
+          "$PSL/src/picsimlab_NOGUI" x86 8086 "$DEMO" > "$LOGS/launch1.log" 2>&1 &
+          pid=$!
+          echo "pid $pid"
+          python "$OH/tools/x86_board_probe.py" --wait-port "$PORT" --timeout 60
+          python "$OH/tools/x86_board_probe.py" --exit --port "$PORT"
+          for _ in $(seq 120); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.5
+          done
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "::error::picsimlab_NOGUI (pid $pid) still running 60s after exit"
+            kill "$pid"
+            exit 1
+          fi
+          wait "$pid" || echo "first launch exited with status $?"
+          find "$HOME" -maxdepth 4 -name 'picsimlab*.ini' -print \
+            -exec cp {} "$LOGS/" \; | tee "$LOGS/ini-path.txt"
+          test -s "$LOGS/ini-path.txt" || { echo "::error::no picsimlab.ini written"; exit 1; }
+
+      - name: Second launch
+        run: |
+          unset DISPLAY
+          "$PSL/src/picsimlab_NOGUI" x86 8086 "$DEMO" > "$LOGS/launch2.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/picsimlab.pid"
+          python "$OH/tools/x86_board_probe.py" --wait-port "$PORT" --timeout 60
+
+      # -- step 8 ------------------------------------------------------------
+      - name: Probe the x86 board
+        run: |
+          python "$OH/tools/x86_board_probe.py" --port "$PORT"
+          pid="$(cat "$RUNNER_TEMP/picsimlab.pid")"
+          for _ in $(seq 120); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.5
+          done
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "::error::picsimlab_NOGUI (pid $pid) still running 60s after exit"
+            exit 1
+          fi
+
+      - name: Stop PICSimLab if still running
+        if: always()
+        run: |
+          pkill -f picsimlab_NOGUI || true
+
+      - name: Upload PICSimLab logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: x86-board-probe-logs
+          path: |
+            logs/
+            demo.hex
+          if-no-files-found: warn
