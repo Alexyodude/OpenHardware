@@ -12,4 +12,4 @@ Left by the last confirm review of OH-166 item 3 (merged at 333ce38), filed when
 1. Nothing structural stops a future refusal that drains the body with _discard_body and answers without close=True, which is the keep-alive Origin bypass OH-166 closed: a refused request's body parsed as the next request. A tripwire at the top of _discard_body, or one reply-close-then-drain helper that every refusal goes through.
 2. _send's own self.close_connection = True is redundant with send_header('Connection', 'close').
 
-Done when a refusal that forgets to close fails a test, shown red by adding one.
+Done when a refusal that forgets to close fails a test, shown red by adding one, and _send closes a connection in one way only, with its tests still passing.
