@@ -1068,9 +1068,35 @@ def draw_literal(rng: random.Random) -> tuple | None:
     return code, text, form, _anywhere(rng, len(code))
 
 
+def draw_table(rng: random.Random) -> tuple | None:
+    """`TBB [Rn, Rm]` or `TBH [Rn, Rm, LSL #1]`, with the table either after
+    the instruction (Rn = PC, which is how GCC lays out a switch) or in the
+    sandbox. The index is drawn small enough that the entry is mapped; the
+    entry itself is whatever the page holds there, so the target is anywhere
+    up to 510 bytes, or 128 KB, on -- the oracles decide where."""
+    half = rng.getrandbits(1)
+    rm = rng.choice([r for r in range(15) if r != 13])
+    index = rng.randrange(256)
+    width = 2 if half else 1
+    if rng.getrandbits(1):
+        rn, base = 15, None
+        at = CODE + 2 * rng.randrange((CODE_SIZE - 4 - 256 * width) // 2)
+    else:
+        rn = rng.choice([r for r in range(15) if r not in (13, rm)])
+        base = SANDBOX + rng.randrange(SANDBOX_SIZE - 256 * width)
+        at = _anywhere(rng, 4)
+    name = "tbh" if half else "tbb"
+    code = struct.pack("<HH", 0xE8D0 | rn, 0xF000 | half << 4 | rm)
+    where = "pc" if rn == 15 else f"r{rn}"
+    text = f"{name} [{where}, r{rm}{', lsl #1' if half else ''}]"
+    regs = {rm: index} if base is None else {rm: index, rn: base}
+    return code, text, f"{name} [{'pc' if rn == 15 else 'rn'}]", at, {"regs": regs}
+
+
 #: Each group: its draw, and how many cases each form keeps.
 GROUPS: dict[str, tuple] = {
     "literal": (draw_literal, PER_MNEMONIC),
+    "table": (draw_table, PER_MNEMONIC),
 }
 
 #: Bits of xPSR a group case compares: N Z C V Q and GE[3:0].

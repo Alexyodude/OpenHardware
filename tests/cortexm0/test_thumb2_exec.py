@@ -368,8 +368,8 @@ def test_what_the_interpreter_refuses_it_refuses_untouched(m4, abi):
     UNPREDICTABLE, and the contract is `step`'s: refused, nothing moved.
 
     There is no store to a literal, and ADR into SP is UNPREDICTABLE. The
-    system group (`msr`, `mrs`, the barriers) and `tbb` were not in the
-    generator at all.
+    system group (`msr`, `mrs`, the barriers) was not in the generator at
+    all.
     """
     refused = {
         "str.w r0, [pc, #4] (no store to a literal)": [0xF8CF, 0x0004],
@@ -378,7 +378,8 @@ def test_what_the_interpreter_refuses_it_refuses_untouched(m4, abi):
         "mrs r0, apsr": [0xF3EF, 0x8000],
         "msr apsr_nzcvq, r0": [0xF380, 0x8800],
         "dsb sy": [0xF3BF, 0x8F4F],
-        "tbb [r0, r1]": [0xE8D0, 0xF001],
+        "tbb [sp, r1] (UNPREDICTABLE)": [0xE8DD, 0xF001],
+        "tbb not last in an IT": [0xBF04, 0xE8D0, 0xF001, 0x2000],
         "blx (wide, to Arm state)": [0xF000, 0xE800],
         "udf #0 (narrow, permanently undefined)": [0xDE00],
         "an IT inside an IT": [0xBF08, 0xBF08],

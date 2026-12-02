@@ -28,15 +28,15 @@
 //     behaviour here would be invented, and the oracle filtered them out for
 //     the same reason (see `_unpredictable_pc` in `tools/m4_oracle.py`).
 //   * **Groups this slice does not cover** -- the DSP extension's saturating
-//     and SIMD arithmetic, the exclusives, the table branches, `BLX`
+//     and SIMD arithmetic, the exclusives, `BLX`
 //     immediate (which would change to Arm state, which an M-profile part does
 //     not have), every coprocessor but the FPU (vfp.cc), and the system group
 //     (`MSR`, `MRS`, the barriers). Each would need vectors of its own before
 //     it could be trusted, and `m4_oracle.REFUSED` lists what it never
 //     generated.
 //
-// The PC-relative loads and ADR were in the second list until OH-272 gave
-// them vectors of their own, from a readable code page, in
+// The PC-relative loads, ADR and the table branches were in the second list
+// until OH-272 gave them vectors of their own, from a readable code page, in
 // `tests/cortexm0/m4/groups.json.gz`. They read PC as `Align(PC, 4)`, which
 // is `literal_base`.
 //
@@ -421,6 +421,32 @@ StepResult load_store_multiple(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
     return StepResult::Ok;
 }
 
+/// `TBB [Rn, Rm]` and `TBH [Rn, Rm, LSL #1]`: a forward branch by twice the
+/// byte or halfword at the index. With Rn = PC the table follows the
+/// instruction, and PC reads as the address plus 4 -- not aligned, unlike a
+/// literal load, since the table's entries are as wide as their own alignment.
+StepResult table_branch(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address,
+                        bool in_it, bool last_in_it) {
+    const unsigned rn = bits(hw1, 3, 0);
+    const unsigned rm = bits(hw2, 3, 0);
+    if (rn == kSp || rm == kSp || rm == kPc || (in_it && !last_in_it)) {
+        return StepResult::Unimplemented;   // UNPREDICTABLE
+    }
+    const uint32_t base = rn == kPc ? address + 4 : cpu.reg(rn);
+    uint32_t entry = 0;
+    if (bit(hw2, 4)) {
+        uint16_t half = 0;
+        if (!cpu.read_halfword(base + (cpu.reg(rm) << 1), half)) return StepResult::MemoryFault;
+        entry = half;
+    } else {
+        uint8_t byte = 0;
+        if (!cpu.read_byte_checked(base + cpu.reg(rm), byte)) return StepResult::MemoryFault;
+        entry = byte;
+    }
+    cpu.set_reg(kPc, address + 4 + 2 * entry);
+    return StepResult::Ok;
+}
+
 StepResult load_store_dual(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address) {
     const bool pre = bit(hw1, 8);
     const bool up = bit(hw1, 7);
@@ -430,7 +456,7 @@ StepResult load_store_dual(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t addres
     const unsigned rt = bits(hw2, 15, 12);
     const unsigned rt2 = bits(hw2, 11, 8);
     if (!pre && !writeback) {
-        return StepResult::Unimplemented;   // the exclusives and the table branches
+        return StepResult::Unimplemented;   // the exclusives
     }
     // Rn = PC is `LDRD (literal)`, and only a load and only without
     // writeback; anything else naming PC is UNPREDICTABLE.
@@ -740,6 +766,9 @@ StepResult execute_thumb2(Cpu& cpu, uint16_t first, uint16_t second,
         }
         return bit(first, 9) ? plain_immediate(cpu, first, second, address)
                              : modified_immediate(cpu, first, second);
+    }
+    if (op1 == 0b01 && bits(first, 10, 4) == 0b0001101 && bits(second, 15, 5) == 0x780) {
+        return table_branch(cpu, first, second, address, in_it, last_in_it);
     }
     if (op1 == 0b01 && bits(first, 10, 9) == 0b00) {
         return bit(first, 6) ? load_store_dual(cpu, first, second, address)
