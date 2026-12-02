@@ -2,11 +2,17 @@
 id: OH-210
 title: 'The RP2350''s edges after OH-157: one half shown as both, an unchecked IMAGE_DEF,
   RESETS stored not obeyed'
-status: open
+status: in-progress
 priority: P2
 created: '2026-10-08'
 touches:
 - rules/board-claims.md
+- webui/boards/rp2350.py
+- webui/api.py
+- core/riscv32/**
+- tests/riscv32/**
+- tests/webui/test_xiao_rp2350_board.py
+- tests/webui/xiao_rp2350/**
 ---
 
 The edges OH-157's reviews left (2026-10-08), none of which changes what the XIAO RP2350 blink shows today.
@@ -46,3 +52,7 @@ Done when each is fixed with a test that fails when reverted where it is behavio
 **Note 2026-12-03:** 2026-12-03: lends webui/boards/catalogue.py and tests/webui/test_board_catalogue.py to OH-248, which adds the ESP32 (Xtensa LX6) to CHIPS for the HUZZAH32 and ESP32-POE rows; dropped from touches until OH-248 lands. Items 4, 5 and 7 do not edit them.
 
 **Note 2026-12-03:** Skipped by the batch-oh-9 small-ticket run and raised to P2: items 4, 5 and 7 are what is left. Item 4's load check is in webui/boards/rp2350.py and item 5 needs that file and core/riscv32 (a mirrored register); OH-161 claims both, in progress. Item 7 is a remark for OH-36's holder about OH-36's own text, and OH-36 is blocked; it was not edited. Nothing was edited. Take this once OH-161 is done.
+
+**Note 2026-12-03:** takes items 4, 5 and 7; borrows webui/boards/rp2350.py, webui/api.py, core/riscv32/** and tests/riscv32/** from OH-161 (idle on them since 2026-10-15), returned when this lands.
+
+**Note 2026-12-03:** Milestones: M1 a load of an RP2350 image with no IMAGE_DEF in its first 4 kB, or with an Arm one, is refused by its own slug, each held by a test that fails without the check. M2 an RP2350 UF2 holding only RP2XXX_ABSOLUTE blocks is read and decided by its IMAGE_DEF, not refused as nothing-for-this-chip; test. M3 core/riscv32 maps a mirror register and the RP2350's RESET_DONE reads as RESET's inverse within its 29 bits; tests in tests/riscv32 and test_xiao_rp2350_board fail without it. M4 the XIAO RP2350 blink waits on RESET_DONE and still blinks; its test passes on the rebuilt image. M5 OH-36 carries a note saying which half of the XIAO RP2350 runs and which ticket holds the other. M6 python tools/checkall.py and pytest pass.
