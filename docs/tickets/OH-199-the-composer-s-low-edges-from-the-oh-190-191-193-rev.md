@@ -2,11 +2,14 @@
 id: OH-199
 title: 'The composer''s low edges from the OH-190/191/193 review: stem citations,
   FB two ways, first word wins, and a skipped board''s stale model'
-status: open
+status: in-progress
 priority: P2
+owner: oh-199-worktree
 created: '2026-09-30'
 touches:
 - docs/tickets/OH-199-*
+- tools/compose_board_3d.py
+- tests/rules/test_compose_board_3d.py
 ---
 
 Low-severity edges in the composer found by the approving re-review of OH-190, OH-191 and OH-193 (2026-09-30). None changes any board's drawn list today; each is a way a future board could be drawn or refused for the wrong reason, or a message that says the wrong thing.
