@@ -52,6 +52,10 @@ constexpr uint32_t kFlagN = 1u << 31;
 constexpr uint32_t kFlagZ = 1u << 30;
 constexpr uint32_t kFlagC = 1u << 29;
 constexpr uint32_t kFlagV = 1u << 28;
+/// Armv7E-M's two more: the sticky saturation flag, and the DSP extension's
+/// four greater-than-or-equal flags. Armv6-M has neither.
+constexpr uint32_t kFlagQ = 1u << 27;
+constexpr uint32_t kApsrGe = 0xFu << 16;
 
 /// What a write to a mapped address does to its target.
 ///
@@ -264,10 +268,16 @@ public:
 
     uint32_t apsr() const { return apsr_; }
     void set_apsr(uint32_t value) {
-        // Only NZCV are modelled, so the rest is dropped rather than stored.
-        // Keeping unmodelled bits would let them round-trip through get/set
+        // Only the profile's own flags are kept -- NZCV, and under Armv7E-M Q
+        // and GE[3:0] -- so the rest is dropped rather than stored. Keeping
+        // bits the profile lacks would let them round-trip through get/set
         // and look supported.
-        apsr_ = value & (kFlagN | kFlagZ | kFlagC | kFlagV);
+        apsr_ = value & apsr_bits();
+    }
+    /// Which APSR bits this profile has.
+    uint32_t apsr_bits() const {
+        const uint32_t nzcv = kFlagN | kFlagZ | kFlagC | kFlagV;
+        return profile_ == Profile::V7EM ? nzcv | kFlagQ | kApsrGe : nzcv;
     }
 
     bool n() const { return (apsr_ & kFlagN) != 0; }
@@ -296,6 +306,7 @@ public:
         // a block the old one opened.
         profile_ = value;
         itstate_ = 0;
+        apsr_ &= apsr_bits();
     }
 
     /// The IT block in progress: EPSR's IT[7:0], in the architecture's own

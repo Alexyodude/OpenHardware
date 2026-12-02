@@ -154,13 +154,20 @@ REFUSED: dict[str, str] = {
     **{m: "enters an exception this project has no handler for" for m in (
         "svc", "bkpt", "udf",
     )},
+    # Neither the disassembler nor the random generator names these, so they
+    # are listed by what `MRS` and `MSR` move rather than by mnemonic.
+    **{f"{op} {reg}": "a special register the core does not model: it has one "
+       "stack pointer, and no execution priority but PRIMASK's"
+       for op in ("mrs", "msr")
+       for reg in ("msp", "psp", "basepri", "basepri_max", "faultmask", "control")},
 }
 
 #: Wide encodings the core refuses whose mnemonic is also a narrow one it runs,
-#: so they cannot go in `REFUSED`. `blx label` is the only one: it is ARMv7-A's
-#: switch into ARM state, which an M-profile part does not have.
+#: so they cannot go in `REFUSED`.
 WIDE_REFUSED: dict[str, str] = {
     "blx": "the immediate form switches to ARM state, which Armv7-M lacks",
+    **{m: "Armv7-M has no wide CPS: the encoding is UNDEFINED, and both "
+          "oracles fault on it" for m in ("cpsid", "cpsie")},
 }
 
 #: Mnemonics the core *executes* that are kept out of the vectors anyway, each
@@ -172,8 +179,9 @@ UNVECTORED: dict[str, str] = {
           "the exclusive group runs each after a CLREX instead" for m in (
         "ldrex", "ldrexb", "ldrexh", "strex", "strexb", "strexh", "clrex",
     )},
-    **{m: "waits for an event, which ends an oracle's run rather than a step"
-       for m in ("wfi", "wfe", "sev", "yield")},
+    **{m: "waits for an event, which ends an oracle's run rather than a step; "
+          "narrow or wide, the core retires it as a NOP"
+       for m in ("wfi", "wfe", "sev", "yield", "dbg")},
     **{m: "changes PRIMASK, which neither oracle's state here compares"
        for m in ("cpsid", "cpsie")},
 }
@@ -1149,15 +1157,69 @@ def draw_exclusive(rng: random.Random) -> tuple | None:
             {"steps": len(code) // 4, "regs": {rn: base}})
 
 
+#: Bits of xPSR a group case compares: N Z C V Q and GE[3:0].
+GROUP_PSR = 0xF80F0000
+
+#: What `MRS` and `MSR` name by SYSm, of what the core runs.
+SYSM = {0: "apsr", 1: "iapsr", 2: "eapsr", 3: "xpsr", 5: "ipsr", 6: "epsr",
+        7: "iepsr", 16: "primask"}
+
+#: `MSR`'s mask field by the suffix that names it.
+MSR_MASKS = {2: "_nzcvq", 1: "_g", 3: "_nzcvqg"}
+
+#: Every form `draw_system` draws, each as its first halfword and the fixed
+#: bits of its second, so each is drawn equally often whatever its operands.
+SYSTEM_FORMS = {
+    **{name: (0xF3BF, 0x8F00 | op << 4) for name, op in
+       (("dsb", 4), ("dmb", 5), ("isb", 6))},
+    "nop.w": (0xF3AF, 0x8000),
+    **{f"mrs {reg}": (0xF3EF, 0x8000 | sysm) for sysm, reg in SYSM.items()},
+    **{f"msr {reg}{MSR_MASKS[mask] if sysm < 4 else ''}":
+       (0xF380, 0x8000 | mask << 10 | sysm)
+       for sysm, reg in SYSM.items()
+       for mask in (MSR_MASKS if sysm < 4 else (2,))},
+}
+
+
+def draw_system(rng: random.Random) -> tuple | None:
+    """One of the miscellaneous-control group: a barrier with any option,
+    `NOP.W`, or `MRS` or `MSR` on xPSR or PRIMASK, from a PSR whose Q and GE
+    are drawn too, since `MRS APSR` reads them and `MSR` writes them.
+
+    The forms only one oracle runs are drawn all the same, so `parted` says
+    which: icicle has no IPSR, no PRIMASK, and keeps only some bits of an
+    `MSR APSR`. The architecture decides those, and the hand tests hold its
+    answer.
+    """
+    form = rng.choice(sorted(SYSTEM_FORMS))
+    hw1, hw2 = SYSTEM_FORMS[form]
+    regs: dict[int, int] = {}
+    if form in ("dsb", "dmb", "isb"):
+        option = rng.randrange(16)
+        hw2 |= option
+        text = f"{form} #{option}"
+    elif form.startswith("mrs"):
+        rd = rng.choice([r for r in range(15) if r != 13])
+        hw2 |= rd << 8
+        text = f"mrs r{rd}, {form[4:]}"
+    elif form.startswith("msr"):
+        rn = rng.choice([r for r in range(15) if r != 13])
+        hw1 |= rn
+        text = f"msr {form[4:]}, r{rn}"
+        regs[rn] = rng.getrandbits(32)
+    else:
+        text = form
+    return (struct.pack("<HH", hw1, hw2), text, form, _anywhere(rng, 4),
+            {"regs": regs, "apsr": rng.getrandbits(32) & GROUP_PSR})
+
+
 #: Each group: its draw, and how many cases each form keeps.
 GROUPS: dict[str, tuple] = {
     "literal": (draw_literal, PER_MNEMONIC),
     "table": (draw_table, PER_MNEMONIC),
     "exclusive": (draw_exclusive, PER_MNEMONIC),
+    "system": (draw_system, PER_MNEMONIC),
 }
-
-#: Bits of xPSR a group case compares: N Z C V Q and GE[3:0].
-GROUP_PSR = 0xF80F0000
 
 
 def _differs(theirs: dict, ours: dict) -> dict:
@@ -1201,6 +1263,7 @@ def generate_group(name: str, attempts: int = 20_000) -> dict:
         if kept[form] >= cap:
             continue
         regs, apsr = initial_state(rng)
+        apsr = setup.get("apsr", apsr)
         for index, value in setup.get("regs", {}).items():
             regs[index] = value
         regs[15] = at

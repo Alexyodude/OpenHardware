@@ -30,14 +30,15 @@
 //   * **Groups this slice does not cover** -- the DSP extension's saturating
 //     and SIMD arithmetic, `BLX`
 //     immediate (which would change to Arm state, which an M-profile part does
-//     not have), every coprocessor but the FPU (vfp.cc), and the system group
-//     (`MSR`, `MRS`, the barriers). Each would need vectors of its own before
-//     it could be trusted, and `m4_oracle.REFUSED` lists what it never
-//     generated.
+//     not have), every coprocessor but the FPU (vfp.cc), and the special
+//     registers this core does not model (`MSP`, `PSP`, `BASEPRI`,
+//     `FAULTMASK`, `CONTROL`). Each would need vectors of its own before it
+//     could be trusted, and `m4_oracle.REFUSED` lists what it never generated.
 //
-// The PC-relative loads, ADR, the table branches and the exclusives were in
-// the second list until OH-272 gave them vectors of their own, from a
-// readable code page, in `tests/cortexm0/m4/groups.json.gz`. The loads and
+// The PC-relative loads, ADR, the table branches, the exclusives and the
+// system group (`MSR`/`MRS` of xPSR and PRIMASK, the barriers, the wide
+// hints) were in the second list until OH-272 gave them vectors of their
+// own, from a readable code page, in `tests/cortexm0/m4/groups.json.gz`. The loads and
 // ADR read PC as `Align(PC, 4)`, which is `literal_base`; a table branch
 // reads it unaligned.
 //
@@ -301,6 +302,103 @@ StepResult plain_immediate(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t addres
     return StepResult::Unimplemented;  // SSAT, USAT and the halfword forms: DSP
 }
 
+/// The SYSm values `MRS` and `MSR` accept that read or write xPSR: APSR,
+/// IAPSR, EAPSR, XPSR, IPSR, EPSR and IEPSR. 4 is not one of them.
+bool is_xpsr(unsigned sysm) { return sysm < 8 && sysm != 4; }
+
+constexpr unsigned kSysmPrimask = 16;
+
+/// `MRS Rd, <spec_reg>` (B5.2.2). From xPSR: IPSR where SYSm[0] is set, and
+/// the flags where SYSm[2] is clear; EPSR always reads as zero. PRIMASK is
+/// its one bit. The other special registers -- MSP, PSP, BASEPRI, BASEPRI_MAX,
+/// FAULTMASK and CONTROL -- are refused: there is one stack pointer here and
+/// no execution priority but PRIMASK's.
+StepResult move_from_special(Cpu& cpu, uint16_t hw2) {
+    const unsigned rd = bits(hw2, 11, 8);
+    const unsigned sysm = bits(hw2, 7, 0);
+    if (rd == kSp || rd == kPc) {
+        return StepResult::Unimplemented;   // UNPREDICTABLE
+    }
+    uint32_t value = 0;
+    if (is_xpsr(sysm)) {
+        if (bit(sysm, 0)) value |= cpu.scs().ipsr & kIcsrVectActive;
+        if (!bit(sysm, 2)) value |= cpu.apsr();
+    } else if (sysm == kSysmPrimask) {
+        value = cpu.scs().primask ? 1u : 0u;
+    } else {
+        return StepResult::Unimplemented;
+    }
+    cpu.set_reg(rd, value);
+    return StepResult::Ok;
+}
+
+/// `MSR <spec_reg>, Rn` (B5.2.3). Into xPSR, mask[1] writes N Z C V Q and
+/// mask[0] writes GE[3:0], and only where SYSm[2] is clear: IPSR and EPSR
+/// ignore the write. A mask of 00, or of anything but 10 for a SYSm without
+/// APSR in it, is UNPREDICTABLE. PRIMASK takes bit 0 -- this core runs
+/// privileged throughout. The rest are refused, as for `MRS`.
+StepResult move_to_special(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
+    const unsigned rn = bits(hw1, 3, 0);
+    const unsigned mask = bits(hw2, 11, 10);
+    const unsigned sysm = bits(hw2, 7, 0);
+    if (rn == kSp || rn == kPc || mask == 0 || (mask != 2 && (sysm > 3))) {
+        return StepResult::Unimplemented;   // UNPREDICTABLE
+    }
+    const uint32_t value = cpu.reg(rn);
+    if (is_xpsr(sysm)) {
+        if (!bit(sysm, 2)) {
+            uint32_t written = 0;
+            if (bit(mask, 1)) written |= kFlagN | kFlagZ | kFlagC | kFlagV | kFlagQ;
+            if (bit(mask, 0)) written |= kApsrGe;
+            cpu.set_apsr((cpu.apsr() & ~written) | (value & written));
+        }
+    } else if (sysm == kSysmPrimask) {
+        cpu.scs().primask = (value & 1u) != 0;
+    } else {
+        return StepResult::Unimplemented;
+    }
+    return StepResult::Ok;
+}
+
+/// The miscellaneous-control group (A5.3.4): `B<c>.W`'s encoding with a
+/// condition of 1110 or 1111. `MSR`, `MRS`, the hints, and `CLREX` and the
+/// barriers. Every bit the architecture fixes is checked, so nothing
+/// near-miss is run as its neighbour.
+///
+/// The hints all retire as `NOP`, as the narrow ones do in `exec.cc` and for
+/// the reason given there; the architecture asks the same of an unallocated
+/// one. The barriers are no-ops on a core that retires every access before
+/// the next instruction and has no cache. What is refused: the wide `CPS`,
+/// which Armv7-M does not have; `UDF.W` and the rest of the undefined space;
+/// and the special registers named at `move_from_special`.
+StepResult system(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
+    if (bit(hw2, 13) || bit(hw1, 10)) {
+        return StepResult::Unimplemented;   // UDF.W, and undefined
+    }
+    if ((hw1 & 0xFFF0u) == 0xF380u && (hw2 & 0x0300u) == 0) {
+        return move_to_special(cpu, hw1, hw2);
+    }
+    if (hw1 == 0xF3EFu) {
+        return move_from_special(cpu, hw2);
+    }
+    if (hw1 == 0xF3AFu && (hw2 & 0x0F00u) == 0) {
+        return StepResult::Ok;              // NOP, YIELD, WFE, WFI, SEV, DBG
+    }
+    if (hw1 == 0xF3BFu && (hw2 & 0x0F00u) == 0x0F00u) {
+        switch (bits(hw2, 7, 4)) {
+        case 0x2:
+            if (bits(hw2, 3, 0) != 0xF) break;
+            cpu.clear_exclusive();          // CLREX
+            return StepResult::Ok;
+        case 0x4: case 0x5: case 0x6:       // DSB, DMB, ISB
+            return StepResult::Ok;
+        default:
+            break;
+        }
+    }
+    return StepResult::Unimplemented;
+}
+
 // --- branches ---------------------------------------------------------------
 
 StepResult branch(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address,
@@ -315,14 +413,12 @@ StepResult branch(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address,
 
     if (!link && !wide_form) {
         // B<c>.W, T3 -- or, with a condition of 1110 or 1111, the
-        // miscellaneous-control group (MSR, MRS, the hints and barriers),
-        // which this slice does not execute.
+        // miscellaneous-control group.
         const unsigned condition = bits(hw1, 9, 6);
-        if (hw1 == 0xF3BF && hw2 == 0x8F2F) {
-            cpu.clear_exclusive();          // CLREX
-            return StepResult::Ok;
+        if (condition >= 0xE) {
+            return system(cpu, hw1, hw2);
         }
-        if (condition >= 0xE || in_it) {
+        if (in_it) {
             return StepResult::Unimplemented;
         }
         if (condition_holds(cpu, condition)) {

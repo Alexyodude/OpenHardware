@@ -367,17 +367,26 @@ def test_what_the_interpreter_refuses_it_refuses_untouched(m4, abi):
     """Each of these is either outside what the oracles checked or
     UNPREDICTABLE, and the contract is `step`'s: refused, nothing moved.
 
-    There is no store to a literal, and ADR into SP is UNPREDICTABLE. The
-    system group (`msr`, `mrs`, the barriers) was not in the generator at
-    all.
+    There is no store to a literal, and ADR into SP is UNPREDICTABLE. Of the
+    system group: Armv7-M has no wide CPS, the special registers but xPSR and
+    PRIMASK are not modelled, and an MSR mask is fixed by what it writes.
     """
     refused = {
         "str.w r0, [pc, #4] (no store to a literal)": [0xF8CF, 0x0004],
         "strd r0, r1, [pc, #4] (nor a pair)": [0xE9CF, 0x0101],
         "adr.w sp, #4": [0xF20F, 0x0D04],
-        "mrs r0, apsr": [0xF3EF, 0x8000],
-        "msr apsr_nzcvq, r0": [0xF380, 0x8800],
-        "dsb sy": [0xF3BF, 0x8F4F],
+        "cpsid.w i (no wide CPS in Armv7-M)": [0xF3AF, 0x8620],
+        "mrs r0, msp": [0xF3EF, 0x8008],
+        "mrs r0, basepri": [0xF3EF, 0x8011],
+        "msr control, r0": [0xF380, 0x8814],
+        "mrs r0, SYSm 4 (unallocated)": [0xF3EF, 0x8004],
+        "mrs sp, apsr": [0xF3EF, 0x8D00],
+        "msr apsr, r0 with an empty mask": [0xF380, 0x8000],
+        "msr ipsr_g, r0 (only _nzcvq without APSR)": [0xF380, 0x8405],
+        "msr apsr_nzcvq, pc": [0xF38F, 0x8800],
+        "clrex with option 0": [0xF3BF, 0x8F20],
+        "misc control op 0 (undefined)": [0xF3BF, 0x8F0F],
+        "udf.w #0": [0xF7F0, 0xA000],
         "tbb [sp, r1] (UNPREDICTABLE)": [0xE8DD, 0xF001],
         "tbb not last in an IT": [0xBF04, 0xE8D0, 0xF001, 0x2000],
         "ldrexd r1, r2, [r0] (not in Armv7-M)": [0xE8D0, 0x127F],
@@ -500,6 +509,91 @@ def test_an_exception_between_ldrex_and_strex_makes_the_strex_fail(m4):
     assert m4.read_block(target, 4) == (0x11111111).to_bytes(4, "little")
 
 
+def test_mrs_reads_q_and_ge_and_msr_writes_only_its_mask(m4):
+    """Under Armv7E-M APSR carries Q and GE[3:0] as well as NZCV. Icicle reads
+    neither through `MRS` and keeps neither across `MSR APSR_g`, so the
+    `system` group holds only cases where they happened to be clear; these
+    are the architecture's answers (B5.2.2, B5.2.3), which Unicorn gives too.
+    The three `MSR` rows are the first case `parted` records for each mask."""
+    regs = [0] * 16
+    regs[1], regs[7], regs[10] = 0x41B75C1D, 0x89A4039C, 0x5A4CDC8C
+    run_one(m4, [0xF3EF, 0x8000, 0xF3EF, 0x8206], regs, apsr=0x58050000)
+    m4.step()
+    m4.step()
+    got = m4.get_regs()
+    assert got.r[0] == 0x58050000, "mrs r0, apsr"
+    assert got.r[2] == 0, "mrs r2, epsr: EPSR reads as zero"
+    for halfwords, apsr, want in (
+        ([0xF387, 0x8400], 0x480E0000, 0x48040000),   # msr apsr_g, r7
+        ([0xF38A, 0x8800], 0xA00F0000, 0x580F0000),   # msr apsr_nzcvq, r10
+        ([0xF381, 0x8C00], 0x30000000, 0x40070000),   # msr apsr_nzcvqg, r1
+    ):
+        run_one(m4, halfwords, regs, apsr=apsr)
+        m4.step()
+        assert m4.get_regs().apsr == want, f"{halfwords[0]:#x}: {m4.get_regs().apsr:#x}"
+
+
+def test_mrs_reads_ipsr_in_a_handler(m4):
+    """IPSR is the exception number in Handler mode, which neither oracle's
+    single step can reach and icicle cannot read at all. A SysTick handler
+    reading IPSR and xPSR sees 15 in both, with the flags beside it in xPSR."""
+    vectors, handler = m4_oracle.SANDBOX, m4_oracle.SANDBOX + 0x400
+    m4.write_word(SCB_VTOR, vectors)
+    m4.write_word(vectors + 4 * 15, handler | 1)
+    # mrs r0, ipsr; mrs r1, xpsr; mrs r2, apsr; b .
+    for index, half in enumerate([0xF3EF, 0x8005, 0xF3EF, 0x8103,
+                                  0xF3EF, 0x8200, 0xE7FE]):
+        m4.write_halfword(handler + 2 * index, half)
+    run_one(m4, [0xBF00, 0xE7FE], apsr=0x80000000)      # nop; b .
+    m4.write_word(SCB_ICSR, ICSR_PENDSTSET)
+    for _ in range(5):
+        m4.step()
+    got = m4.get_regs()
+    assert got.r[15] == handler + 12, "the handler did not run to its b ."
+    assert got.r[0] == 15
+    assert got.r[1] == 0x80000000 | 15
+    assert got.r[2] == 0x80000000
+
+
+def test_msr_primask_holds_off_an_exception_and_mrs_reads_it(m4):
+    """`MSR PRIMASK` is CMSIS's `__set_PRIMASK`, the restore half of every
+    nested critical section; it masks exactly as `CPSID i` does."""
+    vectors, handler = m4_oracle.SANDBOX, m4_oracle.SANDBOX + 0x400
+    m4.write_word(SCB_VTOR, vectors)
+    m4.write_word(vectors + 4 * 15, handler | 1)
+    m4.write_halfword(handler, 0xE7FE)                  # b .
+    regs = [0] * 16
+    regs[0] = 1
+    # msr primask, r0; mrs r1, primask; nop; nop; msr primask, r2; nop
+    run_one(m4, [0xF380, 0x8810, 0xF3EF, 0x8110, 0xBF00, 0xBF00,
+                 0xF382, 0x8810, 0xBF00], regs)
+    m4.step()
+    m4.step()
+    assert m4.get_regs().r[1] == 1
+    m4.write_word(SCB_ICSR, ICSR_PENDSTSET)
+    m4.step()
+    m4.step()
+    assert m4.get_regs().r[15] == m4_oracle.CODE + 12, "taken under PRIMASK"
+    m4.step()                                           # msr primask, r2 (0)
+    m4.step()
+    assert m4.get_regs().r[15] == handler, "not taken once PRIMASK cleared"
+
+
+def test_every_wide_hint_retires_as_a_nop(m4):
+    """`YIELD.W`, `WFE.W`, `WFI.W`, `SEV.W`, `DBG` and an unallocated hint do
+    what the narrow hints do in `exec.cc`, for the reason given there: PC
+    moves on and nothing else does. Icicle faults on every one of them and
+    Unicorn on two, so no vector can."""
+    regs = list(range(16))
+    for low in (0x01, 0x02, 0x03, 0x04, 0xF0, 0x05, 0x7F):
+        run_one(m4, [0xF3AF, 0x8000 | low], regs, apsr=0x58050000)
+        before = m4.get_regs().as_list()
+        m4.step()
+        after = m4.get_regs().as_list()
+        assert after[15] == before[15] + 4, hex(low)
+        assert after[:15] == before[:15] and m4.get_regs().apsr == 0x58050000, hex(low)
+
+
 def test_reset_goes_back_to_armv6m_and_armv6m_still_refuses_thumb2(cpu, abi):
     """A board that never asks for Armv7E-M must not get it: the profile is a
     property of the chip, and every Armv6-M board in this repository relies on
@@ -522,6 +616,8 @@ def test_reset_goes_back_to_armv6m_and_armv6m_still_refuses_thumb2(cpu, abi):
     with pytest.raises(abi.Unimplemented):
         cpu.step()
     assert cpu.get_regs().r[15] == m4_oracle.CODE
+    run_one(cpu, [0xBF00], apsr=0xF80F0000)
+    assert cpu.get_regs().apsr == 0xF0000000, "Armv6-M has no Q and no GE"
 
     cpu.set_profile(abi.PROFILE_V7EM)
     run_one(cpu, [0xEB01, 0x0002], [0, 5, 7] + [0] * 13)
