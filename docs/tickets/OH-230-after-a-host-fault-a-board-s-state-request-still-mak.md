@@ -3,7 +3,7 @@ id: OH-230
 title: After a host fault, a board's state request still makes unguarded foreign reads
   and can be dropped
 status: open
-priority: P3
+priority: P2
 created: '2026-10-13'
 ---
 
@@ -20,3 +20,5 @@ STEPS:
 3. A test using OH-223's technique (monkeypatch the cached CDLL's read to raise OSError) through the real path to the server's answer, seen to fail first.
 
 Claims: webui/api.py (OH-172's, lent to OH-161 then OH-225) and the board cores' abi.py; borrow when this starts.
+
+**Note 2026-12-03:** Skipped by the batch-oh-230 run, no code changed. The fix needs files other open tickets claim: webui/api.py and core/riscv32/abi.py (OH-161, in-progress) and core/cortexm0/abi.py (OH-271, in-progress); core/i8086/abi.py is OH-8's. It also spans every board core's binding plus the session, more than one slice. Take it once OH-161 and OH-271 are done.
