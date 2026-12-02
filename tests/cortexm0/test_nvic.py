@@ -69,7 +69,6 @@ BX_LR = 0x4770
 CPSID_I = 0xB672
 CPSIE_I = 0xB662
 SVC_0 = 0xDF00
-UDF = 0xDE00
 
 
 def movs(rd: int, imm: int) -> int:

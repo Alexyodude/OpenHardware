@@ -5,6 +5,8 @@
 
 #include "exception.h"
 
+#include <algorithm>
+
 namespace cortexm0 {
 namespace {
 
@@ -79,8 +81,8 @@ unsigned execution_priority(const Cpu& cpu) {
     }
     unsigned priority = 256;
     for (unsigned number = 0; number < kExceptionCount; ++number) {
-        if (scs.active[number] && priority_of(cpu, number) < priority) {
-            priority = priority_of(cpu, number);
+        if (scs.active[number]) {
+            priority = std::min(priority, priority_of(cpu, number));
         }
     }
     return priority;
@@ -95,7 +97,8 @@ bool any_active_but(const Cpu& cpu, unsigned number) {
     return false;
 }
 
-bool irq_pending(const SystemControl& scs, unsigned line) {
+/// External interrupt `line` is both enabled and pending.
+bool irq_due(const SystemControl& scs, unsigned line) {
     const uint32_t bit = 1u << (line % 32u);
     return (scs.irq_enabled[line / 32u] & scs.irq_pending[line / 32u] & bit) != 0;
 }
@@ -307,15 +310,16 @@ Service ServicePending(Cpu& cpu) {
     unsigned chosen = 0;
     unsigned best = 256;
     const auto consider = [&](unsigned number) {
-        if (priority_of(cpu, number) < best) {
-            best = priority_of(cpu, number);
+        const unsigned priority = priority_of(cpu, number);
+        if (priority < best) {
+            best = priority;
             chosen = number;
         }
     };
     if (scs.pendsv_pending) consider(kExceptionPendsv);
     if (scs.systick_pending) consider(kExceptionSysTick);
     for (unsigned line = 0; line < cpu.nvic_lines(); ++line) {
-        if (irq_pending(scs, line)) consider(kExceptionIrq0 + line);
+        if (irq_due(scs, line)) consider(kExceptionIrq0 + line);
     }
 
     // It pre-empts only by being strictly higher than what is running. Equal
