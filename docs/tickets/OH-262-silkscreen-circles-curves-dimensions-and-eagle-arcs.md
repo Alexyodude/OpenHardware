@@ -59,3 +59,5 @@ one stroke into the 0.650 mm peg hole of its USB-C socket J1 at (13.050,
 other composed board's into-hole count moves. That file is OH-199's until it
 lands; its session agreed OH-262 takes it then, adds the entry and gives it
 back. OH-250 and OH-277 wait on the same file.
+
+**Note 2026-12-03:** 2026-12-03 07:35: Implementation, review fixes and the deslop pass are committed locally (da1a334, f56bfb4, c4dae67). Landing waits on OH-199 handing back tests/rules/test_compose_board_3d.py; OH-262 needs one INTO_HOLES line there for the Pro Micro's J1 peg hole, which the drawn arc crosses. I asked oh-199-2c when it will land.
