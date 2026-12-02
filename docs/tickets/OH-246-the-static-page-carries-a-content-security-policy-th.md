@@ -1,7 +1,7 @@
 ---
 id: OH-246
 title: The static page carries a Content-Security-Policy that Pyodide still runs under
-status: open
+status: in-progress
 priority: P2
 created: '2026-10-16'
 ---
