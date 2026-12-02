@@ -18,3 +18,5 @@ So python tools/checkall.py reports 'FAILED: the test suites pass' on any checko
 Done when: each of the five skips naming the file and the command that fetches it when that file is absent, and still fails when it is present and wrong (a thin-coverage assertion such as 'only 0 layouts' should fail only when some layout is fetched); a test shows the skip, red with the old behaviour.
 
 **Note 2026-12-03:** Skipped by the batch-oh-230 run, no code changed. All five tests are in tests/rules/test_compose_board_3d.py, which OH-199 (in-progress) claims. Take it once OH-199 is done; OH-276 and OH-277 are the same kind of unfetched-checkout failure.
+
+**Note 2026-12-03:** Handed out again by MOI on 2026-12-03 and not taken; no code changed. OH-199 went back in-progress at 03:32 (de1bb53), owner oh-199-worktree, and still claims tests/rules/test_compose_board_3d.py, where all five tests live. Claiming that file here would collide in check_ticket_claims, and the guard refuses the write. Take this once OH-199 is done, and fold in OH-277 (same file, same kind of fix). MOI hands this out because OH-250 has no touches, and adding touches would collide while OH-199 is open.
