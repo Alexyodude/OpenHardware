@@ -1,5 +1,5 @@
 ---
-id: OH-292
+id: OH-294
 title: PROVENANCE §2g says the Olimex C3 Lipo's pins were traced in revisions B, C
   and D; only D is fetched or read
 status: open
