@@ -41,7 +41,6 @@ touches:
 - tests/webui/sparkfun_qwiic_pocket_esp32c6/pocket_blink.bin
 - tests/webui/sparkfun_qwiic_pocket_esp32c6/pocket_blink.ino
 - tests/webui/esp32_timing.py
-- webui/static/board3d.js
 - webui/static/circuit.js
 - tests/webui/test_circuit.py
 - tests/webui/test_bench_drive.py
@@ -867,3 +866,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-03:** lends core/cortexm0/abi.py to OH-271 (the core gains FP register get/set and a UsageFault step result); dropped from touches until OH-271 lands.
 
 **Note 2026-12-03:** lends webui/boards/rp2350.py, webui/api.py, core/riscv32/** and tests/riscv32/** to OH-210 for its items 4 (an IMAGE_DEF check at load) and 5 (RESET_DONE as RESET's mirror); dropped from touches until OH-210 lands. None of them has been edited under OH-161 since 2026-10-15.
+
+**Note 2026-12-03:** lends webui/static/board3d.js to OH-298 (a fetched mesh centred on its topside pads, and a refused placement said on the page); dropped from touches until OH-298 lands. It has not been edited under OH-161 since 2026-10-15.
