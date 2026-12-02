@@ -2,7 +2,7 @@
 id: OH-298
 title: Fetched XIAO meshes centre on the pads both sides name, and a refused placement
   is said on the page (OH-218's items 2 and 4)
-status: in-progress
+status: done
 priority: P2
 owner: oh-298
 created: '2026-12-03'
@@ -34,3 +34,5 @@ Done when every fetched mesh is centred on pads both sides name (or says which i
 **Note 2026-12-03:** M3 done: placeModel's three refusals throw PlacementRefused; loadModel catches only those, keeps the slab, sets describe().placement = {by: 'refused', reason} and sends 'model-refused' on the canvas; board3d-panel.js listens once in mountBench and shows it in #board-pins-fallback for the board on screen, hidden on the next drawn board and at reload's three early exits, never over the WebGL failure's sentence. Held by test_a_refused_placement_keeps_the_footprint_and_tells_the_page_why, test_a_failure_that_is_not_a_refusal_still_throws and test_a_refused_model_is_said_under_the_canvas_until_the_next_board_is_drawn, each seen red (the instanceof guard, the !scene guard and each early-exit hide mutated out one at a time). M4 done: the > is kept and says why, the docstring states the rule, and test_a_model_whose_names_share_nothing_with_its_board_is_placed_by_its_pads fails with >=. Reviewed by an architect pass: APPROVE; its two test gaps (non-refusal throw, early exits) are the two tests added after it.
 
 **Note 2026-12-03:** Landing came back: rebase, the board3d tests (118 passed) and the claim check passed, but the push lost the race to master twice, and on the third try the landing agent chained fetch, rebase, test, check and push into one command, which the auto-mode classifier refused. Nothing landed. Re-handed with every command issued on its own, as the landing sequence says.
+
+**Note 2026-12-03:** Done. Items 2 and 3 landed in 9118f92: placeModel's three refusals throw PlacementRefused, which loadModel alone catches, keeping the footprint; describe().placement says {by: 'refused', reason}, and the panel says it under the canvas for the board on screen. landOnHeaderPads keeps crossed > named, and a tie of names, none of either included, is placed. Item 1 moved to OH-301, because topside centring needs the nRF52840 NFC pads' flip and OH-262's test file. The nRF54LM20A-DIP premise did not hold: its board file has only its 14 underside pads. Found on the way: OH-304. webui/static/board3d.js goes back to OH-161.
