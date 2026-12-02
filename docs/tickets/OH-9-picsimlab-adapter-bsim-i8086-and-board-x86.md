@@ -1,7 +1,7 @@
 ---
 id: OH-9
 title: 'PICSimLab adapter: bsim_i8086 and board_x86'
-status: open
+status: in-progress
 priority: P2
 owner: session/adapter
 created: '2026-08-23'
