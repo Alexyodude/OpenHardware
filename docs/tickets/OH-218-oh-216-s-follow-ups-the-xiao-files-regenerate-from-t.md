@@ -2,8 +2,9 @@
 id: OH-218
 title: 'OH-216''s follow-ups: the XIAO files regenerate from today''s importer, fetched
   meshes centre on named pads, refusals shown on the page'
-status: open
+status: in-progress
 priority: P2
+owner: oh-218-worktree
 created: '2026-10-09'
 ---
 
