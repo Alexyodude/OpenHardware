@@ -471,8 +471,8 @@ def test_a_silkscreen_circle_is_a_ring_of_strokes_or_a_filled_disc(tmp_path):
     its pen sweeps -- it drew as a notched cross. It is the disc its outer
     edge bounds, and no disc has fewer than 16 sides, however small -- a
     disc is never chained, so a ring's step floor is not its. Each goes
-    where its element puts it, a mirrored one to the other face. One with no radius
-    stays counted; one on tDocu is no ink at all."""
+    where its element puts it, a mirrored one to the other face. One with
+    no radius stays counted; one on tDocu is no ink at all."""
     board = _inked(
         tmp_path,
         '<circle x="3" y="3" radius="1" width="0.2" layer="22"/>'
@@ -512,8 +512,9 @@ def test_a_silkscreen_circle_is_a_ring_of_strokes_or_a_filled_disc(tmp_path):
 
 def test_no_fetched_eagle_board_leaves_a_silkscreen_arc_or_circle_undrawn():
     """Every curved wire and every circle on an ink layer of every fetched
-    EAGLE board is drawn (OH-262): none is counted as left out, and each
-    ring circle in the file adds strokes to the board's ink."""
+    EAGLE board is drawn (OH-262): none is counted as left out, and a board
+    whose file has curved wires or ring circles draws more strokes than it
+    has straight wires."""
     boards = _boards()
     if not boards:
         pytest.skip("SKIPPED: no EAGLE board file is fetched")

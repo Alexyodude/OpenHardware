@@ -817,8 +817,9 @@ def _ink(board: ET.Element, elements: list[Element], packages: dict
         if not radius > 0:
             unread["circle"] += 1
             return
-        filled = width / 2 >= radius or width == 0
-        drawn = radius + width / 2 if width / 2 >= radius else radius
+        dot = width / 2 >= radius
+        filled = dot or width == 0
+        drawn = radius + width / 2 if dot else radius
         step = 2 * math.pi * drawn / CIRCLE_SEGMENTS
         if not filled:
             # Only strokes are chained end to end, so only a ring's steps
