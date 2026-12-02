@@ -2,9 +2,8 @@
 id: OH-218
 title: 'OH-216''s follow-ups: the XIAO files regenerate from today''s importer, fetched
   meshes centre on named pads, refusals shown on the page'
-status: in-progress
-priority: P3
-owner: batch-oh-9
+status: open
+priority: P2
 created: '2026-10-09'
 ---
 
@@ -18,3 +17,5 @@ Follow-ups from OH-216 and its two reviews (2026-10-09). None changes what the p
 6. From the confirm review, LOW: a module with fewer than NAME_MARGIN named pins under it can never be read with `--module`, and the refusal reads as if the turns were ambiguous (say so in its own message and in `--module`'s help); the margin's value, case-folding and the `/` split of pin names are held by no test; `>=` for `>` in the names-disagree check would refuse a model whose names share nothing with its board, which the docstring says the outline places; `board3d.js`'s "One such pad is not that" reads as if a single crossed pad were always tolerated; `_under_the_module`'s docstring leaves out "nearest". The C5-SMD clears the margin by one pin, partly on power and enable names.
 
 Done when the XIAO files regenerate exactly from today's importer, every fetched mesh is centred on pads both sides name, the nRF54LM20A-DIP has its header pins, a placement refusal is shown on the page, and the lows are fixed or each says why not.
+
+**Note 2026-12-03:** Skipped by the batch-oh-9 small-ticket run and raised to P2: this is not a small ticket. Six items, several slices: item 1 regenerates the 25 XIAO board files, item 2 asks for a choice (state header_pads for fetched meshes, or the nRF52840 NFC pads' side), item 3 changes which pads the importer keeps, item 5 unifies the importer's and the composer's pad rules, and item 6 is five separate lows. Item 4 (show a placement refusal on the page) is in webui/static/board3d.js and emulator.js, which OH-161 claims in progress, so the ticket cannot be finished until OH-161 is done. Nothing was edited.
