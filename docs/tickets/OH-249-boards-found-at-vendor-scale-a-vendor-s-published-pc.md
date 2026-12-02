@@ -2,7 +2,7 @@
 id: OH-249
 title: 'Boards found at vendor scale: a vendor''s published PCB repositories joined
   to the BSP variants that name the same board, so a new board is found and not hand-picked'
-status: in-progress
+status: done
 priority: P2
 owner: oh-249
 created: '2026-11-05'
