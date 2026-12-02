@@ -1,8 +1,9 @@
 ---
 id: OH-305
 title: EAGLE silkscreen polygons with a curved edge are counted and not drawn
-status: open
+status: blocked
 priority: P2
+owner: oh-303
 created: '2026-12-03'
 ---
 
@@ -13,3 +14,7 @@ Paths it will want, claimed when it is started rather than now because open tick
 Done when: no fetched EAGLE board leaves a `polygon` unread on its ink layers, and the composer's pin is moved to match.
 
 **Note 2026-12-03:** Handed out by MOI on 2026-12-03 and not taken; no code changed. All three files it needs are claimed by in-progress tickets: tools/eagle.py and tests/rules/test_eagle.py by OH-262 (taken 05:55, 34b9bc2, narrowed to the EAGLE reader), and tests/rules/test_compose_board_3d.py, where the {"polygon": 1} pin lives, by OH-199 (owner oh-199-worktree). Claiming any of them here would collide in check_ticket_claims (rules/ticket-claims.md §2), and the guard refuses the write. Take this once OH-262 is done. It also waits for OH-199: drawing the polygon in eagle.py breaks the composer test that pins it as unread, so the two halves land together. MOI hands this out because OH-305 has no touches, and adding touches would collide while those two are open (same as OH-250).
+
+**Note 2026-12-03:** Taken and set blocked: all three files the fix needs belong to in-progress tickets that are working in them today. tools/eagle.py and tests/rules/test_eagle.py belong to OH-262, which has uncommitted edits to both and already flattens curved ink wires with arc_points, so this fix goes on top of that work. tests/rules/test_compose_board_3d.py belongs to OH-199, which has two commits that have not landed. A survey of the fetched boards found exactly one curved ink polygon on each of three boards, all solid pours: LOGO3 (OSHW-LOGO-S, MR0) on SparkFun_Dev_ESP32_C3_MINI, LOGO2 (OSHW-LOGO-S) on Qwiic_Pocket_Dev_ESP32_C6, and LOGO3 (OSHW-LOGO-M, MR0) on Thing_Plus_ESP32_C6. A scratch prototype flattened each curved vertex's edge to the next vertex (taken cyclically) with arc_points, dropping each arc's last point. On those three boards it reads each gear as one valid simple polygon, with areas 3.678, 3.678 and 10.195 mm^2, and leaves no polygon unread.
+
+**Note 2026-12-03:** Milestones. M1: a polygon with a curved vertex is read as a Fill of its flattened edges, the closing edge included, placed through its element and mirrored with it; a new test in tests/rules/test_eagle.py fails on the old reader. M2: no fetched EAGLE board leaves a polygon unread on its ink layers; a fetched-board test in tests/rules/test_eagle.py checks it, alongside OH-262's arc and circle test. M3: test_an_eagle_silkscreen_polygon_is_read_as_a_fill_where_its_element_puts_it pins {'polygon': 2} plus the flattened fills, and test_every_filled_polygon_of_ink_is_filled_to_its_own_area passes with any changed pins justified. M4: pytest and python tools/checkall.py pass. Unblocks when OH-262 and OH-199 are done (or lend those files); claim them then with tickets set --touch.
