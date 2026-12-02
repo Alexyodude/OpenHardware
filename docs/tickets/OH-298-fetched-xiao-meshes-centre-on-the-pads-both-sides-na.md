@@ -2,9 +2,15 @@
 id: OH-298
 title: Fetched XIAO meshes centre on the pads both sides name, and a refused placement
   is said on the page (OH-218's items 2 and 4)
-status: open
+status: in-progress
 priority: P2
+owner: oh-298
 created: '2026-12-03'
+touches:
+- webui/static/board3d.js
+- webui/static/board3d-panel.js
+- webui/static/emulator.html
+- tests/webui/test_board3d.py
 ---
 
 Split from OH-218, which could not do these because OH-161 holds webui/static/board3d.js and emulator.js.
@@ -16,3 +22,7 @@ Split from OH-218, which could not do these because OH-161 holds webui/static/bo
 Done when every fetched mesh is centred on pads both sides name (or says which it cannot be and why), a placement refusal is shown on the page, and both lows are fixed or each says why not.
 
 **Claims nothing yet.** Its fix needs `webui/static/board3d.js` (held by OH-161), `webui/static/emulator.js`, `tools/import_3d_model.py` (held by OH-260); two open tickets may not claim one file (rules/ticket-claims.md §2), so whoever takes this adds them with `tickets set --touch` once their holders are done.
+
+**Note 2026-12-03:** Not taking tools/import_3d_model.py (OH-263 holds it now, not OH-260): the nRF52840's NFC pads' side is stated instead. The premise 'Seeed publishes no board file for that chip' is out of date: Seeed's wiki serves https://files.seeedstudio.com/wiki/XIAO-BLE/Res/260828_Seeed_Studio_XIAO_nRF52840_v1.2.zip (6,259,390 bytes), whose 'Seeed Studio XIAO nRF52840 v1.2.kicad_pcb' (sha256 4d0a45f2...e167) has NFC1 and NFC2 as SMD test pads on B.Cu only. tools/import_board.py, given that board as the module, puts pads 21 (NFC1) and 22 (NFC2) under the module, as it already does for the two nRF54 boards. emulator.js is not needed: the page note is board3d-panel.js's.
+
+**Note 2026-12-03:** Milestones. M1: XIAO-nRF52840-SMD.json groups NFC1/NFC2 underside, and test_the_committed_xiao_board_files_state_the_importers_underside holds it against Seeed's nRF52840 board (MODULE_BOARDS). M2: a fetched mesh (no header_pads) is centred on its board file's topside pads; a node test fails on the old all-pads centre. M3: a placement refusal is caught, the slab kept, and the reason shown on the page (describe().refused and the panel's note); a node test fails without it. M4: the two lows: a model whose names share nothing with its board is placed (test), and the docstring says when a crossed pad is tolerated. M5: pytest and tools/checkall.py pass; the real fetched meshes' castellation test run where the meshes can be built, or says why not.
