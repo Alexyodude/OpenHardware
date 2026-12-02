@@ -9,6 +9,7 @@ touches:
 - webui/boards/nrf52840.py
 - tests/webui/test_nrf52840_vendor_blink.py
 - tests/webui/nrf52840/vendor-blink.*
+- tests/webui/test_nrf52840_peripherals.py
 ---
 
 Split out of OH-273, which modelled the CLOCK, POWER, NVMC, FICR and UICR registers that vendor startup code reaches before main, and proved them with premain.bin, an MIT image built here. No image built by a vendor's own toolchain runs on the board yet.

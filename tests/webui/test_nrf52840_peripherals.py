@@ -203,7 +203,8 @@ def test_the_uicr_configuration_words_read_erased():
 def test_what_is_not_modelled_still_faults_by_address():
     """HFCLKSTAT's STATE would depend on clock timing this model does not
     keep. DEVICEID is different on every chip. 0xF0000FE0 is the part-ID
-    word the errata checks read, and it is not in the PS. Each of the three
+    word the errata checks fall back to when FICR 0x130 is erased; it is
+    not in the PS, and 0x130 is not erased here (OH-279). Each of the three
     raises MemoryFault at its own address. A made-up value would be read
     without complaint."""
     with chip() as cpu:
