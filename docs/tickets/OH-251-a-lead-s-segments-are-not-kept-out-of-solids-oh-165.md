@@ -2,9 +2,14 @@
 id: OH-251
 title: 'A lead''s segments are not kept out of solids: OH-165''s probe measures it,
   nothing in collide prevents it'
-status: open
+status: in-progress
 priority: P2
 created: '2026-11-05'
+touches:
+- webui/static/wires.js
+- webui/static/wire_probe.js
+- tests/webui/test_wires.py
+- tests/webui/test_wire_probe.py
 ---
 
 OH-165 step 3, split out so OH-165 can close on steps 1 and 2.
@@ -20,3 +25,5 @@ The candidates OH-165 names: segment-against-box in `collide`; a node count that
 **Note 2026-11-05:** When the fix lands, test_the_probe_sees_a_lead_the_node_readings_call_clean in tests/webui/test_wire_probe.py fails by design. It records the defect: the 12, 20 and 28 rows read through > 0. Rewrite its last assertions as every row reading 0, and remove the strict xfail on the test beside it.
 
 **Note 2026-11-22:** 2026-11-22: OH-162 is done, so the blocker is gone. Open.
+
+**Note 2026-12-03:** MILESTONES. M1: test_a_lead_over_the_narrowest_real_solid_does_not_pass_through_it passes with its strict xfail removed (pytest tests/webui/test_wire_probe.py). M2: a new test of the tearing case (a lead dipping 2.5 into a box 3 units across) fails on the unfixed solver with stretch in the hundreds of per cent and passes with the fix. M3: test_the_probe_sees_a_lead_the_node_readings_call_clean is rewritten so every span reads 0 through, with node readings still clean, and passes. M4: segmentThroughSolid lives beside contact() in webui/static/wires.js and wire_probe.js is gone, with every probe test importing from wires.js and passing. M5: pytest tests/webui passes and python tools/checkall.py passes apart from the checks that skip without a PICSimLab source or cadquery-ocp.
