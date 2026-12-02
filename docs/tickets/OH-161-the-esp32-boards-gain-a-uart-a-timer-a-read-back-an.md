@@ -53,6 +53,7 @@ touches:
 - webui/static/emulator.js
 - tests/webui/test_board_run.py
 - tests/webui/test_pin_view.py
+- webui/static/board3d.js
 ---
 
 A sketch on an ESP32 board here can set a pin high and wait; it cannot print, time, read a pin, or talk to anything. That is the whole API, and it is honest about it -- every absence carries a hint naming the modelling decision (OH-138) -- but the decisions are now the gap.
@@ -868,3 +869,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-03:** lends webui/boards/rp2350.py, webui/api.py, core/riscv32/** and tests/riscv32/** to OH-210 for its items 4 (an IMAGE_DEF check at load) and 5 (RESET_DONE as RESET's mirror); dropped from touches until OH-210 lands. None of them has been edited under OH-161 since 2026-10-15.
 
 **Note 2026-12-03:** lends webui/static/board3d.js to OH-298 (a fetched mesh centred on its topside pads, and a refused placement said on the page); dropped from touches until OH-298 lands. It has not been edited under OH-161 since 2026-10-15.
+
+**Note 2026-12-03:** webui/static/board3d.js back from OH-298, which landed in 9118f92.
