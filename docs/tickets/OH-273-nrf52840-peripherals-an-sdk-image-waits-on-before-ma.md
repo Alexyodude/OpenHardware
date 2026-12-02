@@ -2,7 +2,7 @@
 id: OH-273
 title: 'nRF52840 peripherals an SDK image waits on before main: CLOCK, POWER, NVMC,
   FICR/UICR'
-status: in-progress
+status: done
 priority: P2
 owner: oh-273
 created: '2026-11-05'
@@ -25,3 +25,5 @@ Done when: an image built by a vendor's own toolchain for the XIAO nRF52840 -- S
 **Note 2026-12-03:** M2, M3 and M4 done: webui/boards/nrf52840.py gains install_clock and install_nvm, and every register test passes. test_an_image_that_starts_the_clocks_before_main_lights_its_led watches LED_RED go input, low, high, low on both boards. test_the_committed_premain_matches_its_source passes with arm-none-eabi-gcc on PATH.
 
 **Note 2026-12-03:** Done-when narrowed. This ticket delivers the registers a vendor image reaches before main, modelled and cited, and premain.bin, an MIT image that makes those accesses and reaches its first LED toggle by name. The vendor-toolchain Blink goes to a follow-up ticket. It is filed once this ticket is done, because its fix needs webui/boards/nrf52840.py, and while this ticket is open check_ticket_claims refuses two open tickets on that file. That Blink still needs FPU (OH-271), the Thumb-2 system group and literal loads (OH-272), M4 exceptions with NVIC, SysTick, PendSV and SVC, RTC1 for the FreeRTOS tick, USBD with POWER's USB events, a boot at the 0x27000 link base without a SoftDevice, and the errata part-ID words at 0xF0000FE0/FE8, which the PS does not give. Review nit, not fixed: map_register keeps all 32 bits where the part implements fewer, e.g. bit 0 of an EVENTS register.
+
+**Note 2026-12-03:** Landing came back with the work pushed (bca55ed, 92a0a8c on origin/master) but this done commit unpushed: three pushes in a row lost non-fast-forward races to other workers' ticket-status commits (OH-199, OH-202) and the lander had used its three retries. Nothing to fix; M5 done: nRF and cortexm0 tests 224 passed 11 skipped, full suite 5 failed (environmental compose_board_3d, missing gitignored UNO-TH_Rev3e.brd) 2708 passed, claim check OK against origin/master. The done commit is pushed by the same sequence from this session.
