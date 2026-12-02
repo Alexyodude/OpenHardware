@@ -2,7 +2,7 @@
 id: OH-260
 title: The importer indexes a stale .glb by file presence and fetches the MSOP-8 STEP
   unpinned
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-230
 created: '2026-11-05'
