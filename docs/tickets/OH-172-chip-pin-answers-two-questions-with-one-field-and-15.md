@@ -11,11 +11,6 @@ touches:
 - tests/rules/test_inventory.py
 - webui/static/board3d-panel.js
 - tests/webui/test_board3d.py
-- webui/boards/XIAO-MG24-SMD.json
-- webui/boards/XIAO-nRF54l15-SMD.json
-- webui/boards/XIAO-nRF54LM20A-SMD.json
-- tools/import_pindefs.py
-- tests/rules/test_import_pindefs.py
 ---
 
 `chip_pin` answers two different questions with one field, and 153 pads are answered wrongly by the half nobody meant.
@@ -351,3 +346,5 @@ LEFT is as the slice 2 note says, with one item added. A pad its footprint names
 **Note 2026-11-05:** 2026-11-05: lends tools/import_pindefs.py to OH-64 too: the XIAO nRF52840's three LEDs are opted in as `on_board` labels, as the C5, C6 and RP2040 opt in `LED`, so the generated HEADER carries the pins its `pin_states` answers under; it comes back when that lands.
 
 **Note 2026-11-06:** takes back tools/import_pindefs.py and tests/rules/test_import_pindefs.py from OH-64 (done).
+
+**Note 2026-12-03:** 2026-12-03: lends tools/import_pindefs.py, tests/rules/test_import_pindefs.py, webui/boards/XIAO-MG24-SMD.json, XIAO-nRF54l15-SMD.json and XIAO-nRF54LM20A-SMD.json to OH-234 (the seeed-pcb licence string becomes none stated); dropped from touches until OH-234 lands. Slice 3 does not edit them: neither Seeed's PCBs nor the manifest rows' vendor CAD are on this machine, so nothing traced can be regenerated here.
