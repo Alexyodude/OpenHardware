@@ -38,6 +38,8 @@ Done when: FPv4-SP single precision -- the data-processing group, VLDR/VSTR/VPUS
 
 **Note 2026-12-03:** M5 [x]: tests/cortexm0/m4/fprobe.c, a hard-float (eabihf, cortex_m4+vfp4d16sp, zig cc) probe -- vldr literals, vfma, vsqrt, vcmp+vmrs into IT, conversions both ways, binary16 -- opens CPACR from a naked _start and is traced 549 steps in lockstep by Unicorn and icicle with S0-S31 and FPSCR&FP_COMPARED compared each step (lockstep(fp=True)); probe and blink traces byte-identical. test_the_hard_float_probe_runs_in_lockstep_with_both_oracles passes; flipping one bit of S5 at step 301 in the fixture is reported. Two builds, same md5. SystemInit's dsb;isb are left out: the core refuses the system group, which is OH-272's. tests/cortexm0: 246 passed, 22 skipped.
 
-**Note 2026-12-03:** Architect review: is_vfp admitted hw1 0xEF00-0xEFFF (op1=11xxxx, UNDEFINED per DDI0403E A5.3.18) as a VLDR/VSTR; narrowed in 4741312, with test_coprocessor_op1_11xxxx_is_undefined_and_not_a_load_or_store seen failing first. Re-review CLEAR. Inherited gaps it found filed as OH-280 and OH-281.
+**Note 2026-12-03:** Architect review: is_vfp admitted hw1 0xEF00-0xEFFF (op1=11xxxx, UNDEFINED per DDI0403E A5.3.18) as a VLDR/VSTR; narrowed in 4741312, with test_coprocessor_op1_11xxxx_is_undefined_and_not_a_load_or_store seen failing first. Re-review CLEAR. Inherited gaps it found filed as OH-280 and OH-285.
 
 **Note 2026-12-03:** M7 [x] build_core OK; pytest 2762 passed, 5 failed -- all OH-250's tests/rules/test_compose_board_3d.py; checkall red only on that suite row and on the claims row, whose default base is the stale local master; check_ticket_claims --base origin/master OK (267 tickets).
+
+**Note 2026-12-03:** Landing came back STOPPED at the test step: OH-281 had been taken on master (OH-251's) while this branch was out, so the MMIO partial-write follow-up is renumbered OH-285. tests/rules/test_tickets.py 36 passed after the rename; re-handed for landing.
