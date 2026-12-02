@@ -399,3 +399,132 @@ def test_the_qt_py_outline_corners_are_the_r_2_54_cylinders_of_adafruits_own_ste
         assert (dx, dy) == pytest.approx((sx, sy), abs=5e-3), (
             f"outline corner centres (relative) {relative(drawn)} against "
             f"Adafruit's STEP {relative(step)}")
+
+
+# --- silkscreen arcs and circles (OH-262) -------------------------------------
+
+
+def _inked(tmp_path: pathlib.Path, plain: str, package: str) -> eagle.Board:
+    """A board holding `plain` at board level and one package of `package`,
+    placed twice about (10, 5): turned a quarter at R90, and mirrored at MR0."""
+    path = tmp_path / "inked.brd"
+    path.write_text(
+        '<eagle version="9"><drawing><board>'
+        '<plain><wire x1="0" y1="0" x2="20" y2="0" width="0" layer="20"/>'
+        f"{plain}</plain>"
+        '<libraries><library name="l"><packages><package name="p">'
+        '<pad name="1" x="0" y="0" drill="1" diameter="1.8"/>'
+        f"{package}</package></packages></library></libraries><elements>"
+        '<element name="A" library="l" package="p" value="" x="10" y="5" rot="R90"/>'
+        '<element name="B" library="l" package="p" value="" x="10" y="5" rot="MR0"/>'
+        "</elements><signals/></board></drawing></eagle>", encoding="utf-8")
+    return eagle.read_board(path)
+
+
+def _ends(strokes) -> list[tuple[float, float]]:
+    return [point for s in strokes
+            for point in ((s.x1_mm, s.y1_mm), (s.x2_mm, s.y2_mm))]
+
+
+def test_a_curved_silkscreen_wire_is_drawn_along_its_arc_where_its_element_puts_it(tmp_path):
+    """**A curved wire on tPlace was counted as 'arc' and dropped** (OH-235
+    held it still, OH-262 draws it): the Uno's DIP notches and the KB2040's
+    rounded corners were missing. Each is now the strokes `arc_points`
+    flattens it to, at the wire's width, placed as its element's pads are.
+
+    The quarter circle about the package origin, radius 1, lands on a circle
+    of radius 1 about (10, 5) on both placements -- on the front turned a
+    quarter, so it lies left of the centre and above it, and on the back
+    mirrored, so it lies left and above with its sweep reversed. A curved
+    wire with both ends at one point has no radius, and one turning more
+    than a whole turn is no arc: each stays counted, and the board still
+    reads."""
+    board = _inked(
+        tmp_path, '<wire x1="1" y1="1" x2="1" y2="1" width="0.1" layer="21" curve="90"/>'
+        '<wire x1="0" y1="0" x2="1" y2="1" width="0.1" layer="21" curve="400"/>',
+        '<wire x1="1" y1="0" x2="0" y2="1" width="0.15" layer="21" curve="90"/>')
+    front = [s for s in board.silk if s.layer == "F.SilkS"]
+    back = [s for s in board.silk if s.layer == "B.SilkS"]
+    flattened = len(eagle.arc_points(1, 0, 0, 1, 90)) - 1
+    assert (len(front), len(back)) == (flattened, flattened), (len(front), len(back))
+    assert {s.width_mm for s in board.silk} == {0.15}
+    for x, y in _ends(board.silk):
+        assert math.hypot(x - 10, y - 5) == pytest.approx(1.0, abs=1e-9), (x, y)
+    for strokes in (front, back):
+        for a, b in itertools.pairwise(strokes):
+            assert (a.x2_mm, a.y2_mm) == (b.x1_mm, b.y1_mm), "one unbroken chain"
+    # R90 takes (1, 0) to (10, 6) and (0, 1) to (9, 5); MR0 takes (1, 0) to (9, 5).
+    assert (front[0].x1_mm, front[0].y1_mm) == pytest.approx((10, 6))
+    assert (front[-1].x2_mm, front[-1].y2_mm) == pytest.approx((9, 5))
+    assert (back[0].x1_mm, back[0].y1_mm) == pytest.approx((9, 5))
+    assert (back[-1].x2_mm, back[-1].y2_mm) == pytest.approx((10, 6))
+    assert dict(board.silk_unread) == {"arc": 2}, board.silk_unread
+
+
+def test_a_silkscreen_circle_is_a_ring_of_strokes_or_a_filled_disc(tmp_path):
+    """**EAGLE's `<circle>` was counted and dropped** (OH-262): the pin-1 dots
+    and the rings round SparkFun's and Adafruit's mounting holes. A circle
+    with a width is a ring of strokes at that width, centred on its radius,
+    reaching the circle's own extremes; a width of 0 is EAGLE's filled disc,
+    a fill with no pen. **So is a dot**, a circle whose pen is at least as
+    wide as its radius: no hole is left, and as strokes -- each the rectangle
+    its pen sweeps -- it drew as a notched cross. It is the disc its outer
+    edge bounds, and no circle has fewer than 16 sides. Each goes where its
+    element puts it, a mirrored one to the other face. One with no radius
+    stays counted; one on tDocu is no ink at all."""
+    board = _inked(
+        tmp_path,
+        '<circle x="3" y="3" radius="1" width="0.2" layer="22"/>'
+        '<circle x="3" y="3" radius="0" width="0.2" layer="21"/>'
+        '<circle x="3" y="3" radius="1" width="0.2" layer="51"/>',
+        '<circle x="1" y="0" radius="0.5" width="0" layer="21"/>'
+        '<circle x="0" y="1" radius="0.1" width="0.3" layer="21"/>')
+    ring = [s for s in board.silk if s.layer == "B.SilkS"]
+    assert ring and not [s for s in board.silk if s.layer == "F.SilkS"], board.silk
+    assert {s.width_mm for s in ring} == {0.2}
+    ends = _ends(ring)
+    for x, y in ends:
+        assert math.hypot(x - 3, y - 3) == pytest.approx(1.0, abs=1e-9), (x, y)
+    assert (min(x for x, _ in ends), max(x for x, _ in ends),
+            min(y for _, y in ends), max(y for _, y in ends)) == pytest.approx((2, 4, 2, 4))
+    assert (ring[0].x1_mm, ring[0].y1_mm) == (ring[-1].x2_mm, ring[-1].y2_mm), "closed"
+
+    assert len(board.silk_fills) == 4, board.silk_fills
+    # (1, 0) turned a quarter about (10, 5) is (10, 6); mirrored, (9, 5).
+    # (0, 1) turned is (9, 5); mirrored, (10, 6). The dot's disc is r + w/2.
+    discs = {(fill.layer, round(sum(x for x, _ in fill.points) / len(fill.points), 6),
+              round(sum(y for _, y in fill.points) / len(fill.points), 6)): fill
+             for fill in board.silk_fills}
+    for layer, centre, radius in (("F.SilkS", (10, 6), 0.5), ("B.SilkS", (9, 5), 0.5),
+                                  ("F.SilkS", (9, 5), 0.25), ("B.SilkS", (10, 6), 0.25)):
+        disc = discs[(layer, *centre)]
+        assert disc.width_mm == 0.0
+        assert disc.points[0] != disc.points[-1], "walked, not closed"
+        for x, y in disc.points:
+            assert math.hypot(x - centre[0], y - centre[1]) == pytest.approx(radius, abs=1e-9)
+        assert len(disc.points) >= eagle.CIRCLE_SEGMENTS, (layer, centre, len(disc.points))
+    assert dict(board.silk_unread) == {"circle": 1}, board.silk_unread
+
+
+def test_no_fetched_eagle_board_leaves_a_silkscreen_arc_or_circle_undrawn():
+    """Every curved wire and every circle on an ink layer of every fetched
+    EAGLE board is drawn (OH-262): none is counted as left out, and each
+    ring circle in the file adds strokes to the board's ink."""
+    boards = _boards()
+    if not boards:
+        pytest.skip("SKIPPED: no EAGLE board file is fetched")
+    for path in boards:
+        board = eagle.read_board(path)
+        unread = dict(board.silk_unread)
+        assert "arc" not in unread and "circle" not in unread, (path.name, unread)
+        root = ET.parse(path).getroot()
+        curved = [w for w in root.iter("wire")
+                  if w.get("layer") in eagle.INK_LAYERS and w.get("curve")]
+        rings = [c for c in root.iter("circle")
+                 if c.get("layer") in eagle.INK_LAYERS and float(c.get("width") or 0) > 0]
+        straight = [w for w in root.iter("wire")
+                    if w.get("layer") in eagle.INK_LAYERS and not w.get("curve")]
+        if curved or rings:
+            assert len(board.silk) > len(straight), (
+                f"{path.name}: {len(curved)} curved wires and {len(rings)} ring "
+                f"circles in the file, and no stroke beyond its straight wires")

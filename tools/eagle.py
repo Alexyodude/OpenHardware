@@ -388,13 +388,13 @@ class Board:
     version: str
     elements: tuple[Element, ...]
     outline: tuple[Segment, ...]
-    #: The ink printed on the board, in board millimetres with y upward.
-    #: Empty for an EAGLE board -- this reader does not gather layer 21 into
-    #: strokes today, and a composed Uno therefore has no silkscreen while a
-    #: composed XIAO does. Stated rather than silently uneven.
+    #: The ink printed on the board, in board millimetres with y upward: an
+    #: EAGLE board's silkscreen wires, its curved wires and ring circles as
+    #: the strokes they flatten to (OH-122, OH-262).
     silk: tuple[Stroke, ...] = ()
     #: The ink filled rather than stroked, in the same frame (OH-163): an
-    #: EAGLE board's straight-edged `<polygon>`s on those layers, and a
+    #: EAGLE board's straight-edged `<polygon>`s, rectangles and filled
+    #: circles and dots (OH-262) on those layers, and a
     #: KiCad board's filled polygons as `compose_board_3d.from_kicad` gives
     #: them.
     silk_fills: tuple[Fill, ...] = ()
@@ -730,11 +730,19 @@ def _open(path: pathlib.Path, wanted: str, text: str | None = None) -> ET.Elemen
 #: ink it holds courtyards and keep-outs a real board does not print.
 INK_LAYERS = {"21": "F.SilkS", "22": "B.SilkS"}
 
+#: The fewest segments a silkscreen circle is drawn with (OH-262): a dot of
+#: r 0.1 mm flattened at `ARC_CHORD_MM` alone would be a square. Its steps
+#: are kept no shorter than `CIRCLE_STEP_FLOOR_MM`, the composer's
+#: `CHAIN_TOLERANCE_MM`, which a reader must not import.
+CIRCLE_SEGMENTS = 16
+CIRCLE_STEP_FLOOR_MM = 0.02
+
 
 def _ink(board: ET.Element, elements: list[Element], packages: dict
          ) -> tuple[tuple[Stroke, ...], tuple[Fill, ...], tuple[tuple[str, int], ...]]:
-    """Every straight silkscreen wire on the board, as placed strokes, and
-    every straight-edged silkscreen polygon, as placed fills.
+    """Every silkscreen wire and ring circle on the board, as placed strokes,
+    and every straight-edged polygon, rectangle and filled circle, as placed
+    fills.
 
     **The Arduino Uno printed nothing because this did not exist** (OH-122):
     `read_board` built `Board` with the `silk` default, so `compose` said
@@ -760,11 +768,15 @@ def _ink(board: ET.Element, elements: list[Element], packages: dict
     them, a bitmap turned into runs a pixel tall, each read as a filled quad,
     turned by its own `rot` about its own centre and then placed.
 
+    **A curved wire is the strokes `arc_points` flattens it to, and a circle
+    a ring of them or a disc** (OH-262): the Uno's DIP notches, Adafruit's
+    rounded corners, everyone's pin-1 dots.
+
     What is NOT read is counted by kind, the same contract `kicad._silk_of`
-    keeps: curved wires (the DIP notch), circles, text, and a polygon with a
-    curved edge -- SparkFun's open-hardware gear -- or one poured other than
-    solid; so the composer prints what it left out instead of leaving
-    silence.
+    keeps: text, an arc `arc_points` refuses, a circle with no radius, and a
+    polygon with a curved edge -- SparkFun's open-hardware gear -- or one
+    poured other than solid; so the composer prints what it left out
+    instead of leaving silence.
     """
     strokes: list[Stroke] = []
     fills: list[Fill] = []
@@ -772,21 +784,52 @@ def _ink(board: ET.Element, elements: list[Element], packages: dict
 
     def take(wire: ET.Element, layer: str,
              transform=None) -> None:
-        # Counted and not drawn after OH-235, on purpose: `arc_points` could
-        # flatten it, but that would change boards whose outline is straight
-        # and which carry silkscreen arcs (the KB2040, SparkFun's Pro Micro
-        # ESP32-C3 and Qwiic Pocket ESP32-C6), which OH-235 holds still.
-        # A follow-up can draw them.
-        if wire.get("curve") is not None:
-            unread["arc"] += 1
-            return
+        # A curved wire is the strokes `arc_points` flattens it to (OH-262),
+        # flattened where the package draws it and each point then placed,
+        # so a mirror reverses its sweep as it does every other point.
         x1, y1 = float(wire.get("x1")), float(wire.get("y1"))
         x2, y2 = float(wire.get("x2")), float(wire.get("y2"))
+        try:
+            points = arc_points(x1, y1, x2, y2, float(wire.get("curve") or 0.0))
+        except EagleError:
+            unread["arc"] += 1
+            return
+        trace(points, layer, float(wire.get("width") or 0.0), transform)
+
+    def trace(points: list[tuple[float, float]], layer: str, width: float,
+              transform=None) -> None:
         if transform is not None:
-            x1, y1 = transform(x1, y1)
-            x2, y2 = transform(x2, y2)
-        strokes.append(Stroke(layer, x1, y1, x2, y2,
-                              float(wire.get("width") or 0.0)))
+            points = [transform(x, y) for x, y in points]
+        for (ax, ay), (bx, by) in itertools.pairwise(points):
+            strokes.append(Stroke(layer, ax, ay, bx, by, width))
+
+    def circle(node: ET.Element, layer: str, transform=None) -> None:
+        # EAGLE's `width` is the pen a circle is drawn at, centred on its
+        # `radius`, and a width of 0 is a filled disc (OH-262). A pen at
+        # least as wide as the radius leaves no hole, so that ring is the
+        # disc its outer edge bounds: most fetched circles are such dots,
+        # r 0.07-0.127 mm under a 0.13-0.3 mm pen, and as strokes -- each the
+        # rectangle its pen sweeps -- they drew as notched crosses.
+        x, y = float(node.get("x")), float(node.get("y"))
+        radius = float(node.get("radius"))
+        width = float(node.get("width") or 0.0)
+        if not radius > 0:
+            unread["circle"] += 1
+            return
+        disc = width / 2 >= radius
+        drawn = radius + width / 2 if disc else radius
+        # Two half turns, because `arc_points` has no radius for a whole one.
+        chord = min(ARC_CHORD_MM, max(2 * math.pi * drawn / CIRCLE_SEGMENTS,
+                                      CIRCLE_STEP_FLOOR_MM))
+        ring = (arc_points(x + drawn, y, x - drawn, y, 180.0, chord)
+                + arc_points(x - drawn, y, x + drawn, y, 180.0, chord)[1:])
+        if not (disc or width == 0):
+            trace(ring, layer, width, transform)
+            return
+        ring = ring[:-1]
+        if transform is not None:
+            ring = [transform(px, py) for px, py in ring]
+        fills.append(Fill(layer, tuple(ring), 0.0))
 
     def fill(polygon: ET.Element, layer: str, transform=None) -> None:
         corners = polygon.findall("vertex")
@@ -829,10 +872,13 @@ def _ink(board: ET.Element, elements: list[Element], packages: dict
         layer = INK_LAYERS.get(node.get("layer"))
         if layer is not None:
             rectangle(node, layer)
-    for kind in ("circle", "text"):
-        for node in board.findall(f"plain/{kind}"):
-            if node.get("layer") in INK_LAYERS:
-                unread[kind] += 1
+    for node in board.findall("plain/circle"):
+        layer = INK_LAYERS.get(node.get("layer"))
+        if layer is not None:
+            circle(node, layer)
+    for node in board.findall("plain/text"):
+        if node.get("layer") in INK_LAYERS:
+            unread["text"] += 1
 
     for element in elements:
         package = packages[(element.library, element.package)]
@@ -865,10 +911,16 @@ def _ink(board: ET.Element, elements: list[Element], packages: dict
             if element.mirrored:
                 layer = "B.SilkS" if layer == "F.SilkS" else "F.SilkS"
             rectangle(node, layer, placed)
-        for kind in ("circle", "text"):
-            for node in package.findall(kind):
-                if node.get("layer") in INK_LAYERS:
-                    unread[kind] += 1
+        for node in package.findall("circle"):
+            layer = INK_LAYERS.get(node.get("layer"))
+            if layer is None:
+                continue
+            if element.mirrored:
+                layer = "B.SilkS" if layer == "F.SilkS" else "F.SilkS"
+            circle(node, layer, placed)
+        for node in package.findall("text"):
+            if node.get("layer") in INK_LAYERS:
+                unread["text"] += 1
     return tuple(strokes), tuple(fills), tuple(sorted(unread.items()))
 
 

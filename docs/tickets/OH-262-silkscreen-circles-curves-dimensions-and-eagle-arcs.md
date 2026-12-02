@@ -22,10 +22,10 @@ a dot whose pen covers its centre a filled disc. The rest of the original
 ticket needs `tools/compose_board_3d.py` and its tests, which OH-199 holds, or
 `tools/kicad.py`, and is filed separately:
 
-- EAGLE polygons with a curved edge (one OSHW gear per SparkFun board) -- the
-  composer's test pins `{"polygon": 1}` for them.
-- KiCad's unread silkscreen (circle, curve, bbox, dimension) and round stroke
-  ends in `stroke_outline`.
+- OH-305: EAGLE polygons with a curved edge (one OSHW gear per SparkFun
+  board) -- the composer's test pins `{"polygon": 1}` for them.
+- OH-306: KiCad's unread silkscreen (circle, curve, bbox, dimension) and round
+  stroke ends in `stroke_outline`.
 
 ## Milestones
 
@@ -41,7 +41,9 @@ ticket needs `tools/compose_board_3d.py` and its tests, which OH-199 holds, or
   `test_no_fetched_eagle_board_leaves_a_silkscreen_arc_or_circle_undrawn`.
 - [ ] M5. The Uno's silkscreen counts are re-pinned to what is now drawn:
   `test_the_unos_silkscreen_is_gathered_into_strokes`.
-- [ ] M6. `python tools/checkall.py` and bare `pytest` pass.
+- [ ] M6. `python tools/checkall.py` and bare `pytest` pass, including the
+  composer's `test_no_composed_boards_artwork_lies_in_a_hole_and_what_would_is_counted`
+  with the Pro Micro's one new into-hole stroke pinned.
 
 NOT MATCHED: EAGLE plots a wire with round ends, and the composer's
 `stroke_outline` draws each stroke as the rectangle its pen sweeps, stopping at
@@ -49,3 +51,11 @@ its end points. A curved wire flattened to chords therefore leaves a small
 wedge open on the outside of each joint. Round stroke ends are the composer's, and filed with the KiCad half.
 
 **Note 2026-12-03:** Skipped by the batch-oh-230 run: it wants tools/compose_board_3d.py and tests/rules/test_compose_board_3d.py, which OH-199 holds in progress, and it is bigger than a P3: KiCad and EAGLE shapes of several kinds, drawing some of which changes three composed boards. Split it before taking it.
+
+**Note 2026-12-03:** Drawing the Pro Micro ESP32-C3's silkscreen circles puts
+one stroke into the 0.650 mm peg hole of its USB-C socket J1 at (13.050,
+28.115); the composer drops it, and `INTO_HOLES` in
+`tests/rules/test_compose_board_3d.py` must say `{"ink": 1}` for that board. No
+other composed board's into-hole count moves. That file is OH-199's until it
+lands; its session agreed OH-262 takes it then, adds the entry and gives it
+back. OH-250 and OH-277 wait on the same file.
