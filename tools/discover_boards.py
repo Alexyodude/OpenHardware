@@ -48,7 +48,9 @@ joined repository from a blobless clone at its head commit, and writes the
 result to `third_party/listings/<vendor>.json`, git-ignored as every other
 fetch is. Every run after that replays that file offline, and refuses it
 unless its sha256 is the one `VENDORS` pins, so a listing that changed is
-re-pinned by an edit here and never silently. **Nothing writes the lists
+re-pinned by an edit here and never silently. A fetch that reads a different
+listing writes it beside the pinned one, as `<vendor>.json.new`, and leaves
+the pinned file as it was. **Nothing writes the lists
 down**: CLAUDE.md forbids a maintained inventory, so they are printed.
 
     python tools/discover_boards.py --list           # the vendors it knows
@@ -68,6 +70,7 @@ import subprocess
 import sys
 import tempfile
 import typing
+import urllib.error
 import urllib.request
 
 try:
@@ -83,8 +86,10 @@ API = "https://api.github.com"
 #: Suffixes of the files a candidate row names as its CAD.
 BOARD_FILES = (".brd", ".kicad_pcb")
 SCHEMATICS = (".sch", ".kicad_sch")
-#: A file at a tree's root whose stem is one of these is its licence file.
+#: A file at a tree's root named one of these, alone or before a `.`, `-` or
+#: `_` (`LICENSE`, `license.txt`, `LICENSE-CC-BY-SA.md`), is its licence file.
 LICENCE_STEMS = ("license", "licence", "copying")
+_LICENCE = re.compile(rf"(?:{'|'.join(LICENCE_STEMS)})(?:[-_.].*)?", re.IGNORECASE)
 
 
 class DiscoveryError(Exception):
@@ -267,24 +272,44 @@ def read_tree(url: str) -> Tree:
         def git(*args: str) -> str:
             return subprocess.run(["git", "-C", scratch, *args], check=True,
                                   capture_output=True, text=True).stdout
+        # -z, so a path git would quote -- a space is fine, a non-ASCII
+        # letter is not -- is read as the vendor wrote it.
         return Tree(git("rev-parse", "HEAD").strip(),
-                    tuple(git("ls-tree", "-r", "--name-only", "HEAD").splitlines()))
+                    tuple(path for path in
+                          git("ls-tree", "-r", "-z", "--name-only", "HEAD").split("\0")
+                          if path))
 
 
-def fetch(row: Vendor, bsp: pathlib.Path, root: pathlib.Path = REPO) -> str:
+def fetch(row: Vendor, bsp: pathlib.Path,
+          root: pathlib.Path = REPO) -> tuple[pathlib.Path, str]:
     """List the organisation again and read each joined repository's tree;
-    write the listing and return its sha256."""
-    repositories = list_repositories(row)
-    result = join(row, Listing(repositories, {}), read_boards(row, bsp))
-    trees = {
-        repo.name: read_tree(repo.url)
-        for joined in result.joined for repo in joined.repositories
-    }
-    path = listing_path(row, root)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    return where the listing was written and its sha256.
+
+    A listing that is not the pinned one is written beside the pinned file,
+    as `<vendor>.json.new`, and never over it: the replay keeps reading what
+    was pinned until the pin is edited and the new file moved over it.
+    """
+    boards = read_boards(row, bsp)
+    try:
+        repositories = list_repositories(row)
+        result = join(row, Listing(repositories, {}), boards)
+        trees = {
+            repo.name: read_tree(repo.url)
+            for joined in result.joined for repo in joined.repositories
+        }
+    except (OSError, subprocess.CalledProcessError) as exc:
+        said = getattr(exc, "stderr", None)
+        said = said.decode(errors="replace").strip() if isinstance(said, bytes) else said
+        raise DiscoveryError(f"listing {row.org} failed, nothing written: "
+                             f"{said or exc}") from exc
     data = serialise(Listing(repositories, trees))
+    digest = hashlib.sha256(data).hexdigest()
+    path = listing_path(row, root)
+    if digest != row.sha256:
+        path = path.with_name(path.name + ".new")
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
-    return hashlib.sha256(data).hexdigest()
+    return path, digest
 
 
 # -- the variants -------------------------------------------------------------
@@ -364,21 +389,24 @@ def _norm(chip: str) -> str:
 
 def licence_files(tree: Tree) -> tuple[str, ...]:
     """Licence files at the root of one repository's own tree."""
-    return tuple(path for path in tree.paths if "/" not in path
-                 and path.rsplit(".", 1)[0].lower() in LICENCE_STEMS)
+    return tuple(path for path in tree.paths
+                 if "/" not in path and _LICENCE.fullmatch(path))
 
 
 def describe(row: Vendor, joined: Join, listing: Listing,
              verified: typing.Iterable[str]) -> list[str]:
     """A joined candidate, each claim beside what it was read from."""
     verified = {_norm(chip) for chip in verified}
+    # Not ambiguous, so one repository; and every board builds one variant,
+    # each named on the matched line because each is a match.
     repo = joined.repositories[0]
     board = joined.boards[0]
     dropped = ", ".join(repr(word) for word in (*row.vendor_words, *row.cad_words))
+    entries = " and ".join(f"{each.package}/boards.txt {each.board}.name={each.name!r}"
+                           for each in joined.boards)
     lines = [
         f"  {board.name} <- {repo.name}",
-        f"    matched: repository name {repo.name!r} and "
-        f"{board.package}/boards.txt {board.board}.name={board.name!r}, both reading "
+        f"    matched: repository name {repo.name!r} and {entries}, all reading "
         f"{' '.join(joined.key)!r} once {dropped} are dropped",
         f"    variant: {board.package}/variants/{board.variant}",
     ]
@@ -450,13 +478,18 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         row = vendor(args.vendor)
+    except DiscoveryError as exc:
+        parser.error(str(exc))
+    try:
         if args.fetch:
-            digest = fetch(row, import_pindefs.BSP_DIR)
-            print(f"wrote {listing_path(row).relative_to(REPO).as_posix()}, sha256 {digest}")
+            path, digest = fetch(row, import_pindefs.BSP_DIR, REPO)
+            print(f"wrote {path.relative_to(REPO).as_posix()}, sha256 {digest}")
             if digest != row.sha256:
-                print(f"pin it: VENDORS' {row.name} row has sha256 {row.sha256 or 'none'}")
+                print(f"not the pinned listing, which is left as it was: to re-pin, "
+                      f"set VENDORS' {row.name} sha256 (now {row.sha256 or 'none'}) "
+                      f"to this one and move the .new file over it")
                 return 1
-        listing = load(row)
+        listing = load(row, REPO)
         result = join(row, listing, read_boards(row, import_pindefs.BSP_DIR))
     except DiscoveryError as exc:
         print(f"SKIPPED: {exc}", file=sys.stderr)

@@ -244,3 +244,95 @@ def test_a_missing_listing_or_bsp_says_how_to_fetch_it(tmp_path):
 def test_every_vendor_pins_its_listing():
     for row in discover_boards.VENDORS:
         assert len(row.sha256) == 64 and row.listed, row.name
+
+
+def _offline_fetch(monkeypatch, repositories):
+    """`fetch` reading `repositories` and LISTING's trees, with no network."""
+    trees = {GH + name: tree for name, tree in LISTING.trees.items()}
+    monkeypatch.setattr(discover_boards, "list_repositories", lambda row: repositories)
+    monkeypatch.setattr(discover_boards, "read_tree", lambda url: trees[url])
+
+
+def test_a_fetch_never_overwrites_the_pinned_listing(tmp_path, monkeypatch):
+    row = _pinned(tmp_path)
+    pinned = discover_boards.listing_path(row, tmp_path)
+    before = pinned.read_bytes()
+    # The same listing read again is the pinned one, byte for byte.
+    _offline_fetch(monkeypatch, LISTING.repositories)
+    path, digest = discover_boards.fetch(row, _bsp(tmp_path), tmp_path)
+    assert (path, digest) == (pinned, row.sha256) and pinned.read_bytes() == before
+    # A listing that changed is written beside it, and the pin still replays.
+    _offline_fetch(monkeypatch, LISTING.repositories + (_repo("Adafruit-New-Board-PCB"),))
+    path, digest = discover_boards.fetch(row, tmp_path / "bsp", tmp_path)
+    assert path.name == "adafruit.json.new" and digest != row.sha256
+    assert pinned.read_bytes() == before
+    assert serialise(load(row, tmp_path)) == serialise(LISTING)
+
+
+def test_a_fetch_that_cannot_reach_github_says_so_and_writes_nothing(tmp_path, monkeypatch):
+    def unreachable(row):
+        raise discover_boards.urllib.error.URLError("no route to host")
+    monkeypatch.setattr(discover_boards, "list_repositories", unreachable)
+    with pytest.raises(DiscoveryError, match="no route to host"):
+        discover_boards.fetch(ROW, _bsp(tmp_path), tmp_path)
+    assert not discover_boards.listing_path(ROW, tmp_path).parent.exists()
+
+
+def test_a_tree_s_paths_are_read_as_the_vendor_wrote_them(tmp_path):
+    # git quotes a non-ASCII path unless asked not to; a quoted path is a
+    # board file named in octal escapes.
+    work = tmp_path / "Adafruit-Ä-PCB"
+    name = "Adafruit Ä Feather.brd"
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C"]
+    discover_boards.subprocess.run(["git", "init", "-q", str(work)], check=True)
+    (work / name).write_text("x", encoding="utf-8")
+    discover_boards.subprocess.run([*git, str(work), "add", "."], check=True)
+    discover_boards.subprocess.run([*git, str(work), "commit", "-qm", "x"], check=True)
+    discover_boards.subprocess.run(
+        ["git", "clone", "-q", "--bare", str(work), str(work) + ".git"], check=True)
+    assert discover_boards.read_tree(work.as_uri()).paths == (name,)
+
+
+def test_every_board_a_join_matched_is_named(tmp_path):
+    feather = next(each for each in _result(tmp_path).joined if "feather" in each.key)
+    twin = feather.boards[0]._replace(board="adafruit_feather_esp32c6_n4")
+    both = feather._replace(boards=(feather.boards[0], twin))
+    assert not both.ambiguous
+    (matched,) = [line for line in discover_boards.describe(ROW, both, LISTING, [])
+                  if "matched:" in line]
+    assert "adafruit_feather_esp32c6.name=" in matched
+    assert "adafruit_feather_esp32c6_n4.name=" in matched
+
+
+def test_licence_files_are_read_at_the_root_by_their_name():
+    tree = Tree("c" * 40, ("LICENSE", "COPYING.md", "LICENSE-CC-BY-SA.txt", "licence_hw",
+                           "docs/LICENSE", "licenses.txt", "README.md"))
+    assert discover_boards.licence_files(tree) == \
+        ("LICENSE", "COPYING.md", "LICENSE-CC-BY-SA.txt", "licence_hw")
+
+
+def test_main_replays_the_pinned_listing_offline(tmp_path, monkeypatch, capsys):
+    from tools import import_pindefs
+    row = _pinned(tmp_path)
+    monkeypatch.setattr(discover_boards, "VENDORS", (row,))
+    monkeypatch.setattr(discover_boards, "REPO", tmp_path)
+    monkeypatch.setattr(import_pindefs, "BSP_DIR", _bsp(tmp_path))
+    def refuse(*args, **kwargs):
+        raise AssertionError("replay touched the network")
+    monkeypatch.setattr(discover_boards.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(discover_boards.subprocess, "run", refuse)
+    assert discover_boards.main(["adafruit"]) == 0
+    out = capsys.readouterr().out
+    assert "joined (2):" in out and "CAD with no variant (1):" in out
+    assert "Adafruit Feather ESP32-C6 <- Adafruit-ESP32-C6-Feather-PCB" in out
+
+
+def test_main_exits_3_on_a_missing_listing_and_2_on_an_unknown_vendor(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(discover_boards, "REPO", tmp_path)
+    assert discover_boards.main(["adafruit"]) == 3
+    assert "SKIPPED" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as exited:
+        discover_boards.main(["nope"])
+    assert exited.value.code == 2
+    assert "no vendor 'nope'" in capsys.readouterr().err
