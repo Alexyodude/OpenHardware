@@ -380,6 +380,8 @@ def test_what_the_interpreter_refuses_it_refuses_untouched(m4, abi):
         "dsb sy": [0xF3BF, 0x8F4F],
         "tbb [sp, r1] (UNPREDICTABLE)": [0xE8DD, 0xF001],
         "tbb not last in an IT": [0xBF04, 0xE8D0, 0xF001, 0x2000],
+        "ldrexd r1, r2, [r0] (not in Armv7-M)": [0xE8D0, 0x127F],
+        "strex r0, r0, [r1] (Rd = Rt)": [0xE841, 0x0000],
         "blx (wide, to Arm state)": [0xF000, 0xE800],
         "udf #0 (narrow, permanently undefined)": [0xDE00],
         "an IT inside an IT": [0xBF08, 0xBF08],
@@ -437,6 +439,65 @@ def test_an_it_block_holds_off_an_exception_until_it_ends(m4):
     assert got.r[15] == m4_oracle.CODE + 6
     m4.step()
     assert m4.get_regs().r[15] == handler, "and not taken after it either"
+
+
+def test_an_exclusive_the_architecture_leaves_open_is_refused_untouched(m4, abi):
+    """The exclusives the `exclusive` group does not draw, because the
+    architecture does not fix their outcome: a `STREX` to an address other
+    than the one marked (IMPLEMENTATION DEFINED, A3.4.5), or at another size
+    (UNPREDICTABLE), and an unaligned exclusive, which takes the UsageFault
+    this core does not model. Both oracles fail the first; they part on the
+    second."""
+    sandbox = m4_oracle.SANDBOX
+    regs = [0] * 16
+    regs[0], regs[2], regs[3] = sandbox, sandbox + 4, sandbox + 1
+    cases = {
+        "strex elsewhere than marked": ([0xE850, 0x1F00, 0xE842, 0x5400], 1),
+        "strexb after a word ldrex": ([0xE850, 0x1F00, 0xE8C0, 0x5F44], 1),
+        "ldrex r1, [r3], unaligned": ([0xE853, 0x1F00], 0),
+        "ldrexh r1, [r3], unaligned": ([0xE8D3, 0x1F5F], 0),
+    }
+    for name, (halfwords, before_it) in cases.items():
+        run_one(m4, halfwords + [0xF3BF, 0x8F2F], regs)
+        if before_it:
+            m4.step()
+        before = m4.get_regs().as_list()
+        memory = m4.read_block(sandbox, 16)
+        with pytest.raises(abi.Unimplemented):
+            m4.step()
+        assert m4.get_regs().as_list() == before, name
+        assert m4.read_block(sandbox, 16) == memory, name
+
+
+def test_an_exception_between_ldrex_and_strex_makes_the_strex_fail(m4):
+    """Exception entry and return clear the local monitor, so a `STREX`
+    resumed after a handler ran fails and writes nothing -- which is what
+    lets a read-modify-write loop retry rather than store over a value the
+    handler changed. SysTick is pended between the two; the handler is
+    `bx lr`."""
+    vectors, handler = m4_oracle.SANDBOX, m4_oracle.SANDBOX + 0x400
+    target = m4_oracle.SANDBOX + 0x800
+    m4.write_word(SCB_VTOR, vectors)
+    m4.write_word(vectors + 4 * 15, handler | 1)
+    m4.write_halfword(handler, 0x4770)          # bx lr
+    m4.write_word(target, 0x11111111)
+    regs = [0] * 16
+    regs[0], regs[3] = target, 0x22222222
+    # ldrex r1, [r0]; strex r2, r3, [r0]; b .
+    run_one(m4, [0xE850, 0x1F00, 0xE840, 0x3200, 0xE7FE], regs)
+    m4.step()
+    m4.write_word(SCB_ICSR, ICSR_PENDSTSET)
+    visited = False
+    for _ in range(4):
+        visited |= m4.get_regs().r[15] == handler
+        if m4.get_regs().r[15] == m4_oracle.CODE + 8:
+            break
+        m4.step()
+    assert visited, "the handler never ran"
+    got = m4.get_regs()
+    assert got.r[15] == m4_oracle.CODE + 8
+    assert got.r[2] == 1, "the strex succeeded across an exception"
+    assert m4.read_block(target, 4) == (0x11111111).to_bytes(4, "little")
 
 
 def test_reset_goes_back_to_armv6m_and_armv6m_still_refuses_thumb2(cpu, abi):

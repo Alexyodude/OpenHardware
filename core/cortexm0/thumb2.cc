@@ -28,17 +28,18 @@
 //     behaviour here would be invented, and the oracle filtered them out for
 //     the same reason (see `_unpredictable_pc` in `tools/m4_oracle.py`).
 //   * **Groups this slice does not cover** -- the DSP extension's saturating
-//     and SIMD arithmetic, the exclusives, `BLX`
+//     and SIMD arithmetic, `BLX`
 //     immediate (which would change to Arm state, which an M-profile part does
 //     not have), every coprocessor but the FPU (vfp.cc), and the system group
 //     (`MSR`, `MRS`, the barriers). Each would need vectors of its own before
 //     it could be trusted, and `m4_oracle.REFUSED` lists what it never
 //     generated.
 //
-// The PC-relative loads, ADR and the table branches were in the second list
-// until OH-272 gave them vectors of their own, from a readable code page, in
-// `tests/cortexm0/m4/groups.json.gz`. They read PC as `Align(PC, 4)`, which
-// is `literal_base`.
+// The PC-relative loads, ADR, the table branches and the exclusives were in
+// the second list until OH-272 gave them vectors of their own, from a
+// readable code page, in `tests/cortexm0/m4/groups.json.gz`. The loads and
+// ADR read PC as `Align(PC, 4)`, which is `literal_base`; a table branch
+// reads it unaligned.
 //
 // A program that reaches any of them stops, naming the address, rather than
 // running on past an instruction that did not happen -- the contract in
@@ -317,6 +318,10 @@ StepResult branch(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address,
         // miscellaneous-control group (MSR, MRS, the hints and barriers),
         // which this slice does not execute.
         const unsigned condition = bits(hw1, 9, 6);
+        if (hw1 == 0xF3BF && hw2 == 0x8F2F) {
+            cpu.clear_exclusive();          // CLREX
+            return StepResult::Ok;
+        }
         if (condition >= 0xE || in_it) {
             return StepResult::Unimplemented;
         }
@@ -447,6 +452,83 @@ StepResult table_branch(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address,
     return StepResult::Ok;
 }
 
+/// `LDREX`, `STREX` and their byte and halfword forms, against the local
+/// monitor in `Cpu::exclusive`. Only the outcomes the architecture fixes are
+/// executed: a load marks, a store with the monitor clear fails without
+/// writing, and a store to exactly what was marked succeeds. Everything else
+/// is refused -- see the cases below for which and why.
+StepResult exclusive(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
+    const bool load = bit(hw1, 4);
+    const unsigned rn = bits(hw1, 3, 0);
+    const unsigned rt = bits(hw2, 15, 12);
+    unsigned size = 4;
+    uint32_t offset = bits(hw2, 7, 0) << 2;
+    unsigned rd = bits(hw2, 11, 8);
+    if (bit(hw1, 7)) {
+        // The byte and halfword forms. op3 = 0111 is LDREXD and STREXD, which
+        // Armv7-M does not have; 0000 and 0001 are the table branches.
+        const unsigned op3 = bits(hw2, 7, 4);
+        if ((op3 != 0b0100 && op3 != 0b0101) || bits(hw2, 11, 8) != 0xF) {
+            return StepResult::Unimplemented;
+        }
+        size = op3 == 0b0100 ? 1u : 2u;
+        offset = 0;
+        rd = bits(hw2, 3, 0);
+        if (load && rd != 0xF) {
+            return StepResult::Unimplemented;
+        }
+    } else if (load && rd != 0xF) {
+        return StepResult::Unimplemented;
+    }
+    if (rn == kPc || rt == kSp || rt == kPc) {
+        return StepResult::Unimplemented;   // UNPREDICTABLE
+    }
+    const uint32_t at = cpu.reg(rn) + offset;
+    if (at % size != 0) {
+        // An exclusive is never unaligned: it takes a UsageFault, which this
+        // core does not model (see the note above `load_store_multiple`).
+        return StepResult::Unimplemented;
+    }
+    if (load) {
+        uint32_t value = 0;
+        if (size == 4) {
+            if (!cpu.read_word(at, value)) return StepResult::MemoryFault;
+        } else if (size == 2) {
+            uint16_t half = 0;
+            if (!cpu.read_halfword(at, half)) return StepResult::MemoryFault;
+            value = half;
+        } else {
+            uint8_t byte = 0;
+            if (!cpu.read_byte_checked(at, byte)) return StepResult::MemoryFault;
+            value = byte;
+        }
+        cpu.set_reg(rt, value);
+        cpu.mark_exclusive(at, size);
+        return StepResult::Ok;
+    }
+    if (rd == kSp || rd == kPc || rd == rn || rd == rt) {
+        return StepResult::Unimplemented;   // UNPREDICTABLE
+    }
+    const Cpu::Exclusive monitor = cpu.exclusive();
+    if (monitor.open && (monitor.address != at || monitor.size != size)) {
+        // A store to somewhere other than what was marked: whether it
+        // succeeds is IMPLEMENTATION DEFINED, and UNPREDICTABLE at a
+        // different size (Armv7-M A3.4). Both oracles fail the first and
+        // part on the second, and neither is the M4's own answer.
+        return StepResult::Unimplemented;
+    }
+    if (monitor.open) {
+        const uint32_t value = cpu.reg(rt);
+        const bool stored = size == 4 ? cpu.write_word(at, value)
+                          : size == 2 ? cpu.write_halfword(at, static_cast<uint16_t>(value))
+                                      : cpu.write_byte_checked(at, static_cast<uint8_t>(value));
+        if (!stored) return StepResult::MemoryFault;
+    }
+    cpu.set_reg(rd, monitor.open ? 0u : 1u);
+    cpu.clear_exclusive();
+    return StepResult::Ok;
+}
+
 StepResult load_store_dual(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address) {
     const bool pre = bit(hw1, 8);
     const bool up = bit(hw1, 7);
@@ -456,7 +538,7 @@ StepResult load_store_dual(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t addres
     const unsigned rt = bits(hw2, 15, 12);
     const unsigned rt2 = bits(hw2, 11, 8);
     if (!pre && !writeback) {
-        return StepResult::Unimplemented;   // the exclusives
+        return exclusive(cpu, hw1, hw2);    // the table branches are decoded before this
     }
     // Rn = PC is `LDRD (literal)`, and only a load and only without
     // writeback; anything else naming PC is UNPREDICTABLE.

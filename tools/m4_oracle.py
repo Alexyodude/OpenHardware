@@ -148,9 +148,6 @@ REFUSED: dict[str, str] = {
         "sadd16", "sadd8", "sasx", "ssax", "ssub16", "ssub8",
         "uadd16", "uadd8", "uasx", "usax", "usub16", "usub8", "sel",
     )},
-    **{m: "needs the exclusive monitor, which the core does not model" for m in (
-        "ldrex", "ldrexb", "ldrexh", "strex", "strexb", "strexh", "clrex",
-    )},
     # The Armv6-M core already stops on SVC and BKPT and says why in exec.cc;
     # an Armv7-M part takes them exactly as an Armv6-M one does, so nothing
     # about the wider profile changes that answer.
@@ -167,9 +164,14 @@ WIDE_REFUSED: dict[str, str] = {
 }
 
 #: Mnemonics the core *executes* that are kept out of the vectors anyway, each
-#: because a single step in these two oracles cannot show what it did. They are
-#: the Armv6-M core's own code path, unchanged, and that core's tests cover them.
+#: because a single step in these two oracles cannot show what it did. Most are
+#: the Armv6-M core's own code path, unchanged, and that core's tests cover
+#: them; the exclusives are the `exclusive` group's, in `GROUPS`.
 UNVECTORED: dict[str, str] = {
+    **{m: "a lone step starts on whatever monitor the case before left; "
+          "the exclusive group runs each after a CLREX instead" for m in (
+        "ldrex", "ldrexb", "ldrexh", "strex", "strexb", "strexh", "clrex",
+    )},
     **{m: "waits for an event, which ends an oracle's run rather than a step"
        for m in ("wfi", "wfe", "sev", "yield")},
     **{m: "changes PRIMASK, which neither oracle's state here compares"
@@ -1093,10 +1095,65 @@ def draw_table(rng: random.Random) -> tuple | None:
     return code, text, f"{name} [{'pc' if rn == 15 else 'rn'}]", at, {"regs": regs}
 
 
+#: `CLREX`, which starts every exclusive case so each one opens on a clear
+#: monitor whatever ran before it.
+CLREX = struct.pack("<HH", 0xF3BF, 0x8F2F)
+
+#: The exclusives' suffix by size in bytes.
+EXCLUSIVE_SIZES = {1: "b", 2: "h", 4: ""}
+
+
+def _ldrex(size: int, rt: int, rn: int, imm8: int) -> bytes:
+    if size == 4:
+        return struct.pack("<HH", 0xE850 | rn, rt << 12 | 0xF00 | imm8)
+    return struct.pack("<HH", 0xE8D0 | rn, rt << 12 | 0xF0F | (0x40 if size == 1 else 0x50))
+
+
+def _strex(size: int, rd: int, rt: int, rn: int, imm8: int) -> bytes:
+    if size == 4:
+        return struct.pack("<HH", 0xE840 | rn, rt << 12 | rd << 8 | imm8)
+    return struct.pack("<HH", 0xE8C0 | rn, rt << 12 | 0xF00 | (0x40 if size == 1 else 0x50) | rd)
+
+
+def draw_exclusive(rng: random.Random) -> tuple | None:
+    """A short run on the exclusive monitor, after a `CLREX` that clears it.
+
+    Four shapes at each size: an `LDREX` alone; a `STREX` with nothing marked,
+    which fails and writes nothing; an `LDREX` and a `STREX` to what it
+    marked, which succeeds; and the same pair with a `CLREX` between, which
+    fails. A `STREX` to anything other than what was marked is not drawn:
+    its outcome is IMPLEMENTATION DEFINED, or UNPREDICTABLE at another size,
+    and the core refuses it rather than pick.
+    """
+    size = rng.choice(sorted(EXCLUSIVE_SIZES))
+    suffix = EXCLUSIVE_SIZES[size]
+    rn, rt, rd, loaded = rng.sample([r for r in range(15) if r != 13], 4)
+    imm8 = rng.randrange(256) if size == 4 else 0
+    base = SANDBOX + size * rng.randrange((SANDBOX_SIZE - 4 * imm8 - 4) // size)
+    load = _ldrex(size, loaded, rn, imm8)
+    store = _strex(size, rd, rt, rn, imm8)
+    shape = rng.randrange(4)
+    if shape == 0:
+        code, form = CLREX + load, f"ldrex{suffix}"
+    elif shape == 1:
+        code, form = CLREX + store, f"strex{suffix} (nothing marked)"
+    elif shape == 2:
+        code, form = CLREX + load + store, f"ldrex{suffix}; strex{suffix}"
+    else:
+        code, form = CLREX + load + CLREX + store, f"ldrex{suffix}; clrex; strex{suffix}"
+    offset = f", #{4 * imm8}" if imm8 else ""
+    text = form.replace(f"ldrex{suffix}", f"ldrex{suffix} r{loaded}, [r{rn}{offset}]").replace(
+        f"strex{suffix}", f"strex{suffix} r{rd}, r{rt}, [r{rn}{offset}]", 1)
+    text = "clrex; " + text
+    return (code, text, form, _anywhere(rng, len(code)),
+            {"steps": len(code) // 4, "regs": {rn: base}})
+
+
 #: Each group: its draw, and how many cases each form keeps.
 GROUPS: dict[str, tuple] = {
     "literal": (draw_literal, PER_MNEMONIC),
     "table": (draw_table, PER_MNEMONIC),
+    "exclusive": (draw_exclusive, PER_MNEMONIC),
 }
 
 #: Bits of xPSR a group case compares: N Z C V Q and GE[3:0].

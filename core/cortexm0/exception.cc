@@ -131,6 +131,9 @@ bool EnterException(Cpu& cpu, unsigned number) {
     // silicon; masking it here matches what the oracle does and keeps a badly
     // built vector table from becoming an unaligned fetch instead.
     cpu.set_reg(kPc, handler & ~1u);
+    // ClearExclusiveLocal, as the architecture's ExceptionEntry does, so a
+    // handler cannot complete the exclusive the code it interrupted opened.
+    cpu.clear_exclusive();
     return true;
 }
 
@@ -209,6 +212,9 @@ bool ReturnFromException(Cpu& cpu, uint32_t exc_return) {
     // nest, because it names *which* exception was interrupted rather than
     // only whether one was.
     cpu.scs().ipsr = xpsr & kIcsrVectActive;
+    // ClearExclusiveLocal, as ExceptionReturn does: a `STREX` resumed after a
+    // handler ran fails, and the code retries its read-modify-write.
+    cpu.clear_exclusive();
     return true;
 }
 

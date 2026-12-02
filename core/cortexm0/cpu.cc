@@ -51,6 +51,7 @@ void Cpu::reset() {
     sregs_.fill(0);
     fpscr_ = 0;
     fpca_ = false;
+    exclusive_ = {};
     clear_memory();
     // Power-on, so the whole board goes: both the peripherals and the memory
     // map. Clearing only one leaves a machine with RAM and no registers, or

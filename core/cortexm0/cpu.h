@@ -327,6 +327,18 @@ public:
     /// models; nPRIV and SPSEL wait on a privilege model and a process stack.
     bool fpca() const { return fpca_; }
     void set_fpca(bool on) { fpca_ = on; }
+    /// The local exclusive monitor (Armv7-M A3.4): open from an `LDREX` until
+    /// the `STREX` or `CLREX` that closes it, or an exception entry or return,
+    /// holding the address and size the `LDREX` marked. Armv6-M has no
+    /// exclusives, so under it the monitor is never opened.
+    struct Exclusive {
+        bool open = false;
+        uint32_t address = 0;
+        unsigned size = 0;
+    };
+    const Exclusive& exclusive() const { return exclusive_; }
+    void mark_exclusive(uint32_t address, unsigned size) { exclusive_ = {true, address, size}; }
+    void clear_exclusive() { exclusive_ = {}; }
 
     bool in_range(uint32_t address, uint32_t bytes) const;
 
@@ -653,6 +665,7 @@ private:
     std::array<uint32_t, kSingleRegisters> sregs_{};
     uint32_t fpscr_ = 0;
     bool fpca_ = false;
+    Exclusive exclusive_{};
     /// Every region there is. A vector rather than a map because there are a
     /// handful and every access scans them; a hash lookup per byte would cost
     /// more than the scan saves.
