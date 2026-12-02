@@ -25,3 +25,5 @@ What still blocks it, as measured under OH-273:
 - the errata part-ID words at 0xF0000FE0 and 0xF0000FE8, which the PS does not give. They need a cited source other than the PS, or a refusal that says why.
 
 Depends on OH-271 and OH-272. Needs OH-64.
+
+**Note 2026-12-03:** Milestones (tick only after the check passes): M1 tests/webui/test_nrf52840_vendor_blink.py asserts POWER's no-cable USB registers (USBREGSTATUS 0x438, DCDCEN 0x578, DCDCEN0 0x580, INTENSET/INTENCLR 0x304/0x308) and is red against origin/master. M2 webui/boards/nrf52840.py models them, cited to PS v1.7 section 5.3.7, and M1's tests are green. M3 the errata part-ID words are decided by an opus critic and the decision is tested. M4 follow-up tickets are filed for what OH-279 cannot reach inside its claim (Cortex-M4 exceptions, RTC1 timing) and OH-279's blocker list is updated. M5 python tools/checkall.py and bare pytest pass.
