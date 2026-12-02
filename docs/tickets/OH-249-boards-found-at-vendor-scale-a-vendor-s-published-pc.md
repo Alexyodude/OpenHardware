@@ -6,6 +6,9 @@ status: in-progress
 priority: P2
 owner: oh-249
 created: '2026-11-05'
+touches:
+- tools/discover_boards.py
+- tests/rules/test_discover_boards.py
 ---
 
 Slice of OH-174 (its sixth: 'discovery at vendor scale'). Filed 2026-11-05 with no claims; take it and claim with tickets.py set --touches.
@@ -17,3 +20,5 @@ WHAT THIS IS. A tool that, per vendor, lists the published PCB repositories (or 
 OPEN QUESTIONS, for the ticket to settle with evidence. (1) What a join is allowed to rest on: a name match is a guess, and rules/board-claims.md and the repository's habit (a claim is read from a file, or it says why not) mean each join cites what it matched, and an ambiguous one is printed as ambiguous, not chosen. (2) The licence per repository, not per organisation: the olimex-esp32-poe row already found a sibling repository with no LICENSE at all, so an organisation's licence is never inherited. (3) Network: listing hundreds of repositories through the GitHub API is rate-limited; whether the listing is cached, pinned and replayable offline, as fetches are pinned by commit and sha256 elsewhere here, so the output is reproducible and a test can hold it. (4) Do not write the list down: CLAUDE.md forbids a maintained inventory, so the tool prints it and nothing commits its counts.
 
 DONE WHEN the tool runs for at least one vendor (Adafruit or SparkFun, whose rows are EAGLE and read today) from a pinned listing, every joined candidate names what it matched, and a test fails when a join is made on a name the listing does not hold.
+
+**Note 2026-12-03:** MILESTONES (tools/tickets.py has no milestone command, so they are a note, as OH-234's are). M1: tests/rules/test_discover_boards.py fails without tools/discover_boards.py and passes with it, and holds that a boards.txt name whose words no repository in the listing reads is never joined but listed as a variant with no CAD. M2: two repositories, or two variants, reading the same words are printed as ambiguous and neither is chosen (test). M3: a listing whose sha256 is not the one pinned in the tool's VENDORS row is refused, and a replay makes no network call (test). M4: python tools/discover_boards.py adafruit, run here from a fetched and pinned third_party/listings/adafruit.json, prints joined, CAD-with-no-variant and variant-with-no-CAD lists, every joined line naming the repository name and the boards.txt line it matched, and a licence file read from that repository's own tree, never the organisation's. M5: python tools/checkall.py and bare pytest pass, apart from failures already present on origin/master. PLAN: a join rests on two vendor-stated names only, the repository name and the boards.txt name of the board that builds the variant, compared as their sorted words once the vendor's name and the repository's PCB marker are dropped; README and board-file titles are not read in this slice. SparkFun, which has no PCB naming convention, is left to a follow-up ticket.
