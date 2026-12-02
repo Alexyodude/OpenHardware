@@ -46,15 +46,11 @@ touches:
 - tests/webui/test_circuit.py
 - tests/webui/test_bench_drive.py
 - webui/static/parts.js
-- core/riscv32/**
-- tests/riscv32/**
 - webui/devices/**
 - tests/webui/test_mcp9808.py
 - tests/webui/test_compile.py
 - webui/emulator_server.py
-- webui/boards/rp2350.py
 - webui/compile.py
-- webui/api.py
 - webui/static/emulator.js
 - tests/webui/test_board_run.py
 - tests/webui/test_pin_view.py
@@ -869,3 +865,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-11-06:** takes back core/cortexm0/abi.py and tests/webui/test_pin_view.py from OH-64 (done).
 
 **Note 2026-12-03:** lends core/cortexm0/abi.py to OH-271 (the core gains FP register get/set and a UsageFault step result); dropped from touches until OH-271 lands.
+
+**Note 2026-12-03:** lends webui/boards/rp2350.py, webui/api.py, core/riscv32/** and tests/riscv32/** to OH-210 for its items 4 (an IMAGE_DEF check at load) and 5 (RESET_DONE as RESET's mirror); dropped from touches until OH-210 lands. None of them has been edited under OH-161 since 2026-10-15.
