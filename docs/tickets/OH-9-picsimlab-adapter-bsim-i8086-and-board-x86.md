@@ -2,7 +2,7 @@
 id: OH-9
 title: 'PICSimLab adapter: bsim_i8086 and board_x86'
 status: open
-priority: P3
+priority: P2
 owner: session/adapter
 created: '2026-08-23'
 touches:
@@ -33,3 +33,5 @@ Also: 4a.6 records that the NOGUI build fails to link but 'the WX GUI build is u
 And for the ESP route specifically: the prebuilt NOGUI AppImage bundles lib/qemu -- libqemu-riscv32, libqemu-xtensa and the ESP ROM images -- because build_appimage.sh copies it into the AppDir. That is exactly the stack the ESP path needs, with no build at all. Verified: the asset is 16,435,704 bytes and returns HTTP 200.
 
 **Note 2026-11-22:** 2026-11-22: the prebuilt PICSimLab AppImage exists (see the 2026-08-24 correction above), so the blocker is gone. Open.
+
+**Note 2026-12-03:** Skipped by the batch-oh-9 small-ticket run and raised to P2: this is not a small ticket. It is ledger slices 2a and 2f of docs/features/i8086.md (i8086.int.bsim-skeleton, board-skeleton, registration are all planned): a new bsim_i8086 backend and board_x86 board compiled into PICSimLab, carried as patches/0002, with an oracle that needs a built, running PICSimLab. This worktree's machine has no ../picsimlab-reference, no ../picsimlab and no picsimlab on PATH, so nothing of it could be verified here. Nothing was edited.
