@@ -186,6 +186,22 @@ def test_a_double_precision_encoding_with_the_fpu_on_is_unimplemented(m4, abi):
         m4.step()
 
 
+def test_coprocessor_op1_11xxxx_is_undefined_and_not_a_load_or_store(m4, abi):
+    # hw1 0xEF00-0xEFFF is op1 = 11xxxx in the coprocessor space, UNDEFINED
+    # whatever the coprocessor (DDI0403E A5.3.18). Read with P in bit 8 it
+    # would be a VSTR and a VLDR of S0 at [r0], so a pointer into the sandbox
+    # makes a wrong decode visible as a write or a load.
+    for encoding in ((0xEF00, 0x0A00), (0xEF10, 0x0A00)):
+        m4.set_regs([SANDBOX + 0x400] + [0] * 12 + [SANDBOX + 0x800, 0, PC], 0)
+        place(m4, encoding)
+        fpu_on(m4)
+        m4.set_fp([0x3F800000] + [0] * 31, 0)
+        before = snapshot(m4)
+        with pytest.raises(abi.Unimplemented):
+            m4.step()
+        assert snapshot(m4) == before, [hex(h) for h in encoding]
+
+
 def test_the_fp_registers_are_absent_under_armv6m(cpu, abi):
     cpu.set_profile(abi.PROFILE_V6M)
     for address in (CPACR, FPCCR, FPCAR, FPDSCR):

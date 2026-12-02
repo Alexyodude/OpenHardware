@@ -45,6 +45,9 @@ inline bool bit(uint32_t value, unsigned n) { return ((value >> n) & 1u) != 0; }
 constexpr uint32_t kPreservedWords = 17;
 constexpr uint32_t kFpscrNzcv = sf::kFpscrN | sf::kFpscrZ | sf::kFpscrC | sf::kFpscrV;
 
+/// Only CP10 is read. CPACR's CP11 field is meant to be set to the same value,
+/// and the ARM ARM makes a CP10/CP11 mismatch UNPREDICTABLE (B3.2.20), so
+/// following CP10 alone is one of the behaviours it allows.
 bool cp10_granted(const Cpu& cpu) {
     const uint32_t cp10 = (cpu.scs().cpacr >> kCpacrCp10Shift) & 3u;
     return cp10 == 0b01u || cp10 == 0b11u;  // privileged-only or full; the core is privileged
@@ -124,6 +127,10 @@ StepResult load_store(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address) {
         return StepResult::Unimplemented;
     }
 
+    // ExecuteFPCheck -- lazy preservation into FPCAR -- comes before the
+    // access on the part, and after these checks here. The swap is on
+    // purpose: a fault after `begin` had filled the frame would leave the
+    // processor changed, which `step`'s contract forbids.
     if (start & 3u) return StepResult::UsageFault;  // UNALIGNED: no FP access permits it
     for (uint32_t i = 0; i < words; ++i) {
         if (!accessible(cpu, start + 4u * i)) return StepResult::MemoryFault;

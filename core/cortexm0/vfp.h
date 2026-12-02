@@ -13,9 +13,13 @@
 namespace cortexm0 {
 
 /// Whether `first:second` is in the CP10/CP11 space, which on a Cortex-M4F is
-/// the FPU: hw1 0xEC00-0xEFFF with coprocessor field hw2[11:9] = 101.
+/// the FPU: hw1 0xEC00-0xEEFF with coprocessor field hw2[11:9] = 101.
+/// 0xEF00-0xEFFF is op1 = 11xxxx, which is UNDEFINED whatever the
+/// coprocessor (ARM DDI0403E A5.3.18) and would otherwise decode as a load
+/// or store with P set.
 inline bool is_vfp(uint16_t first, uint16_t second) {
-    return (first & 0xFC00u) == 0xEC00u && ((second >> 9) & 7u) == 0b101u;
+    return (first & 0xFC00u) == 0xEC00u && (first & 0x0300u) != 0x0300u &&
+           ((second >> 9) & 7u) == 0b101u;
 }
 
 /// Execute one instruction for which `is_vfp` holds, sitting at `address`.
