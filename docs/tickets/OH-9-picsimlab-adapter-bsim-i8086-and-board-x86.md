@@ -8,6 +8,10 @@ created: '2026-08-23'
 touches:
 - core/picsimlab/**
 - patches/0002-*.patch
+- .github/workflows/x86-board-probe.yml
+- tests/rules/test_patch_0002.py
+- docs/features/i8086.md
+- patches/README.md
 ---
 
 Slices 2a and 2f. BLOCKED: needs a working PICSimLab build, and known-issues 4a.6 records that the NOGUI build cannot link (LTO ICE, GCC 11.4).
@@ -35,3 +39,5 @@ And for the ESP route specifically: the prebuilt NOGUI AppImage bundles lib/qemu
 **Note 2026-11-22:** 2026-11-22: the prebuilt PICSimLab AppImage exists (see the 2026-08-24 correction above), so the blocker is gone. Open.
 
 **Note 2026-12-03:** Skipped by the batch-oh-9 small-ticket run and raised to P2: this is not a small ticket. It is ledger slices 2a and 2f of docs/features/i8086.md (i8086.int.bsim-skeleton, board-skeleton, registration are all planned): a new bsim_i8086 backend and board_x86 board compiled into PICSimLab, carried as patches/0002, with an oracle that needs a built, running PICSimLab. This worktree's machine has no ../picsimlab-reference, no ../picsimlab and no picsimlab on PATH, so nothing of it could be verified here. Nothing was edited.
+
+**Note 2026-12-03:** Milestones (tools/tickets.py has no milestone command, so they are listed here and ticked by later notes): M1 patches/0002 (bsim_i8086, board_x86, share/boards entry) applies on top of 0001 to a clean PICSimLab checkout, held by a pytest test that skips without source; M2 the patched bsim_i8086.cc and board_x86.cc compile against the patched headers and cboard_x86 is not abstract (static_assert), held by a g++ -fsyntax-only pytest test that skips without a compiler or picsim headers; M3 a CI run of a patched NOGUI PICSimLab lists the board in rcontrol blist and, started as picsimlab_NOGUI <board> <proc>, names it in info -- run URL recorded here; M4 in that run libi8086 executes a loaded Intel HEX image: after sim start, dumpr shows the bytes the program stored and dumpf shows the image, sim stop and reset answer Ok -- run URL recorded; M5 python tools/checkall.py passes and the 2a/2f cells of docs/features/i8086.md name their fixtures.
