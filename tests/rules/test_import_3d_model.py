@@ -1450,6 +1450,77 @@ def test_the_board_mask_is_a_judgement_and_says_so():
     )
 
 
+def _luminance(colour: str) -> float:
+    """The linear luminance of a `#rrggbb` sRGB colour."""
+    from tools.import_3d_model import linear
+
+    red, green, blue = (linear(int(colour[at:at + 2], 16)) for at in (1, 3, 5))
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def _comment_prose(text: str) -> str:
+    """`#:` comment lines joined into one, so a wrapped phrase still matches."""
+    return " ".join(text.replace("#:", " ").split())
+
+
+def test_the_mask_note_says_which_way_round_the_mask_and_the_epoxy_are():
+    """OH-263. The mask was set above the epoxy, and has been below it since
+    the epoxy was keyed as KiCad states it. The note says which it is now,
+    held to the two values."""
+    from tools.import_3d_model import BOARD_MASK, FINISHES
+
+    assert "#262525" in FINISHES
+    assert _luminance(BOARD_MASK) < _luminance("#262525")
+
+    source = pathlib.Path(import_3d_model.__file__).read_text(encoding="utf-8")
+    note = _comment_prose(
+        source.split("BOARD_MASK = ", 1)[0].rsplit("UNSTYLED = ", 1)[1])
+    assert "darker than the epoxy" in note
+    assert "choosing another is" not in note, "the note still defers to a ticket"
+
+
+def test_the_qfn_moulding_is_not_described_as_the_epoxy_it_is_darker_than():
+    """OH-263. `#0f0f12` is the colour `model_from_datasheet` types for its
+    QFNs; it is not KiCad's epoxy, and its entry says how far from it."""
+    from tools.import_3d_model import FINISHES
+
+    typed = (REPO / "tools" / "model_from_datasheet.py").read_text(
+        encoding="utf-8")
+    channels = re.search(r'"moulding": \[([^\]]+)\]', typed).group(1)
+    colour = "#" + "".join(
+        f"{round(float(channel) * 255):02x}" for channel in channels.split(","))
+    assert colour == "#0f0f12"
+
+    assert 3.5 < _luminance("#262525") / _luminance(colour) < 4.5
+    why = FINISHES[colour].why
+    assert "four times darker" in why
+    assert "judged, not sourced" in why
+    assert "as #262525 is" not in why
+
+
+def test_the_typed_lid_die_and_diffuser_colours_say_they_are_not_sourced():
+    """OH-263. Each of the three equals what a vendor STEP face was keyed as
+    while its linear byte was read as sRGB, and nothing cites a source for
+    the typed value."""
+    from tools.import_3d_model import linear
+
+    # The face's colour as its file states it, then the typed colour.
+    for stated, typed in (("969696", "4e4e4e"), ("6d726d", "272b27"),
+                          ("f6f6f3", "ebebe5")):
+        old = "".join(
+            f"{round(linear(int(stated[at:at + 2], 16)) * 255):02x}"
+            for at in (0, 2, 4))
+        assert old == typed
+
+    source = pathlib.Path(import_3d_model.__file__).read_text(encoding="utf-8")
+    note = _comment_prose(
+        source.split("were one key each until OH-214", 1)[1][:900])
+    assert "None of those three modelled colours is sourced" in note
+    assert "nothing records whether" in note
+    assert "that file's bare silicon dies" not in source
+    assert "that file's RGB LED diffusers" not in source
+
+
 def test_the_board_mask_is_finished_like_the_solder_mask_it_is():
     """The COLOUR is judged; that a solder mask is a cured semi-gloss coating
     is not, and it gets the same finish as the two masks whose colours were

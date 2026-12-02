@@ -610,18 +610,15 @@ UNSTYLED = "#808080"
 #:     "colour", "color", "matte", "glossy" -- zero mentions.
 #:
 #: So the value is chosen, and what is chosen is a DARK GREY rather than a
-#: black: a solder mask is a thin translucent film over copper and glass-epoxy,
-#: and it never reaches the 0.2% reflectance `FINISHES` gave moulded black
-#: epoxy at `#050505`. Sitting it above that keeps the board readably a
-#: different material from the chips standing on it, which is a thing anybody
-#: can check against a real board.
+#: black: a solder mask is a thin translucent film over copper and glass-epoxy.
 #:
-#: **OH-214 found that comparison was made against a colour converted twice,
-#: and it no longer holds.** `#050505` was the epoxy's LINEAR byte; read as
-#: KiCad's file states it, the epoxy is `#262525`, 1.9% linear, and this mask
-#: is 1.1% -- below the chips it was set above. The argument for a grey rather
-#: than a black stands; the value no longer does what this paragraph says, and
-#: OH-214 changed no judged constant; choosing another is OH-263's.
+#: **It is darker than the epoxy of the chips standing on it**: 1.1% linear
+#: reflectance, against 1.9% for `#262525`, KiCad's moulded black epoxy. OH-97
+#: set it above the epoxy, against `#050505`, which OH-214 found was the
+#: epoxy's LINEAR byte and not the colour KiCad's file states. In `FINISHES`
+#: the board differs from the chips by its coat and its lower roughness, and
+#: by this small step in colour. OH-263 left the value as judged, having
+#: nothing that states a better one.
 #:
 #: **What would retire this judgement**: Seeed stating a colour, or somebody
 #: measuring a board. Recorded so it can be replaced rather than inherited.
@@ -842,19 +839,22 @@ DEFAULT_FINISH = Finish(
 #:     microphone's steel lid, a metal darker than any metal reflects.
 #:   * `#969696` -- a dot a tenth of a millimetre across on the nRF54LM20A's
 #:     own STEP that nothing here identifies.
-#:   * `#272b27` -- that file's bare silicon dies.
+#:   * `#272b27` -- `tools/model_from_datasheet.py`'s bare silicon dies.
 #:   * `#6d726d` -- on the MG24's and the nRF54LM20A's own STEPs, the base of
 #:     a part nothing here identifies.
-#:   * `#ebebe5` -- that file's RGB LED diffusers.
+#:   * `#ebebe5` -- `tools/model_from_datasheet.py`'s RGB LED diffusers.
 #:   * `#f6f6f3` -- the RP2040 STEP's faces the paragraph below could not
 #:     identify.
 #:
 #:     **Those three pairs were one key each until OH-214**: the vendor faces'
 #:     linear bytes were `#4e4e4e`, `#272b27` and `#ebebe5`, the values the
-#:     modelled parts are typed in. The modelled parts keep theirs -- a hex
-#:     this repository types is sRGB, as the composer's are, and those three
-#:     name a lid, a die and a diffuser, not the vendor surfaces nobody here
-#:     identifies -- so read as the files state them the vendor faces move.
+#:     modelled parts are typed in, so read as the files state them the vendor
+#:     faces move, to `#969696`, `#6d726d` and `#f6f6f3`. The modelled parts
+#:     keep theirs, a hex this repository types being sRGB as the composer's
+#:     are. **None of those three modelled colours is sourced**: the lid, the
+#:     die and the diffuser are named by what they are, and no file is cited
+#:     for a value. Each equals a vendor face's old linear byte, and nothing
+#:     records whether it was taken from that face or judged apart from it.
 #:   * `#e5e5e5`, `#c0c0c0` -- the gull-wing leads of an eight-lead package
 #:     inside each ESP32 WROOM's shield on Espressif's STEPs, and on the
 #:     nRF54LM20A's own STEP the base under one part and a mark printed on top
@@ -1134,8 +1134,11 @@ FINISHES: dict[str, Finish] = {
     )),
     "#0f0f12": Finish(0.0, 0.70, (
         "the moulded body of those two QFNs, the material "
-        "`tools/blender/qfn_flatpack.py` names `moulding`. Moulded epoxy, as "
-        "#262525 is, and near-black besides"
+        "`tools/blender/qfn_flatpack.py` names `moulding`. The colour is "
+        "judged, not sourced: [0.06, 0.06, 0.07] typed in "
+        "`tools/model_from_datasheet.py` and read as sRGB, about four times "
+        "darker in linear than #262525, KiCad's moulded black epoxy. A "
+        "moulded plastic by the material's name, so moulded plastic's finish"
     )),
     "#57ad71": Finish(0.0, 0.70, (
         "a thin layer at the base of KiCad's chip LEDs, LED_0402 to "
