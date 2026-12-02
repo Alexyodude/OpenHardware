@@ -653,8 +653,9 @@ def test_the_saturating_arithmetic_saturates_and_sets_q(m4):
 
 
 def test_the_saturating_simd_forms_saturate_each_lane_and_leave_q(m4):
-    """`QADD16` and `QSUB8` clamp each lane on its own and, unlike `QADD`,
-    never touch Q (A8.8.121, A8.8.126); icicle faults on both."""
+    """`QADD16`, `QSUB8`, `QASX` and `QSAX` clamp each lane on its own and,
+    unlike `QADD`, never touch Q (QADD16 A8.8.121, QSUB8 A8.8.126);
+    icicle faults on all four. The last two cross Rm's halves."""
     check_dsp(m4, (
         # qadd16 r0, r1, r2: the top lane clamps high, the bottom low
         ("qadd16", [0xFA91, 0xF012], {1: 0x7FFF8000, 2: 0x0001FFFF}, 0,
@@ -664,6 +665,13 @@ def test_the_saturating_simd_forms_saturate_each_lane_and_leave_q(m4):
          0x807FFFFF, 0),
         ("qsub8 keeps a set Q", [0xFAC1, 0xF012], {1: 0x807F0001,
          2: 0x01FF0102}, Q, 0x807FFFFF, Q),
+        # qasx r0, r1, r2: bottom 5-3, top 32767+1 clamps; QADD16's lanes
+        # would give 6 at the bottom
+        ("qasx", [0xFAA1, 0xF012], {1: 0x7FFF0005, 2: 0x00030001}, 0,
+         0x7FFF0002, 0),
+        # qsax r0, r1, r2: bottom 5+3, top -32768-1 clamps
+        ("qsax", [0xFAE1, 0xF012], {1: 0x80000005, 2: 0x00030001}, 0,
+         0x80000008, 0),
     ))
 
 
