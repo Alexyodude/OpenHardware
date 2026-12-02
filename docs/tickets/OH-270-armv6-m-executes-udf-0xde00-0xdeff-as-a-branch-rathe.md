@@ -1,7 +1,7 @@
 ---
 id: OH-270
 title: Armv6-M executes UDF (0xDE00-0xDEFF) as a branch rather than stopping
-status: in-progress
+status: done
 priority: P2
 owner: oh-270
 created: '2026-11-05'
