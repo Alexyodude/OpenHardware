@@ -1,10 +1,10 @@
 ---
 id: OH-253
 title: PROVENANCE.md does not record core/i8086/muldiv.cc as a port of MartyPC
-status: open
+status: in-progress
 priority: P2
+owner: oh-253-worker
 created: '2026-11-05'
-touches: []
 ---
 
 OH-11 replaced the host multiply and divide in core/i8086/muldiv.cc with a step-by-step port of the 8088's CORX, CORD, NEGATE, PREIMUL, IMULCOF, MULCOF, PREIDIV and POSTIDIV microcode routines as MartyPC models them in its muldiv.rs (MIT, Copyright Daniel Balsom, github.com/dbalsom/martypc at commit f0ebca4e411e55685b661e9efe1d136a9c727a7c). The file carries MartyPC's full MIT notice beside this repository's, which is all the licence asks, and check_licenses passes.
