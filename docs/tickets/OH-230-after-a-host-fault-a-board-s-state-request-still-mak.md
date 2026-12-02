@@ -2,7 +2,7 @@
 id: OH-230
 title: After a host fault, a board's state request still makes unguarded foreign reads
   and can be dropped
-status: open
+status: in-progress
 priority: P2
 created: '2026-10-13'
 touches:
