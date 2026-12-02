@@ -198,10 +198,9 @@ RESETS_RESET_AT_RESET = 0x1FFFFFFF
 RESET_IO_BANK0 = 0x40
 RESET_PADS_BANK0 = 0x200
 
-#: `RESETS_RESET_DONE_OFFSET _u(0x00000008)`, `resets.h:433`. **Exported and
-#: left unmapped**: it reads as the inverse of RESET, and `core/riscv32` has
-#: no mirror to compute that with, so a read of it faults and names this
-#: address rather than answering a value nothing keeps true.
+#: `RESETS_RESET_DONE_OFFSET _u(0x00000008)`, `resets.h:433`. Mapped by
+#: `install_resets` as a mirror of RESET, inverted and masked to RESET's 29
+#: bits, so it follows every write to RESET rather than holding a copy.
 RESETS_RESET_DONE = 0x08
 
 #: IO_BANK0's per-GPIO control, `io_bank0.h:55` --
@@ -346,6 +345,8 @@ class Cpu(typing.Protocol):
     def map_register(self, address: int, value: int = ...) -> None: ...
     def map_alias(self, address: int, target: int, op: str, *,
                   readable: bool = ...) -> None: ...
+    def map_mirror(self, address: int, source: int, *, invert: bool = ...,
+                   mask: int = ...) -> None: ...
     def read_word(self, address: int) -> int: ...
 
 
@@ -383,8 +384,11 @@ def install_resets(cpu: Cpu) -> None:
     **Stored, and not obeyed.** This model does not hold a block in reset:
     IO_BANK0 and PADS_BANK0 take writes whatever RESET says, as `rp2040.py`'s
     do, so an image that never releases them drives its pad here and would
-    not on silicon. RESET_DONE is unmapped, for the reason `RESETS_RESET_DONE`
-    gives, and WDSEL because nothing writes it.
+    not on silicon. RESET_DONE reads as RESET's inverse within the 29 bits
+    RESET has (`resets.h:433`; section 7.5.2, PDF p.459, frames the wait), so
+    an image that waits on it after releasing a block sees the release at
+    once -- which is what this model does, because it does not hold a block
+    in reset. WDSEL is still unmapped, because nothing writes it.
 
     **The aliases read as the register**, as `rp2040.py`'s `alias_block`
     windows do. The datasheet says what a write through one does (section
@@ -396,6 +400,8 @@ def install_resets(cpu: Cpu) -> None:
     cpu.map_alias(reset + ALIAS_XOR, reset, "xor")
     cpu.map_alias(reset + ALIAS_SET, reset, "set")
     cpu.map_alias(reset + ALIAS_CLR, reset, "clear")
+    cpu.map_mirror(RESETS + RESETS_RESET_DONE, reset, invert=True,
+                   mask=RESETS_RESET_AT_RESET)
 
 
 def install_io_bank0(cpu: Cpu) -> None:

@@ -225,7 +225,7 @@ public:
     // the fault is what tells a person which peripheral the board description
     // is missing.
     //
-    // ## Four of the six, and the last two arrived the way this comment said
+    // ## Five of the six, and the last three arrived the way this comment said
     //
     // `core/cortexm0` grew six behaviours -- register, alias, mirror,
     // constant, stream, counter -- each when a real image faulted without it.
@@ -247,7 +247,11 @@ public:
     // write -- so a live read would answer the right number at the wrong
     // moment, and a program that took a snapshot and read it later would see
     // time it never asked for. `map_snapshot_counter` is that shape.
-    // `map_mirror` and `map_constant` are still absent, on the same terms.
+    //
+    // **The mirror arrived with OH-210, on the same terms.** The RP2350 blink
+    // needed `RESET_DONE`, which is `~RESET` masked to the bits RESET has, and
+    // an image that releases a block and waits for it faulted on the read.
+    // `map_constant` is still absent, on the same terms.
     //
     // **The input register arrived at OH-161's step 3, and it is none of
     // cortexm0's six.** An ESP32's `GPIO_IN` reads the level on every pad:
@@ -288,6 +292,28 @@ public:
     /// answer, not this model shrugging.
     void map_alias(uint32_t address, uint32_t target, WriteOp op,
                    bool readable = true);
+
+    /// An address whose read is derived from another's word.
+    ///
+    /// `RESET_DONE` on an RP2350 is `~RESET` masked to the 29 bits RESET has:
+    /// a block is done when its reset bit is clear. Driver code polls it in a
+    /// loop, so a mirror that did not follow its source would spin forever --
+    /// the exact hang this module's fault-rather-than-zero rule exists to
+    /// prevent, arriving by a different door.
+    ///
+    /// Writes to a mirror are inert, as hardware ignores writes to a
+    /// read-only register. There is no flag for that: a mirror's write lands
+    /// in its own word and its read comes from `source`, so the stored value
+    /// is never read back. `core/cortexm0` tried an explicit `read_only`
+    /// branch and removed it, because deleting it changed no observable
+    /// behaviour.
+    ///
+    /// One hop only: the source's stored word is read, not whatever the
+    /// source would itself answer, so a mirror of a mirror cannot loop. A
+    /// source that is a FIFO or a doorbell faults for the reason an alias
+    /// onto one does.
+    void map_mirror(uint32_t address, uint32_t source, bool invert,
+                    uint32_t mask = 0xFFFFFFFFu);
 
     /// An address whose writes append a byte to a captured stream.
     ///
@@ -643,6 +669,12 @@ private:
         uint32_t target = 0;
         WriteOp op = WriteOp::Store;
         bool readable = true;
+        // A mirror's read comes from `source`, inverted and masked; `source`
+        // is read only when `mirror` is set, so every other entry ignores it.
+        uint32_t source = 0;
+        bool mirror = false;
+        bool invert = false;
+        uint32_t mask = 0xFFFFFFFFu;
     };
 
     /// A mapped read, or false if `address` is not mapped.

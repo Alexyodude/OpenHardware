@@ -38,7 +38,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match RISCV32_ABI_VERSION in abi.h.
-ABI_VERSION = 7
+ABI_VERSION = 8
 
 #: `riscv32::WriteOp`, by the name a board description uses.
 #:
@@ -323,6 +323,11 @@ _SIGNATURES = {
     "riscv32_map_alias": (
         [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int,
          ctypes.c_int],
+        None,
+    ),
+    "riscv32_map_mirror": (
+        [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int,
+         ctypes.c_uint32],
         None,
     ),
     "riscv32_map_stream": (
@@ -667,6 +672,27 @@ class Cpu:
                     f"trigger bit and a read of an empty FIFO would answer 0")
         self._lib.riscv32_map_alias(
             self._handle, address, target, code, 1 if readable else 0
+        )
+
+    def map_mirror(self, address: int, source: int, *, invert: bool = False,
+                   mask: int = 0xFFFFFFFF) -> None:
+        """An address whose read derives from `source`'s word.
+
+        Inverted when `invert`, then masked: the RP2350's `RESET_DONE` is
+        `~RESET` within RESET's 29 bits. A write to it is inert. A doorbell or
+        FIFO source is refused here, as an alias's target is, because a mirror
+        reads the stored word and neither of those answers from one.
+        """
+        for kind, test in (("doorbell", self._lib.riscv32_is_doorbell),
+                           ("FIFO", self._lib.riscv32_is_fifo)):
+            if test(self._handle, source):
+                raise AbiError(
+                    f"0x{address:08x} cannot mirror the {kind} at 0x{source:08x}: "
+                    f"a mirror reads the stored word and bypasses what the "
+                    f"{kind} does, so it would answer a value the {kind} "
+                    f"never would")
+        self._lib.riscv32_map_mirror(
+            self._handle, address, source, 1 if invert else 0, mask
         )
 
     def map_stream(self, address: int, *, enable: int, enable_mask: int) -> None:

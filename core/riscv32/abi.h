@@ -44,7 +44,8 @@ extern "C" {
 //: `riscv32_take_written` and `riscv32_hold_readable`, and the step result
 //: `RISCV32_RANG`; and, before it shipped, `riscv32_fault_reason`,
 //: `riscv32_peek_word`, `riscv32_is_doorbell` and `riscv32_is_fifo`.
-#define RISCV32_ABI_VERSION 7
+//: Bumped to 8 at OH-210, which added `riscv32_map_mirror`.
+#define RISCV32_ABI_VERSION 8
 
 /// x0 through x31, then PC.
 ///
@@ -109,13 +110,20 @@ RISCV32_API int riscv32_add_region(Riscv32Cpu* cpu, uint32_t base,
 RISCV32_API void riscv32_clear_regions(Riscv32Cpu* cpu);
 
 /// Memory-mapped registers. See `cpu.h` for why a peripheral is not a region
-/// and why four of `core/cortexm0`'s six behaviours are here.
+/// and why five of `core/cortexm0`'s six behaviours are here.
 ///
 /// `op` is `riscv32::WriteOp` as an int: 0 Store, 1 Set, 2 Clear, 3 Xor.
 RISCV32_API void riscv32_map_register(Riscv32Cpu* cpu, uint32_t address,
                                       uint32_t value);
 RISCV32_API void riscv32_map_alias(Riscv32Cpu* cpu, uint32_t address,
                                    uint32_t target, int op, int readable);
+
+/// An address whose read derives from `source`'s stored word, inverted when
+/// `invert` is non-zero and then masked. RP2350's RESET_DONE is `~RESET` within
+/// RESET's 29 bits; a driver polls it in a loop, so a mirror that did not
+/// follow its source would spin forever. Writes to it are inert. See cpu.h.
+RISCV32_API void riscv32_map_mirror(Riscv32Cpu* cpu, uint32_t address,
+                                    uint32_t source, int invert, uint32_t mask);
 
 /// An address whose writes append a byte to a captured stream: a TX FIFO,
 /// where a plain register would keep only the last character written.

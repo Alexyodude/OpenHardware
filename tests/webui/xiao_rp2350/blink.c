@@ -47,13 +47,13 @@
  * ## What it does not do, and why
  *
  * It does not wait on RESETS.RESET_DONE after releasing the two banks, as
- * the RP2040's blink does. RESET_DONE reads as the inverse of RESET, which
- * is a mirror, and `core/riscv32` has no way to map one -- so the board
- * leaves it unmapped and a read of it faults rather than answering a value
- * nothing computes. The datasheet frames the wait as for "a component that
- * requires initialisation before use" (RP2350 Datasheet 80d627281ed5,
- * section 7.5.2, PDF p.459); this image's next store to either bank is
- * several instructions after the release.
+ * the RP2040's blink does, because the committed image was built before
+ * RESET_DONE was mapped (OH-210). The board now answers RESET_DONE as the
+ * inverse of RESET within RESET's 29 bits, so an image that waits on it gets
+ * past the wait; this one was not rebuilt to do so. The datasheet frames the
+ * wait as for "a component that requires initialisation before use" (RP2350
+ * Datasheet 80d627281ed5, section 7.5.2, PDF p.459); this image's next store
+ * to either bank is several instructions after the release.
  *
  * Compiled -march=rv32imac: no Zbb and no Zbkb. `core/riscv32` models both
  * (OH-208); the program needs neither, and the same compiler gives the same

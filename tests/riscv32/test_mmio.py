@@ -161,6 +161,47 @@ def test_an_alias_onto_an_unmapped_target_faults_rather_than_inventing_one(gpio)
         gpio.write_word(GPIO + 0x34, 1)
 
 
+def test_a_mirror_answers_its_source_inverted_and_masked_and_follows_it(gpio):
+    """The RP2350's RESET_DONE is `~RESET` within RESET's 29 bits, and a driver
+    polls it after releasing a block -- so a mirror that answered a copy taken
+    when it was mapped would spin that loop forever. Written at the source and
+    read at the mirror, twice, so the second read can only be right if the
+    mirror follows."""
+    mirror = GPIO + 0x44
+    gpio.map_mirror(mirror, GPIO_OUT, invert=True, mask=0x1FFFFFFF)
+    gpio.write_word(GPIO_OUT, 0x1FFFFFFF)
+    assert gpio.read_word(mirror) == 0
+    gpio.write_word(GPIO_OUT, 0xFFFFFFF0)
+    assert gpio.read_word(mirror) == 0x0000000F
+    gpio.write_word(GPIO_OUT, 0)
+    assert gpio.read_word(mirror) == 0x1FFFFFFF, "never bits 29-31"
+    gpio.map_mirror(mirror, GPIO_OUT)
+    gpio.write_word(GPIO_OUT, 0xDEADBEEF)
+    assert gpio.read_word(mirror) == 0xDEADBEEF, "uninverted, unmasked"
+
+
+def test_a_write_to_a_mirror_changes_neither_its_read_nor_its_source(gpio):
+    """Read-only by construction rather than by a flag: the write lands in
+    the mirror's own word, which no read consults."""
+    mirror = GPIO + 0x44
+    gpio.map_mirror(mirror, GPIO_OUT, invert=True, mask=0xFF)
+    gpio.write_word(GPIO_OUT, 0x0F)
+    gpio.write_word(mirror, 0x12345678)
+    assert gpio.read_word(mirror) == 0xF0
+    assert gpio.read_word(GPIO_OUT) == 0x0F
+
+
+def test_a_mirror_of_an_unmapped_source_faults_naming_the_mirror(gpio):
+    """A board description mistake, faulted for the reason an alias's is,
+    and named at the address the program read rather than at the source it
+    never mentioned."""
+    mirror = GPIO + 0x44
+    gpio.map_mirror(mirror, GPIO + 0x800, invert=True)
+    with pytest.raises(abi.MemoryFault) as caught:
+        gpio.read_word(mirror)
+    assert f"0x{mirror:08x}" in str(caught.value), str(caught.value)
+
+
 def test_an_unknown_write_op_is_refused_by_name(gpio):
     """At the binding, before it reaches C. A board that meant `clear` and got
     `store` would turn a W1TC register into one that overwrites -- so an
@@ -1757,16 +1798,16 @@ def test_a_fifo_mapped_over_a_stream_takes_its_writes(fifo):
 
 
 def test_the_binding_refuses_a_library_of_another_abi_version(monkeypatch):
-    """7 is the ring and the FIFO. A binding that expected 6 against this
-    library, or 7 against an older one, would call a symbol that is not there
-    or miss one that is."""
-    assert abi.ABI_VERSION == 7
-    assert abi.load().riscv32_abi_version() == 7
+    """8 is the mirror; 7 was the ring and the FIFO. A binding that expected 7
+    against this library, or 8 against an older one, would call a symbol that
+    is not there or miss one that is."""
+    assert abi.ABI_VERSION == 8
+    assert abi.load().riscv32_abi_version() == 8
     monkeypatch.setattr(abi, "_library", None)
-    monkeypatch.setattr(abi, "ABI_VERSION", 6)
+    monkeypatch.setattr(abi, "ABI_VERSION", 7)
     with pytest.raises(abi.AbiError) as caught:
         abi.load(build_if_missing=False)
-    assert "7" in str(caught.value) and "6" in str(caught.value), str(caught.value)
+    assert "8" in str(caught.value) and "7" in str(caught.value), str(caught.value)
 
 
 # --- the fix round after the independent review of 1886d19 ---------------------
@@ -1897,6 +1938,38 @@ def test_an_alias_onto_a_fifo_or_a_doorbell_is_refused_by_name(bell, fifo):
             assert kind in str(caught.value), str(caught.value)
             assert f"0x{target:08x}" in str(caught.value), str(caught.value)
             assert not fifo.is_mapped(BELL2 + 0x100)
+
+
+def test_a_mirror_of_a_fifo_or_a_doorbell_is_refused_by_name(bell, fifo):
+    """A mirror reads the stored word, which is not what either answers: a
+    FIFO's read pops what it holds and a doorbell's word has had its trigger
+    bits cleared. Refused at the binding, as an alias onto one is."""
+    for source, kind in ((BELL, "doorbell"), (I2C_DATA, "FIFO")):
+        with pytest.raises(abi.AbiError) as caught:
+            fifo.map_mirror(BELL2 + 0x100, source, invert=True)
+        assert kind in str(caught.value), str(caught.value)
+        assert f"0x{source:08x}" in str(caught.value), str(caught.value)
+        assert not fifo.is_mapped(BELL2 + 0x100)
+
+
+def test_a_mirror_made_before_the_fifo_or_the_doorbell_faults_at_the_read(cpu):
+    """The reverse order of the refusal in `map_mirror`: register, mirror,
+    then FIFO or doorbell. The binding cannot see the future, so the core
+    refuses at the read, in the alias's words."""
+    mirror = I2C0 + 0x200
+    cpu.map_register(I2C_CLK_CONF, SCLK_ACTIVE)
+    for source, make in (
+            (I2C_DATA, lambda: cpu.map_fifo(I2C_DATA, enable=I2C_CLK_CONF,
+                                            enable_mask=SCLK_ACTIVE)),
+            (BELL, lambda: cpu.map_doorbell(BELL, value=0, ring_mask=RING,
+                                            write_trigger=RING))):
+        cpu.map_register(source, 0)
+        cpu.map_mirror(mirror, source, invert=True)
+        make()
+        with pytest.raises(abi.MemoryFault) as caught:
+            cpu.read_word(mirror)
+        assert "alias onto a FIFO or a doorbell" in str(caught.value), (
+            source, str(caught.value))
 
 
 def test_a_service_for_an_address_that_is_no_doorbell_is_refused_by_name(bell):

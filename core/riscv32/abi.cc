@@ -152,6 +152,11 @@ void riscv32_map_alias(Riscv32Cpu* cpu, uint32_t address, uint32_t target,
     as_cpu(cpu)->map_alias(address, target, write_op, readable != 0);
 }
 
+void riscv32_map_mirror(Riscv32Cpu* cpu, uint32_t address, uint32_t source,
+                        int invert, uint32_t mask) {
+    as_cpu(cpu)->map_mirror(address, source, invert != 0, mask);
+}
+
 void riscv32_map_stream(Riscv32Cpu* cpu, uint32_t address,
                         uint32_t enable_address, uint32_t enable_mask) {
     as_cpu(cpu)->map_stream(address, enable_address, enable_mask);

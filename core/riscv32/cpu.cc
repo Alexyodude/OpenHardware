@@ -349,6 +349,25 @@ void Cpu::map_alias(uint32_t address, uint32_t target, WriteOp op,
     mmio_[at] = entry;
 }
 
+void Cpu::map_mirror(uint32_t address, uint32_t source, bool invert,
+                     uint32_t mask) {
+    const uint32_t at = address & ~3u;
+    forget_input(at);
+    forget_sampler(at);
+    forget_doorbell(at);
+    forget_fifo(at);
+    Mapped entry;
+    // `target` is the mirror's own word, so a write stores there and is
+    // never read back: that is what makes the mirror read-only without a
+    // flag. See `map_mirror` in cpu.h.
+    entry.target = at;
+    entry.source = source & ~3u;
+    entry.mirror = true;
+    entry.invert = invert;
+    entry.mask = mask;
+    mmio_[at] = entry;
+}
+
 void Cpu::map_stream(uint32_t address, uint32_t enable_address,
                      uint32_t enable_mask) {
     const uint32_t at = address & ~3u;
@@ -805,6 +824,28 @@ bool Cpu::mmio_read(uint32_t address, uint32_t& out, bool pop) const {
         // The architecture's answer and not an absence: a W1TS register reads
         // as zero on the part. See `map_alias`.
         out = 0;
+        return true;
+    }
+    if (entry.mirror) {
+        // A mirror reads the source's stored word, which a FIFO's or a
+        // doorbell's is not the answer of, for the reason an alias onto one
+        // faults below.
+        if (fifos_.count(entry.source) != 0 || is_doorbell(entry.source)) {
+            note_fault(address, false, FaultReason::AliasOntoBehaviour);
+            return false;
+        }
+        const auto origin = mmio_.find(entry.source);
+        if (origin == mmio_.end()) {
+            // A mirror whose source was never mapped is a mistake in the
+            // board description, faulted for the reason an alias's is.
+            note_fault(address, false);
+            return false;
+        }
+        uint32_t value = origin->second.value;
+        if (entry.invert) {
+            value = ~value;
+        }
+        out = value & entry.mask;
         return true;
     }
     if (entry.target == (address & ~3u)) {

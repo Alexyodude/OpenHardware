@@ -710,18 +710,75 @@ def test_the_mailbox_to_core_1_is_there_and_core_1_is_not():
 
 
 def test_what_this_board_cannot_compute_faults_rather_than_answering():
-    """RESET_DONE is RESET's inverse and GPIO_IN the pins' levels; neither is
-    a stored word, and `core/riscv32` can compute neither, so both fault and
-    name the address."""
+    """GPIO_IN is the pins' levels, which is not a stored word and which this
+    board does not compute, so a read of it faults and names the address.
+    RESET_DONE was here too until OH-210 mapped it as RESET's mirror."""
     from core.riscv32 import abi
 
     with abi.Cpu() as cpu:
         rp2350.install(cpu)
-        for address in (rp2350.RESETS + rp2350.RESETS_RESET_DONE,
-                        rp2350.SIO + rp2350.SIO_GPIO_IN):
-            with pytest.raises(abi.MemoryFault) as caught:
-                cpu.read_word(address)
-            assert f"{address:08x}" in str(caught.value), caught.value
+        address = rp2350.SIO + rp2350.SIO_GPIO_IN
+        with pytest.raises(abi.MemoryFault) as caught:
+            cpu.read_word(address)
+        assert f"{address:08x}" in str(caught.value), caught.value
+
+
+def test_reset_done_reads_as_the_inverse_of_reset_within_its_29_bits():
+    """`resets.h:433`, and section 7.5.2 (PDF p.459): a block is done when
+    its reset bit is clear. Every block is in reset at power-up, so nothing
+    is done; releasing two makes exactly those two done; releasing all of
+    them never sets bits 29-31, which RESET does not have. A write to
+    RESET_DONE is ignored, as a read-only register's is."""
+    from core.riscv32 import abi
+
+    banks = rp2350.RESET_IO_BANK0 | rp2350.RESET_PADS_BANK0
+    reset = rp2350.RESETS + rp2350.RESETS_RESET
+    done = rp2350.RESETS + rp2350.RESETS_RESET_DONE
+    with abi.Cpu() as cpu:
+        rp2350.install(cpu)
+        assert cpu.read_word(done) == 0
+        cpu.write_word(reset + rp2350.ALIAS_CLR, banks)
+        assert cpu.read_word(done) == banks
+        cpu.write_word(reset + rp2350.ALIAS_CLR, 0xFFFFFFFF)
+        assert cpu.read_word(done) == 0x1FFFFFFF
+        cpu.write_word(done, 0)
+        assert cpu.read_word(done) == 0x1FFFFFFF
+        assert cpu.read_word(reset) == 0
+
+
+def test_a_program_that_waits_on_reset_done_gets_past_the_wait():
+    """The canonical release: clear IO_BANK0 and PADS_BANK0 through RESET's
+    CLR alias, spin until both appear in RESET_DONE, then go on. Run from
+    SRAM and hand-encoded, so it holds the board and not a compiler; the
+    marker word is stored only after the wait, so it is written only if the
+    wait ended."""
+    from core.riscv32 import abi
+    from tests.riscv32 import encode as e
+
+    banks = rp2350.RESET_IO_BANK0 | rp2350.RESET_PADS_BANK0
+    marker = rp2350.SRAM + 0x100
+    program = [
+        e.lui("a0", rp2350.RESETS >> 12),
+        e.lui("a3", (rp2350.RESETS + rp2350.RESETS_RESET
+                     + rp2350.ALIAS_CLR) >> 12),
+        e.addi("a1", "x0", banks),
+        e.sw("a1", "a3", 0),
+        e.lw("a2", "a0", rp2350.RESETS_RESET_DONE),      # the wait
+        e.andi("a2", "a2", banks),
+        e.bne("a2", "a1", -8),
+        e.lui("a4", rp2350.SRAM >> 12),
+        e.addi("a5", "x0", 0x5A),
+        e.sw("a5", "a4", marker - rp2350.SRAM),
+        e.jal("x0", 0),
+    ]
+    with abi.Cpu() as cpu:
+        rp2350.install(cpu)
+        for index, word in enumerate(program):
+            cpu.write_word(rp2350.SRAM + index * 4, word)
+        cpu.set_regs([0] * 32, pc=rp2350.SRAM)
+        for _ in range(4 * len(program)):
+            cpu.step()
+        assert cpu.read_word(marker) == 0x5A
 
 
 def test_the_board_configures_every_bitmanip_group_of_the_hazard3():
