@@ -89,6 +89,20 @@ def test_kicad_parts_ship_with_the_boards():
     assert selection.index["parts"]["libraries"] == {"LED_THT": [LED]}
 
 
+def test_a_model_this_machine_has_not_built_is_left_out_of_the_index():
+    """`tools/import_3d_model.py`'s index names every model with `file: null`
+    until it is built, so `--parts` alone -- which is all CI builds (OH-245) --
+    leaves every board null. Nothing ships for those, and a part the page
+    shows as "not imported" is a fix a visitor to the site cannot make."""
+    built = index({"Arduino Uno": {"file": None, "source": ""}},
+                  [LED, {**LED, "slug": "LED_D5_0mm", "file": None}])
+    built["parts"]["libraries"]["Buzzer_Beeper"] = [{**LED, "file": None}]
+    selection = site_licences.select(built, ["parts/LED_D3_0mm.glb"])
+    assert selection.index["boards"] == {}
+    assert selection.index["parts"]["libraries"] == {"LED_THT": [LED]}
+    assert selection.files == ["parts/LED_D3_0mm.glb"]
+
+
 def test_a_part_from_outside_kicads_library_is_refused():
     elsewhere = {**LED, "source": "https://example.com/LED.step"}
     with pytest.raises(site_licences.UnlistedModel, match="example.com"):
@@ -110,6 +124,18 @@ def test_the_model_notice_names_the_licence_the_board_and_the_mit_text_whole():
     assert "https://github.com/adafruit/Adafruit-KB2040-PCB.git" in notice
     assert "CC BY-SA 3.0 Unported" in notice
     assert mit in notice
+
+
+def test_a_parts_only_notice_says_what_was_done_to_each_part_and_claims_no_board():
+    """CI builds the parts and no board (OH-245), and a part is not composed
+    from a board file: it is KiCad's STEP, tessellated, and the licence asks
+    that the change be said and the source named."""
+    selection = site_licences.select(index({}, [LED]), ["parts/LED_D3_0mm.glb"])
+    notice = site_licences.model_notice(selection, {})
+    assert "compose_board_3d" not in notice
+    assert "tools/import_3d_model.py" in notice
+    assert f"* `parts/LED_D3_0mm.glb`: {LED['source']}" in notice
+    assert site_licences.CC_BY_SA_4 in notice
 
 
 def test_a_shipped_board_drawing_an_mit_part_without_its_notice_is_refused():

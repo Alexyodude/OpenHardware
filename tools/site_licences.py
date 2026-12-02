@@ -288,7 +288,12 @@ def select(index: dict[str, object], on_disk: list[str]) -> Selection:
     boards: dict[str, object] = {}
     shipped: dict[str, Ships] = {}
     withheld: dict[str, Withheld] = {}
+    # `file` is null where the index names a model this machine has not
+    # built, which `tools/import_3d_model.py` does so the gap is visible: a
+    # null ships nothing, and a part the site cannot place is not offered.
     for board, entry in index.get("boards", {}).items():
+        if entry["file"] is None:
+            continue
         name = _file(entry)
         row = decide(name)
         if isinstance(row, Ships):
@@ -308,6 +313,9 @@ def select(index: dict[str, object], on_disk: list[str]) -> Selection:
     libraries: dict[str, list[dict[str, object]]] = {}
     parts = index.get("parts", {"libraries": {}})
     for library, entries in parts["libraries"].items():
+        entries = [entry for entry in entries if entry["file"] is not None]
+        if not entries:
+            continue
         for entry in entries:
             if not str(entry["source"]).startswith(KICAD_PACKAGES3D):
                 raise UnlistedModel(
@@ -329,17 +337,18 @@ def model_notice(selection: Selection, texts: dict[str, str]) -> str:
 
     `texts` holds each `NOTICE_TEXTS` entry a shipped row names, read.
     """
-    lines = [
-        "# The 3D models on this site",
-        "",
-        f"Each model here is published under [{SHIPPED_AS}]({CC_BY_SA_4}). "
-        "It was composed by OpenHardware's tools/compose_board_3d.py from the "
-        "board file named below, which gives its outline and where each "
-        f"component sits, and from {COMPONENTS}. Changes were made: the board "
-        "file's geometry is tessellated into a glTF mesh with component "
-        "meshes placed on it.",
-        "",
-    ]
+    lines = ["# The 3D models on this site"]
+    if selection.shipped:
+        lines += [
+            "",
+            f"Each board model here is published under [{SHIPPED_AS}]({CC_BY_SA_4}). "
+            "It was composed by OpenHardware's tools/compose_board_3d.py from the "
+            "board file named below, which gives its outline and where each "
+            f"component sits, and from {COMPONENTS}. Changes were made: the board "
+            "file's geometry is tessellated into a glTF mesh with component "
+            "meshes placed on it.",
+            "",
+        ]
     sources = {source.name: source for source in board_sources.SOURCES}
     for name, row in sorted(selection.shipped.items()):
         source = sources[row.source]
@@ -347,9 +356,15 @@ def model_notice(selection: Selection, texts: dict[str, str]) -> str:
                      f"{source.fetch.url}, {source.licence.name}.")
         lines.extend(f"  It also draws parts out of {key}, under the MIT licence "
                      f"below." for key in row.notices)
-    if any(selection.index["parts"]["libraries"].values()):
+    parts = [entry for entries in selection.index["parts"]["libraries"].values()
+             for entry in entries]
+    if parts:
         lines += ["", f"`parts/` holds component meshes from {KICAD_PACKAGES3D}, "
-                      f"{COMPONENTS.split(': ')[1]}."]
+                      f"{COMPONENTS.split(': ')[1]}, published here under "
+                      f"[{SHIPPED_AS}]({CC_BY_SA_4}). Changes were made: each is "
+                      "KiCad's STEP file named below, tessellated into a glTF mesh "
+                      "by OpenHardware's tools/import_3d_model.py.", ""]
+        lines += [f"* `{_file(entry)}`: {entry['source']}" for entry in parts]
     named = sorted({key for row in selection.shipped.values() for key in row.notices})
     for key in named:
         lines += ["", f"## {key}", "", "```text", texts[key].rstrip("\n"), "```"]
