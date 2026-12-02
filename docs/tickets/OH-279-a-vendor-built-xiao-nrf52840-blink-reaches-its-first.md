@@ -1,7 +1,7 @@
 ---
 id: OH-279
 title: A vendor-built XIAO nRF52840 Blink reaches its first LED toggle
-status: in-progress
+status: open
 priority: P2
 owner: oh-279
 created: '2026-12-03'
@@ -40,3 +40,5 @@ Depends on OH-271, OH-272, OH-288, OH-310 and OH-311. Needs OH-64.
 **Note 2026-12-03:** M5 ticked: the three nRF52840 suites pass (23) on the branch rebuilt over origin/master 187ed08 with the core rebuilt. Bare pytest before the rebuild: 2915 passed, 708 skipped, 12 failed, none in a file this ticket changes: 10 in test_compose_board_3d and test_import_3d_model (gitignored vendor assets absent from a fresh worktree, and cadquery-ocp API drift: TDF_LabelSequence, TopoDS.Solid_s); test_discover_boards' non-ASCII filename case also fails on a clean origin/master worktree; test_board3d's drive-landed case passed on rerun (load flake). checkall's claim row failed only because it diffs against the stale local master; --base origin/master passes. The filings were renumbered OH-310 and OH-311 because OH-296 and OH-297 were taken on origin first. Simplify: one pass, the vendor-blink test reuses chip() from the peripherals test.
 
 **Note 2026-12-03:** Landing came back: the first hand-off stopped before rebasing because OH-306 had been taken on origin by a KiCad silkscreen ticket (5ba9079) while this branch waited, the second time a filing's id was taken here. The branch was rebuilt on a fresh origin/master with the NVIC ticket filed as OH-310 and the counter ticket as OH-311, ids left with headroom past origin's highest, OH-306; every reference in this file now names them.
+
+**Note 2026-12-03:** Unfinished, set open at P2: this session landed POWER's no-cable USB registers and FICR 0x130/0x134, and filed OH-310 (NVIC, PendSV, SVCall) and OH-311 (an advancing board counter for RTC1). The next step inside this ticket's claim is FICR TEMP from 0x10000404 and the TEMP registers for errata 66; the rest waits on OH-272, OH-288, OH-310 and OH-311.
