@@ -1,5 +1,5 @@
 ---
-id: OH-303
+id: OH-305
 title: EAGLE silkscreen polygons with a curved edge are counted and not drawn
 status: open
 priority: P2
