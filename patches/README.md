@@ -75,7 +75,14 @@ Linux, `<executable dir>/lib/i8086/i8086.dll` on Windows, where
 `tools/build_core.py` puts the DLL under that name. A library that is missing,
 lacks a symbol, or reports an ABI version other than the one in
 `core/i8086/abi.h` is a named error from the board, never a crash: every call
-that would reach the core checks for it first.
+that would reach the core checks for it first. So is one whose register
+struct differs in size from the backend's copy of it.
+
+**A reset waits for the simulation thread.** rcontrol's `reset` runs on
+rcontrol's own thread, so the backend only records it, and the next step on
+the simulation thread performs it; the core is never entered from two
+threads. A stopped simulation does not step at all, though `sim stop` leaves a
+timer tick already queued to arrive.
 
 **The debug memory view is a mirror.** The core's memory sits behind its ABI,
 and rcontrol reads the board's memory a byte at a time through a pointer. So

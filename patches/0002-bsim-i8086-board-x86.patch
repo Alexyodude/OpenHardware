@@ -45,10 +45,10 @@ index 0000000..2ce5559
 +</svg>
 diff --git a/src/boards/board_x86.cc b/src/boards/board_x86.cc
 new file mode 100644
-index 0000000..cc2ad6e
+index 0000000..b8bed35
 --- /dev/null
 +++ b/src/boards/board_x86.cc
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,264 @@
 +/* ########################################################################
 +
 +   PICSimLab - Programmable IC Simulator Laboratory
@@ -262,7 +262,9 @@ index 0000000..cc2ad6e
 +// No pin changes, so none of the pin or oscilloscope bookkeeping of the other
 +// boards: just the steps of one 100ms frame.
 +void cboard_x86::Run_CPU(void) {
-+    if ((cpu == nullptr) || !PICSimLab.GetMcuPwr())
++    // `sim stop` only stops new timer ticks, so a tick already queued still
++    // arrives here; a stopped simulation must not step.
++    if ((cpu == nullptr) || !PICSimLab.GetMcuPwr() || !PICSimLab.GetSimulationRun())
 +        return;
 +
 +    const long int NSTEP = PICSimLab.GetNSTEP();  // number of steps in 100ms
@@ -394,10 +396,10 @@ index 0000000..c1aadec
 +#endif /* BOARD_x86_H */
 diff --git a/src/sim_backend/bsim_i8086.cc b/src/sim_backend/bsim_i8086.cc
 new file mode 100644
-index 0000000..8bf77da
+index 0000000..fb05709
 --- /dev/null
 +++ b/src/sim_backend/bsim_i8086.cc
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,538 @@
 +/* ########################################################################
 +
 +   PICSimLab - Programmable IC Simulator Laboratory
@@ -455,6 +457,7 @@ index 0000000..8bf77da
 +// The library's entry points, resolved once and never unloaded.
 +static struct {
 +    int (*i8086_abi_version)(void);
++    uint32_t (*i8086_regs_size)(void);
 +    I8086Cpu* (*i8086_new)(void);
 +    void (*i8086_free)(I8086Cpu* cpu);
 +    void (*i8086_reset)(I8086Cpu* cpu);
@@ -511,6 +514,7 @@ index 0000000..8bf77da
 +    }
 +#endif
 +    GET_SYMBOL_AND_CHECK(i8086_abi_version);
++    GET_SYMBOL_AND_CHECK(i8086_regs_size);
 +    GET_SYMBOL_AND_CHECK(i8086_new);
 +    GET_SYMBOL_AND_CHECK(i8086_free);
 +    GET_SYMBOL_AND_CHECK(i8086_reset);
@@ -525,6 +529,13 @@ index 0000000..8bf77da
 +    if (found != I8086_ABI_VERSION) {
 +        err = fullpath + " has ABI version " + std::to_string(found) + ", expected " +
 +              std::to_string(I8086_ABI_VERSION);
++        return 0;
++    }
++    // Same version, different struct: i8086_get_regs would write past `regs`.
++    uint32_t size = lib.i8086_regs_size();
++    if (size != sizeof(i8086_regs_t)) {
++        err = fullpath + " has registers of " + std::to_string(size) + " bytes, expected " +
++              std::to_string(sizeof(i8086_regs_t));
 +        return 0;
 +    }
 +
@@ -544,6 +555,7 @@ index 0000000..8bf77da
 +bsim_i8086::bsim_i8086(void) {
 +    cpu = nullptr;
 +    halted = 0;
++    reset_pending = 0;
 +    freq = 0;
 +    vcc = 5.0;
 +    dirty = 0;
@@ -577,6 +589,7 @@ index 0000000..8bf77da
 +    int ret = load_hex(fname);
 +    lib.i8086_reset(cpu);
 +    halted = 0;
++    reset_pending = 0;
 +    pins_reset();
 +    dirty = 1;
 +
@@ -700,12 +713,11 @@ index 0000000..8bf77da
 +
 +// Registers only (CS=FFFF IP=0). Memory is RAM and survives a reset, as on
 +// silicon.
++// rcontrol's `reset` calls this on its own thread while the simulation
++// thread may be inside i8086_step, so the reset is only requested here and
++// MStep, on the simulation thread, carries it out before its next step.
 +int bsim_i8086::MReset(int flags) {
-+    if (cpu == nullptr)
-+        return 0;
-+    lib.i8086_reset(cpu);
-+    halted = 0;
-+    dirty = 1;
++    reset_pending = 1;
 +    return 0;
 +}
 +
@@ -722,7 +734,14 @@ index 0000000..8bf77da
 +}
 +
 +void bsim_i8086::MStep(void) {
-+    if ((cpu == nullptr) || halted)
++    if (cpu == nullptr)
++        return;
++    if (reset_pending.exchange(0)) {
++        lib.i8086_reset(cpu);
++        halted = 0;
++        dirty = 1;
++    }
++    if (halted)
 +        return;
 +
 +    int r = lib.i8086_step(cpu);
@@ -921,10 +940,10 @@ index 0000000..8bf77da
 +}
 diff --git a/src/sim_backend/bsim_i8086.h b/src/sim_backend/bsim_i8086.h
 new file mode 100644
-index 0000000..a0a49ca
+index 0000000..82b14b4
 --- /dev/null
 +++ b/src/sim_backend/bsim_i8086.h
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,101 @@
 +/* ########################################################################
 +
 +   PICSimLab - Programmable IC Simulator Laboratory
@@ -951,6 +970,8 @@ index 0000000..a0a49ca
 +
 +#ifndef BSIM_I8086_H
 +#define BSIM_I8086_H
++
++#include <atomic>
 +
 +#include "../lib/board.h"
 +
@@ -1014,6 +1035,7 @@ index 0000000..a0a49ca
 +    float vcc;
 +    struct I8086Cpu* cpu;  ///< null until the library loaded and MInit ran
 +    int halted;            ///< HLT or an unimplemented opcode stopped the CPU
++    std::atomic<int> reset_pending;  ///< MReset asked, MStep has not yet reset
 +
 +private:
 +    void mirror_refresh(void);
