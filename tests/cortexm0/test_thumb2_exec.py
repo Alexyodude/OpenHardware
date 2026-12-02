@@ -93,55 +93,99 @@ def test_the_vectors_were_made_where_this_test_puts_them():
     assert vectors["oracles"] == {"icicle-emu": "0.0.11", "unicorn": "2.1.4"}
 
 
-def test_every_vector_matches_both_oracles(m4):
-    """Every case: registers, flags, and every byte of the sandbox.
+def check_case(cpu, case: dict, sandbox: bytes, psr: int) -> str | None:
+    """Run one fixture case from where it was placed; what differs, or None.
 
     The sandbox is compared whole rather than at the addresses the oracles
     wrote, so a store the interpreter makes and the oracles did not -- to the
     wrong address, or one byte too wide -- fails here as well as a store it
-    forgot. Failures are collected and reported together because a decode bug
+    forgot.
+    """
+    expect = case["expect"]
+    want = bytearray(sandbox)
+    for address, data in expect["writes"]:
+        offset = address - m4_oracle.SANDBOX
+        want[offset:offset + len(data) // 2] = bytes.fromhex(data)
+    cpu.set_itstate(0)
+    place(cpu, m4_oracle.SANDBOX, sandbox)
+    cpu.set_regs(case["regs"], case["apsr"])
+    try:
+        for _ in range(case["steps"]):
+            cpu.step()
+    except Exception as stop:  # noqa: BLE001 -- reported, not swallowed
+        return f"{case['text']} [{case['code']}]: {stop}"
+    got = cpu.get_regs()
+    problems = []
+    regs = list(got.r)
+    if regs != expect["regs"]:
+        problems.append("regs " + ", ".join(
+            f"r{i}=0x{g:08x} want 0x{w:08x}"
+            for i, (g, w) in enumerate(zip(regs, expect["regs"])) if g != w))
+    if got.apsr & psr != expect["apsr"] & psr:
+        problems.append(f"apsr 0x{got.apsr & psr:08x} "
+                        f"want 0x{expect['apsr'] & psr:08x}")
+    if cpu.itstate() != 0:
+        problems.append(f"itstate 0x{cpu.itstate():02x} after the block")
+    if cpu.read_block(m4_oracle.SANDBOX, len(sandbox)) != bytes(want):
+        problems.append("sandbox differs")
+    if problems:
+        return f"{case['text']} [{case['code']}]: " + "; ".join(problems)
+    return None
+
+
+def test_every_vector_matches_both_oracles(m4):
+    """Every case: registers, flags, and every byte of the sandbox.
+
+    Failures are collected and reported together because a decode bug
     usually breaks a family at once, and the family is the useful thing to see.
     """
     vectors = load("vectors.json.gz")
     sandbox = m4_oracle.sandbox_image()
     failures = []
     for case in vectors["cases"]:
-        code = bytes.fromhex(case["code"])
-        expect = case["expect"]
-        want = bytearray(sandbox)
-        for address, data in expect["writes"]:
-            offset = address - m4_oracle.SANDBOX
-            want[offset:offset + len(data) // 2] = bytes.fromhex(data)
-
-        m4.set_itstate(0)
-        place(m4, m4_oracle.SANDBOX, sandbox)
-        place(m4, m4_oracle.CODE, code)
-        m4.set_regs(case["regs"], case["apsr"])
-        try:
-            for _ in range(case["steps"]):
-                m4.step()
-        except Exception as stop:  # noqa: BLE001 -- reported, not swallowed
-            failures.append(f"{case['text']} [{case['code']}]: {stop}")
-            continue
-        got = m4.get_regs()
-        problems = []
-        regs = list(got.r)
-        if regs != expect["regs"]:
-            problems.append("regs " + ", ".join(
-                f"r{i}=0x{g:08x} want 0x{w:08x}"
-                for i, (g, w) in enumerate(zip(regs, expect["regs"])) if g != w))
-        if got.apsr & FLAGS != expect["apsr"] & FLAGS:
-            problems.append(f"apsr 0x{got.apsr & FLAGS:08x} "
-                            f"want 0x{expect['apsr'] & FLAGS:08x}")
-        if m4.itstate() != 0:
-            problems.append(f"itstate 0x{m4.itstate():02x} after the block")
-        if m4.read_block(m4_oracle.SANDBOX, len(sandbox)) != bytes(want):
-            problems.append("sandbox differs")
-        if problems:
-            failures.append(f"{case['text']} [{case['code']}]: "
-                            + "; ".join(problems))
+        place(m4, m4_oracle.CODE, bytes.fromhex(case["code"]))
+        failure = check_case(m4, case, sandbox, FLAGS)
+        if failure:
+            failures.append(failure)
     assert not failures, (
         f"{len(failures)} of {len(vectors['cases'])} cases disagree:\n"
+        + "\n".join(failures[:40])
+    )
+
+
+# --- the groups OH-64 refused (OH-272) --------------------------------------
+
+
+def test_the_groups_were_made_where_this_test_puts_them():
+    """As for the vectors, and the groups compare Q and GE besides NZCV, so
+    the mask is the generator's too."""
+    groups = load("groups.json.gz")
+    assert groups["layout"] == load("vectors.json.gz")["layout"]
+    assert groups["oracles"] == {"icicle-emu": "0.0.11", "unicorn": "2.1.4"}
+    assert groups["psr"] == m4_oracle.GROUP_PSR
+    assert set(groups["groups"]) == set(m4_oracle.GROUPS)
+
+
+def test_every_group_case_matches_both_oracles(m4):
+    """Each group's cases, each run from its own address on a code page that
+    holds `m4_oracle.code_byte` around it, so a literal load from the wrong
+    word, or from `PC` where the ARM says `Align(PC, 4)`, reads a different
+    value than the oracles did."""
+    groups = load("groups.json.gz")
+    sandbox = m4_oracle.sandbox_image()
+    failures = []
+    total = 0
+    for name, group in groups["groups"].items():
+        assert group["cases"], f"{name}: the oracles agreed on nothing"
+        for case in group["cases"]:
+            total += 1
+            place(m4, m4_oracle.CODE,
+                  m4_oracle.code_page(bytes.fromhex(case["code"]), case["at"]))
+            failure = check_case(m4, case, sandbox, groups["psr"])
+            if failure:
+                failures.append(f"{name}: {failure}")
+    assert not failures, (
+        f"{len(failures)} of {total} group cases disagree:\n"
         + "\n".join(failures[:40])
     )
 
@@ -255,18 +299,82 @@ def test_a_rotated_immediate_sets_carry_from_its_top_bit(m4):
         assert m4.get_regs().apsr & FLAGS == carry
 
 
+def run_literal(cpu, halfwords: list[int], at: int) -> None:
+    """`halfwords` at `at` on a code page of `m4_oracle.code_byte`, as the
+    group vectors place them, from zeroed registers."""
+    code = b"".join(h.to_bytes(2, "little") for h in halfwords)
+    cpu.set_itstate(0)
+    place(cpu, m4_oracle.CODE, m4_oracle.code_page(code, at))
+    cpu.set_regs([0] * 15 + [at], 0)
+
+
+def literal_word(address: int) -> int:
+    return int.from_bytes(bytes(m4_oracle.code_byte(address + i)
+                                for i in range(4)), "little")
+
+
+def test_ldrd_literal_puts_the_first_word_in_rt(m4):
+    """`ldrd r4, r11, [pc, #276]` from 0x200010EC: Rt takes the word at
+    `Align(PC, 4) + 276` and Rt2 the one after it.
+
+    icicle 0.0.11 swaps them on every LDRD (literal) -- the first case it was
+    seen on is this one, recorded in `groups.json.gz`'s `parted` -- so the
+    vectors hold none, and this is the architecture's answer, which Unicorn
+    gives.
+    """
+    at = 0x200010EC
+    run_literal(m4, [0xE9DF, 0x4B45], at)    # U set, imm8 0x45 -> #276
+    m4.step()
+    got = m4.get_regs()
+    base = ((at + 4) & ~3) + 276
+    assert (got.r[4], got.r[11]) == (literal_word(base), literal_word(base + 4))
+    assert got.r[15] == at + 4
+
+
+def test_a_signed_literal_load_sign_extends_what_it_read(m4):
+    """`ldrsb.w` and `ldrsh.w` from a literal: the byte or halfword read,
+    sign-extended. icicle 0.0.11 dereferences the loaded value as an address
+    instead and faults, so the vectors hold none of these either."""
+    at = 0x20001402                           # two past a word: Align matters
+    base = (at + 4) & ~3
+    for first, width in ((0xF99F, 8), (0xF9BF, 16)):
+        for offset in range(4, 68, 2):     # past the instruction itself
+            run_literal(m4, [first, offset], at)   # rt = r0, U set
+            m4.step()
+            raw = literal_word(base + offset) & ((1 << width) - 1)
+            want = raw - (1 << width) if raw >> (width - 1) else raw
+            assert m4.get_regs().r[0] == want & 0xFFFFFFFF, (hex(first), offset)
+
+
+def test_the_literal_hints_do_nothing(m4):
+    """PLI (literal) and the signed halfword form with Rt = PC are hints the
+    ARM says to treat as NOPs, unmapped address or not. icicle 0.0.11 faults
+    on every one; the unsigned two, PLD and its halfword neighbour, are in the
+    vectors where the address is mapped."""
+    hints = {"pli": 0xF91F, "ldrsh pc": 0xF93F, "pld": 0xF81F, "ldrh pc": 0xF83F}
+    at = 0x20001100
+    for name, first in hints.items():
+        for up in (0, 0x80):
+            run_literal(m4, [first | up, 0xF000 | 0xFFF], at)  # off the page
+            before = m4.get_regs().as_list()
+            m4.step()
+            after = m4.get_regs().as_list()
+            assert after[:15] == before[:15], name
+            assert after[15] == at + 4, name
+
+
 def test_what_the_interpreter_refuses_it_refuses_untouched(m4, abi):
     """Each of these is either outside what the oracles checked or
     UNPREDICTABLE, and the contract is `step`'s: refused, nothing moved.
 
-    The literal loads are refused because the vectors run at one address and
-    cannot tell a PC-relative base that is right from one that is four bytes
-    off. The system group (`msr`, `mrs`, the barriers) and `tbb` were not in
-    the generator at all.
+    There is no store to a literal, and ADR into SP is UNPREDICTABLE. The
+    system group (`msr`, `mrs`, the barriers) and `tbb` were not in the
+    generator at all.
     """
     refused = {
-        "ldr.w r0, [pc, #4]": [0xF8DF, 0x0004],
-        "adr.w r0, #4 (addw r0, pc, #4)": [0xF20F, 0x0004],
+        "str.w r0, [pc, #4] (no store to a literal)": [0xF8CF, 0x0004],
+        "strd r0, r1, [pc, #4] (nor a pair)": [0xE9CF, 0x0101],
+        "adr.w sp, #4": [0xF20F, 0x0D04],
         "mrs r0, apsr": [0xF3EF, 0x8000],
         "msr apsr_nzcvq, r0": [0xF380, 0x8800],
         "dsb sy": [0xF3BF, 0x8F4F],

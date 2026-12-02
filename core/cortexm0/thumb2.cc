@@ -19,7 +19,7 @@
 //
 // ## What is refused, and why refusing is the right answer
 //
-// `Unimplemented`, for three different reasons that look the same from
+// `Unimplemented`, for two different reasons that look the same from
 // outside:
 //
 //   * **UNPREDICTABLE encodings** -- PC as a data-processing destination, a
@@ -34,9 +34,11 @@
 //     (`MSR`, `MRS`, the barriers). Each would need vectors of its own before
 //     it could be trusted, and `m4_oracle.REFUSED` lists what it never
 //     generated.
-//   * **PC-relative loads** (`LDR.W Rt, [PC, #imm12]`), which the oracle could
-//     not vector: its code page is execute-only, and the two emulators
-//     disagree about reading one.
+//
+// The PC-relative loads and ADR were in the second list until OH-272 gave
+// them vectors of their own, from a readable code page, in
+// `tests/cortexm0/m4/groups.json.gz`. They read PC as `Align(PC, 4)`, which
+// is `literal_base`.
 //
 // A program that reaches any of them stops, naming the address, rather than
 // running on past an instruction that did not happen -- the contract in
@@ -75,6 +77,10 @@ inline bool bit(uint32_t value, unsigned n) { return ((value >> n) & 1u) != 0; }
 inline uint32_t low_mask(unsigned width) {
     return width >= 32 ? 0xFFFFFFFFu : (1u << width) - 1u;
 }
+
+/// What PC reads as in a PC-relative address: `Align(PC, 4)`, where PC is
+/// the instruction's address plus 4. ADR and every literal load use it.
+inline uint32_t literal_base(uint32_t address) { return (address + 4) & ~3u; }
 
 inline uint32_t sign_extend_bits(uint32_t value, unsigned width) {
     const uint32_t sign = 1u << (width - 1);
@@ -235,7 +241,7 @@ StepResult shifted_register(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
 
 /// The plain-binary-immediate group: `ADDW`, `SUBW`, `MOVW`, `MOVT` and the
 /// bitfield operations. None of them sets flags.
-StepResult plain_immediate(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
+StepResult plain_immediate(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address) {
     const unsigned op = bits(hw1, 8, 4);
     const unsigned rn = bits(hw1, 3, 0);
     const unsigned rd = bits(hw2, 11, 8);
@@ -246,10 +252,14 @@ StepResult plain_immediate(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
     switch (op) {
         case 0b00000:                                                   // ADDW
         case 0b01010:                                                   // SUBW
-            if (rn == kPc) {
-                return StepResult::Unimplemented;   // ADR, PC-relative; see the file note
+            if (rn == kPc && rd == kSp) {
+                return StepResult::Unimplemented;   // ADR to SP is UNPREDICTABLE
             }
-            cpu.set_reg(rd, op == 0 ? cpu.reg(rn) + imm12 : cpu.reg(rn) - imm12);
+            {
+                // ADR when Rn is PC, which reads as `Align(PC, 4)`.
+                const uint32_t base = rn == kPc ? literal_base(address) : cpu.reg(rn);
+                cpu.set_reg(rd, op == 0 ? base + imm12 : base - imm12);
+            }
             return StepResult::Ok;
         case 0b00100:                                                   // MOVW
             cpu.set_reg(rd, (rn << 12) | imm12);
@@ -411,7 +421,7 @@ StepResult load_store_multiple(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
     return StepResult::Ok;
 }
 
-StepResult load_store_dual(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
+StepResult load_store_dual(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address) {
     const bool pre = bit(hw1, 8);
     const bool up = bit(hw1, 7);
     const bool writeback = bit(hw1, 5);
@@ -422,14 +432,17 @@ StepResult load_store_dual(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
     if (!pre && !writeback) {
         return StepResult::Unimplemented;   // the exclusives and the table branches
     }
-    if (rn == kPc || rt == kPc || rt2 == kPc || (load && rt == rt2)) {
+    // Rn = PC is `LDRD (literal)`, and only a load and only without
+    // writeback; anything else naming PC is UNPREDICTABLE.
+    if ((rn == kPc && (!load || writeback)) || rt == kPc || rt2 == kPc ||
+        (load && rt == rt2)) {
         return StepResult::Unimplemented;
     }
     if (writeback && (rn == rt || rn == rt2)) {
         return StepResult::Unimplemented;
     }
     const uint32_t offset = bits(hw2, 7, 0) << 2;
-    const uint32_t base = cpu.reg(rn);
+    const uint32_t base = rn == kPc ? literal_base(address) : cpu.reg(rn);
     const uint32_t moved = up ? base + offset : base - offset;
     const uint32_t at = pre ? moved : base;
     if (load) {
@@ -453,7 +466,7 @@ StepResult load_store_dual(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
 
 /// LDR/STR, byte, halfword and word, signed and not, in their three shapes.
 /// See `disasm._wide_load_store_single` for the shapes.
-StepResult load_store_single(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
+StepResult load_store_single(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address) {
     const bool sign = bit(hw1, 8);
     const bool imm12_form = bit(hw1, 7);
     const unsigned size = bits(hw1, 6, 5);  // 0 byte, 1 halfword, 2 word
@@ -464,19 +477,30 @@ StepResult load_store_single(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
         return StepResult::Unimplemented;
     }
     if (rn == kPc) {
-        return StepResult::Unimplemented;   // PC-relative; see the file note
-    }
-    // A byte or halfword "load" into PC is a preload hint (PLD, PLI), and a
-    // store of PC is UNPREDICTABLE.
-    if (rt == kPc && (!load || size != 2)) {
+        // The literal forms: `[PC, #+/-imm12]`, U in hw1[7] where every other
+        // shape keeps the imm12-or-not bit. There is no store to a literal.
+        if (!load) {
+            return StepResult::Unimplemented;
+        }
+        if (rt == kPc && size != 2) {
+            // PLD and PLI (literal), and the two unallocated hints in the
+            // halfword slots, which the ARM says to treat as NOPs. Nothing
+            // here caches, so a preload is a NOP too.
+            return StepResult::Ok;
+        }
+    } else if (rt == kPc && (!load || size != 2)) {
+        // A byte or halfword "load" into PC is a preload hint (PLD, PLI), and
+        // a store of PC is UNPREDICTABLE.
         return StepResult::Unimplemented;
     }
 
-    const uint32_t base = cpu.reg(rn);
+    const uint32_t base = rn == kPc ? literal_base(address) : cpu.reg(rn);
     uint32_t at = base;
     uint32_t moved = base;
     bool writeback = false;
-    if (imm12_form) {
+    if (rn == kPc) {
+        at = imm12_form ? base + bits(hw2, 11, 0) : base - bits(hw2, 11, 0);
+    } else if (imm12_form) {
         at = base + bits(hw2, 11, 0);
     } else if (bit(hw2, 11)) {
         const bool pre = bit(hw2, 10);
@@ -714,11 +738,11 @@ StepResult execute_thumb2(Cpu& cpu, uint16_t first, uint16_t second,
         if (bit(second, 15)) {
             return branch(cpu, first, second, address, in_it, last_in_it);
         }
-        return bit(first, 9) ? plain_immediate(cpu, first, second)
+        return bit(first, 9) ? plain_immediate(cpu, first, second, address)
                              : modified_immediate(cpu, first, second);
     }
     if (op1 == 0b01 && bits(first, 10, 9) == 0b00) {
-        return bit(first, 6) ? load_store_dual(cpu, first, second)
+        return bit(first, 6) ? load_store_dual(cpu, first, second, address)
                              : load_store_multiple(cpu, first, second);
     }
     if (op1 == 0b01 && bits(first, 10, 9) == 0b01) {
@@ -726,7 +750,7 @@ StepResult execute_thumb2(Cpu& cpu, uint16_t first, uint16_t second,
     }
     if (op1 == 0b11) {
         if (bits(first, 10, 9) == 0b00) {
-            return load_store_single(cpu, first, second);
+            return load_store_single(cpu, first, second, address);
         }
         if (bits(first, 10, 8) == 0b010) {
             return register_group(cpu, first, second);

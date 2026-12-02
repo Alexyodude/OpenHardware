@@ -32,6 +32,7 @@ arrangement `tools/sweep_thumb2.py` has with objdump.
     pip install unicorn==2.1.4 icicle-emu==0.0.11
     python -m tools.m4_oracle               # regenerate everything
     python -m tools.m4_oracle --survey      # which mnemonics, how often agreed
+    python -m tools.m4_oracle --groups      # only the OH-272 groups' fixture
 
 ## What each oracle got wrong about the other's assumptions
 
@@ -48,7 +49,14 @@ Measured on this machine, and each one shaped the generator below:
 * **Unicorn ignores execute-only pages**; icicle honours them. A load from the
   code page therefore disagrees and drops out, which is the right result for a
   reason of its own: the test's core would read whatever bytes it happened to
-  hold there.
+  hold there. The groups' fixture (OH-272) maps it readable instead, filled
+  with `code_byte`, which is what lets it hold the literal loads.
+* **Where they part on the groups is in the fixture**: `groups.json.gz` keeps,
+  per form, how many cases faulted in which emulator or disagreed, and the
+  first disagreement with both answers. On the literal group icicle swaps
+  LDRD (literal)'s two registers, dereferences what LDRSB/LDRSH (literal)
+  loaded, and faults on PLI and on PLD of an unmapped address; the tests
+  hold the ARM's answer for each by hand.
 * **icicle caches what it decoded, by address, across rewrites.** Writing a
   new instruction where an old one was, even after unmapping and remapping
   the page, runs the *old* one -- measured: three different `adds r0, #n`
@@ -471,14 +479,19 @@ class UnicornM4:
         return True
 
     def run(self, code: bytes, regs: list[int], apsr: int, steps: int,
-            sandbox: bytes, *, to_end: bool,
+            sandbox: bytes, *, to_end: bool, page: bytes | None = None,
             fp: tuple[list[int], int] | None = None) -> dict | None:
+        """One case, from `regs[15]`. `page`, where given, is the whole code
+        page and `code` already sits in it; see `code_page`."""
         uc, a = self.uc, self._a
-        for page in self._extra:
-            uc.mem_unmap(page, 0x1000)
+        for extra in self._extra:
+            uc.mem_unmap(extra, 0x1000)
         self._extra.clear()
-        uc.mem_write(CODE, b"\xff" * CODE_SIZE)
-        uc.mem_write(CODE, code)
+        if page is None:
+            uc.mem_write(CODE, b"\xff" * CODE_SIZE)
+            uc.mem_write(CODE, code)
+        else:
+            uc.mem_write(CODE, page)
         # The same trap as icicle's, in QEMU's form: a translation block
         # outlives a write to the bytes it was translated from. Without this
         # every single-instruction case ran the *previous* case's code.
@@ -487,16 +500,21 @@ class UnicornM4:
         for reg, value in zip(self._regs, regs, strict=True):
             uc.reg_write(reg, value)
         uc.reg_write(a.UC_ARM_REG_XPSR, apsr | (1 << 24))
+        # A write to XPSR leaves GE as the last case left it -- measured: GE
+        # set by one `msr` survived into every case after it -- so Q and GE
+        # are written again through the one register that reaches both.
+        uc.reg_write(a.UC_ARM_REG_APSR_NZCVQG, apsr)
         if fp is not None:
             singles, fpscr = fp
             for reg, value in zip(self._singles, singles, strict=True):
                 uc.reg_write(reg, value)
             uc.reg_write(a.UC_ARM_REG_FPSCR, fpscr)
+        start = regs[15]
         try:
             if to_end:
-                uc.emu_start(CODE | 1, CODE + len(code))
+                uc.emu_start(start | 1, start + len(code))
             else:
-                uc.emu_start(CODE | 1, 0xFFFFFFFE, count=steps)
+                uc.emu_start(start | 1, 0xFFFFFFFE, count=steps)
         except self._u.UcError:
             return None
         xpsr = uc.reg_read(a.UC_ARM_REG_XPSR)
@@ -520,6 +538,7 @@ class UnicornM4:
 
 class IcicleM4:
     FLAGS = (("NG", 31), ("ZR", 30), ("CY", 29), ("OV", 28))
+    GE = (("GE1", 16), ("GE2", 17), ("GE3", 18), ("GE4", 19))
 
     def __init__(self) -> None:
         import icicle
@@ -529,20 +548,27 @@ class IcicleM4:
         self._names = [f"r{i}" for i in range(13)] + ["sp", "lr", "pc"]
 
     def run(self, code: bytes, regs: list[int], apsr: int, steps: int,
-            sandbox: bytes, fp: tuple[list[int], int] | None = None) -> dict | None:
+            sandbox: bytes, *, page: bytes | None = None,
+            fp: tuple[list[int], int] | None = None) -> dict | None:
         ic, protect = self.ic, self._i.MemoryProtection
         ic.reset()
         ic.mem_map(CODE, CODE_SIZE, protect.ReadWrite)
-        ic.mem_write(CODE, b"\xff" * CODE_SIZE)
-        ic.mem_write(CODE, code)
-        ic.mem_protect(CODE, CODE_SIZE, protect.ExecuteOnly)
+        if page is None:
+            ic.mem_write(CODE, b"\xff" * CODE_SIZE)
+            ic.mem_write(CODE, code)
+            ic.mem_protect(CODE, CODE_SIZE, protect.ExecuteOnly)
+        else:
+            ic.mem_write(CODE, page)
+            ic.mem_protect(CODE, CODE_SIZE, protect.ExecuteRead)
         ic.mem_map(SANDBOX, SANDBOX_SIZE, protect.ReadWrite)
         ic.mem_write(SANDBOX, sandbox)
         # A fresh instance reads contextreg as zero; that is where SLEIGH keeps
         # the IT state, so a case that faulted mid-block cannot leak into the
         # next one.
         ic.reg_write("contextreg", 0)
-        ic.reg_write("Q", 0)
+        ic.reg_write("Q", (apsr >> 27) & 1)
+        for name, bit in self.GE:
+            ic.reg_write(name, (apsr >> bit) & 1)
         for name, value in zip(self._names, regs, strict=True):
             # **Without the Thumb bit.** icicle takes the PC as an address and
             # faults ExecUnaligned on an odd one; Unicorn wants the bit set.
@@ -566,11 +592,14 @@ class IcicleM4:
             "s": [ic.reg_read(f"s{i}") & 0xFFFFFFFF for i in range(32)],
             "fpscr": ic.reg_read("fpscr") & 0xFFFFFFFF,
         }
+        unmodelled = (ic.reg_read("Q") & 1) << 27
+        for name, bit in self.GE:
+            unmodelled |= (ic.reg_read(name) & 1) << bit
         return {
             **extra,
             "regs": out,
             "apsr": flags,
-            "unmodelled": (ic.reg_read("Q") & 1) << 27,
+            "unmodelled": unmodelled,
             "sandbox": bytes(ic.mem_read(SANDBOX, SANDBOX_SIZE)),
         }
 
@@ -950,6 +979,179 @@ def generate_fp(attempts: int = 60_000, per_form: int = FP_PER_FORM,
     return kept, stats
 
 
+# --- the groups OH-64 refused (OH-272) ------------------------------------
+#
+# Each group is vectored by a draw of its own rather than by `generate`'s,
+# for two reasons. The decoder names none of their wide forms -- it prints
+# `.word`, as objdump would not -- so a uniform draw never reaches them, and
+# each draw below builds its encodings from the Armv7-M ARM's field layout and
+# writes its own text. And some need what `generate`'s layout forbids: a code
+# page that can be read, a start that is not the page's first byte.
+#
+# They go to their own fixture, `groups.json.gz`, so adding a group leaves
+# `vectors.json.gz` byte for byte as it was, and each group draws from its own
+# seed, so adding one leaves every other group's cases as they were too.
+
+
+def code_byte(address: int) -> int:
+    """What the code page holds around a group's instruction. Imported by the
+    test. Not `sandbox_byte`, so a load from the wrong page cannot pass."""
+    return ((address * 0x85EBCA77) >> 11) & 0xFF
+
+
+def code_page(code: bytes, at: int) -> bytes:
+    """The whole code page for a group case: `code` at `at`, `code_byte` around it."""
+    page = bytearray(code_byte(CODE + i) for i in range(CODE_SIZE))
+    page[at - CODE:at - CODE + len(code)] = code
+    return bytes(page)
+
+
+def _anywhere(rng: random.Random, length: int) -> int:
+    """A halfword-aligned start inside the code page with room for `length`."""
+    return CODE + 2 * rng.randrange((CODE_SIZE - length) // 2)
+
+
+def _signed(up: int, offset: int) -> str:
+    return f"#{'' if up else '-'}{offset}"
+
+
+#: `LDR<size> Rt, [PC, #+/-imm12]`, T2 of each, by its first halfword with U
+#: clear. U is bit 7 of that halfword.
+LITERAL_LOADS = {"ldr.w": 0xF85F, "ldrb.w": 0xF81F, "ldrh.w": 0xF83F,
+                 "ldrsb.w": 0xF91F, "ldrsh.w": 0xF93F}
+
+
+def draw_literal(rng: random.Random) -> tuple | None:
+    """A PC-relative load or ADR, narrow or wide, anywhere in the code page.
+
+    Anywhere, because both halves of the arithmetic matter: `Align(PC, 4)`
+    differs from `PC` only at a start two bytes past a word, and a negative
+    offset can only land inside the page from a start well into it. Rt = PC
+    is kept in the byte and halfword forms, where it is a preload hint and
+    not a load, and in the word form, where it is a branch; the oracles
+    decide what each does.
+    """
+    kind = rng.randrange(8)
+    if kind == 0:
+        rt, imm8 = rng.randrange(8), rng.randrange(256)
+        code = struct.pack("<H", 0x4800 | rt << 8 | imm8)
+        text, form = f"ldr r{rt}, [pc, #{4 * imm8}]", "ldr"
+    elif kind == 1:
+        rd, imm8 = rng.randrange(8), rng.randrange(256)
+        code = struct.pack("<H", 0xA000 | rd << 8 | imm8)
+        text, form = f"adr r{rd}, #{4 * imm8}", "adr"
+    elif kind == 2:
+        up, rt, rt2 = rng.getrandbits(1), rng.randrange(15), rng.randrange(15)
+        if rt == rt2:
+            return None    # UNPREDICTABLE
+        imm8 = rng.randrange(256)
+        code = struct.pack("<HH", 0xE95F | up << 7, rt << 12 | rt2 << 8 | imm8)
+        text, form = f"ldrd r{rt}, r{rt2}, [pc, {_signed(up, 4 * imm8)}]", "ldrd"
+    elif kind == 3:
+        sub, rd = rng.getrandbits(1), rng.randrange(15)
+        if rd == 13:
+            return None    # UNPREDICTABLE
+        imm12 = rng.randrange(4096)
+        hw1 = (0xF2AF if sub else 0xF20F) | (imm12 >> 11) << 10
+        hw2 = ((imm12 >> 8) & 7) << 12 | rd << 8 | (imm12 & 0xFF)
+        code = struct.pack("<HH", hw1, hw2)
+        text, form = f"adr.w r{rd}, {_signed(not sub, imm12)}", "adr.w"
+    else:
+        name = rng.choice(sorted(LITERAL_LOADS))
+        up, rt, imm12 = rng.getrandbits(1), rng.randrange(16), rng.randrange(4096)
+        code = struct.pack("<HH", LITERAL_LOADS[name] | up << 7, rt << 12 | imm12)
+        text, form = f"{name} r{rt}, [pc, {_signed(up, imm12)}]", name
+        if rt == 15:
+            form = {"ldr.w": "ldr.w pc", "ldrb.w": "pld", "ldrsb.w": "pli"}.get(
+                name, name + " pc (hint)")
+            text = text.replace("r15", "pc")
+    return code, text, form, _anywhere(rng, len(code))
+
+
+#: Each group: its draw, and how many cases each form keeps.
+GROUPS: dict[str, tuple] = {
+    "literal": (draw_literal, PER_MNEMONIC),
+}
+
+#: Bits of xPSR a group case compares: N Z C V Q and GE[3:0].
+GROUP_PSR = 0xF80F0000
+
+
+def _differs(theirs: dict, ours: dict) -> dict:
+    """Where two oracles' answers to one case part, compactly."""
+    out: dict = {}
+    for index, (u, i) in enumerate(zip(theirs["regs"], ours["regs"])):
+        if u != i:
+            out[f"r{index}"] = [u, i]
+    upsr = theirs["apsr"] | theirs["unmodelled"]
+    ipsr = ours["apsr"] | ours["unmodelled"]
+    if upsr != ipsr:
+        out["psr"] = [upsr, ipsr]
+    if theirs["sandbox"] != ours["sandbox"]:
+        out["sandbox"] = [writes(sandbox_image(), theirs["sandbox"]),
+                          writes(sandbox_image(), ours["sandbox"])]
+    return out
+
+
+def generate_group(name: str, attempts: int = 20_000) -> dict:
+    """One group's cases, and a record of where the two oracles parted.
+
+    The record is the point as much as the cases: a form the oracles never
+    agree on is one the vectors cannot hold, and `parted` says so with the
+    first case each disagreement was seen on, both answers beside it, so the
+    next person can see which emulator is wrong without rerunning anything.
+    """
+    draw, cap = GROUPS[name]
+    rng = random.Random(f"{SEED}:{name}")
+    uni, ice = UnicornM4(), IcicleM4()
+    sandbox = sandbox_image()
+    cases: list[dict] = []
+    kept: collections.Counter[str] = collections.Counter()
+    parted: dict[str, dict] = {}
+    for _ in range(attempts):
+        drawn = draw(rng)
+        if drawn is None:
+            continue
+        code, text, form, at = drawn[:4]
+        setup = drawn[4] if len(drawn) > 4 else {}
+        steps = setup.get("steps", 1)
+        if kept[form] >= cap:
+            continue
+        regs, apsr = initial_state(rng)
+        for index, value in setup.get("regs", {}).items():
+            regs[index] = value
+        regs[15] = at
+        page = code_page(code, at)
+        theirs = uni.run(code, regs, apsr, steps, sandbox, to_end=False, page=page)
+        ours = ice.run(code, regs, apsr, steps, sandbox, page=page)
+        if theirs is None or ours is None:
+            reason = "faulted in " + ("both" if theirs is ours else
+                                      "unicorn" if theirs is None else "icicle")
+            detail = None
+        else:
+            detail = _differs(theirs, ours)
+            reason = "disagreed" if detail else None
+        if reason is not None:
+            seen = parted.setdefault(form, {})
+            seen[reason] = seen.get(reason, 0) + 1
+            if detail and "first" not in seen:
+                seen["first"] = {"text": text, "code": code.hex(), "at": at,
+                                 "regs": regs, "apsr": apsr,
+                                 "unicorn, icicle": detail}
+            continue
+        kept[form] += 1
+        cases.append({
+            "text": text, "code": code.hex(), "at": at, "steps": steps,
+            "regs": regs, "apsr": apsr,
+            "expect": {
+                "regs": theirs["regs"],
+                "apsr": (theirs["apsr"] | theirs["unmodelled"]) & GROUP_PSR,
+                "writes": writes(sandbox, theirs["sandbox"]),
+            },
+        })
+    return {"cases": cases, "kept": dict(kept), "parted": parted}
+
+
 # --- lockstep traces of whole images --------------------------------------
 
 
@@ -1116,7 +1318,7 @@ def _report(stats: dict, survey: bool) -> None:
 
 
 #: What `--only` can name, in the order a full run writes them.
-OUTPUTS = ("vectors", "fp_vectors", "traces")
+OUTPUTS = ("vectors", "fp_vectors", "traces", "groups")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1126,13 +1328,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--attempts", type=int, default=ATTEMPTS)
     parser.add_argument("--only", choices=OUTPUTS, action="append",
                         help="regenerate just this fixture (repeatable)")
+    parser.add_argument("--groups", action="store_true",
+                        help="write only groups.json.gz, leaving the rest as it is")
     args = parser.parse_args(argv)
-    only = args.only or list(OUTPUTS)
-
     header = {"generator": "tools/m4_oracle.py", "seed": SEED,
               "oracles": versions(),
               "layout": {"code": CODE, "code_size": CODE_SIZE,
                          "sandbox": SANDBOX, "sandbox_size": SANDBOX_SIZE}}
+    if args.groups:
+        write_groups(header)
+        return 0
+    only = args.only or list(OUTPUTS)
+
     if "vectors" in only:
         cases, stats = generate(args.attempts)
         _report(stats, args.survey)
@@ -1148,7 +1355,21 @@ def main(argv: list[str] | None = None) -> int:
     if "traces" in only and not args.survey:
         _dump(OUT / "traces.json.gz", {**header, "images": image_traces()})
         print(f"wrote {OUT / 'traces.json.gz'}")
+    if "groups" in only and not args.survey:
+        write_groups(header)
     return 0
+
+
+def write_groups(header: dict) -> None:
+    """`groups.json.gz`: each group's cases, what it kept, where it parted."""
+    groups = {}
+    for name in GROUPS:
+        groups[name] = generate_group(name)
+        print(f"  {name}: kept {groups[name]['kept']}")
+        for form, seen in sorted(groups[name]["parted"].items()):
+            print(f"    {form}: {({k: v for k, v in seen.items() if k != 'first'})}")
+    _dump(OUT / "groups.json.gz", {**header, "psr": GROUP_PSR, "groups": groups})
+    print(f"wrote {OUT / 'groups.json.gz'}")
 
 
 if __name__ == "__main__":
