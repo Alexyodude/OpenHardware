@@ -112,6 +112,11 @@ CHIPS: dict[str, tuple[str, str]] = {
     "ESP32-C5": ("RV32IMAC + Zcb/Zcmp/Zcmt", "riscv32"),
     "ESP32-C6": ("RV32IMAC", "riscv32"),
     "ESP32-S3": ("Xtensa LX7", "xtensa"),
+    # The first ESP32, two Xtensa LX6 cores, on two non-XIAO rows of
+    # tools/board_manifest.py (OH-248): Adafruit's HUZZAH32 Feather and
+    # Olimex's ESP32-POE, through a WROOM-32 and a WROOM-32E. No core here
+    # runs it, and nothing below says it does.
+    "ESP32": ("Xtensa LX6", "xtensa"),
     "ATmega328P": ("AVR", "avr"),
     # **It exists. It was announced after this entry was written.**
     #
@@ -396,7 +401,13 @@ def chip_for(board_name: str) -> str:
         if not rest.lower().startswith(chip.lower()):
             continue
         tail = rest[len(chip):]
-        if tail == "" or tail.startswith("-"):
+        # And a part code is not a package. With the bare `ESP32` in CHIPS,
+        # `XIAO-ESP32-C61-DIP` ends `ESP32` at a `-` too; what follows is
+        # `C61`, a segment with a digit, which names a part. A package --
+        # DIP, SMD, SMD_PAD -- never carries one (OH-248).
+        segment = tail[1:].split("-", 1)[0]
+        if tail == "" or (tail.startswith("-")
+                          and not any(c.isdigit() for c in segment)):
             return chip
     raise CatalogueError(
         f"{board_name!r} names no chip in CHIPS. Add the chip with its "

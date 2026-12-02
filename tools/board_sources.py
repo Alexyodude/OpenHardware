@@ -470,15 +470,7 @@ SOURCES: tuple[Source, ...] = (
         vendor="Adafruit",
         model="one repository per board; 634 match 'PCB' in the name under org:adafruit",
         size="1,614 KiB",
-        licence=Licence(
-            name="CC BY-SA 3.0 Unported",
-            covers="design files",
-            sampled=True,
-            evidence=Evidence.OPENED,
-            cite="licence.txt at the repository root, read 2026-08-25. GitHub "
-            "reports NOASSERTION because the file is the legal code rather than "
-            "a recognised template",
-        ),
+        licence=_ADAFRUIT_CC_BY_SA_3,
         fetch=Fetch(
             transport=Transport.GIT_SPARSE,
             url="https://github.com/adafruit/Adafruit-HUZZAH32-ESP32-Feather-PCB.git",
@@ -489,8 +481,10 @@ SOURCES: tuple[Source, ...] = (
             schematic_source=Artefact(
                 Published.YES,
                 Evidence.OPENED,
-                "'Adafruit HUZZAH32 ESP32 Feather.sch' — EagleCAD, proprietary binary. "
-                "Fetched here, so the survey upgraded this cell from LISTED to OPENED",
+                "'Adafruit HUZZAH32 ESP32 Feather.sch' -- EAGLE 6.6 XML, text, "
+                "parseable to a netlist (OH-248 opened it; an earlier cell here "
+                "called it a proprietary binary). Fetched here, so the survey "
+                "upgraded this cell from LISTED to OPENED",
             ),
             schematic_pdf=Artefact(
                 Published.NO,
@@ -663,11 +657,13 @@ SOURCES: tuple[Source, ...] = (
             "and not per organisation, because the sibling OLIMEX/ESP32-POE-ISO "
             "has no LICENSE at all -- only a Licensee.pdf -- and GitHub reports "
             "no licence for it",
+            file="LICENSE",
+            quote="Apache License Version 2.0, January 2004",
         ),
         fetch=Fetch(
             transport=Transport.GIT_SPARSE,
             url="https://github.com/OLIMEX/ESP32-POE.git",
-            wanted=("HARDWARE",),
+            wanted=("HARDWARE", "LICENSE"),
             skipped=(
                 (
                     "SOFTWARE",

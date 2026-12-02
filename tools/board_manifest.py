@@ -267,6 +267,45 @@ RP2040_QFN56_PCBCUPID = dataclasses.replace(
           ("41", 29)),
     footprint_pads=(),
 )
+#: The module Adafruit's HUZZAH32 places as X2 (OH-248). Its EAGLE package
+#: numbers the castellated pads 1 to 38 as the page does and names the
+#: ground paddle, the page's 39, `P$1`.
+ESP32_WROOM_32 = PinTable(
+    "WROOM32_SKINNY", "ESP32_WROOM32_SKINNY",
+    "ESP32-WROOM-32 Datasheet v3.8, pp. 8-9, 2.1 Pin Layout and Table 2 Pin "
+    "Definitions: No. against the GPIO its Function names",
+    _DOCS + "esp32-wroom-32_datasheet_en.pdf",
+    "fe7dced2f6077f983dcd7df0e72b6f6c8b7b77fd6de2ff1a0efceffe3fd1e1fa",
+    39,
+    (("4", 36), ("5", 39), ("6", 34), ("8", 32), ("9", 33), ("10", 25), ("11", 26),
+     ("12", 27), ("13", 14), ("14", 12), ("16", 13), ("23", 15), ("26", 4),
+     ("27", 16), ("28", 17), ("29", 5), ("30", 18), ("31", 19), ("33", 21),
+     ("36", 22), ("37", 23)),
+    # Pins 17 to 22 are the module's flash pins, SHD/SD2 to SCK/CLK, and pin 7
+    # is GPIO35, which no header of the HUZZAH32 reaches; all are in neither
+    # list.
+    (("1", "GND"), ("2", "3V3"), ("3", "EN"), ("15", "GND"), ("32", "NC"),
+     ("38", "GND"), ("39", "GND")),
+    footprint_pads=(("P$1", "39"),),
+)
+#: The module Olimex's ESP32-POE places as U6 (OH-248): a KiCad footprint
+#: named for the WROVER, whose land pattern the WROOM's 39 pins share, with
+#: the value `ESP32-WROOM-32E-N4`; its pads are numbered as the page numbers
+#: them, the ground paddle and its vias all 39.
+ESP32_WROOM_32E_OLIMEX = PinTable(
+    "ESP32-WROVER_MODULE", "ESP32-WROOM-32E-N4",
+    "ESP32-WROOM-32E & WROOM-32UE Datasheet v2.1, pp. 10-12, 3.1 Pin Layout "
+    "and Table 3 Pin Definitions: No. against the GPIO its Function names",
+    _DOCS + "esp32-wroom-32e_esp32-wroom-32ue_datasheet_en.pdf",
+    "4c7a345d1c1bfec34c38665639e39a7f43b79a35a12f6adcc2c7c0f83850f8b8",
+    39,
+    (("4", 36), ("5", 39), ("6", 34), ("7", 35), ("8", 32), ("9", 33), ("13", 14),
+     ("16", 13), ("23", 15), ("24", 2), ("25", 0), ("26", 4), ("27", 16),
+     ("29", 5), ("34", 3), ("35", 1)),
+    (("1", "GND"), ("2", "3V3"), ("3", "EN"), ("15", "GND"), ("17", "NC"),
+     ("18", "NC"), ("19", "NC"), ("20", "NC"), ("21", "NC"), ("22", "NC"),
+     ("32", "NC"), ("38", "GND"), ("39", "GND")),
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -540,6 +579,50 @@ ROWS = (
         variant="esp32c6-evb",
         labels=(),
         pin_table=ESP32_C6_WROOM_1_OLIMEX,
+    ),
+    # EAGLE 6.6 (OH-248), the board file and schematic Adafruit publishes
+    # under CC BY-SA 3.0. JP1 and JP3 are the Feather's 16- and 12-pin
+    # headers. The labels are those of the variant that name a pad's net.
+    Row(
+        board="Adafruit HUZZAH32 ESP32 Feather",
+        source="adafruit-huzzah32",
+        cad="Adafruit HUZZAH32 ESP32 Feather.brd",
+        schematic="Adafruit HUZZAH32 ESP32 Feather.sch",
+        select=("JP1", "JP3"),
+        chip="ESP32",
+        package="arduino-esp32",
+        variant="feather_esp32",
+        labels=("SDA", "SCL", "SCK", "MISO", "MOSI"),
+        reasons=(
+            ("EN",
+             "the enable of the board's regulator, not a pin of the ESP32: the "
+             "vendor's board file puts the net EN on this pad, U2's pin 3 (an "
+             "AP2112-3.3, whose pin 5 is the 3.3V net) and R7 (100K), whose other "
+             "pad is on U2's pin 1, and on no pad of X2"),
+            ("14",
+             "no net: in the vendor's board file this pad is on no signal, so it "
+             "reaches no pin of the ESP32 or of anything else"),
+        ),
+        pin_table=ESP32_WROOM_32,
+    ),
+    # KiCad (OH-248), revision M2, the newest, licensed Apache-2.0 by the
+    # repository's LICENSE. EXT1 and EXT2 are the two 1x10 through-hole
+    # headers, valued `NS(HN1x10)`: their holes are drilled and the headers
+    # not soldered by default. UEXT1 is surface-mount, which
+    # tools/import_board.py does not read as a header. The variant defines
+    # SCL as 33 or 16 by BOARD_HAS_PSRAM, so no label is opted in and every
+    # pin is the traced copper's.
+    Row(
+        board="Olimex ESP32-POE",
+        source="olimex-esp32-poe",
+        cad="HARDWARE/ESP32-PoE-hardware-revision-M2/ESP32-PoE_Rev_M2.kicad_pcb",
+        schematic=None,
+        select=("EXT1", "EXT2"),
+        chip="ESP32",
+        package="arduino-esp32",
+        variant="esp32-poe",
+        labels=(),
+        pin_table=ESP32_WROOM_32E_OLIMEX,
     ),
 )
 

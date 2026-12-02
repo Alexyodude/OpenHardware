@@ -93,6 +93,32 @@ def test_a_longer_number_is_not_the_shorter_one():
         catalogue.chip_for("XIAO-MG240-DIP")
 
 
+def test_a_part_code_after_a_shorter_chip_is_not_a_package():
+    """With the bare `ESP32` in CHIPS (OH-248), `XIAO-ESP32-C61-DIP` ends
+    `ESP32` at a `-` as well as failing `ESP32-C6`. The segment after it,
+    `C61`, carries a digit and names a part; a package never does."""
+    assert "ESP32" in catalogue.CHIPS
+    with pytest.raises(catalogue.CatalogueError):
+        catalogue.chip_for("XIAO-ESP32-C61-DIP")
+    with pytest.raises(catalogue.CatalogueError):
+        catalogue.chip_for("XIAO-ESP32-H2-SMD")
+    assert catalogue.chip_for("XIAO-ESP32-DIP") == "ESP32"
+    assert catalogue.chip_for("XIAO-ESP32-S3-SMD_PAD") == "ESP32-S3"
+
+
+def test_the_first_esp32_boards_are_its_rows_and_claim_no_firmware():
+    """The HUZZAH32 and the ESP32-POE are rows of tools/board_manifest.py on
+    the original ESP32, an Xtensa LX6 that no core here runs (OH-248)."""
+    assert catalogue.CHIPS["ESP32"] == ("Xtensa LX6", "xtensa")
+    assert "ESP32" not in catalogue.FIRMWARE_VERIFIED
+    for name in ("Adafruit HUZZAH32 ESP32 Feather", "Olimex ESP32-POE"):
+        assert catalogue.chip_for(name) == "ESP32"
+        assert name not in catalogue.BOARD_FIRMWARE_VERIFIED
+    boards = {b.name: b for b in catalogue.catalogue()}
+    for name in ("Adafruit HUZZAH32 ESP32 Feather", "Olimex ESP32-POE"):
+        assert (boards[name].isa, boards[name].firmware_verified) == ("Xtensa LX6", False)
+
+
 def test_the_delimiter_check_does_not_break_the_names_that_do_resolve():
     """The check must not be so strict it rejects real boards. All four
     awkward shapes still work: two-word package, underscored package,

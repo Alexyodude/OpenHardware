@@ -1084,6 +1084,76 @@ def test_the_olimex_c6_evbs_paste_apertures_are_on_no_net_and_are_no_pin():
     assert import_pindefs._numbered(kicad.Pad("1", "smd", 0, 0, 1, 1, layers=("F.Cu",))) == "1"
 
 
+#: The HUZZAH32's header pins as Adafruit's own pinout guide names them, the
+#: oracle the traced copper is held to: each pad's GPIO, and no table here.
+HUZZAH32_GPIO = {
+    "A0_DAC2": 26, "A1_DAC1": 25, "A2_I34": 34, "A3_I39": 39, "A4_IO36": 36,
+    "A5_IO4": 4, "SCK": 5, "MOSI": 18, "MISO": 19, "IO16": 16, "IO17": 17,
+    "IO21": 21, "IO13_A12": 13, "IO12_A11": 12, "IO27_A10": 27, "IO33_A9": 33,
+    "IO15_A8": 15, "IO32_A7": 32, "IO14_A6": 14, "SCL": 22, "SDA": 23,
+}
+
+
+def test_the_huzzah32s_pins_are_its_traced_copper_on_the_first_esp32():
+    """OH-248. An EAGLE board on the original ESP32 through a WROOM-32 (X2).
+    Every GPIO pad is the copper's, and the five the arduino-esp32 variant
+    names, SCL to MISO, agree with it; EN is the regulator's enable and pad
+    14 of JP3 is on no signal, each with its own reason, and RESET reaches
+    the module's EN."""
+    row = row_named("Adafruit HUZZAH32 ESP32 Feather")
+    assert (row.chip, row.cad, row.select) == (
+        "ESP32", "Adafruit HUZZAH32 ESP32 Feather.brd", ("JP1", "JP3"))
+    _fetched(row)
+    pads = {pad["label"]: pad for pad in _committed(row)["pads"]}
+    gpios = {label: pad["chip_index"] for label, pad in pads.items() if pad["chip_pin"]}
+    assert gpios == HUZZAH32_GPIO
+    for label in HUZZAH32_GPIO:
+        assert pads[label]["chip_pin_from"][0] == row.source, label
+    assert {label for label, pad in pads.items() if "arduino-esp32" in (
+        pad.get("chip_pin_from") or ())} == set(row.labels)
+    assert sorted(label for label, pad in pads.items() if not pad["chip_pin"]) == [
+        "14", "3.3V", "EN", "GND", "RESET", "VBAT", "VBUS"]
+    reasons = dict(row.reasons)
+    assert pads["EN"]["why_null"] == reasons["EN"]
+    assert pads["14"]["why_null"] == reasons["14"]
+    assert "RESET -> X2 pad 3 = EN" in pads["RESET"]["why_null"]
+
+
+def test_the_esp32_poes_pins_are_its_traced_copper_on_the_first_esp32():
+    """OH-248. A KiCad board on the original ESP32 through a WROOM-32E (U6).
+    Each of EXT1's and EXT2's GPIO pads is on a net Olimex names for that
+    pin, `GPIO` or, for the four input-only pins, `GPI`, alone or before a
+    backslash; the rest are its rails, its ground and /ESP_EN, which reaches
+    the module's EN."""
+    row = row_named("Olimex ESP32-POE")
+    assert (row.chip, row.select) == ("ESP32", ("EXT1", "EXT2"))
+    _fetched(row)
+    pads = _committed(row)["pads"]
+    resolved = [pad for pad in pads if pad["chip_pin"]]
+    assert sorted(pad["chip_index"] for pad in resolved) == [
+        0, 1, 2, 3, 4, 5, 13, 14, 15, 16, 32, 33, 34, 35, 36, 39]
+    for pad in resolved:
+        assert re.fullmatch(r"/GPIO?(\d+)(\\.*)?", pad["label"]).group(1) == str(
+            pad["chip_index"]), pad
+        assert pad["chip_pin_from"] == [row.source], pad
+    rest = {pad["label"]: pad["why_null"] for pad in pads if not pad["chip_pin"]}
+    assert sorted(rest) == ["+3.3V", "+5V", "/ESP_EN", "GND"]
+    assert "/ESP_EN -> U6 pad 3 = EN" in rest["/ESP_EN"], rest["/ESP_EN"]
+
+
+def test_the_first_esp32s_two_modules_are_read_off_their_own_pages():
+    """The WROOM-32 and WROOM-32E tables agree on every pad both number as a
+    GPIO -- the same 38-pad pinout -- and differ where the E's datasheet
+    marks the flash pins NC; neither is the other's copy."""
+    tables = {row.board: row.pin_table for row in ROWS if row.chip == "ESP32"}
+    huzzah = dict(tables["Adafruit HUZZAH32 ESP32 Feather"].gpio)
+    poe = dict(tables["Olimex ESP32-POE"].gpio)
+    for pad in set(huzzah) & set(poe):
+        assert huzzah[pad] == poe[pad], pad
+    assert tables["Adafruit HUZZAH32 ESP32 Feather"].pdf_sha256 != tables[
+        "Olimex ESP32-POE"].pdf_sha256
+
+
 def test_a_rows_variant_may_number_no_d_pin_only_where_the_row_opts_in_no_label():
     """`read_row_pins`, which a row's flat variant is read by. A XIAO's is
     still read by `read_flat_pins`, which refuses a file with no `D<n>`."""
@@ -1364,10 +1434,14 @@ def test_no_row_inherits_its_chips_evidence(monkeypatch):
     or nothing and the reason."""
     boards = {board.name: board for board in catalogue.catalogue()}
     for row in ROWS:
-        assert row.chip in catalogue.FIRMWARE_VERIFIED, row.chip
         board = boards[row.board]
         own = catalogue.BOARD_FIRMWARE_VERIFIED.get(row.board)
         assert board.firmware_evidence == own, board
+        if row.chip not in catalogue.FIRMWARE_VERIFIED:
+            # A chip no core runs (OH-248: the first ESP32) has nothing for a
+            # row to inherit, and nothing to withhold either: no evidence at all.
+            assert own is None and board.firmware_verified is False, board
+            continue
         assert board.firmware_evidence != catalogue.FIRMWARE_VERIFIED[row.chip]
         assert (board.firmware_withheld is None) == (own is not None), board
     assert boards["Adafruit Feather ESP32-C6"].firmware_verified is True

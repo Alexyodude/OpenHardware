@@ -131,6 +131,8 @@ Outline and pad labels only, not yet wired:
 - `Olimex ESP32-C3-DevKit-Lipo`, pad labels only, the same way, from a KiCad board file
 - `Olimex ESP32-C6-EVB`, pad labels only, the same way, from a board file in KiCad 5's format
 - `SparkFun Thing Plus ESP32-C5`, pad labels only, the same way, from a KiCad board file
+- `Adafruit HUZZAH32 ESP32 Feather`, pad labels only, the same way, from an EAGLE board file
+- `Olimex ESP32-POE`, pad labels only, the same way, from a KiCad board file
 
 All XIAO artwork is Seeed Studio's, MIT, from
 [OSHW-XIAO-Series](https://github.com/Seeed-Studio/OSHW-XIAO-Series).

@@ -14,6 +14,7 @@ touches:
 - webui/boards/Adafruit HUZZAH32 ESP32 Feather.json
 - webui/boards/catalogue.py
 - tests/webui/test_board_catalogue.py
+- README.md
 ---
 
 Slice of OH-174 (its fourth: 'the other two fetched sources, HUZZAH32 and ESP32-POE'). Filed 2026-11-05 with no claims; take it and claim with tickets.py set --touches.
@@ -29,3 +30,7 @@ DONE WHEN both boards are manifest rows that pass board_manifest.py --check, eac
 **Note 2026-12-03:** MILESTONES. M1: a new test in tests/rules/test_board_manifest.py that fails at 4b3749a holds both boards as manifest rows, and python tools/board_manifest.py --check passes for both. M2: both board files are written by board_manifest.py, and every header pad names its chip pin or carries a reason (the row's reasons, or the pin table's not_gpio). M3: compose_board_3d.py composes each board from its own vendor file, or, with cadquery-ocp absent here, that is shown SKIPPED and recorded with what would run it. M4: python tools/inventory.py TWINS lists both boards with runs ESP32:no, check_board_claims.py passes, and nothing in catalogue.FIRMWARE_VERIFIED or BOARD_FIRMWARE_VERIFIED names the ESP32 or either board. M5: python tools/checkall.py and pytest show no failure beyond the baseline taken at 4b3749a.
 
 **Note 2026-12-03:** Borrows webui/boards/catalogue.py and tests/webui/test_board_catalogue.py from OH-210 for the ESP32 CHIPS entry test_every_rows_chip_is_the_catalogues needs; they go back when this lands.
+
+**Note 2026-12-03:** M1 passed: three new tests in tests/rules/test_board_manifest.py (the HUZZAH32's pins, the ESP32-POE's pins, the two modules read off their own pages) fail at origin/master, where neither row exists, and pass here; board_manifest.py --check passes for both. M2 passed: both webui/boards JSONs are written by board_manifest.py; HUZZAH32 21 of 28 pads name a GPIO from arduino-esp32's feather_esp32 variant, 7 are null with reasons (14 and EN carry the row's reasons); ESP32-POE 16 of 20 name a GPIO, 4 are power or /ESP_EN. Fixed on the way: test_no_row_inherits_its_chips_evidence assumed every row's chip is in FIRMWARE_VERIFIED; a chip no core runs is now held to no evidence at all. olimex-esp32-poe now fetches LICENSE beside HARDWARE, since its licence cell names that file.
+
+**Note 2026-12-03:** M3 passed: tools/compose_board_3d.py --board composes each board from its own vendor file (HUZZAH32 1,707,392 bytes of glTF, ESP32-POE 2,592,144; gitignored), and inventory TWINS reads 'file composed' for both. It needed cadquery-ocp 7.9.3.1.1 with vtk 9.6.2, in a throwaway venv with --system-site-packages: the 8.0.1.1.0 on this machine's python 3.14 has no OCP.TDF.TDF_LabelSequence (the same finding as OH-245). M4 passed: inventory TWINS lists both boards with runs ESP32:no; check_board_claims OK (202 surfaces, 20 claims, neither board nor ESP32 among them); ESP32 is in catalogue.CHIPS as Xtensa LX6 and in neither FIRMWARE_VERIFIED nor BOARD_FIRMWARE_VERIFIED, which test_the_first_esp32_boards_are_its_rows_and_claim_no_firmware holds.
