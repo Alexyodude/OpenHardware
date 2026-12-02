@@ -954,13 +954,15 @@ def generate_fp(attempts: int = 60_000, per_form: int = FP_PER_FORM,
 
 
 def lockstep(image: bytes, load: int, entry: int, sp: int,
-             regions: list[tuple[int, int]], budget: int) -> list[list[int]]:
+             regions: list[tuple[int, int]], budget: int,
+             fp: bool = False) -> list[list[int]]:
     """Run a whole image in both oracles and return the agreed states.
 
     Each state is `r0..r15` then the flags, after one more instruction than
-    the last. icicle supplies every state; Unicorn is stepped alongside and
-    must agree wherever its step boundaries fall, which is everywhere except
-    directly after an `IT` (see the module docstring). Any disagreement is a
+    the last; with `fp`, then S0-S31 and FPSCR masked to `FP_COMPARED`, as
+    the vectors compare it. icicle supplies every state; Unicorn is stepped
+    alongside and must agree wherever its step boundaries fall, which is
+    everywhere except directly after an `IT` (see the module docstring). Any disagreement is a
     hard stop rather than a dropped case: a trace is one program, and one
     wrong step makes the rest of it meaningless.
 
@@ -977,6 +979,13 @@ def lockstep(image: bytes, load: int, entry: int, sp: int,
     for base, size in regions:
         uc.mem_map(base, size, unicorn.UC_PROT_ALL)
         ic.mem_map(base, size, icicle.MemoryProtection.ExecuteReadWrite)
+    if fp:
+        # An FP image opens the CPACR gate itself, as `SystemInit` does. Both
+        # oracles start with the gate open and neither reads it from memory,
+        # so the store only needs somewhere to land; the core here is the one
+        # that begins shut and is held to opening it.
+        uc.mem_map(0xE000E000, 0x1000, unicorn.UC_PROT_READ | unicorn.UC_PROT_WRITE)
+        ic.mem_map(0xE000E000, 0x1000, icicle.MemoryProtection.ReadWrite)
     uc.mem_write(load, image)
     ic.mem_write(load, image)
     uregs = [getattr(a, f"UC_ARM_REG_R{i}") for i in range(13)] + [
@@ -993,12 +1002,21 @@ def lockstep(image: bytes, load: int, entry: int, sp: int,
         flags = 0
         for name, bit in IcicleM4.FLAGS:
             flags |= (ic.reg_read(name) & 1) << bit
-        return [ic.reg_read(n) & 0xFFFFFFFF for n in inames] + [flags]
+        out = [ic.reg_read(n) & 0xFFFFFFFF for n in inames] + [flags]
+        if fp:
+            out += [ic.reg_read(f"s{i}") & 0xFFFFFFFF for i in range(32)]
+            out.append(ic.reg_read("fpscr") & FP_COMPARED)
+        return out
 
     def uni_state() -> list[int]:
         out = [uc.reg_read(r) & 0xFFFFFFFF for r in uregs]
         out[15] &= ~1
-        return out + [uc.reg_read(a.UC_ARM_REG_XPSR) & 0xF0000000]
+        out.append(uc.reg_read(a.UC_ARM_REG_XPSR) & 0xF0000000)
+        if fp:
+            out += [uc.reg_read(getattr(a, f"UC_ARM_REG_S{i}")) & 0xFFFFFFFF
+                    for i in range(32)]
+            out.append(uc.reg_read(a.UC_ARM_REG_FPSCR) & FP_COMPARED)
+        return out
 
     trace: list[list[int]] = []
     while len(trace) < budget:
@@ -1030,7 +1048,8 @@ PROBE_ENTRY = 0x10128
 
 
 def image_traces() -> dict[str, dict]:
-    """The probe and the nRF52840 blink, each as a lockstep trace."""
+    """The probe, the hard-float probe and the nRF52840 blink, each as a
+    lockstep trace."""
     out = {}
     probe = (OUT / "probe.bin").read_bytes()
     # `_start` is the probe's LAST function, not its first: `probe.ld` keeps
@@ -1050,6 +1069,15 @@ def image_traces() -> dict[str, dict]:
         "trace": lockstep(probe, 0x10000, PROBE_ENTRY, 0x20010000,
                           [(0x10000, 0x10000), (0x20000000, 0x10000),
                            (0x50000000, 0x1000)], 20_000),
+    }
+    # The hard-float counterpart. `_start` is its first byte; see `fprobe.c`.
+    out["fprobe"] = {
+        "image": "tests/cortexm0/m4/fprobe.bin", "load": 0x10000, "entry": 0x10000,
+        "sp": 0x20010000, "fp": True,
+        "regions": [[0x10000, 0x10000], [0x20000000, 0x10000]],
+        "trace": lockstep((OUT / "fprobe.bin").read_bytes(), 0x10000, 0x10000,
+                          0x20010000, [(0x10000, 0x10000), (0x20000000, 0x10000)],
+                          20_000, fp=True),
     }
     blink = BLINK.read_bytes()
     sp, entry = struct.unpack_from("<II", blink)

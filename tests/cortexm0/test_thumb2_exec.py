@@ -21,10 +21,10 @@
 # - `m4/vectors.json.gz` is one instruction, or one `IT` block, per case, from
 #   random registers and flags, with every byte the case stored into the
 #   sandbox. It reaches corners no compiler emits.
-# - `m4/traces.json.gz` is two whole images, the probe and the nRF52840 blink,
-#   compared state by state. It reaches what compilers DO emit, in the order
-#   they emit it, which is where an interpreter that passes every isolated case
-#   still loses a flag between two instructions.
+# - `m4/traces.json.gz` is three whole images, the probe, the hard-float probe
+#   and the nRF52840 blink, compared state by state. It reaches what compilers
+#   DO emit, in the order they emit it, which is where an interpreter that
+#   passes every isolated case still loses a flag between two instructions.
 #
 # ## The oracles' own disagreement, and the case that stands in for it
 #
@@ -158,6 +158,10 @@ def run_trace(cpu, image: dict) -> list[str]:
     cpu.write_block(image["load"], (HERE.parents[1] / image["image"]).read_bytes())
     cpu.set_itstate(0)
     cpu.set_regs([0] * 13 + [image["sp"], 0, image["entry"]], 0)
+    if image.get("fp"):
+        # The core is the session's; its SCS is reset per test, its S
+        # registers are not. Both oracles start from zero.
+        cpu.set_fp([0] * 32, 0)
     for index, row in enumerate(image["trace"]):
         try:
             cpu.step()
@@ -165,11 +169,23 @@ def run_trace(cpu, image: dict) -> list[str]:
             return [f"step {index + 1}: {stop}"]
         got = cpu.get_regs()
         state = list(got.r) + [got.apsr & FLAGS]
+        if image.get("fp"):
+            fp = cpu.get_fp()
+            state += list(fp.s) + [fp.fpscr & m4_oracle.FP_COMPARED]
         if state != row:
             return [f"step {index + 1}: " + ", ".join(
-                f"{'apsr' if i == 16 else f'r{i}'}=0x{g:08x} want 0x{w:08x}"
+                f"{trace_name(i)}=0x{g:08x} want 0x{w:08x}"
                 for i, (g, w) in enumerate(zip(state, row)) if g != w)]
     return []
+
+
+def trace_name(index: int) -> str:
+    """r0-r15, the flags, then -- in an FP trace -- s0-s31 and FPSCR."""
+    if index < 16:
+        return f"r{index}"
+    if index == 16:
+        return "apsr"
+    return "fpscr" if index == 49 else f"s{index - 17}"
 
 
 def test_the_probe_runs_in_lockstep_with_both_oracles(m4):
@@ -185,6 +201,22 @@ def test_the_nrf52840_blink_runs_in_lockstep_with_both_oracles(m4):
     """The same blink the board test watches toggle LEDs, traced from its
     reset vector for as many steps as the fixture holds."""
     image = load("traces.json.gz")["images"]["blink"]
+    assert run_trace(m4, image) == []
+
+
+#: Where `fprobe.c`'s `_start` opens CP10 and CP11.
+CPACR = 0xE000ED88
+
+
+def test_the_hard_float_probe_runs_in_lockstep_with_both_oracles(m4):
+    """`m4/fprobe.c`, built for the hard-float ABI: arguments in S registers,
+    `vldr` from literal pools, `vfma`, `vsqrt`, `vcmp` into an IT block,
+    conversions both ways and binary16. Its first instructions open CPACR, so
+    the core starts it with the FPU shut, as a reset part does, and every S
+    register and FPSCR is compared after every step."""
+    image = load("traces.json.gz")["images"]["fprobe"]
+    assert image["fp"] and len(image["trace"][0]) == 50
+    assert m4.read_word(CPACR) == 0, "the image is what opens the gate"
     assert run_trace(m4, image) == []
 
 
