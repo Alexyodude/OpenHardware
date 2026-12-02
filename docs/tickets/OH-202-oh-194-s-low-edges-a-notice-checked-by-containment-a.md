@@ -2,9 +2,14 @@
 id: OH-202
 title: 'OH-194''s low edges: a notice checked by containment, a PROVENANCE trace no
   tool repeats, a dispute side with no source'
-status: open
+status: in-progress
 priority: P2
+owner: oh-202
 created: '2026-10-08'
+touches:
+- tools/import_pindefs.py
+- tests/rules/test_import_pindefs.py
+- tests/rules/test_board_sources.py
 ---
 
 Three low-severity edges the confirm review of OH-194 found (2026-10-08). None changes a board file or a run today.
@@ -18,3 +23,5 @@ Three low-severity edges the confirm review of OH-194 found (2026-10-08). None c
 Done when each of the three is fixed with a test that fails when it is reverted, or, for 2, the sentence says only what a committed tool can repeat.
 
 **Note 2026-12-03:** Skipped by the batch-oh-9 small-ticket run and raised to P2: it cannot be finished while two of its files are held. Item 1's check is in tools/board_manifest.py (licence_evidence, the containment test over licence.quote and licence.notice), which OH-248 claims in progress, and item 2 is a sentence in PROVENANCE.md, which OH-244 claims in progress. Item 3 is in tools/import_pindefs.py (pad_report's caller, the {'chip_pin': None, 'sources': []} record), unclaimed when read; it was not done alone. Nothing was edited. Take this once OH-248 and OH-244 are done.
+
+**Note 2026-12-03:** MILESTONES. M1: board_report's 'no pin' side of a variant-vs-copper dispute names the traced board file's citation, proved by a new test in tests/rules/test_import_pindefs.py that fails with the fix reverted. M2: test_board_sources.py asserts a fetched README equals the licence notice in full (whitespace-normalised), not merely contains it; a README with text added above the notice fails it. M3: the two parts held by other tickets are filed as new tickets naming their files with --touches: the board_manifest.py licence_evidence containment check (OH-248 holds it) and the PROVENANCE §2g Olimex sentence (OH-244 holds it). M4: pytest and python tools/checkall.py pass. M5: landed on origin/master with the claim check passing.
