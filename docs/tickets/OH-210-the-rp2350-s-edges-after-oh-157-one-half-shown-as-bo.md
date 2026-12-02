@@ -2,8 +2,9 @@
 id: OH-210
 title: 'The RP2350''s edges after OH-157: one half shown as both, an unchecked IMAGE_DEF,
   RESETS stored not obeyed'
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-9
 created: '2026-10-08'
 touches:
 - rules/board-claims.md
