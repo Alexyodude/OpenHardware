@@ -1,7 +1,7 @@
 ---
 id: OH-310
 title: The Cortex-M core takes SVCall, PendSV and external interrupts through an NVIC
-status: open
+status: in-progress
 priority: P2
 created: '2026-12-03'
 touches:
