@@ -6,6 +6,12 @@ status: in-progress
 priority: P2
 owner: oh-248
 created: '2026-11-05'
+touches:
+- webui/boards/Olimex ESP32-POE.json
+- tools/board_manifest.py
+- tools/board_sources.py
+- tests/rules/test_board_manifest.py
+- webui/boards/Adafruit HUZZAH32 ESP32 Feather.json
 ---
 
 Slice of OH-174 (its fourth: 'the other two fetched sources, HUZZAH32 and ESP32-POE'). Filed 2026-11-05 with no claims; take it and claim with tickets.py set --touches.
@@ -17,3 +23,5 @@ Both are the classic ESP32 (Xtensa LX6), which has no core and is not in catalog
 KNOWN BEFORE STARTING. (1) Licence: the HUZZAH32 repository's licence.txt is CC BY-SA 3.0 Unported (registry row, read 2026-08-25) -- the kind of question OH-234 raises for Seeed's files -- and ShareAlike reaches what is derived from the design files; decide, by rules/licence-hygiene.md, what of a derived board file may be committed before writing one. Olimex's ESP32-POE is Apache-2.0 (its sibling ESP32-POE-ISO has no LICENSE file, only a Licensee.pdf, and is out of scope). (2) The registry's own cell calls the HUZZAH32 .sch 'proprietary binary'; the .brd on disk is EAGLE XML, and OH-23's note already corrected the same mistake for three vendors. Check the .sch before relying on it for nets. (3) Which ESP32-POE revision is the board: the newest (M2, KiCad 7) unless a reason is written down. (4) OH-198 records that the PoE's KiCad 5 revisions B1 to I mark LAN_CON1, the RJ45, virtual, and that this is not read as not fitted.
 
 DONE WHEN both boards are manifest rows that pass board_manifest.py --check, each pad names its chip pin or says why not, compose_board_3d.py composes each from its own file (as OH-180 did the Thing Plus), TWINS lists both with runs ESP32:no, and nothing on the page or in the catalogue claims either runs firmware.
+
+**Note 2026-12-03:** MILESTONES. M1: a new test in tests/rules/test_board_manifest.py that fails at 4b3749a holds both boards as manifest rows, and python tools/board_manifest.py --check passes for both. M2: both board files are written by board_manifest.py, and every header pad names its chip pin or carries a reason (the row's reasons, or the pin table's not_gpio). M3: compose_board_3d.py composes each board from its own vendor file, or, with cadquery-ocp absent here, that is shown SKIPPED and recorded with what would run it. M4: python tools/inventory.py TWINS lists both boards with runs ESP32:no, check_board_claims.py passes, and nothing in catalogue.FIRMWARE_VERIFIED or BOARD_FIRMWARE_VERIFIED names the ESP32 or either board. M5: python tools/checkall.py and pytest show no failure beyond the baseline taken at 4b3749a.
