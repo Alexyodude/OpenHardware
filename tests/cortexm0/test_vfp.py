@@ -281,6 +281,149 @@ def test_lazy_preservation_to_nowhere_faults_and_changes_nothing(m4, abi):
     assert snapshot(m4) == before
 
 
+# --- exception entry and return with an FP context ---------------------------
+#
+# PushStack, UpdateFPCCR and PopStack, ARM DDI0403E B1.5.7 and B1.5.8. A
+# context with CONTROL.FPCA set stacks the 0x68-byte extended frame -- the
+# eight words, S0-S15 at +0x20, FPSCR at +0x60 -- and EXC_RETURN bit 4 clear
+# says so. Under FPCCR.LSPEN the FP part is reserved, not written: LSPACT and
+# FPCAR record where, and the handler's first FP instruction fills it.
+
+SCB_ICSR = 0xE000ED04
+SCB_VTOR = 0xE000ED08
+ICSR_PENDSTSET = 1 << 26
+FPCCR_THREAD = 1 << 3
+FPCCR_HFRDY = 1 << 4
+FPCCR_USER = 1 << 1
+
+VMOV_S0_ONE = (0xEEB7, 0x0A00)
+BX_LR = (0x4770,)
+B_SELF = (0xE7FE,)
+VECTORS = SANDBOX + 0x1000
+HANDLER = SANDBOX + 0x1400
+#: The m4 fixture's SP, which is already eight-byte aligned.
+STACK_TOP = SANDBOX + 0x800
+EXTENDED = STACK_TOP - 0x68
+#: Distinct and none of them zero, so a slot read from the wrong offset shows.
+SINGLES = [0x41000000 + 0x1111 * i for i in range(32)]
+#: N and C, RMode RM, FZ, and IXC|IOC: control and flags both, so a return
+#: that restored only one half is caught.
+SAVED_FPSCR = 0xA1800011
+
+
+def take_systick(cpu, *handler) -> None:
+    """Pend SysTick over a thread spinning at PC, and step into `handler`."""
+    cpu.write_word(SCB_VTOR, VECTORS)
+    cpu.write_word(VECTORS + 4 * 15, HANDLER | 1)
+    code = b"".join(h.to_bytes(2, "little") for group in handler for h in group)
+    cpu.write_block(HANDLER, code)
+    cpu.write_block(PC, (0xE7FE).to_bytes(2, "little"))
+    cpu.write_word(SCB_ICSR, ICSR_PENDSTSET)
+    cpu.step()
+    assert cpu.get_regs().r[15] == HANDLER
+
+
+def words(cpu, address, count) -> list[int]:
+    data = cpu.read_block(address, 4 * count)
+    return [int.from_bytes(data[4 * i:4 * i + 4], "little") for i in range(count)]
+
+
+def fp_context(cpu, fpccr) -> None:
+    fpu_on(cpu)
+    cpu.write_word(FPCCR, fpccr)
+    cpu.set_fp(SINGLES, SAVED_FPSCR, CONTROL_FPCA)
+
+
+def test_without_fpca_the_frame_is_the_basic_one(m4):
+    """A context that never used the FPU stacks eight words and returns with
+    EXC_RETURN bit 4 set -- the Armv6-M frame, whatever the FPU's state."""
+    fpu_on(m4)
+    take_systick(m4, BX_LR)
+    regs = m4.get_regs()
+    assert regs.r[13] == STACK_TOP - 0x20
+    assert regs.r[14] == 0xFFFFFFF9
+    assert m4.read_word(FPCCR) & FPCCR_LSPACT == 0
+
+
+def test_fpca_with_lspen_clear_stacks_s0_to_s15_and_fpscr_now(m4):
+    fp_context(m4, FPCCR_ASPEN)
+    take_systick(m4, VMOV_S0_ONE, BX_LR)
+    regs = m4.get_regs()
+    assert regs.r[13] == EXTENDED
+    assert regs.r[14] == 0xFFFFFFE9
+    assert words(m4, EXTENDED + 0x20, 17) == SINGLES[:16] + [SAVED_FPSCR]
+    assert m4.get_fp().control & CONTROL_FPCA == 0, "the handler is a new context"
+    assert m4.read_word(FPCCR) & FPCCR_LSPACT == 0
+
+    m4.step()  # the handler's own FP: FPCA again, FPSCR's controls from FPDSCR
+    fp = m4.get_fp()
+    assert fp.s[0] == ONE and fp.control & CONTROL_FPCA
+    assert fp.fpscr == SAVED_FPSCR & ~0x07C00000
+
+    m4.step()  # bx lr
+    regs, fp = m4.get_regs(), m4.get_fp()
+    assert regs.r[15] == PC and regs.r[13] == STACK_TOP
+    assert m4.read_word(SCB_ICSR) & 0x1FF == 0
+    assert list(fp.s) == SINGLES, "S0-S15 from the frame, S16-S31 never moved"
+    assert fp.fpscr == SAVED_FPSCR
+    assert fp.control & CONTROL_FPCA, "EXC_RETURN bit 4 clear puts FPCA back"
+
+
+def test_fpca_with_lspen_reserves_the_space_and_records_where(m4):
+    """Lazy stacking: the 0x68 bytes are taken from SP and nothing is written
+    in the FP part. FPCAR names S0's slot; LSPACT, THREAD and HFRDY are set,
+    USER clear -- this core is always privileged. Entered from an SP that is
+    not eight-byte aligned, so FPCAR also shows the frame was realigned."""
+    m4.set_regs([0] * 13 + [STACK_TOP + 4, 0, PC], 0)
+    fp_context(m4, FPCCR_ASPEN | FPCCR_LSPEN | FPCCR_USER)
+    m4.write_block(EXTENDED + 0x20, bytes(0x48))
+    take_systick(m4, BX_LR)
+    regs = m4.get_regs()
+    assert regs.r[13] == EXTENDED
+    assert regs.r[14] == 0xFFFFFFE9
+    assert words(m4, EXTENDED + 0x20, 18) == [0] * 18, "lazily: nothing yet"
+    assert m4.read_word(FPCAR) == EXTENDED + 0x20
+    fpccr = m4.read_word(FPCCR)
+    assert fpccr & (FPCCR_LSPACT | FPCCR_THREAD | FPCCR_HFRDY) == \
+        FPCCR_LSPACT | FPCCR_THREAD | FPCCR_HFRDY
+    assert fpccr & FPCCR_USER == 0
+    assert m4.get_fp().control & CONTROL_FPCA == 0
+
+    m4.step()  # bx lr, with the reservation never filled
+    regs, fp = m4.get_regs(), m4.get_fp()
+    assert regs.r[13] == STACK_TOP + 4, "the realignment is put back"
+    assert m4.read_word(FPCCR) & FPCCR_LSPACT == 0
+    assert list(fp.s) == SINGLES and fp.fpscr == SAVED_FPSCR
+    assert fp.control & CONTROL_FPCA
+
+
+def test_a_handler_that_uses_the_fpu_fills_the_lazy_frame_and_return_reads_it(m4):
+    fp_context(m4, FPCCR_ASPEN | FPCCR_LSPEN)
+    take_systick(m4, VMOV_S0_ONE, BX_LR)
+    m4.step()
+    assert words(m4, EXTENDED + 0x20, 17) == SINGLES[:16] + [SAVED_FPSCR]
+    assert m4.read_word(FPCCR) & FPCCR_LSPACT == 0
+    assert m4.get_fp().s[0] == ONE
+    m4.step()
+    fp = m4.get_fp()
+    assert list(fp.s) == SINGLES and fp.fpscr == SAVED_FPSCR
+    assert m4.get_regs().r[13] == STACK_TOP
+
+
+def test_armv6m_refuses_an_exc_return_naming_the_extended_frame(cpu, abi):
+    """0xFFFFFFE9 is not a return value Armv6-M has: there is no FP part to
+    unstack, and taking it as the basic frame would be a guess."""
+    cpu.set_regs([0] * 13 + [STACK_TOP, 0, PC], 0)
+    # movs r0, #0; subs r0, #23; bx r0 -- r0 = 0xFFFFFFE9
+    take_systick(cpu, (0x2000, 0x3817, 0x4700))
+    cpu.step()
+    cpu.step()
+    before = (cpu.get_regs().as_list(), cpu.read_word(SCB_ICSR))
+    with pytest.raises(abi.MemoryFault):
+        cpu.step()
+    assert (cpu.get_regs().as_list(), cpu.read_word(SCB_ICSR)) == before
+
+
 # --- loads and stores --------------------------------------------------------
 
 

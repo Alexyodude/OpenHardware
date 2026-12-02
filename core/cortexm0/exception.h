@@ -1,4 +1,4 @@
-// OpenHardware — taking an Armv6-M exception, and coming back from one.
+// OpenHardware — taking a Cortex-M exception, and coming back from one.
 //
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 the OpenHardware authors. See LICENSE.
@@ -50,6 +50,23 @@
 // is that oracle. It is already this project's Armv6-M reference for the
 // instruction set; using a second source for the exception model would be
 // blending two, which `docs/architectures.md` rules out.
+//
+// ## The extended frame, under Armv7E-M with the FPU (OH-271)
+//
+// A context with CONTROL.FPCA set -- one that has executed an FP instruction
+// since it began -- stacks 0x68 bytes instead: the eight words, S0-S15 at
+// +0x20, FPSCR at +0x60, and a reserved word. EXC_RETURN bit 4 is clear to say
+// so (0xFFFFFFE9, 0xFFFFFFE1), FPCA is cleared for the handler, and return
+// sets it back from that bit. This is ARM DDI0403E B1.5.7-B1.5.8, PushStack,
+// UpdateFPCCR and PopStack, and `tests/cortexm0/test_vfp.py` holds it to them
+// by hand: rp2040js is an M0+ and has no FPU to compare against.
+//
+// Under FPCCR.LSPEN, the reset value, the FP part is **reserved and not
+// written**. FPCCR.LSPACT and FPCAR record where; the handler's first FP
+// instruction fills it (`vfp.cc`), and a return that finds LSPACT still set
+// knows the registers were never disturbed and reads nothing back. Under
+// Armv6-M the extended frame does not exist, and an EXC_RETURN asking for it
+// is refused.
 
 #ifndef OPENHARDWARE_CORTEXM0_EXCEPTION_H
 #define OPENHARDWARE_CORTEXM0_EXCEPTION_H
@@ -68,9 +85,9 @@ bool EnterException(Cpu& cpu, unsigned number);
 
 /// Undo it. `exc_return` is the value that reached PC.
 ///
-/// False when the frame could not be read, or when `exc_return` names the
+/// False when the frame could not be read, when `exc_return` names the
 /// process stack -- see the header note on why that is refused rather than
-/// approximated.
+/// approximated -- or when it names the extended frame under Armv6-M.
 bool ReturnFromException(Cpu& cpu, uint32_t exc_return);
 
 /// Take a pending SysTick if one is due and nothing is masking it.
