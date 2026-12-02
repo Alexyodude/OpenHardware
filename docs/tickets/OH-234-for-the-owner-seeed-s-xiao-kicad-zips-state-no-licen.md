@@ -14,6 +14,11 @@ touches:
 - webui/boards/XIAO-MG24-DIP.json
 - webui/boards/XIAO-nRF54LM20A-DIP.json
 - webui/boards/XIAO-nRF54l15-DIP.json
+- tools/import_pindefs.py
+- tests/rules/test_import_pindefs.py
+- webui/boards/XIAO-MG24-SMD.json
+- webui/boards/XIAO-nRF54l15-SMD.json
+- webui/boards/XIAO-nRF54LM20A-SMD.json
 ---
 
 FOR THE OWNER: a licence decision, found by OH-231 (2026-10-13) and left for you by the stand-in, because it sets the basis behind committed board files.
@@ -39,3 +44,5 @@ Claims: none until decided; tools/import_pindefs.py (OH-172's, lent to OH-231), 
 **Note 2026-12-03:** DECISION, made for the owner while they are away: option 1. Every seeed-pcb zip is recorded as 'none stated' (board_sources.NONE_STATED), the composer's reading and the one OH-231 already gave the STM32C5 zip. Why this one: it is the only option that states nothing the archives do not. Option 2 reads a schematic-sheet logo as a grant, and needs a legal call on whether ShareAlike reaches pin tables. Option 3 is outreach to Seeed, which only the owner can send. Option 1 rules out neither: if the owner later takes the logo as a grant, or Seeed answers, the string changes in one place and the board files are regenerated. The logo is recorded as seen and not taken as a grant, as on the STM32C5 row. Nothing changes in the composer or import_3d_model.py; both already say the archives state no licence.
 
 **Note 2026-12-03:** MILESTONES. M1: a test in tests/rules/test_import_pindefs.py fails on the current tree because PACKAGES['seeed-pcb'].licence is the 'OSHW' string, and passes once it is NONE_STATED. M2: all ten traced XIAO board files carry 'none stated' for seeed-pcb, and no file under webui/boards or tools still has the string 'OSHW, per Seeed' (checked with grep). M3: the importer's own generator-match tests pass on the regenerated files (pytest tests/rules/test_import_pindefs.py). M4: python tools/checkall.py passes, apart from the known OCP pair. BLOCKED ON: tools/import_pindefs.py, its test and three SMD board files belong to OH-172, which is in progress (oh-172-11, slice 3). A loan was asked for over a session message. Claimed here: the seven unclaimed board files.
+
+**Note 2026-12-03:** Borrows tools/import_pindefs.py, tests/rules/test_import_pindefs.py and the MG24, nRF54l15 and nRF54LM20A SMD board files from OH-172 (lent at 1985299). They go back when this lands.
