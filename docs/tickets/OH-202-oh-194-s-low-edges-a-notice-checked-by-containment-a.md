@@ -2,9 +2,8 @@
 id: OH-202
 title: 'OH-194''s low edges: a notice checked by containment, a PROVENANCE trace no
   tool repeats, a dispute side with no source'
-status: in-progress
-priority: P3
-owner: batch-oh-9
+status: open
+priority: P2
 created: '2026-10-08'
 ---
 
@@ -17,3 +16,5 @@ Three low-severity edges the confirm review of OH-194 found (2026-10-08). None c
 3. The dispute record that `tools/import_pindefs.py` writes when a variant names a pad the vendor's copper does not reach gives its "no pin" side `"sources": []`, while `disputed_by` names the board file for it. `pad_report` lists who claimed each side, so `python tools/import_pindefs.py <board>` prints a "no pin" side nobody stated. Board files are unaffected (the writer copies only `disputed_by`). Fill that side's sources from the row's board-file source.
 
 Done when each of the three is fixed with a test that fails when it is reverted, or, for 2, the sentence says only what a committed tool can repeat.
+
+**Note 2026-12-03:** Skipped by the batch-oh-9 small-ticket run and raised to P2: it cannot be finished while two of its files are held. Item 1's check is in tools/board_manifest.py (licence_evidence, the containment test over licence.quote and licence.notice), which OH-248 claims in progress, and item 2 is a sentence in PROVENANCE.md, which OH-244 claims in progress. Item 3 is in tools/import_pindefs.py (pad_report's caller, the {'chip_pin': None, 'sources': []} record), unclaimed when read; it was not done alone. Nothing was edited. Take this once OH-248 and OH-244 are done.
