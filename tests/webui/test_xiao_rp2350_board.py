@@ -341,13 +341,14 @@ def test_a_uf2_for_the_arm_half_or_for_an_rp2040_is_refused_as_not_for_this_chip
     RP2350's default Arm build is not that file: the first `arch` in
     arduino-pico 33201a6's `boards.txt` writes `--family rp2350-arm-s
     --abs-block` (:36734), two families, which was refused as unreadable.
-    Each is now refused as not for this chip, and so are the `absolute` and
-    `data` families alone, which say nothing of which half an image is for."""
+    Each is now refused as not for this chip, and so is the `data` family
+    alone, which is not an image. An Arm image with an `absolute` block
+    beside it stays refused naming the Arm family: only an `absolute` file
+    alone is read and decided by its IMAGE_DEF, as the next tests show."""
     image = IMAGE.read_bytes()
     for data, name in ((uf2((UF2_RP2350_ARM_S, image)), "RP2350_ARM_S"),
                        (uf2((UF2_RP2350_ARM_NS, image)), "RP2350_ARM_NS"),
                        (uf2((UF2_RP2040, image)), "RP2040"),
-                       (uf2((UF2_ABSOLUTE, image)), "RP2XXX_ABSOLUTE"),
                        (uf2((UF2_DATA, image)), "RP2XXX_DATA"),
                        (uf2((UF2_RP2350_ARM_S, image), (UF2_ABSOLUTE, image)),
                         "RP2350_ARM_S")):
@@ -376,6 +377,78 @@ def test_a_uf2_for_the_risc_v_half_loads_even_beside_an_arm_image_and_drives_d3(
                 (rp2350.XIP, image)], session.image.segments
             states = [state for _, state in watch(session, BOARD)]
         assert states[:3] == ["input", "low", "high"], states
+
+
+def with_image_def(image: bytes, *words: int) -> bytes:
+    """`image` with its trailing 20-byte IMAGE_DEF replaced by `words`."""
+    assert struct.unpack("<5I", image[-20:]) == IMAGE_DEF
+    return image[:-20] + struct.pack(f"<{len(words)}I", *words)
+
+
+ARM_IMAGE_DEF = (IMAGE_DEF[0], 0x10010142, *IMAGE_DEF[2:])
+
+
+def test_an_absolute_only_uf2_is_decided_by_its_image_def():
+    """The `absolute` family says nothing of which half an image is for, and
+    the boot ROM does not need it to: it boots by the IMAGE_DEF in the first
+    4 kB (section 5.9.5) and runs the image on the half that names (section
+    5.1.20). So an `absolute`-only UF2 of `blink.bin` loads and drives D3,
+    where it was refused as holding nothing for an RP2350; and the same file
+    with the IMAGE_DEF's CPU field set to Arm is refused as for the Arm half."""
+    image = IMAGE.read_bytes()
+    with api.load_firmware(BOARD, uf2((UF2_ABSOLUTE, image))) as session:
+        assert session.image.family == "RP2XXX_ABSOLUTE", session.image
+        states = [state for _, state in watch(session, BOARD)]
+    assert states[:3] == ["input", "low", "high"], states
+
+    arm = with_image_def(image, *ARM_IMAGE_DEF)
+    with pytest.raises(api.BoardRunError) as caught:
+        api.load_firmware(BOARD, uf2((UF2_ABSOLUTE, arm))).close()
+    assert caught.value.reason == "arm-image-def", str(caught.value)
+
+
+def test_an_image_with_no_image_def_is_refused_as_silicon_would_not_boot_it():
+    """`blink.bin` with its IMAGE_DEF's start marker zeroed: the boot ROM
+    finds no block in the first 4 kB and boots nothing (section 5.9.5), where
+    this board used to run it all the same. Refused as a raw `.bin` and as a
+    RISC-V UF2 alike, because the family is not what the ROM reads."""
+    image = with_image_def(IMAGE.read_bytes(), 0, *IMAGE_DEF[1:])
+    for name, loading in (
+            ("bin", lambda: api.load_firmware(BOARD, image, base=rp2350.XIP)),
+            ("uf2", lambda: api.load_firmware(BOARD, uf2((UF2_RP2350_RISCV, image))))):
+        with pytest.raises(api.BoardRunError) as caught:
+            loading().close()
+        assert caught.value.reason == "no-image-def", (name, str(caught.value))
+
+
+def test_an_image_whose_image_def_names_the_arm_half_is_refused_naming_oh_36():
+    """The same image with the IMAGE_DEF's CPU field 0 (ARM) for 1 (RISCV):
+    a real XIAO would run it on its Cortex-M33s (section 5.1.20), which are
+    not modelled. The refusal says so and names OH-36, the Arm half's ticket,
+    rather than letting RISC-V decode whatever Arm code would be there."""
+    image = with_image_def(IMAGE.read_bytes(), *ARM_IMAGE_DEF)
+    with pytest.raises(api.BoardRunError) as caught:
+        api.load_firmware(BOARD, image, base=rp2350.XIP).close()
+    assert caught.value.reason == "arm-image-def", str(caught.value)
+    assert "OH-36" in str(caught.value), str(caught.value)
+
+
+def test_check_image_walks_items_by_their_size_to_the_last():
+    """`rp2350.check_image` on its own: Table 504's minimum IMAGE_DEF is
+    accepted, and so is one with an item before IMAGE_TYPE whose size is the
+    16-bit form (bit 7 of its type set), which is walked over by that size.
+    A block whose LAST item miscounts the items before it is not well formed."""
+    def at_xip(*words: int) -> firmware.Image:
+        return firmware.Image(format="bin", segments=(
+            firmware.Segment(rp2350.XIP, b"\x13\x00\x00\x00" + struct.pack(
+                f"<{len(words)}I", *words)),))
+
+    assert rp2350.check_image(at_xip(*IMAGE_DEF)) is None
+    wide = (0xFFFFDED3, 0x000002C1, 0x12345678, 0x11010142, 0x000003FF,
+            0x00000000, 0xAB123579)
+    assert rp2350.check_image(at_xip(*wide)) is None
+    miscounted = (0xFFFFDED3, 0x11010142, 0x000002FF, 0x00000000, 0xAB123579)
+    assert rp2350.check_image(at_xip(*miscounted))[0] == "no-image-def"
 
 
 # --- the image: what the boot ROM would see, and what the core decodes ------

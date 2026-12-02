@@ -49,14 +49,24 @@ never copied in.
 
 ## How an image is entered, and why that is honest for a bare-metal blink
 
-The boot ROM is not modelled. It boots a flash image only if it finds an
-IMAGE_DEF block in the first 4 kB (section 5.9.5, PDF p.390), and for the
-minimum RISC-V IMAGE_DEF, which names no entry point, "the bootrom will
-enter the binary at its lowest address, which is the default behaviour on
-RISC-V" (section 5.9.5.2, Table 504, PDF p.391). `core/riscv32/machine.py`
+The boot ROM is not modelled, but its first question is asked. It boots a
+flash image only if it finds an IMAGE_DEF block in the first 4 kB (section
+5.9.5, PDF p.390), and it runs that image on whichever half the IMAGE_DEF
+names (section 5.1.20, architecture switching). `check_image` reads the
+IMAGE_DEF at load and `webui/api.py`'s `load_firmware` refuses what it
+refuses: `no-image-def` for an image with nothing at `XIP`, no well-formed
+IMAGE_DEF in its first 4 kB, or one that is not an EXE for RISCV on an
+RP2350; `arm-image-def` for one built for the Arm half, which is OH-36's.
+Before, an image of either kind loaded and ran into whatever its bytes
+decoded as.
+
+For the minimum RISC-V IMAGE_DEF, which names no entry point, "the bootrom
+will enter the binary at its lowest address, which is the default behaviour
+on RISC-V" (section 5.9.5.2, Table 504, PDF p.391). `core/riscv32/machine.py`
 enters a raw image at its lowest address too. So an image loaded at
 `XIP_BASE` -- as `test_xiao_rp2350_board.py`'s is, carrying that 20-byte block
 after its code -- starts here at the instruction the ROM would hand over to.
+An IMAGE_DEF that does name an entry point is not read for it.
 
 What is skipped is everything the ROM does first: its flash scan and XIP
 setup, and "Reset all PADS and IO registers, and remove isolation from QSPI
@@ -532,6 +542,104 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
         else:
             states[label] = "high" if out & mask else "low"
     return states
+
+
+#: A metadata block, as section 5.9 lays one out: a start marker, items, the
+#: LAST item, one link word, an end marker. Each item's first byte is its type;
+#: bit 7 of it set means bytes 1-2 are a 16-bit size in words, clear means
+#: byte 1 is. LAST's size is that of the items before it, not its own: it is
+#: one word, as Table 504's `0x000001FF` is.
+BLOCK_START = 0xFFFFDED3
+BLOCK_END = 0xAB123579
+ITEM_SIZE_FLAG = 0x80
+ITEM_IMAGE_TYPE = 0x42
+ITEM_LAST = 0xFF
+
+#: "the first 4 kB" the boot ROM searches for an IMAGE_DEF (section 5.9.5).
+IMAGE_DEF_WINDOW = 4096
+
+#: The IMAGE_TYPE item's flags, its upper 16 bits: the image type in bits
+#: 0-3, the CPU in bits 8-10, the chip in bits 12-14. Table 504's
+#: `0x11010142` reads EXE, RISCV, RP2350.
+IMAGE_TYPES = {0: "INVALID", 1: "EXE", 2: "DATA"}
+IMAGE_TYPE_EXE = 1
+CPU_ARM = 0
+CPU_RISCV = 1
+CHIP_RP2350 = 1
+
+
+def _image_type(window: bytes) -> int | None:
+    """The IMAGE_TYPE flags of the first well-formed block in `window` that
+    carries an IMAGE_TYPE item, or None if no block does."""
+
+    def word(at: int) -> int:
+        return int.from_bytes(window[at:at + 4], "little")
+
+    for start in range(0, len(window) - 3, 4):
+        if word(start) != BLOCK_START:
+            continue
+        at, flags = start + 4, None
+        while at + 4 <= len(window):
+            item = word(at)
+            kind = item & 0xFF
+            size = (item >> 8) & (0xFFFF if kind & ITEM_SIZE_FLAG else 0xFF)
+            if kind == ITEM_LAST:
+                if (size == (at - start - 4) // 4 and at + 12 <= len(window)
+                        and word(at + 8) == BLOCK_END and flags is not None):
+                    return flags
+                break
+            if size == 0:
+                break
+            if kind == ITEM_IMAGE_TYPE and flags is None:
+                flags = item >> 16
+            at += 4 * size
+    return None
+
+
+def check_image(image) -> tuple[str, str] | None:
+    """None if the boot ROM would boot `image` (a `webui.firmware.Image`) on
+    the Hazard3 half, else a refusal `(slug, message)` for
+    `webui/api.py`'s `load_firmware`.
+
+    The ROM boots a flash image only if it finds an IMAGE_DEF in the first
+    4 kB (section 5.9.5), and runs it on whichever half that IMAGE_DEF names
+    (section 5.1.20). This board is the RISC-V half, so it asks for an EXE
+    for RISCV on an RP2350, which the minimum one of Table 504 (section
+    5.9.5.2) is.
+    """
+    window = next((segment.data[XIP - segment.address:][:IMAGE_DEF_WINDOW]
+                   for segment in image.segments
+                   if segment.address <= XIP < segment.end), None)
+    if window is None:
+        return ("no-image-def",
+                f"nothing is at {XIP:#010x}, where the boot ROM looks for an "
+                "IMAGE_DEF (RP2350 Datasheet section 5.9.5)")
+    flags = _image_type(window)
+    if flags is None:
+        return ("no-image-def",
+                f"no IMAGE_DEF block in the first {IMAGE_DEF_WINDOW} bytes at "
+                f"{XIP:#010x}, so the boot ROM would not boot this image "
+                "(RP2350 Datasheet section 5.9.5)")
+    kind, cpu, chip = flags & 0xF, (flags >> 8) & 0x7, (flags >> 12) & 0x7
+    if kind != IMAGE_TYPE_EXE:
+        return ("no-image-def",
+                f"the IMAGE_DEF says image type {IMAGE_TYPES.get(kind, kind)}, "
+                "not EXE, so the boot ROM would not run it "
+                "(RP2350 Datasheet section 5.9.5)")
+    if cpu == CPU_ARM:
+        return ("arm-image-def",
+                "the IMAGE_DEF says this image is for the Arm half, which the "
+                "boot ROM would run on the Cortex-M33s (RP2350 Datasheet "
+                "section 5.1.20); this board models only the Hazard3 RISC-V "
+                "half, and the Arm half is OH-36")
+    if cpu != CPU_RISCV:
+        return ("no-image-def",
+                f"the IMAGE_DEF names CPU {cpu}, which is neither ARM (0) nor "
+                "RISCV (1)")
+    if chip != CHIP_RP2350:
+        return ("no-image-def",
+                f"the IMAGE_DEF names chip {chip}, not RP2350 (1)")
+    return None
 
 
 def install(cpu: Cpu) -> None:

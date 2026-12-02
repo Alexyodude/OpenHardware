@@ -241,6 +241,8 @@ BOARD_ERROR_STATUS = {
     "nothing-for-this-chip": 400,
     "outside-the-board-map": 400,
     "no-vector-table": 400,
+    "no-image-def": 400,
+    "arm-image-def": 400,
     "budget-refused": 400,
     "window-refused": 400,
     "window-outside-the-map": 400,

@@ -518,6 +518,10 @@ REASONS = {
     "core-not-built": "the chip's core is missing or not compiled",
     "chip-not-described": "no module gives this chip a memory map",
     "nothing-for-this-chip": "the artefact holds no image for this chip",
+    # The two refusals of a description's `check_image`, so far only the
+    # RP2350's: an image its boot ROM would not boot, and one for its Arm half.
+    "no-image-def": "the chip's boot ROM would not boot this image",
+    "arm-image-def": "the image is for the chip's Arm half, which is not modelled",
     "outside-the-board-map": "the image loads where this board has no memory",
     # The slug is older than the second machine and names the Armv6-M case;
     # what it now covers is "this board could not be entered", whatever
@@ -577,14 +581,26 @@ class Core(typing.Protocol):
 #: part refusing the program; the XIAO's default Arm build, `--family
 #: rp2350-arm-s --abs-block` (arduino-pico 33201a6, `boards.txt:36734`), holds
 #: two families and was refused as unreadable. Asking for `RP2350_RISCV`
-#: refuses all of those as `nothing-for-this-chip`, and also refuses the
-#: `absolute` and `data` families alone, which the bootrom accepts, because
-#: neither says which half its image is for. An `absolute` block BESIDE a
-#: RISC-V image is skipped, so the UF2 arduino-pico's RISC-V build writes
+#: refuses all of those as `nothing-for-this-chip`. An `absolute` block BESIDE
+#: a RISC-V image is skipped, so the UF2 arduino-pico's RISC-V build writes
 #: for the XIAO -- `--family rp2350-riscv --abs-block`, its `boards.txt:36741`
 #: at 33201a6 -- is read rather than refused as two families in one file.
-#: Whether its image then runs is `webui/boards/rp2350.py`'s question.
+#:
+#: **A file that is `absolute` alone is read**, by `UF2_FALLBACK_BY_CHIP`
+#: below, because its image carries the answer the family does not: the boot
+#: ROM boots it only by an IMAGE_DEF in its first 4 kB (RP2350 Datasheet
+#: section 5.9.5), and runs it on the half that IMAGE_DEF names (section
+#: 5.1.20). So whether it is for this half is `webui/boards/rp2350.py`'s
+#: `check_image`, which `load_firmware` asks of every image, and an Arm one
+#: is refused there as `arm-image-def`. The fallback is taken only for a file
+#: that holds that one family: an Arm image with an absolute block beside it
+#: -- arduino-pico's default Arm build -- is still `nothing-for-this-chip`,
+#: naming the Arm family, and so is a `data`-only file, which is not an image.
 UF2_FAMILY_BY_CHIP: dict[str, str] = {"RP2040": "RP2040", "RP2350": "RP2350_RISCV"}
+
+#: The family read instead when a file holds nothing of `UF2_FAMILY_BY_CHIP`'s,
+#: and only when it is the whole file. See the comment above.
+UF2_FALLBACK_BY_CHIP: dict[str, str] = {"RP2350": "RP2XXX_ABSOLUTE"}
 
 #: Where a vector table sits **used to be here**, as
 #: `VECTOR_TABLE_OFFSETS = {"RP2040": (0, 256)}`. It is not any more, and the
@@ -1979,6 +1995,22 @@ class BoardSession:
         }
 
 
+def _fallback_image(
+    runtime: Runtime, data: bytes, base: int | None
+) -> firmware.Image | None:
+    """The image of a file that is `UF2_FALLBACK_BY_CHIP`'s family alone, or
+    None. Read with no family asked for, so a file holding another family
+    beside it is refused by the parser as two families, and is None here."""
+    fallback = UF2_FALLBACK_BY_CHIP.get(runtime.chip)
+    if fallback is None:
+        return None
+    try:
+        image = firmware.load_image(data, base=base, family=None)
+    except firmware.FirmwareError:
+        return None
+    return image if image.family == fallback else None
+
+
 def load_firmware(
     board_name: str,
     data: bytes,
@@ -2028,11 +2060,21 @@ def load_firmware(
             data, base=base, family=UF2_FAMILY_BY_CHIP.get(runtime.chip)
         )
     except firmware.EmptyImage as error:
-        raise BoardRunError(
-            "nothing-for-this-chip",
-            f"{runtime.board}: this artefact holds nothing for a "
-            f"{runtime.chip}. {error}",
-        ) from error
+        image = _fallback_image(runtime, data, base)
+        if image is None:
+            raise BoardRunError(
+                "nothing-for-this-chip",
+                f"{runtime.board}: this artefact holds nothing for a "
+                f"{runtime.chip}. {error}",
+            ) from error
+
+    # Whether the chip would run what it was given, for a chip whose
+    # description can say: the RP2350's asks its IMAGE_DEF.
+    check_image = getattr(runtime.description, "check_image", None)
+    refusal = check_image(image) if check_image is not None else None
+    if refusal is not None:
+        slug, message = refusal
+        raise BoardRunError(slug, f"{runtime.board}: {message}")
 
     cpu = runtime.abi.Cpu()
     try:
