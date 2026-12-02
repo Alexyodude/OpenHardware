@@ -45,3 +45,5 @@ Done when: FPv4-SP single precision -- the data-processing group, VLDR/VSTR/VPUS
 **Note 2026-12-03:** Landing came back STOPPED at the test step: OH-281 had been taken on master (OH-251's) while this branch was out, so the MMIO partial-write follow-up is renumbered OH-285. tests/rules/test_tickets.py 36 passed after the rename; re-handed for landing.
 
 **Note 2026-12-03:** Landing came back STOPPED a second time: OH-280 had since been taken on master, so the exception-entry follow-up is renumbered OH-286.
+
+**Note 2026-12-03:** Landing came back STOPPED a third time, at the claim check: a ticket owns its own file, so a branch held by OH-271 cannot add the follow-up tickets' files, and master had taken OH-289-291 meanwhile. The two follow-ups are taken off this branch and filed on master as their own commits, as other sessions file theirs.
