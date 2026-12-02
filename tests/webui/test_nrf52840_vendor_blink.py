@@ -26,7 +26,7 @@
 import pytest
 
 from core.cortexm0 import abi
-from webui.boards import nrf52840
+from tests.webui.test_nrf52840_peripherals import chip
 
 # PS v1.7 section 5.3.7, POWER at 0x40000000 (the same base as CLOCK).
 INTENSET = 0x4000_0304
@@ -43,13 +43,6 @@ HFCLKSTARTED = 1 << 0
 # FICR words the errata checks read. Not in the PS; see the module.
 ERRATA_PART = 0x1000_0130
 ERRATA_REVISION = 0x1000_0134
-
-
-def chip() -> abi.Cpu:
-    """A bare core with the board installed and nothing loaded."""
-    cpu = abi.Cpu()
-    nrf52840.install(cpu)
-    return cpu
 
 
 # --- POWER, as TinyUSB reaches it with no cable -----------------------------
