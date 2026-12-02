@@ -201,6 +201,16 @@ jobs:
           cat "$DEMO"
 
       # -- step 7 ------------------------------------------------------------
+      # lxrad_nogui's lxGetUserDataDir is "/home/" + getlogin() + "/.picsimlab"
+      # (lib/lxutils.cc), not $HOME. A runner job has no login session, so
+      # getlogin() is empty and PICSimLab aborts creating /home//.picsimlab
+      # (run 46991338271). Setting $USER would not help: getlogin() does not
+      # read it. So the directory that path names is made, owned by the runner.
+      - name: Make the config directory PICSimLab will ask for
+        run: |
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /home/.picsimlab
+          ls -ld /home/.picsimlab
+
       # argv's board and processor reach the prefs only when picsimlab.ini
       # already exists (picsimlab1.cc, the Aargc 2..5 branch); otherwise the
       # default board runs. So the first launch exists to create the ini:
@@ -224,7 +234,7 @@ jobs:
             exit 1
           fi
           wait "$pid" || echo "first launch exited with status $?"
-          find "$HOME" -maxdepth 4 -name 'picsimlab*.ini' -print \
+          find /home/.picsimlab "$HOME" -maxdepth 4 -name 'picsimlab*.ini' -print \
             -exec cp {} "$LOGS/" \; | tee "$LOGS/ini-path.txt"
           test -s "$LOGS/ini-path.txt" || { echo "::error::no picsimlab.ini written"; exit 1; }
 
