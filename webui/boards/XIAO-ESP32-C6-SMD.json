@@ -22,7 +22,7 @@
         "name": "seeed-pcb",
         "repository": "https://wiki.seeedstudio.com/ -- each XIAO's own page, as a zip",
         "revision": "401ef70a8c1f",
-        "licence": "OSHW, per Seeed's XIAO series repository"
+        "licence": "none stated"
       },
       {
         "name": "zephyr",

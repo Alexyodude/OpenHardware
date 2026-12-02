@@ -1016,9 +1016,10 @@ def seeed_xiao_stm32c5(labels: tuple[str, ...],
     label's net to the STM32C5A3CG's pad (OH-231).
 
     Its own package, `seeed-xiao-stm32c5`, because its archive is a row of
-    `tools/board_sources.py` that states no licence, which the shared
-    `seeed-pcb` package's "OSHW" would misreport for it. Downloaded by hand
-    like the others: the row's `fetch.url` is the zip.
+    `tools/board_sources.py`, pinned by size and hash, where the shared
+    `seeed-pcb` package is a hand-downloaded directory. Both state no licence
+    (OH-234). Downloaded by hand like the others: the row's `fetch.url` is
+    the zip.
     """
     return Source(
         "seeed-xiao-stm32c5",
@@ -2079,7 +2080,9 @@ PACKAGES = {
             "seeed-pcb",
             "https://wiki.seeedstudio.com/ -- each XIAO's own page, as a zip",
             (),
-            "OSHW, per Seeed's XIAO series repository",
+            # No zip carries a LICENSE file; a CC BY-SA logo on some of their
+            # schematic sheets is seen and not taken as a grant (OH-234).
+            board_sources.NONE_STATED,
             cloned=False,
             firmware=False,
         ),

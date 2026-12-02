@@ -4892,12 +4892,31 @@ def test_the_xiao_stm32c5_labels_are_held_to_the_vendors_nets():
         assert [one.split("_")[0] for one in reached] == [pin], (label, nets, mcu[nets[0]])
 
 
+def test_every_seeed_pcb_zip_states_no_licence_and_says_so_in_its_board_files():
+    """No XIAO zip on Seeed's wiki carries a LICENSE file, so `seeed-pcb` is
+    "none stated", as the composer and the STM32C5 row already say. It used to
+    say "OSHW, per Seeed's XIAO series repository", but that repository is MIT
+    and holds only footprints. The CC BY-SA logo on some of the zips' schematic
+    sheets is seen and not taken as a grant (OH-234, option 1)."""
+    assert PACKAGES["seeed-pcb"].licence == board_sources.NONE_STATED
+    traced = {}
+    for path in sorted(pindefs.board_path("XIAO-ESP32-C5-DIP").parent.glob("*.json")):
+        packages = json.loads(path.read_text(encoding="utf-8")).get("pindefs", {}).get("packages", [])
+        traced.update({path.stem: one["licence"] for one in packages if one["name"] == "seeed-pcb"})
+    assert traced == dict.fromkeys(
+        ["XIAO-ESP32-C5-DIP", "XIAO-ESP32-C5-SMD", "XIAO-ESP32-C6-DIP", "XIAO-ESP32-C6-SMD",
+         "XIAO-MG24-DIP", "XIAO-MG24-SMD", "XIAO-nRF54LM20A-DIP", "XIAO-nRF54LM20A-SMD",
+         "XIAO-nRF54l15-DIP", "XIAO-nRF54l15-SMD"],
+        "none stated",
+    )
+
+
 def test_the_xiao_stm32c5_package_states_no_licence_and_says_so_in_the_board_file():
     """The board file's `licence` is the registry row's, which is "none
-    stated", and not the shared `seeed-pcb` package's "OSHW": whether the
-    CC BY-SA logo on the archive's schematics is a grant is the owner's
-    question (OH-234), and a name the vendor did not write is not recorded as
-    theirs."""
+    stated". It has its own package because it is its own registry row, with
+    its own pinned zip; whether the CC BY-SA logo on the archive's schematics
+    is a grant was the owner's question, answered "no" for now (OH-234), and a
+    name the vendor did not write is not recorded as theirs."""
     assert board_sources.source("seeed-xiao-stm32c5").licence.name == board_sources.NONE_STATED
     assert PACKAGES["seeed-xiao-stm32c5"].licence == board_sources.NONE_STATED
     document = json.loads(pindefs.board_path("XIAO-STM32C5-SMD").read_text(encoding="utf-8"))
