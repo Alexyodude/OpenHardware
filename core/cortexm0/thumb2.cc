@@ -576,7 +576,7 @@ constexpr unsigned kSysmPrimask = 16;
 StepResult move_from_special(Cpu& cpu, uint16_t hw2) {
     const unsigned rd = bits(hw2, 11, 8);
     const unsigned sysm = bits(hw2, 7, 0);
-    if (rd == kSp || rd == kPc) {
+    if (bad_reg(rd)) {
         return StepResult::Unimplemented;   // UNPREDICTABLE
     }
     uint32_t value = 0;
@@ -601,7 +601,7 @@ StepResult move_to_special(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
     const unsigned rn = bits(hw1, 3, 0);
     const unsigned mask = bits(hw2, 11, 10);
     const unsigned sysm = bits(hw2, 7, 0);
-    if (rn == kSp || rn == kPc || mask == 0 || (mask != 2 && (sysm > 3))) {
+    if (bad_reg(rn) || mask == 0 || (mask != 2 && (sysm > 3))) {
         return StepResult::Unimplemented;   // UNPREDICTABLE
     }
     const uint32_t value = cpu.reg(rn);
@@ -790,7 +790,7 @@ StepResult table_branch(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address,
                         bool in_it, bool last_in_it) {
     const unsigned rn = bits(hw1, 3, 0);
     const unsigned rm = bits(hw2, 3, 0);
-    if (rn == kSp || rm == kSp || rm == kPc || (in_it && !last_in_it)) {
+    if (rn == kSp || bad_reg(rm) || (in_it && !last_in_it)) {
         return StepResult::Unimplemented;   // UNPREDICTABLE
     }
     const uint32_t base = rn == kPc ? address + 4 : cpu.reg(rn);
@@ -836,7 +836,7 @@ StepResult exclusive(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
     } else if (load && rd != 0xF) {
         return StepResult::Unimplemented;
     }
-    if (rn == kPc || rt == kSp || rt == kPc) {
+    if (rn == kPc || bad_reg(rt)) {
         return StepResult::Unimplemented;   // UNPREDICTABLE
     }
     const uint32_t at = cpu.reg(rn) + offset;
@@ -862,7 +862,7 @@ StepResult exclusive(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
         cpu.mark_exclusive(at, size);
         return StepResult::Ok;
     }
-    if (rd == kSp || rd == kPc || rd == rn || rd == rt) {
+    if (bad_reg(rd) || rd == rn || rd == rt) {
         return StepResult::Unimplemented;   // UNPREDICTABLE
     }
     const Cpu::Exclusive monitor = cpu.exclusive();
