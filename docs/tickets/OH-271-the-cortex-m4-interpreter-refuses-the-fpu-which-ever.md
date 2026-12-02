@@ -2,7 +2,7 @@
 id: OH-271
 title: The Cortex-M4 interpreter refuses the FPU, which every Seeed Arduino nRF52840
   sketch is built for
-status: open
+status: in-progress
 priority: P2
 created: '2026-11-05'
 ---
