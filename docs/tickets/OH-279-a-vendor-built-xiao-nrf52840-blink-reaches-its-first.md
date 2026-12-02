@@ -1,7 +1,7 @@
 ---
 id: OH-279
 title: A vendor-built XIAO nRF52840 Blink reaches its first LED toggle
-status: open
+status: in-progress
 priority: P2
 owner: oh-279
 created: '2026-12-03'
