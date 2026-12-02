@@ -1,0 +1,246 @@
+# OpenHardware - tests for joining a vendor's PCB repositories to BSP variants.
+#
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 the OpenHardware authors. See LICENSE.
+
+import hashlib
+import pathlib
+
+import pytest
+
+from tools import board_manifest, discover_boards
+from tools.discover_boards import (
+    DiscoveryError,
+    Listing,
+    Repository,
+    Tree,
+    join,
+    load,
+    read_boards,
+    report,
+    serialise,
+    words,
+)
+
+ROW = discover_boards.vendor("adafruit")
+GH = "https://github.com/adafruit/"
+
+
+def _repo(name, fork=False, detected=None):
+    return Repository(name, GH + name, fork, False, detected)
+
+
+#: Two packages, because read_boards reads every flat package the manifest
+#: knows and refuses if one is missing.
+ESP32 = """\
+adafruit_feather_esp32c6.name=Adafruit Feather ESP32-C6
+adafruit_feather_esp32c6.build.variant=adafruit_feather_esp32c6
+adafruit_feather_esp32c6.build.mcu=esp32c6
+adafruit_metro_esp32s3.name=Adafruit Metro ESP32-S3
+adafruit_metro_esp32s3.build.variant=adafruit_metro_esp32s3
+adafruit_metro_esp32s3.build.mcu=esp32s3
+adafruit_matrixportal_esp32s3.name=Adafruit MatrixPortal ESP32-S3
+adafruit_matrixportal_esp32s3.build.variant=adafruit_matrixportal_esp32s3
+adafruit_matrixportal_esp32s3.build.mcu=esp32s3
+esp32c6.name=ESP32C6 Dev Module
+esp32c6.build.variant=esp32c6
+esp32c6.build.mcu=esp32c6
+"""
+PICO = """\
+adafruit_kb2040.name=Adafruit KB2040
+adafruit_kb2040.build.variant=adafruit_kb2040
+adafruit_kb2040.build.chip=rp2040
+adafruit_kb2040b.name=Adafruit KB2040
+adafruit_kb2040b.build.variant=adafruit_kb2040_b
+adafruit_kb2040b.build.chip=rp2040
+adafruit_bare.name=Adafruit
+adafruit_bare.build.variant=adafruit_bare
+adafruit_bare.build.chip=rp2040
+"""
+
+
+def _bsp(tmp_path: pathlib.Path) -> pathlib.Path:
+    bsp = tmp_path / "bsp"
+    for package, text in zip(board_manifest.FLAT_PACKAGES, (ESP32, PICO)):
+        (bsp / package).mkdir(parents=True)
+        (bsp / package / "boards.txt").write_text(text, encoding="utf-8")
+    return bsp
+
+
+LISTING = Listing(
+    (
+        _repo("Adafruit-ESP32-C6-Feather-PCB", detected="NOASSERTION"),
+        _repo("Adafruit-Metro-ESP32-S3-PCB"),
+        # A fork is somebody else's copy, so it reads as nothing here.
+        _repo("Adafruit-MatrixPortal-ESP32-S3-PCB", fork=True),
+        # Not a PCB repository: its name holds no CAD word.
+        _repo("Adafruit_CircuitPython_KB2040"),
+        _repo("Adafruit-Ghost-Board-PCB"),
+    ),
+    {
+        "Adafruit-ESP32-C6-Feather-PCB": Tree("a" * 40, (
+            "license.txt", "README.md",
+            "Adafruit ESP32-C6 Feather.brd", "Adafruit ESP32-C6 Feather.sch",
+        )),
+        "Adafruit-Metro-ESP32-S3-PCB": Tree("b" * 40, (
+            "Rev B/Adafruit Metro ESP32-S3.brd", "docs/LICENSE.md",
+        )),
+    },
+)
+
+
+def _result(tmp_path, listing=LISTING):
+    return join(ROW, listing, read_boards(ROW, _bsp(tmp_path)))
+
+
+def _pinned(tmp_path, listing=LISTING):
+    """Write `listing` under a scratch root; the vendor row pinning it."""
+    data = serialise(listing)
+    path = discover_boards.listing_path(ROW, tmp_path)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(data)
+    return ROW._replace(sha256=hashlib.sha256(data).hexdigest())
+
+
+def test_words_ignore_order_case_and_punctuation_and_nothing_else():
+    assert words("Adafruit-ESP32-C6-Feather-PCB", ("adafruit", "pcb")) == \
+        words("Adafruit Feather ESP32-C6", ("adafruit",))
+    # A digit run is a word, so a C3 is never a C6.
+    assert words("Feather ESP32-C3") != words("Feather ESP32-C6")
+    assert words("Feather ESP32-C6 Rev B") != words("Feather ESP32-C6")
+
+
+def test_a_join_names_the_repository_and_the_boards_txt_line_it_matched(tmp_path):
+    result = _result(tmp_path)
+    joined = {each.repositories[0].name: each for each in result.joined}
+    feather = joined["Adafruit-ESP32-C6-Feather-PCB"]
+    assert not feather.ambiguous
+    assert [b.board for b in feather.boards] == ["adafruit_feather_esp32c6"]
+    text = "\n".join(discover_boards.describe(ROW, feather, LISTING, ["ESP32-C6"]))
+    assert "repository name 'Adafruit-ESP32-C6-Feather-PCB'" in text
+    assert "arduino-esp32/boards.txt adafruit_feather_esp32c6.name='Adafruit Feather ESP32-C6'" in text
+    assert "variant: arduino-esp32/variants/adafruit_feather_esp32c6" in text
+    assert "'Adafruit ESP32-C6 Feather.brd'" in text
+    assert "'Adafruit ESP32-C6 Feather.sch'" in text
+    assert "licence file: license.txt" in text
+    assert "GitHub detects NOASSERTION" in text
+    assert "firmware runs on it" in text
+
+
+def test_a_name_the_listing_does_not_hold_is_never_joined(tmp_path):
+    # The DONE WHEN test: every joined repository is one the listing holds,
+    # and a board whose words no listed PCB repository reads is listed as a
+    # variant with no CAD, not joined to anything.
+    result = _result(tmp_path)
+    held = set(LISTING.repositories)
+    for each in result.joined:
+        assert set(each.repositories) <= held
+    variant_only = {b.board for b in result.variant_only}
+    # No repository at all; and one that is not a PCB repository.
+    assert "adafruit_kb2040" in variant_only and "adafruit_kb2040b" in variant_only
+    # A fork of the board's PCB is not the vendor's own.
+    assert "adafruit_matrixportal_esp32s3" in variant_only
+    # Not the vendor's: its name does not start with the vendor's prefix.
+    assert "esp32c6" not in {b.board for b in read_boards(ROW, tmp_path / "bsp")}
+    joined = {b.board for each in result.joined for b in each.boards}
+    assert joined == {"adafruit_feather_esp32c6", "adafruit_metro_esp32s3"}
+    # And removing the repository from the listing removes the join.
+    without = Listing(
+        tuple(r for r in LISTING.repositories if r.name != "Adafruit-Metro-ESP32-S3-PCB"),
+        LISTING.trees,
+    )
+    result = join(ROW, without, read_boards(ROW, tmp_path / "bsp"))
+    assert "adafruit_metro_esp32s3" in {b.board for b in result.variant_only}
+    assert "adafruit_metro_esp32s3" not in {
+        b.board for each in result.joined for b in each.boards
+    }
+
+
+def test_cad_with_no_variant_is_listed(tmp_path):
+    result = _result(tmp_path)
+    assert [r.name for r in result.cad_only] == ["Adafruit-Ghost-Board-PCB"]
+
+
+def test_an_empty_name_never_joins(tmp_path):
+    listing = Listing(LISTING.repositories + (_repo("Adafruit-PCB"),), LISTING.trees)
+    result = _result(tmp_path, listing)
+    assert "adafruit_bare" in {b.board for b in result.variant_only}
+    assert all(each.key for each in result.joined)
+    assert "Adafruit-PCB" not in {r.name for r in result.cad_only}
+
+
+def test_two_variants_reading_one_name_are_ambiguous_and_neither_is_chosen(tmp_path):
+    listing = Listing(LISTING.repositories + (_repo("Adafruit-KB2040-PCB"),), LISTING.trees)
+    result = _result(tmp_path, listing)
+    (kb2040,) = [each for each in result.joined if each.key == ("2040", "kb")]
+    assert kb2040.ambiguous
+    lines = report(ROW, listing, result, [])
+    joined = lines[lines.index(next(l for l in lines if l.startswith("joined"))):
+                   lines.index(next(l for l in lines if l.startswith("ambiguous")))]
+    assert not any("KB2040" in line for line in joined)
+    (line,) = [l for l in lines if l.startswith("  '2040 kb'")]
+    assert "adafruit_kb2040 (adafruit_kb2040)" in line and "adafruit_kb2040b (adafruit_kb2040_b)" in line
+
+
+def test_two_repositories_reading_one_name_are_ambiguous(tmp_path):
+    listing = Listing(
+        LISTING.repositories + (_repo("Adafruit-Feather-ESP32-C6-PCBs"),), LISTING.trees
+    )
+    result = _result(tmp_path, listing)
+    (feather,) = [each for each in result.joined if "feather" in each.key]
+    assert feather.ambiguous and len(feather.repositories) == 2
+    lines = report(ROW, listing, result, [])
+    assert not any(l.startswith("  Adafruit Feather ESP32-C6 <-") for l in lines)
+
+
+def test_a_chip_not_firmware_verified_reaches_three_layers(tmp_path):
+    result = _result(tmp_path)
+    (metro,) = [each for each in result.joined if "metro" in each.key]
+    text = "\n".join(discover_boards.describe(ROW, metro, LISTING, ["ESP32-C6", "RP2040"]))
+    assert "chip: esp32s3" in text
+    assert "not in catalogue.FIRMWARE_VERIFIED: reaches three layers" in text
+
+
+def test_the_licence_is_the_repository_s_own_and_never_inherited(tmp_path):
+    result = _result(tmp_path)
+    (metro,) = [each for each in result.joined if "metro" in each.key]
+    text = "\n".join(discover_boards.describe(ROW, metro, LISTING, []))
+    # docs/LICENSE.md is not at the root; the sibling's license.txt is not its.
+    assert "licence file: none in this repository tree" in text
+    assert "GitHub detects no licence" in text
+    assert "not inherited from the organisation" in text
+
+
+def test_a_pinned_listing_replays_with_no_network(tmp_path, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("replay touched the network")
+    for name in ("_get", "list_repositories", "read_tree"):
+        monkeypatch.setattr(discover_boards, name, refuse)
+    monkeypatch.setattr(discover_boards.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(discover_boards.subprocess, "run", refuse)
+    row = _pinned(tmp_path)
+    replayed = load(row, tmp_path)
+    assert serialise(replayed) == serialise(LISTING)
+    assert {r.name for r in replayed.repositories} == {r.name for r in LISTING.repositories}
+
+
+def test_a_listing_that_is_not_the_pinned_one_is_refused(tmp_path):
+    row = _pinned(tmp_path)
+    path = discover_boards.listing_path(row, tmp_path)
+    path.write_bytes(path.read_bytes().replace(b"Ghost", b"Ghast"))
+    with pytest.raises(DiscoveryError, match="re-pinned"):
+        load(row, tmp_path)
+    with pytest.raises(DiscoveryError, match="re-pinned"):
+        load(ROW._replace(sha256=""), tmp_path)
+
+
+def test_a_missing_listing_or_bsp_says_how_to_fetch_it(tmp_path):
+    with pytest.raises(DiscoveryError, match="--fetch"):
+        load(ROW, tmp_path)
+    with pytest.raises(DiscoveryError, match="import_pindefs.py --fetch"):
+        read_boards(ROW, tmp_path / "nothing")
+
+
+def test_every_vendor_pins_its_listing():
+    for row in discover_boards.VENDORS:
+        assert len(row.sha256) == 64 and row.listed, row.name
