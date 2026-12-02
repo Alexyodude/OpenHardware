@@ -2318,6 +2318,12 @@ class Part:
     #: changed -- or was renumbered by a half turn in the cache -- is refused
     #: and not believed. Required whenever `footprint` is set.
     footprint_pin: tuple[int, str] | None = None
+    #: The `kicad-packages3D` commit the STEP is fetched at; `None` is
+    #: `master`, as `KICAD_3D` spells it.
+    revision: str | None = None
+    #: `(bytes, sha256)` the STEP must be, checked on every read
+    #: (`convert_part`) as `footprint_pin` is.
+    step_pin: tuple[int, str] | None = None
 
     @property
     def slug(self) -> str:
@@ -2326,7 +2332,9 @@ class Part:
 
     @property
     def url(self) -> str:
-        return f"{KICAD_3D}/{self.library}.3dshapes/{self.name}.step"
+        library = (KICAD_3D if self.revision is None
+                   else KICAD_3D.removesuffix("master") + self.revision)
+        return f"{library}/{self.library}.3dshapes/{self.name}.step"
 
     @property
     def footprint_url(self) -> str:
@@ -2531,13 +2539,18 @@ PARTS: tuple[Part, ...] = (
     #: Table 3-1's, MSOP column (DS25095A p.11): 1 SDA, 2 SCL, 3 Alert, 4 GND,
     #: 5 A2, 6 A1, 7 A0, 8 VDD. The package has no exposed pad -- pin 9, EP,
     #: is the DFN's. The footprint is held to its size and sha256 on every
-    #: read, as it decides which name lands on which foot.
+    #: read, as it decides which name lands on which foot. The STEP is pinned
+    #: the same way: the commit that last touched it (GitLab's commits API
+    #: with `path=` that file, read 2026-12-03), where it was byte-identical
+    #: to `master`'s that day.
     Part("Package_SO", "MSOP-8_3x3mm_P0.65mm", label="MCP9808 temperature sensor",
          lens=None,
          terminals=("SDA", "SCL", "Alert", "GND", "A2", "A1", "A0", "VDD"),
          electrical=MCP9808_ELECTRICAL,
          footprint="Package_SO.pretty/MSOP-8_3x3mm_P0.65mm.kicad_mod",
-         footprint_pin=(4572, "c85207be7edf4b5e1a128249fb05f91b67d622f536fc832d7a9f2a7f1e9a1223")),
+         footprint_pin=(4572, "c85207be7edf4b5e1a128249fb05f91b67d622f536fc832d7a9f2a7f1e9a1223"),
+         revision="6a893991ceb58ce235c7aa67308c4364cec0ac7b",
+         step_pin=(125469, "847c4c5023fe1603fbd36900a5dcc4bd3901ba473f71d42c9a469f0236eaadf3")),
 )
 
 
@@ -2701,6 +2714,21 @@ def pad_tips(mesh: Mesh, pads: dict[str, tuple[float, float]]) -> list[list[floa
     return tips
 
 
+def pinned_bytes(path: pathlib.Path, pin: tuple[int, str], name: str,
+                 url: str) -> bytes:
+    """What `path` holds, if it is the file `pin` (bytes, sha256) measured."""
+    data = path.read_bytes()
+    size, sha256 = pin
+    digest = hashlib.sha256(data).hexdigest()
+    if len(data) != size or digest != sha256:
+        raise SystemExit(
+            f"{path} is {len(data):,} bytes, sha256 {digest}; {name} pins "
+            f"{size:,} bytes, sha256 {sha256} ({url}). The file "
+            f"changed or the download is bad: delete it to re-fetch, and "
+            f"re-measure the pin if the file at that address moved on.")
+    return data
+
+
 def part_pads(part: Part, frame: Frame) -> dict[str, tuple[float, float]]:
     """A part's footprint pads in the mesh's x and z, keyed by pad number.
 
@@ -2726,18 +2754,15 @@ def part_pads(part: Part, frame: Frame) -> dict[str, tuple[float, float]]:
         print(f"  fetch  {part.footprint_url}")
         with urllib.request.urlopen(part.footprint_url) as response:  # noqa: S310 - https
             path.write_bytes(response.read())
-    data = path.read_bytes()
-    size, sha256 = part.footprint_pin
-    digest = hashlib.sha256(data).hexdigest()
-    if len(data) != size or digest != sha256:
-        raise SystemExit(
-            f"{path} is {len(data):,} bytes, sha256 {digest}; {part.name} pins "
-            f"{size:,} bytes, sha256 {sha256} ({part.footprint_url}). The file "
-            f"changed or the download is bad: delete it to re-fetch, and "
-            f"re-measure the pin if the library moved.")
+    data = pinned_bytes(path, part.footprint_pin, part.name, part.footprint_url)
     try:
+        # Parsed once, from the bytes the pin passed: `kicad.read_footprint`
+        # would read the file a second time.
         tree = kicad.parse_sexp(data.decode("utf-8"))
-        pads = kicad.read_footprint(path).pads
+        if kicad.head(tree) != "footprint":
+            raise kicad.KicadError(
+                f"{path}: not a footprint (root is {kicad.head(tree)!r})")
+        pads = kicad._pads_of(tree)
     except (kicad.KicadError, UnicodeDecodeError) as exc:
         raise SystemExit(f"{part.name}: {path} does not read as a footprint "
                          f"({exc}); delete it to re-fetch") from exc
@@ -2776,6 +2801,8 @@ def convert_part(part: Part, deflection: float, check: bool) -> int:
         print(f"  fetch  {part.url}")
         with urllib.request.urlopen(part.url) as response:  # noqa: S310 - https
             step.write_bytes(response.read())
+    if part.step_pin is not None:
+        pinned_bytes(step, part.step_pin, part.name, part.url)
     print(f"  parse  {step.name}  {step.stat().st_size:,} bytes")
 
     shape, styles, _document = read(step)
@@ -2858,10 +2885,11 @@ def convert_part(part: Part, deflection: float, check: bool) -> int:
 #: **The FALLBACK list, and `tools/compose_board_3d.py` owns the real one.**
 #: That module holds a `Composition` per composed board -- its layout file, its
 #: headers, its colour and the boards it serves -- and passing that list in is
-#: what keeps one answer to "which boards are composed". This copy exists only
-#: for `import_3d_model.py --all`, which writes the index without the composer
-#: having run, and `test_the_two_lists_of_composed_boards_agree` is what stops
-#: the two drifting apart.
+#: what keeps one answer to "which boards are composed". This copy is for the
+#: importer's own runs, which write the index without the composer having run,
+#: and for `write_index` to find which boards the composer's list leaves out
+#: (OH-260). `test_the_two_lists_of_composed_boards_agree` is what stops the
+#: two drifting apart.
 #: **Only the boards that are not manifest rows are written out** (OH-186).
 #: A row in `tools/board_manifest.py` is composed by construction, so its
 #: entry is derived from the row below rather than kept by hand: the KB2040's
@@ -2907,12 +2935,37 @@ def write_index(composed: tuple[tuple[str, str, str], ...] | None = None
     about chips, and teaching `board3d.js` a board-to-chip table would be a
     second copy of `webui/boards/catalogue.py` living in JavaScript.
 
-    Written for every model in the table whether or not its `.glb` is present,
-    so that a checkout which has not run the importer gets an index naming what
+    Written for every model in the table whether or not its `.glb` is present
+    (but for a board the composer skipped, below), so that a checkout which has not run the importer gets an index naming what
     is missing rather than an index that quietly says nothing exists.
+
+    **A board the composer skipped stays out of an importer's run** (OH-260).
+    The composer leaves it out of the list it passes (OH-199) while the `.glb`
+    an earlier run made is still on the disk, so the boards of `COMPOSED` that
+    list lacks are written down as `skipped`, and a run that passes no list,
+    which composes nothing, keeps them out. They are written down rather than
+    read off the boards an old index holds, so that a board new to `COMPOSED`
+    is not taken for a skipped one. A composer's list that names a board again
+    brings it back.
     """
+    index = OUT / "index.json"
+    skipped: list[str] = []
+    if composed is not None:
+        named = {board for board, _chip, _slug in composed}
+        skipped = [board for board, _chip, _slug in COMPOSED if board not in named]
+    elif index.is_file():
+        try:
+            skipped = list(json.loads(
+                index.read_text(encoding="utf-8")).get("skipped", []))
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise SystemExit(
+                f"{index} does not read as a model index ({exc}), so which "
+                f"boards the composer skipped is unknown: delete it and run "
+                f"the composer again") from exc
     boards: dict[str, dict[str, object]] = {}
     for board, chip, slug in (composed if composed is not None else COMPOSED):
+        if composed is None and board in skipped:
+            continue
         mesh = OUT / f"{slug}.glb"
         extras = read_extras(mesh) if mesh.is_file() else {}
         boards[board] = {
@@ -2965,7 +3018,6 @@ def write_index(composed: tuple[tuple[str, str, str], ...] | None = None
             "source": part.url,
         })
 
-    index = OUT / "index.json"
     index.parent.mkdir(parents=True, exist_ok=True)
     index.write_text(json.dumps({
         "units": "mm",
@@ -2980,6 +3032,7 @@ def write_index(composed: tuple[tuple[str, str, str], ...] | None = None
             "vendor model and is drawn as an extruded footprint instead."
         ),
         "boards": boards,
+        "skipped": skipped,
     }, indent=2) + "\n", encoding="utf-8")
     return index
 

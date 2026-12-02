@@ -27,6 +27,7 @@
 
 import dataclasses
 import hashlib
+import io
 import json
 import math
 import pathlib
@@ -470,6 +471,61 @@ def test_the_index_carries_each_composed_boards_unnamed_colours(
     entry = json.loads(index.read_text(encoding="utf-8"))["boards"]["Probe Board"]
     assert entry.get("default_finish") == unnamed, (
         f"the index entry is {entry}, without the board's unnamed colours")
+
+
+def test_an_importer_run_does_not_bring_back_a_board_the_composer_left_out(
+        tmp_path, monkeypatch):
+    """**A skipped board's old `.glb` is still on the disk** (OH-260). The
+    composer leaves the board out of the index (OH-199), and an importer run,
+    which composes nothing, indexed `COMPOSED` by file presence and named the
+    old mesh again. With no index yet there is nothing to leave out, and every
+    composed board is listed, with `file: None` where no mesh is. A composer's
+    list that names the board brings it back. A board new to `COMPOSED` was
+    never skipped, and is listed."""
+    from tools import import_3d_model
+    from tools.import_3d_model import Mesh, write_glb, write_index
+
+    monkeypatch.setattr(import_3d_model, "OUT", tmp_path)
+    rows = (("Kept", "chip", "Kept"), ("Skipped", "chip", "Skipped"),
+            ("Unbuilt", "chip", "Unbuilt"))
+    monkeypatch.setattr(import_3d_model, "COMPOSED", rows)
+    triangle = ([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0] * 3, [0, 1, 2])
+    for stem in ("Kept", "Skipped"):
+        write_glb(Mesh({"#123456": triangle}), tmp_path / f"{stem}.glb",
+                  stem, "test", (1.0, 1.0, 1.0), extras={"composed": True})
+
+    def served(index):
+        boards = json.loads(index.read_text(encoding="utf-8"))["boards"]
+        return {name: boards[name]["file"] for name, _chip, _stem in rows
+                if name in boards}
+
+    assert served(write_index()) == {
+        "Kept": "/models/Kept.glb", "Skipped": "/models/Skipped.glb",
+        "Unbuilt": None}
+
+    # The composer skips one board: its list does not carry it.
+    write_index((rows[0], rows[2]))
+    assert served(write_index()) == {"Kept": "/models/Kept.glb", "Unbuilt": None}
+    # And it stays out over a second importer run.
+    assert "Skipped" not in served(write_index())
+
+    write_index(rows)
+    assert served(write_index())["Skipped"] == "/models/Skipped.glb"
+
+    # An index written before the table grew says nothing of the new board.
+    monkeypatch.setattr(import_3d_model, "COMPOSED", rows[:1])
+    write_index(rows[:1])
+    monkeypatch.setattr(import_3d_model, "COMPOSED", rows)
+    assert served(write_index())["Skipped"] == "/models/Skipped.glb"
+
+    # What was skipped cannot be read from a truncated index, and listing
+    # everything would name the old mesh: refused, by path.
+    (tmp_path / "index.json").write_text('{"boards": {', encoding="utf-8")
+    with pytest.raises(SystemExit) as refused:
+        write_index()
+    assert str(tmp_path / "index.json") in str(refused.value)
+    assert "delete it" in str(refused.value)
 
 
 def test_a_part_with_no_forward_direction_writes_none():
@@ -2034,8 +2090,13 @@ def test_the_mcp9808_row_names_its_leads_from_table_3_1_and_cites_its_numbers():
     assert part.terminals == MCP9808_PINS, part.terminals
     assert part.lens is None, "a sensor shows nothing"
     assert part.footprint == "Package_SO.pretty/MSOP-8_3x3mm_P0.65mm.kicad_mod"
-    assert part.url == (f"{KICAD_3D}/Package_SO.3dshapes/"
-                        "MSOP-8_3x3mm_P0.65mm.step"), part.url
+    # The STEP is pinned as the footprint is (OH-260): to a commit of the same
+    # GitLab library, and to the file's own size and digest.
+    assert re.fullmatch(r"[0-9a-f]{40}", part.revision), part.revision
+    assert part.url == (f"{KICAD_3D.removesuffix('master')}{part.revision}/"
+                        "Package_SO.3dshapes/MSOP-8_3x3mm_P0.65mm.step"), part.url
+    step_size, step_digest = part.step_pin
+    assert step_size > 0 and re.fullmatch(r"[0-9a-f]{64}", step_digest), part.step_pin
     assert KICAD_FOOTPRINTS.startswith(
         "https://gitlab.com/kicad/libraries/kicad-footprints/"), KICAD_FOOTPRINTS
     assert part.footprint_url == (
@@ -2286,6 +2347,48 @@ def test_part_pads_maps_each_pad_through_the_flip_and_the_frame(tmp_path, monkey
     for number, (x, y) in MSOP8_PADS.items():
         assert at_origin[number] == pytest.approx((x, y)), (number, at_origin[number])
         assert moved[number] == pytest.approx((x - 0.5, y + 0.25)), (number, moved[number])
+
+
+def test_part_pads_parses_the_pinned_footprint_once(tmp_path, monkeypatch):
+    """One parse, of the bytes the pin passed (OH-260): a second read of the
+    file is a second parse of something the pin did not check."""
+    part = _pinned(tmp_path, monkeypatch, _footprint_text(MSOP8_PADS))
+    parsed = []
+    parse = import_3d_model.kicad.parse_sexp
+    monkeypatch.setattr(import_3d_model.kicad, "parse_sexp",
+                        lambda text: parsed.append(len(text)) or parse(text))
+    assert import_3d_model.part_pads(part, _frame())
+    assert len(parsed) == 1, parsed
+
+
+def test_convert_part_refuses_a_step_that_is_not_the_pinned_file(
+        tmp_path, monkeypatch):
+    """The STEP is held to its size and sha256 on every read, fetched or
+    cached (OH-260), before OpenCASCADE is asked to read it -- so this runs
+    without OCP. The fetch is answered here: nothing downloads."""
+    monkeypatch.setattr(import_3d_model, "CACHE", tmp_path)
+    part = _mcp9808()
+    step = tmp_path / f"part-{part.slug}.step"
+    asked = []
+
+    def answer(url):
+        asked.append(url)
+        return io.BytesIO(b"not the STEP")
+
+    monkeypatch.setattr(import_3d_model.urllib.request, "urlopen", answer)
+
+    def not_read(path):
+        raise AssertionError(f"{path} was read before it was checked")
+
+    monkeypatch.setattr(import_3d_model, "read", not_read)
+    for _fetched_then_cached in range(2):
+        with pytest.raises(SystemExit) as refused:
+            import_3d_model.convert_part(part, 0.05, check=True)
+        said = str(refused.value)
+        assert str(step) in said and "delete it" in said, said
+        assert hashlib.sha256(b"not the STEP").hexdigest() in said, said
+        assert part.step_pin[1] in said, said
+    assert asked == [part.url], asked
 
 
 def test_part_pads_refuses_pads_that_are_not_one_to_the_terminal_count(
