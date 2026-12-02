@@ -7,7 +7,6 @@ priority: P2
 owner: oh-245-worker
 created: '2026-10-16'
 touches:
-- tools/site_licences.py
 - tests/rules/test_site_licences.py
 ---
 
@@ -35,3 +34,5 @@ Found while closing OH-242. The 3D models are gitignored and built per machine, 
 **Note 2026-12-03:** Landing came back without pushing: three attempts each lost a non-fast-forward race, because origin/master moved (other sessions' docs/tickets commits only) during the ~2 minute test run between rebase and push. Every attempt rebased cleanly, failed only the six test_compose_board_3d tests an unfetched third_party/ fails (OH-250, OH-277), and passed the claim check. Handed to a new landing agent that re-fetches just before pushing and, when what arrived touches only docs/tickets/, rebases and pushes without rerunning the suite.
 
 **Note 2026-12-03:** Blocked, not done: the tools/site_licences.py half landed (a parts-only build ships KiCad's parts with a true notice). Milestones 3-5 wait on OH-244 (.github/workflows/pages.yml, tools/build_site.py, tests/webui/test_site_browser.py) and OH-172 (webui/static/board3d-panel.js); the workflow step must pin cadquery-ocp==7.9.3.1.1, not 8.x.
+
+**Note 2026-12-03:** lends tools/site_licences.py to OH-248, for two BOARD_MODELS rows (Adafruit-HUZZAH32-ESP32-Feather.glb, Olimex-ESP32-POE.glb), the models its two new manifest rows compose. No session held OH-245 when OH-248 needed it, so OH-248's session made this lend on OH-245's behalf while OH-245 waits on OH-244 and OH-172; the file comes back when OH-248 lands.
