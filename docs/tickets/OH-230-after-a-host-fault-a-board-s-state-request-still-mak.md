@@ -5,6 +5,8 @@ title: After a host fault, a board's state request still makes unguarded foreign
 status: open
 priority: P2
 created: '2026-10-13'
+touches:
+- tests/webui/test_board_state_fault.py
 ---
 
 Found by OH-225's review and recorded in its note (2026-10-13). OH-223 and OH-225 made a host fault in a core's step stop the session as "faulted" and answer every step and run request. But after such a fault -- one that may have corrupted the core's memory or the process heap -- `/api/board/state` still makes foreign calls with nothing around them:
@@ -22,3 +24,7 @@ STEPS:
 Claims: webui/api.py (OH-172's, lent to OH-161 then OH-225) and the board cores' abi.py; borrow when this starts.
 
 **Note 2026-12-03:** Skipped by the batch-oh-230 run, no code changed. The fix needs files other open tickets claim: webui/api.py and core/riscv32/abi.py (OH-161, in-progress) and core/cortexm0/abi.py (OH-271, in-progress); core/i8086/abi.py is OH-8's. It also spans every board core's binding plus the session, more than one slice. Take it once OH-161 and OH-271 are done.
+
+**Note 2026-12-03:** Milestones: M1 GET /api/board/state, with the cached CDLL's read for the memory window, the uart and the disassembler made to raise OSError in turn, answers 200 with the other sections intact and a faults list naming the section and address, on at least two cores; tests/webui/test_board_state_fault.py fails (no reply) without the fix. M2 a read fault in state() stops the session as faulted, and a second state request is still answered; test. M3 a fault in the window's readable/is_register check is reported as the memory section's fault, never window-outside-the-map; test. M4 a faulted uart or listing answers present:false with a note naming the read, which the page already prints; test. M5 the page's registers-empty crash (emulator.js reads pc.value) is filed as a follow-up ticket touching webui/static/emulator.js. M6 python tools/checkall.py and pytest pass.
+
+**Note 2026-12-03:** Shape, approved by an opus critic 2026-12-03: one catch of (OSError, HostFault) per section in BoardSession.state, not a HostFault wrapper in each binding (dozens of methods over three abi.py files, and board descriptions read the cpu directly too). webui/api.py is OH-210's (in progress, other regions); built here, landed only once OH-210 is done and api.py can be claimed.
