@@ -2,7 +2,7 @@
 id: OH-172
 title: chip_pin answers two questions with one field, and 153 pads are answered by
   the half nobody meant
-status: in-progress
+status: done
 priority: P2
 owner: oh-172-worker
 created: '2026-09-06'
