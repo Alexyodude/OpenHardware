@@ -223,6 +223,17 @@ bool ReturnFromException(Cpu& cpu, uint32_t exc_return) {
     if (!unstacked) {
         return false;
     }
+    // The frame's IPSR is the firmware's to overwrite, so it is checked before
+    // anything is committed (B1.5.8's integrity check, INVPC on the part): a
+    // return to Thread mode resumes exception 0, and one to Handler mode
+    // resumes an exception still active underneath this one. Without it a
+    // forged number would index `active` past its end on the next return.
+    const unsigned resumed = xpsr & kIcsrVectActive;
+    const bool resumes_active = resumed != 0 && resumed < kExceptionCount &&
+                                resumed != cpu.scs().ipsr && cpu.scs().active[resumed];
+    if (kind == (kExcReturnHandler & 0xFu) ? !resumes_active : resumed != 0) {
+        return false;
+    }
     // PopStack: a frame whose FP part was reserved and never filled -- LSPACT
     // still set, because the handler ran no FP instruction -- holds nothing to
     // read back, and the registers are still the interrupted context's.
@@ -272,7 +283,7 @@ bool ReturnFromException(Cpu& cpu, uint32_t exc_return) {
     // Thread -- and the frame is the one that keeps agreeing once exceptions
     // nest, because it names *which* exception was interrupted rather than
     // only whether one was.
-    cpu.scs().ipsr = xpsr & kIcsrVectActive;
+    cpu.scs().ipsr = resumed;
     // ClearExclusiveLocal, as ExceptionReturn does: a `STREX` resumed after a
     // handler ran fails, and the code retries its read-modify-write.
     cpu.clear_exclusive();

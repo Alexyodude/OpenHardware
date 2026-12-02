@@ -415,6 +415,43 @@ def test_an_unpaired_exception_return_is_refused(cpu):
     assert ipsr(cpu) == EXC_IRQ0 + 1
 
 
+def test_a_return_whose_stacked_ipsr_was_forged_is_refused(cpu):
+    """B1.5.8 checks the frame's IPSR before restoring it: a return to Thread
+    mode resumes exception 0, and one to Handler mode resumes an exception
+    still active underneath. A handler that overwrites its own stacked xPSR
+    -- out of range, a live number from Thread, a number that is not active
+    -- is refused, and nothing it returned to is committed."""
+    forged = [
+        (EXC_RETURN_THREAD, 0x100, 1),
+        (EXC_RETURN_THREAD, EXC_IRQ0 + 1, 1),
+        (EXC_RETURN_HANDLER, EXC_IRQ0 + 2, 2),
+        (EXC_RETURN_HANDLER, 0, 2),
+    ]
+    for exc_return, number, depth in forged:
+        cpu.clear_registers()
+        lay_out(cpu, {EXC_IRQ0: [B_SELF], EXC_IRQ0 + 1: [BX_LR]}, [B_SELF])
+        set_priority(cpu, EXC_IRQ0, 0x80)
+        cpu.write_word(NVIC_ICPR, 0xFFFFFFFF)
+        cpu.write_word(NVIC_ISER, 0b11)
+        cpu.write_word(NVIC_ISPR, 0b01)
+        cpu.step()
+        if depth == 2:
+            cpu.write_word(NVIC_ISPR, 0b10)
+            cpu.step()
+        top = EXC_IRQ0 + depth - 1
+        assert ipsr(cpu) == top
+        regs = cpu.get_regs().as_list()
+        regs[14] = exc_return
+        cpu.set_regs(regs, apsr=cpu.get_regs().apsr)
+        frame = regs[13]
+        cpu.write_word(frame + 28, (cpu.read_word(frame + 28) & ~0x1FF) | number)
+        cpu.write_halfword(handler_at(top), BX_LR)
+        with pytest.raises(MemoryFault):
+            cpu.step()
+        assert pc(cpu) == handler_at(top), (exc_return, number)
+        assert ipsr(cpu) == top, (exc_return, number)
+
+
 def test_an_exception_that_cannot_be_stacked_stops_rather_than_runs_on(cpu):
     """A pending exception whose frame lands outside memory is a fault, not a
     reason to execute the next instruction as if nothing were due."""
