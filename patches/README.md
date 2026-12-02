@@ -41,16 +41,22 @@ core (`i8086.int.arch-enum` in `docs/features/i8086.md`).
 architecture cannot be added without extending the enum. There is no registry
 and no extension point: this is the one edit the i8086 work cannot avoid.
 
-Inserted before `ARCH_UNKNOWN`, which renumbers that member. Checked before
-making the change: `ARCH_*` values appear only as symbolic return values from
-`MGetArchitecture()` implementations across `src/sim_backend/` and
-`src/boards/board_Breadboard.cc`, and are never serialised. A `.pzw` workspace
-is a zip storing board and processor **by name**, so no saved workspace
-carries an architecture integer that renumbering could invalidate.
+`ARCH_X86` is its own one-member enum, `ARCH_UNKNOWN + 1`, a few lines below
+upstream's and out of the reach of the patch's context lines. That is not
+tidiness. The first cut put `ARCH_X86` inside upstream's enum, before
+`ARCH_UNKNOWN`. Upstream then added `ARCH_ESP32` to that same line, and the
+patch stopped applying: CI's "patches still apply" failed on every run from
+then on. Placed outside the enum, the line applies to the reference this
+repository is checked against and to upstream after `ARCH_ESP32` alike, and an
+architecture upstream adds later moves `ARCH_X86` up with it rather than
+colliding.
 
-The enum is also reflowed one-member-per-line. That is cosmetic and enlarges
-the diff by nine lines; it was done so future additions are one-line diffs
-rather than edits to a 100-column single line.
+It also renumbers nothing upstream has. This was checked before the first cut:
+`ARCH_*` values appear only as symbolic return values from `MGetArchitecture()`
+implementations across `src/sim_backend/` and
+`src/boards/board_Breadboard.cc`, and are never serialised. A `.pzw` workspace
+is a zip storing board and processor **by name**, so no integer is saved that
+`ARCH_X86`'s value changing between upstream versions could invalidate.
 
 **This patch should not be permanent.** One enum member is an obvious upstream
 contribution. Offering it to `lcgamboa/picsimlab` would retire this file and
