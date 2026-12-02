@@ -201,3 +201,38 @@ def test_a_state_read_that_faults_stops_the_board(monkeypatch):
             monkeypatch.undo()
             assert session.run(10) == api.RunResult(
                 0, "faulted", first["uart"]["note"]), board
+
+
+def test_a_pin_read_that_faults_leaves_the_pins_unread(monkeypatch):
+    """Both boards read their pin levels a word at a time, through the core's
+    word read; that read faults, and only the pins say so."""
+    reads = ("cortexm0_read_word", "riscv32_read_word")
+    for (board, path, base, core, _), function in zip(BOARDS, reads):
+        library(core)
+        with api.load_firmware(board, image_of(path), base=base) as session:
+            before = session.state()
+            assert before["pins"] is not None, board
+            fault_read(core, function, monkeypatch)
+            state = session.state()
+            assert state["pins"] is None, board
+            assert sections(state) == {"pins"}, (board, state["faults"])
+            assert state["faults"][0]["why"].endswith(FAULTED), state["faults"]
+            for kept in ("registers", "memory", "uart", "listing"):
+                assert state[kept] == before[kept], (board, kept)
+            monkeypatch.undo()
+
+
+def test_a_board_already_stopped_keeps_what_stopped_it(monkeypatch):
+    """A refusal of the firmware is why a stopped board stopped; a read that
+    faults afterwards is listed in `faults` and does not rewrite that."""
+    for board, path, base, core, step in BOARDS:
+        library(core)
+        with api.load_firmware(board, image_of(path), base=base) as session:
+            # Set directly: what a refused instruction leaves (see _stop).
+            session.status, session.detail = "stopped", "refused"
+            fault_read(core, f"{name_of(step)}_stream", monkeypatch)
+            state = session.state()
+            assert sections(state) == {"uart"}, (board, state["faults"])
+            assert (state["status"], state["detail"]) == (
+                "stopped", "refused"), board
+            monkeypatch.undo()
