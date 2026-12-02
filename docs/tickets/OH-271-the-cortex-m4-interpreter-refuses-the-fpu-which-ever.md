@@ -5,8 +5,26 @@ title: The Cortex-M4 interpreter refuses the FPU, which every Seeed Arduino nRF5
 status: in-progress
 priority: P2
 created: '2026-11-05'
+touches:
+- core/cortexm0/cpu.h
+- core/cortexm0/cpu.cc
+- core/cortexm0/thumb2.cc
+- core/cortexm0/exception.h
+- core/cortexm0/exception.cc
+- core/cortexm0/abi.h
+- core/cortexm0/abi.cc
+- core/cortexm0/abi.py
+- core/cortexm0/CMakeLists.txt
+- core/cortexm0/vfp.h
+- core/cortexm0/vfp.cc
+- tools/m4_oracle.py
+- tests/cortexm0/test_thumb2_exec.py
+- tests/cortexm0/test_vfp.py
+- tests/cortexm0/m4/**
 ---
 
 Found 2026-11-05 under OH-64. The nRF52840 is a Cortex-M4F. core/cortexm0/thumb2.cc refuses the coprocessor and FPU space, and m4_oracle.REFUSED lists it, so the test image (tests/webui/nrf52840/blink.c) is built -mfloat-abi=soft. Seeed's own core is not: platform.txt in Seeed-Studio/Adafruit_nRF52_Arduino @ 667f05f sets build.float_flags=-mfloat-abi=hard -mfpu=fpv4-sp-d16, so a sketch built for the board by its vendor's toolchain stops at the first VFP instruction, and its startup writes CPACR before main.
 
 Done when: FPv4-SP single precision -- the data-processing group, VLDR/VSTR/VPUSH/VPOP, VMOV between core and extension registers, VMRS/VMSR and FPSCR -- is vectored by tools/m4_oracle.py against Unicorn and icicle and executes in lockstep; CPACR gates it (a VFP instruction with CP10/CP11 off faults or stops, as the architecture says); exception-entry stacking of the FP context is implemented or refused by name. Needs OH-64's interpreter.
+
+**Note 2026-12-03:** Milestones. M1 [ ] the core models S0-S31, FPSCR and CPACR/FPCCR/FPCAR/FPDSCR; a VFP instruction with CP10/CP11 off returns a UsageFault step result with the CPU untouched (check: tests/cortexm0/test_vfp.py CPACR test). M2 [ ] FPv4-SP decodes and executes: VMOV (core<->S, two core<->two S/D, immediate, register), VMRS/VMSR, VLDR/VSTR/VLDM/VSTM/VPUSH/VPOP, the whole data-processing group and every VCVT; double-precision data-processing is refused as UNDEFINED (check: tests/cortexm0/test_vfp.py). M3 [ ] tools/m4_oracle.py vectors FP instructions into tests/cortexm0/m4/fp_vectors.json.gz, kept only where Unicorn and icicle agree, and the core matches every one while vectors.json.gz stays byte-identical (check: test_every_fp_vector_matches_both_oracles). M4 [ ] the behaviour the oracles disagree on -- cumulative flags, RMode, FZ, DN, default NaN, VCVTR -- is held by hand-written tests citing the ARM ARM (check: tests/cortexm0/test_vfp.py). M5 [ ] a hard-float probe image runs in lockstep with both oracles (check: the FP trace in traces.json.gz passes run_trace). M6 [ ] exception entry with FPCA set pushes the extended frame, lazily under LSPEN, and return unstacks it (check: tests/cortexm0/test_vfp.py frame tests). M7 [ ] pytest, tools/build_core.py and tools/checkall.py are green.
