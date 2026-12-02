@@ -2,7 +2,7 @@
 id: OH-166
 title: Three tests assert facts about the machine rather than the code, and fail when
   another session is working
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-9
 created: '2026-09-05'
