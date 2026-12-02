@@ -140,8 +140,22 @@ bool Cpu::in_system_control(uint32_t address) const {
         case kScbShpr3:
             return true;
         default:
-            return false;
+            return nvic_word(address) >= 0;
     }
+}
+
+int Cpu::nvic_word(uint32_t address) const {
+    const uint32_t word = address & ~3u;
+    const unsigned bank_words = nvic_lines() / 32;
+    for (const uint32_t bank : {kNvicIser, kNvicIcer, kNvicIspr, kNvicIcpr}) {
+        if (word >= bank && word < bank + 4u * bank_words) {
+            return static_cast<int>((word - bank) / 4u);
+        }
+    }
+    if (word >= kNvicIpr && word < kNvicIpr + nvic_lines()) {
+        return static_cast<int>((word - kNvicIpr) / 4u);
+    }
+    return -1;
 }
 
 bool Cpu::scs_read(uint32_t address, uint32_t& out) const {
@@ -167,6 +181,7 @@ bool Cpu::scs_read(uint32_t address, uint32_t& out) const {
             return true;
         case kScbIcsr:
             out = (scs_.systick_pending ? kIcsrPendstSet : 0u) |
+                  (scs_.pendsv_pending ? kIcsrPendsvSet : 0u) |
                   (scs_.ipsr & kIcsrVectActive);
             return true;
         case kScbVtor:
@@ -191,8 +206,27 @@ bool Cpu::scs_read(uint32_t address, uint32_t& out) const {
             out = scs_.fpdscr;
             return true;
         default:
-            return false;
+            break;
     }
+    const int index = nvic_word(address);
+    if (index < 0) {
+        return false;
+    }
+    const uint32_t word = address & ~3u;
+    if (word >= kNvicIpr) {
+        // Four lines' priority bytes, the lowest-numbered in the low byte.
+        out = 0;
+        for (unsigned i = 0; i < 4; ++i) {
+            out |= uint32_t{scs_.irq_priority[4u * index + i]} << (8u * i);
+        }
+    } else if (word >= kNvicIspr) {
+        // ISPR and ICPR both read as the pending bits.
+        out = scs_.irq_pending[index];
+    } else {
+        // ISER and ICER both read as the enable bits.
+        out = scs_.irq_enabled[index];
+    }
+    return true;
 }
 
 bool Cpu::scs_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
@@ -233,15 +267,28 @@ bool Cpu::scs_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
             if ((value & kIcsrPendstClr) != 0) {
                 scs_.systick_pending = false;
             }
+            // PendSV's pair falls the same way, for the same reason.
+            if ((value & kIcsrPendsvSet) != 0) {
+                scs_.pendsv_pending = true;
+            }
+            if ((value & kIcsrPendsvClr) != 0) {
+                scs_.pendsv_pending = false;
+            }
             return true;
         case kScbVtor:
             scs_.vector_table = merge(scs_.vector_table);
             return true;
+        // Only the bytes that name an exception this core has, and only their
+        // implemented bits: SVCall in SHPR2's top byte, PendSV and SysTick in
+        // SHPR3's top two. A reserved byte reads as zero whatever was written.
         case kScbShpr2:
-            scs_.handler_priority[0] = merge(scs_.handler_priority[0]);
+            scs_.handler_priority[0] =
+                merge(scs_.handler_priority[0]) & (uint32_t{priority_mask()} << 24);
             return true;
         case kScbShpr3:
-            scs_.handler_priority[1] = merge(scs_.handler_priority[1]);
+            scs_.handler_priority[1] =
+                merge(scs_.handler_priority[1]) &
+                ((uint32_t{priority_mask()} << 24) | (uint32_t{priority_mask()} << 16));
             return true;
         // Each keeps only the fields the architecture gives it. CPACR's other
         // coprocessors are not implemented, and the ARM ARM reads an
@@ -259,8 +306,35 @@ bool Cpu::scs_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
             scs_.fpdscr = merge(scs_.fpdscr) & kFpdscrWritable;
             return true;
         default:
-            return false;
+            break;
     }
+    const int index = nvic_word(address);
+    if (index < 0) {
+        return false;
+    }
+    const uint32_t word = address & ~3u;
+    if (word >= kNvicIpr) {
+        for (unsigned i = 0; i < 4; ++i) {
+            if (((byte_mask >> (8u * i)) & 0xFFu) != 0) {
+                scs_.irq_priority[4u * index + i] =
+                    static_cast<uint8_t>(value >> (8u * i)) & priority_mask();
+            }
+        }
+        return true;
+    }
+    // The four banks are write-one-to-act: a zero bit changes nothing, so a
+    // narrow write's unaddressed bytes, arriving as zero, change nothing too.
+    const uint32_t bits = value & byte_mask;
+    if (word >= kNvicIcpr) {
+        scs_.irq_pending[index] &= ~bits;
+    } else if (word >= kNvicIspr) {
+        scs_.irq_pending[index] |= bits;
+    } else if (word >= kNvicIcer) {
+        scs_.irq_enabled[index] &= ~bits;
+    } else {
+        scs_.irq_enabled[index] |= bits;
+    }
+    return true;
 }
 
 bool Cpu::add_region(uint32_t base, uint32_t size, bool executable, uint8_t fill) {

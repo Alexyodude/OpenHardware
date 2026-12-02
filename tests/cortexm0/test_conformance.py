@@ -190,17 +190,18 @@ def test_the_javascript_that_produces_the_wrong_carry():
 
 
 def test_an_encoding_outside_the_slice_is_refused_not_executed(cpu):
-    """`SVC` is 0xDF00. This core models no exceptions, so it must stop rather
-    than behave like a NOP, and it must leave PC where it was.
+    """`UDF` is 0xDE00, permanently undefined. The core must stop rather than
+    behave like a NOP, and it must leave PC where it was.
 
-    This test used to use `B` at 0xE000, and it failed the day branches were
-    implemented -- which is the test doing its job. Whatever encoding stands
-    here has to be one the core genuinely refuses; pretending an SVC returned
-    would let a program continue past a call that never happened.
+    This test used to use `B` at 0xE000, and failed the day branches were
+    implemented; then `SVC` at 0xDF00, and failed the day SVC began taking
+    SVCall (OH-310) -- which is the test doing its job each time. Whatever
+    encoding stands here has to be one the core genuinely refuses, and UDF is
+    refused by definition rather than for want of an implementation.
     """
     cpu.clear_memory()
     cpu.set_regs([0] * 15 + [PC], apsr=0)
-    cpu.write_halfword(PC, 0xDF00)
+    cpu.write_halfword(PC, 0xDE00)
     with pytest.raises(Unimplemented):
         cpu.step()
     assert cpu.get_regs().r[15] == PC

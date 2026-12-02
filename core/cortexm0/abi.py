@@ -51,7 +51,11 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #: 16 adds the floating-point registers and step result 3 (OH-271):
 #: `CortexM0FpRegisters`, `cortexm0_fp_regs_size`, `cortexm0_get_fp` and
 #: `cortexm0_set_fp`.
-ABI_VERSION = 16
+#:
+#: 17, like 13, changes behaviour and no shape (OH-310): SVC now takes SVCall
+#: where it was refused, and the NVIC, PendSV and priority arbitration exist.
+#: A stale library would still refuse every SVC an RTOS issues.
+ABI_VERSION = 17
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
 PROFILE_V6M = 0

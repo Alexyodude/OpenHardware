@@ -622,17 +622,10 @@ StepResult execute_rest(Cpu& cpu, uint16_t encoding, uint32_t address) {
         return StepResult::Ok;
     }
 
-    // Format 17: SVC, 0xDF00-0xDFFF. Reported, not executed.
-    //
-    // This core does now take exceptions, so the old reason -- "models no
-    // exceptions" -- has stopped being the reason. The remaining one is
-    // narrower and still decisive: taking an SVC needs a handler, and the
-    // vector table entry for it belongs to an operating system this project
-    // does not run. Entering exception 11 to land on whatever byte happens to
-    // sit at VTOR+0x2C would be worse than stopping, and pretending an SVC
-    // returned would let a program continue past a call that never happened.
+    // Format 17: SVC, 0xDF00-0xDFFF. Takes SVCall (OH-310); the immediate is
+    // the handler's to read out of the stacked return address, not the core's.
     if ((encoding & 0xFF00u) == 0xDF00u) {
-        return StepResult::Unimplemented;
+        return CallSupervisor(cpu);
     }
 
     // UDF, 0xDE00-0xDEFF: permanently undefined, and refused (OH-270). It
@@ -847,8 +840,15 @@ StepResult step(Cpu& cpu) {
     // exception until the block ends costs at most four instructions of
     // latency, and it changes nothing under Armv6-M, where ITSTATE is always
     // zero.
-    if (cpu.itstate() == 0 && ServicePending(cpu)) {
-        return StepResult::Ok;
+    if (cpu.itstate() == 0) {
+        switch (ServicePending(cpu)) {
+            case Service::Taken:
+                return StepResult::Ok;
+            case Service::Fault:
+                return StepResult::MemoryFault;
+            case Service::None:
+                break;
+        }
     }
 
     const uint32_t address = cpu.reg(kPc);

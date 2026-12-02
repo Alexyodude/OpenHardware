@@ -13,10 +13,27 @@
 //
 // ## What is modelled, and what is deliberately not
 //
-// **One exception source: SysTick.** No NVIC, no external interrupts, no
-// PendSV, no SVCall. `exec.cc` still answers `Unimplemented` for SVC, which is
-// correct rather than lazy -- pretending an SVC returned would let a program
-// continue past a call that never happened.
+// **Four exception sources, arbitrated by priority** (OH-310): SysTick,
+// PendSV, SVCall and the NVIC's external interrupts, against ARM DDI0403E
+// B1.5.4. The execution priority is 0 under PRIMASK, otherwise the highest
+// priority of any active exception, otherwise 256. A pending exception is
+// taken only when its own priority is strictly higher; ties between pending
+// ones go to the lower exception number; an equal one waits and is taken the
+// moment the handler returns, which is tail-chaining. Entry marks an exception
+// active and return deactivates the one IPSR names, so a return from a nested
+// handler restores the outer one's priority.
+//
+// **SVC enters SVCall from the instruction's own step**, with the stacked
+// return address the instruction after it. Pending it for the next step
+// instead would need state nothing else reads, and a failed entry would then
+// be discovered one step late. An SVC that could not pre-empt -- under
+// PRIMASK, or from a handler at SVCall's priority or above -- escalates to
+// HardFault on the part; this core takes none, so it refuses the SVC
+// untouched. So does one inside an IT block, whose frame would need ITSTATE.
+//
+// Not modelled: PRIGROUP and the rest of AIRCR, BASEPRI and FAULTMASK, STIR,
+// IABR, ICSR.VECTPENDING, and the faults. Each is a write that faults here
+// rather than one that is quietly ignored.
 //
 // **One stack: the main one.** Armv6-M has a banked process stack selected by
 // `CONTROL.SPSEL`, and nothing here selects it: an image comes out of reset on
@@ -25,13 +42,6 @@
 // caller that does not exist is what rule 6 forbids; `ReturnFromException`
 // refuses the value rather than silently treating it as the main stack, so the
 // day an RTOS arrives it stops loudly instead of running on the wrong stack.
-//
-// **No nesting and no priority.** With one source there is nothing to
-// arbitrate, and SysTick cannot pre-empt itself: same priority, so the
-// architecture makes it wait. `ServicePending` refuses to enter while IPSR is
-// non-zero, which is that rule, and it leaves the request pending so the
-// exception is taken the instant the handler returns -- tail-chaining, which
-// is what the part does.
 //
 // ## The frame, and where its shape comes from
 //
@@ -87,15 +97,29 @@ bool EnterException(Cpu& cpu, unsigned number);
 ///
 /// False when the frame could not be read, when `exc_return` names the
 /// process stack -- see the header note on why that is refused rather than
-/// approximated -- or when it names the extended frame under Armv6-M.
+/// approximated -- when it names the extended frame under Armv6-M, or when it
+/// returns to Thread mode with another handler still active, or to Handler
+/// mode with none.
 bool ReturnFromException(Cpu& cpu, uint32_t exc_return);
 
-/// Take a pending SysTick if one is due and nothing is masking it.
-///
-/// True when an exception was taken, in which case **no instruction ran** and
-/// the caller must not execute one: PC now names the handler's first
-/// instruction, and stepping over it would skip it.
-bool ServicePending(Cpu& cpu);
+/// What `ServicePending` did.
+enum class Service {
+    /// Nothing was due, or nothing due could pre-empt: run the instruction.
+    None,
+    /// An exception was taken. **No instruction ran** and the caller must not
+    /// execute one: PC names the handler's first, and stepping would skip it.
+    Taken,
+    /// One was due and could not be stacked or vectored. The request is still
+    /// pending and the fault address is recorded; the caller stops.
+    Fault,
+};
+
+/// Take the highest-priority pending exception, if it can pre-empt.
+Service ServicePending(Cpu& cpu);
+
+/// SVC: enter SVCall from the SVC's own step, with PC already past it.
+/// `Unimplemented`, untouched, when it could not pre-empt or is in an IT block.
+StepResult CallSupervisor(Cpu& cpu);
 
 }  // namespace cortexm0
 

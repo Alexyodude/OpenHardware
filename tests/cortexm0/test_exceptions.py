@@ -253,11 +253,10 @@ def test_the_calibration_word_reads_zero_meaning_unknown(cpu):
     assert cpu.read_word(SYST_CALIB) == 0
 
 
-def test_the_priority_registers_accept_a_write_and_change_nothing(cpu):
+def test_the_priority_registers_accept_a_write(cpu):
     """`NVIC_SetPriority(SysTick_IRQn, ...)` is the second line of Arduino's
-    `init()`. With one exception source there is nothing to arbitrate, so this
-    pins that the write lands somewhere rather than faulting -- and says so,
-    rather than leaving a reader to think priority is modelled."""
+    `init()`, so the write has to land rather than fault. What the priority
+    then does is `test_nvic.py`'s subject (OH-310)."""
     cpu.write_word(SCB_SHPR3, 0xC0000000)
     assert cpu.read_word(SCB_SHPR3) == 0xC0000000
 

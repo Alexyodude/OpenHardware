@@ -51,6 +51,55 @@ void record_lazy_frame(Cpu& cpu, uint32_t frame) {
     scs.fpccr |= kFpccrLspact | kFpccrHfrdy | (scs.ipsr == 0 ? kFpccrThread : 0u);
 }
 
+/// The priority of exception `number`, as its register holds it: lower runs
+/// first. Only the configurable exceptions this core takes have one.
+unsigned priority_of(const Cpu& cpu, unsigned number) {
+    const SystemControl& scs = cpu.scs();
+    switch (number) {
+        case kExceptionSvcall:
+            return scs.handler_priority[0] >> 24;
+        case kExceptionPendsv:
+            return (scs.handler_priority[1] >> 16) & 0xFFu;
+        case kExceptionSysTick:
+            return scs.handler_priority[1] >> 24;
+        default:
+            return scs.irq_priority[number - kExceptionIrq0];
+    }
+}
+
+/// The execution priority, B1.5.4: PRIMASK raises it to 0; otherwise it is
+/// the highest -- numerically lowest -- priority of any active exception, and
+/// in Thread mode with nothing active it is 256, below everything. PRIGROUP
+/// is not modelled and is zero, which with at most three implemented bits
+/// makes every priority a group priority.
+unsigned execution_priority(const Cpu& cpu) {
+    const SystemControl& scs = cpu.scs();
+    if (scs.primask) {
+        return 0;
+    }
+    unsigned priority = 256;
+    for (unsigned number = 0; number < kExceptionCount; ++number) {
+        if (scs.active[number] && priority_of(cpu, number) < priority) {
+            priority = priority_of(cpu, number);
+        }
+    }
+    return priority;
+}
+
+bool any_active_but(const Cpu& cpu, unsigned number) {
+    for (unsigned other = 0; other < kExceptionCount; ++other) {
+        if (other != number && cpu.scs().active[other]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool irq_pending(const SystemControl& scs, unsigned line) {
+    const uint32_t bit = 1u << (line % 32u);
+    return (scs.irq_enabled[line / 32u] & scs.irq_pending[line / 32u] & bit) != 0;
+}
+
 }  // namespace
 
 bool EnterException(Cpu& cpu, unsigned number) {
@@ -112,10 +161,8 @@ bool EnterException(Cpu& cpu, unsigned number) {
 
     cpu.set_reg(kSp, frame);
     // Handler mode always runs on the main stack, so the EXC_RETURN a handler
-    // sees says which mode it came *from*. The nested value is unreachable
-    // with one exception source and is produced anyway, because it is what the
-    // architecture puts there and a handler is entitled to read it. Bit 4
-    // says which frame is under it.
+    // sees says which mode it came *from*: Handler when it pre-empted another
+    // handler. Bit 4 says which frame is under it.
     const uint32_t exc_return =
         cpu.scs().ipsr == 0 ? kExcReturnThread : kExcReturnHandler;
     cpu.set_reg(kLr, extended ? exc_return & ~kExcReturnStandardFrame : exc_return);
@@ -126,6 +173,9 @@ bool EnterException(Cpu& cpu, unsigned number) {
     // FP instruction sets FPCA again, and loads FPSCR's controls from FPDSCR.
     cpu.set_fpca(false);
     cpu.scs().ipsr = number;
+    // ExceptionTaken: active until its return, and the priority every pending
+    // exception has to beat until then.
+    cpu.scs().active[number] = true;
     // The vector's low bit is the Thumb bit and is not part of the address.
     // Armv6-M has no other state, so a vector with it clear is a fault on real
     // silicon; masking it here matches what the oracle does and keeps a badly
@@ -143,6 +193,14 @@ bool ReturnFromException(Cpu& cpu, uint32_t exc_return) {
         // 0b1101 is "return to Thread mode on the process stack", and this core
         // banks no process stack. Refusing is the loud answer; treating it as
         // the main stack would unstack a frame from somewhere nothing put one.
+        return false;
+    }
+    // The return has to agree with what is still active once this exception
+    // is done (B1.5.8): to Thread mode with another handler still running, or
+    // to Handler mode with none, is an unpaired return, which the part faults
+    // as INVPC. This core takes no UsageFault, so it refuses.
+    const bool others = any_active_but(cpu, cpu.scs().ipsr);
+    if (others != (kind == (kExcReturnHandler & 0xFu))) {
         return false;
     }
     const bool extended = (exc_return & kExcReturnStandardFrame) == 0;
@@ -206,6 +264,9 @@ bool ReturnFromException(Cpu& cpu, uint32_t exc_return) {
     // Put back the four bytes entry took to align the frame, if it took them.
     cpu.set_reg(kSp, (frame + (extended ? kExtendedFrameBytes : kFrameBytes)) |
                          ((xpsr & kXpsrFrameAlign) ? kFrameAlignBit : 0u));
+    // DeActivate the exception that is returning -- the one IPSR still names
+    // -- before IPSR is replaced by the one it interrupted.
+    cpu.scs().active[cpu.scs().ipsr & kIcsrVectActive] = false;
     // **IPSR comes from the frame, not from `exc_return`.** The two agree --
     // a frame stacked from Thread mode carries zero and its EXC_RETURN says
     // Thread -- and the frame is the one that keeps agreeing once exceptions
@@ -218,25 +279,76 @@ bool ReturnFromException(Cpu& cpu, uint32_t exc_return) {
     return true;
 }
 
-bool ServicePending(Cpu& cpu) {
-    const SystemControl& scs = cpu.scs();
-    if (!scs.systick_pending || scs.primask) {
-        return false;
+Service ServicePending(Cpu& cpu) {
+    SystemControl& scs = cpu.scs();
+    // Nothing pending is the common case, and the scan below is not free.
+    bool any = scs.systick_pending || scs.pendsv_pending;
+    for (unsigned word = 0; word < kNvicLines / 32u; ++word) {
+        any = any || (scs.irq_enabled[word] & scs.irq_pending[word]) != 0;
     }
-    if (scs.ipsr != 0) {
-        // Already in a handler. SysTick cannot pre-empt itself, and the request
-        // stays pending rather than being dropped, so it is taken the moment
-        // the handler returns. Dropping it would lose a millisecond of
-        // `millis()` every time a tick landed inside its own handler.
-        return false;
+    if (!any) {
+        return Service::None;
     }
-    if (!EnterException(cpu, kExceptionSysTick)) {
-        return false;
+
+    // The pending exception that wins: lowest priority value, and among equal
+    // values the lowest exception number (B1.5.4). Scanning in number order
+    // and replacing only on a strictly lower value is that tie-break.
+    unsigned chosen = 0;
+    unsigned best = 256;
+    const auto consider = [&](unsigned number) {
+        if (priority_of(cpu, number) < best) {
+            best = priority_of(cpu, number);
+            chosen = number;
+        }
+    };
+    if (scs.pendsv_pending) consider(kExceptionPendsv);
+    if (scs.systick_pending) consider(kExceptionSysTick);
+    for (unsigned line = 0; line < cpu.nvic_lines(); ++line) {
+        if (irq_pending(scs, line)) consider(kExceptionIrq0 + line);
     }
-    // Cleared only once the frame is actually on the stack. Clearing first and
-    // then failing to stack would lose the tick entirely.
-    cpu.scs().systick_pending = false;
-    return true;
+
+    // It pre-empts only by being strictly higher than what is running. Equal
+    // waits, still pending, and is taken when the handler returns --
+    // tail-chaining, which is what the part does. Dropping it instead would
+    // lose a SysTick every time one landed inside its own handler.
+    if (chosen == 0 || best >= execution_priority(cpu)) {
+        return Service::None;
+    }
+    if (!EnterException(cpu, chosen)) {
+        // **Not `None`.** The caller would fetch and run the next instruction
+        // as if nothing had been due, and the exception would be delivered
+        // late or never -- a program continuing past an interrupt it was owed.
+        return Service::Fault;
+    }
+    // Cleared only once the frame is actually on the stack, so a failed entry
+    // leaves the request where it was.
+    if (chosen == kExceptionPendsv) {
+        scs.pendsv_pending = false;
+    } else if (chosen == kExceptionSysTick) {
+        scs.systick_pending = false;
+    } else {
+        const unsigned line = chosen - kExceptionIrq0;
+        scs.irq_pending[line / 32u] &= ~(1u << (line % 32u));
+    }
+    return Service::Taken;
+}
+
+StepResult CallSupervisor(Cpu& cpu) {
+    // Inside an IT block the frame would have to carry ITSTATE, and this core
+    // stacks only the flags -- the same reason `step` holds a pending
+    // exception until a block ends.
+    if (cpu.itstate() != 0) {
+        return StepResult::Unimplemented;
+    }
+    // An SVC that cannot pre-empt -- under PRIMASK, or from a handler at
+    // SVCall's priority or higher -- escalates to HardFault, which this core
+    // does not take. Stopping is the honest answer; carrying on would run
+    // past a call that never happened.
+    if (priority_of(cpu, kExceptionSvcall) >= execution_priority(cpu)) {
+        return StepResult::Unimplemented;
+    }
+    return EnterException(cpu, kExceptionSvcall) ? StepResult::Ok
+                                                 : StepResult::MemoryFault;
 }
 
 }  // namespace cortexm0

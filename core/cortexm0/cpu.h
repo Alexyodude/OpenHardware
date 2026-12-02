@@ -107,9 +107,12 @@ constexpr uint32_t kScbShpr2 = 0xE000ED1Cu;
 constexpr uint32_t kScbShpr3 = 0xE000ED20u;
 
 /// ICSR bits. `PENDSTSET` reads as whether SysTick is waiting to be taken and
-/// writes as a request to make it so; `PENDSTCLR` only writes.
+/// writes as a request to make it so; `PENDSTCLR` only writes. `PENDSVSET` and
+/// `PENDSVCLR` are the same pair for PendSV (OH-310).
 constexpr uint32_t kIcsrPendstClr = 1u << 25;
 constexpr uint32_t kIcsrPendstSet = 1u << 26;
+constexpr uint32_t kIcsrPendsvClr = 1u << 27;
+constexpr uint32_t kIcsrPendsvSet = 1u << 28;
 /// The exception number currently executing, which is IPSR.
 constexpr uint32_t kIcsrVectActive = 0x1FFu;
 
@@ -151,8 +154,26 @@ constexpr uint32_t kFpcarWritable = 0xFFFFFFF8u;
 /// FPDSCR: the AHP, DN, FZ and RMode a new floating-point context starts with.
 constexpr uint32_t kFpdscrWritable = 0x1Fu << 22;
 
-/// SysTick's exception number. The vector table entry is at `4 * this`.
+/// The NVIC (ARM DDI0403E B3.4, DDI0419 B3.4), OH-310. Each of the four set
+/// and clear banks is one bit per external interrupt, thirty-two to a word;
+/// the priority bank is one byte per interrupt.
+constexpr uint32_t kNvicIser = 0xE000E100u;
+constexpr uint32_t kNvicIcer = 0xE000E180u;
+constexpr uint32_t kNvicIspr = 0xE000E200u;
+constexpr uint32_t kNvicIcpr = 0xE000E280u;
+constexpr uint32_t kNvicIpr = 0xE000E400u;
+/// External interrupt lines this core models: 64 under Armv7E-M, which covers
+/// the nRF52840's 48, and 32 under Armv6-M, which is all that profile allows.
+constexpr unsigned kNvicLines = 64;
+constexpr unsigned kNvicLinesV6m = 32;
+
+/// Exception numbers. The vector table entry for each is at `4 * number`, and
+/// external interrupt n is exception `kExceptionIrq0 + n`.
+constexpr unsigned kExceptionSvcall = 11;
+constexpr unsigned kExceptionPendsv = 14;
 constexpr unsigned kExceptionSysTick = 15;
+constexpr unsigned kExceptionIrq0 = 16;
+constexpr unsigned kExceptionCount = kExceptionIrq0 + kNvicLines;
 
 /// The lowest value that means "return from an exception" rather than "branch
 /// here". Armv6-M reserves 0xF0000000 upwards for it, and every EXC_RETURN
@@ -162,9 +183,7 @@ constexpr uint32_t kExcReturnBase = 0xF0000000u;
 /// because it models no process stack -- see `exception.h`.
 constexpr uint32_t kExcReturnThread = 0xFFFFFFF9u;
 /// Return to Handler mode on the main stack: an exception taken while another
-/// was already running. Not reachable with one exception source, and produced
-/// anyway so the value a handler sees is the architecture's rather than this
-/// core's simplification.
+/// was already running, which priority arbitration makes reachable (OH-310).
 constexpr uint32_t kExcReturnHandler = 0xFFFFFFF1u;
 
 /// EPSR.T, which is set in every xPSR an Armv6-M part stacks: there is no ARM
@@ -188,13 +207,21 @@ struct SystemControl {
     /// Where the vector table is. Zero at reset, which is where every image
     /// this repository runs links its own.
     uint32_t vector_table = 0;
-    /// SHPR2 and SHPR3, stored and never consulted. **They are here so that
-    /// writing them is not a fault, not because priority is modelled** --
-    /// `NVIC_SetPriority(SysTick_IRQn, ...)` is the second line of Arduino's
-    /// `init()`, and with one exception source there is nothing to arbitrate.
-    /// The day a second source exists, this is the field that has to start
-    /// meaning something.
+    /// SHPR2 and SHPR3: SVCall's priority in SHPR2's top byte, PendSV's and
+    /// SysTick's in SHPR3's top two. Only those bytes, and only their
+    /// implemented high bits, are kept; the rest read as zero (OH-310).
     uint32_t handler_priority[2] = {0, 0};
+    /// The NVIC: enable and pending, one bit per line, and each line's
+    /// priority byte with only its implemented high bits kept.
+    uint32_t irq_enabled[kNvicLines / 32] = {};
+    uint32_t irq_pending[kNvicLines / 32] = {};
+    uint8_t irq_priority[kNvicLines] = {};
+    /// PendSV requested through ICSR.PENDSVSET and not yet taken.
+    bool pendsv_pending = false;
+    /// Which exceptions are active: entered and not yet returned from. More
+    /// than one when a handler has been pre-empted, and the lowest priority
+    /// among them is what a pending exception has to beat (B1.5.4).
+    bool active[kExceptionCount] = {};
     /// SysTick reached zero since this was last read. Cleared by the read.
     bool countflag = false;
     /// SysTick wrapped with TICKINT set and the exception has not been taken.
@@ -299,6 +326,14 @@ public:
     }
 
     Profile profile() const { return profile_; }
+    /// The priority bits this core implements, as a mask on a priority byte:
+    /// two under Armv6-M, as every Cortex-M0+ has, and three under Armv7E-M,
+    /// the nRF52840's `__NVIC_PRIO_BITS`. The low bits read as zero.
+    uint8_t priority_mask() const { return profile_ == Profile::V7EM ? 0xE0u : 0xC0u; }
+    /// External interrupt lines, which is how far the NVIC banks reach.
+    unsigned nvic_lines() const {
+        return profile_ == Profile::V7EM ? kNvicLines : kNvicLinesV6m;
+    }
     void set_profile(Profile value) {
         // A profile change drops any IT block in flight. ITSTATE has no
         // meaning under Armv6-M, and carrying one across a switch would make
@@ -713,6 +748,9 @@ private:
     bool in_system_control(uint32_t address) const;
     bool scs_read(uint32_t address, uint32_t& out) const;
     bool scs_write(uint32_t address, uint32_t value, uint32_t byte_mask);
+    /// Which word of its NVIC bank `address` is, or -1 when it is in none --
+    /// including a bank word past the lines this profile has.
+    int nvic_word(uint32_t address) const;
 
     /// One mapped word. `target` and `source` name the address whose storage
     /// a write changes and a read derives from; for a plain register both are
