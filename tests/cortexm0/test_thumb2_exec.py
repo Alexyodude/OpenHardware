@@ -370,6 +370,8 @@ def test_what_the_interpreter_refuses_it_refuses_untouched(m4, abi):
     There is no store to a literal, and ADR into SP is UNPREDICTABLE. Of the
     system group: Armv7-M has no wide CPS, the special registers but xPSR and
     PRIMASK are not modelled, and an MSR mask is fixed by what it writes.
+    Of the DSP extension: SP or PC as any operand, the holes in its tables,
+    and a long multiply into one register twice.
     """
     refused = {
         "str.w r0, [pc, #4] (no store to a literal)": [0xF8CF, 0x0004],
@@ -387,6 +389,17 @@ def test_what_the_interpreter_refuses_it_refuses_untouched(m4, abi):
         "clrex with option 0": [0xF3BF, 0x8F20],
         "misc control op 0 (undefined)": [0xF3BF, 0x8F0F],
         "udf.w #0": [0xF7F0, 0xA000],
+        "a parallel op 3 (unallocated)": [0xFAB1, 0xF002],
+        "a parallel prefix 3 (unallocated)": [0xFA91, 0xF032],
+        "sadd16 r0, sp, r2": [0xFA9D, 0xF002],
+        "qadd r0, r1, pc": [0xFA8F, 0xF081],
+        "smmls with no accumulator (Ra = PC)": [0xFB61, 0xF002],
+        "smlad with hw2[5] set": [0xFB21, 0x3022],
+        "smlabb with hw2[7:6] set": [0xFB11, 0x30C2],
+        "smlabb r0, r1, r2, sp": [0xFB11, 0xD002],
+        "smlalbb r0, r0, r1, r2 (RdLo = RdHi)": [0xFBC1, 0x0082],
+        "pkhbt with S set": [0xEAD1, 0x0002],
+        "ssat sp, #8, r1": [0xF301, 0x0D07],
         "tbb [sp, r1] (UNPREDICTABLE)": [0xE8DD, 0xF001],
         "tbb not last in an IT": [0xBF04, 0xE8D0, 0xF001, 0x2000],
         "ldrexd r1, r2, [r0] (not in Armv7-M)": [0xE8D0, 0x127F],
@@ -592,6 +605,123 @@ def test_every_wide_hint_retires_as_a_nop(m4):
         after = m4.get_regs().as_list()
         assert after[15] == before[15] + 4, hex(low)
         assert after[:15] == before[:15] and m4.get_regs().apsr == 0x58050000, hex(low)
+
+
+#: APSR.Q, which the saturating forms set and nothing but `MSR` clears.
+Q = 1 << 27
+
+
+def run_dsp(cpu, halfwords: list[int], operands: dict[int, int],
+            apsr: int = 0) -> tuple[int, int]:
+    """One DSP instruction from `operands`, returning r0 and the APSR."""
+    regs = [0] * 16
+    for register, value in operands.items():
+        regs[register] = value
+    run_one(cpu, halfwords, regs, apsr=apsr)
+    cpu.step()
+    got = cpu.get_regs()
+    return got.r[0], got.apsr
+
+
+def check_dsp(cpu, rows) -> None:
+    """Each row is a name, an instruction, its operands, the APSR it starts
+    from, and the r0 and APSR the architecture's pseudocode gives."""
+    for name, halfwords, operands, apsr, want, want_apsr in rows:
+        got, got_apsr = run_dsp(cpu, halfwords, operands, apsr)
+        assert (got, got_apsr) == (want, want_apsr), \
+            f"{name}: r0 {got:#x}, apsr {got_apsr:#x}"
+
+
+def test_the_saturating_arithmetic_saturates_and_sets_q(m4):
+    """`QADD`, `QSUB` and their doubling forms, which icicle faults on, so
+    the `dsp` group keeps no case of them. `QDADD` and `QDSUB` saturate the
+    doubling first and the sum second, and either sets Q; Q is sticky, so a
+    sum that does not saturate leaves a set Q set (A2.2.1, A8.8.120-125)."""
+    check_dsp(m4, (
+        # qadd r0, r1, r2 is Rm + Rn: r1 + r2
+        ("qadd at the top", [0xFA82, 0xF081], {1: 0x7FFFFFFF, 2: 1}, 0,
+         0x7FFFFFFF, Q),
+        ("qadd keeps a set Q", [0xFA82, 0xF081], {1: 2, 2: 3}, Q, 5, Q),
+        ("qadd leaves a clear Q", [0xFA82, 0xF081], {1: 2, 2: 3}, 0, 5, 0),
+        ("qsub at the bottom", [0xFA82, 0xF0A1], {1: 0x80000000, 2: 1}, 0,
+         0x80000000, Q),
+        ("qdadd saturates the doubling", [0xFA82, 0xF091],
+         {1: 0, 2: 0x40000000}, 0, 0x7FFFFFFF, Q),
+        ("qdsub saturates the difference", [0xFA82, 0xF0B1],
+         {1: 0, 2: 0xC0000000}, 0, 0x7FFFFFFF, Q),
+    ))
+
+
+def test_the_saturating_simd_forms_saturate_each_lane_and_leave_q(m4):
+    """`QADD16` and `QSUB8` clamp each lane on its own and, unlike `QADD`,
+    never touch Q (A8.8.121, A8.8.126); icicle faults on both."""
+    check_dsp(m4, (
+        # qadd16 r0, r1, r2: the top lane clamps high, the bottom low
+        ("qadd16", [0xFA91, 0xF012], {1: 0x7FFF8000, 2: 0x0001FFFF}, 0,
+         0x7FFF8000, 0),
+        # qsub8 r0, r1, r2: lanes 1-2, 0-1, 127-(-1) and -128-1
+        ("qsub8", [0xFAC1, 0xF012], {1: 0x807F0001, 2: 0x01FF0102}, 0,
+         0x807FFFFF, 0),
+        ("qsub8 keeps a set Q", [0xFAC1, 0xF012], {1: 0x807F0001,
+         2: 0x01FF0102}, Q, 0x807FFFFF, Q),
+    ))
+
+
+def test_the_word_by_halfword_multiplies_set_q_on_overflow(m4):
+    """`SMLAWB` overflows only in its accumulate, which sets Q; `SMULWT`
+    takes the top halfword and cannot overflow (A8.8.181, A8.8.190). Icicle
+    faults on both."""
+    check_dsp(m4, (
+        # smlawb r0, r1, r2, r3: (r1 * r2[15:0]) >> 16, plus r3
+        ("smlawb overflows", [0xFB31, 0x3002],
+         {1: 0x7FFFFFFF, 2: 0x7FFF, 3: 0x7FFFFFFF}, 0, 0xBFFF7FFE, Q),
+        ("smlawb", [0xFB31, 0x3002], {1: 0x10000, 2: 0xFFFF0003, 3: 4}, 0,
+         7, 0),
+        # smulwt r0, r1, r2: (r1 * r2[31:16]) >> 16
+        ("smulwt", [0xFB31, 0xF012], {1: 0x80000000, 2: 0x80000000}, 0,
+         0x40000000, 0),
+        # smuad r0, r1, r2: the one dual product whose sum overflows
+        ("smuad overflows", [0xFB21, 0xF002],
+         {1: 0x80008000, 2: 0x80008000}, 0, 0x80000000, Q),
+    ))
+
+
+def test_the_sum_of_absolute_differences_is_unsigned_per_byte(m4):
+    """`USAD8` and `USADA8`, which icicle faults on (A8.8.253-254)."""
+    check_dsp(m4, (
+        # usad8 r0, r1, r2: |0-255| + |255-0| + |16-8| + |128-128|
+        ("usad8", [0xFB71, 0xF002], {1: 0x00FF1080, 2: 0xFF000880}, 0,
+         518, 0),
+        # usada8 r0, r1, r2, r3
+        ("usada8", [0xFB71, 0x3002],
+         {1: 0x00FF1080, 2: 0xFF000880, 3: 0x10}, 0, 534, 0),
+    ))
+
+
+def test_ssat_and_usat_saturate_and_never_clear_q(m4):
+    """Icicle saturates `SSAT` and `USAT` to the wrong bound and clears Q
+    when it does not saturate, which is what the `dsp` group parted on; these
+    are the pseudocode's answers (A8.8.161-162, A8.8.244-245), which Unicorn
+    gives too."""
+    check_dsp(m4, (
+        # ssat r0, #8, r1
+        ("ssat high", [0xF301, 0x0007], {1: 0x100}, 0, 0x7F, Q),
+        ("ssat low", [0xF301, 0x0007], {1: 0xFFFFFF00}, 0, 0xFFFFFF80, Q),
+        ("ssat keeps a set Q", [0xF301, 0x0007], {1: 5}, Q, 5, Q),
+        # ssat r0, #16, r1, asr #4
+        ("ssat after asr", [0xF321, 0x100F], {1: 0x7FFFFFFF}, 0, 0x7FFF, Q),
+        # usat r0, #8, r1
+        ("usat below zero", [0xF381, 0x0008], {1: 0xFFFFFFFF}, 0, 0, Q),
+        ("usat high", [0xF381, 0x0008], {1: 0x100}, 0, 0xFF, Q),
+        ("usat keeps a set Q", [0xF381, 0x0008], {1: 0xFF}, Q, 0xFF, Q),
+        # usat r0, #0, r1: every positive value saturates to nothing
+        ("usat to no bits", [0xF381, 0x0000], {1: 5}, 0, 0, Q),
+        # ssat16 r0, #8, r1 and usat16 r0, #8, r1, per lane
+        ("ssat16", [0xF321, 0x0007], {1: 0x80000100}, 0, 0xFF80007F, Q),
+        ("usat16", [0xF3A1, 0x0008], {1: 0x80000100}, 0, 0x000000FF, Q),
+        ("usat16 in range", [0xF3A1, 0x0008], {1: 0x00FF0001}, Q,
+         0x00FF0001, Q),
+    ))
 
 
 def test_reset_goes_back_to_armv6m_and_armv6m_still_refuses_thumb2(cpu, abi):

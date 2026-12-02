@@ -27,20 +27,21 @@
 //     accumulator. The architecture says nothing about what they do, so any
 //     behaviour here would be invented, and the oracle filtered them out for
 //     the same reason (see `_unpredictable_pc` in `tools/m4_oracle.py`).
-//   * **Groups this slice does not cover** -- the DSP extension's saturating
-//     and SIMD arithmetic, `BLX`
+//   * **Groups this slice does not cover** -- `BLX`
 //     immediate (which would change to Arm state, which an M-profile part does
 //     not have), every coprocessor but the FPU (vfp.cc), and the special
 //     registers this core does not model (`MSP`, `PSP`, `BASEPRI`,
 //     `FAULTMASK`, `CONTROL`). Each would need vectors of its own before it
 //     could be trusted, and `m4_oracle.REFUSED` lists what it never generated.
 //
-// The PC-relative loads, ADR, the table branches, the exclusives and the
+// The PC-relative loads, ADR, the table branches, the exclusives, the
 // system group (`MSR`/`MRS` of xPSR and PRIMASK, the barriers, the wide
-// hints) were in the second list until OH-272 gave them vectors of their
-// own, from a readable code page, in `tests/cortexm0/m4/groups.json.gz`. The loads and
-// ADR read PC as `Align(PC, 4)`, which is `literal_base`; a table branch
-// reads it unaligned.
+// hints) and the DSP extension were in the second list until OH-272 gave them
+// vectors of their own, from a readable code page, in
+// `tests/cortexm0/m4/groups.json.gz`. The loads and ADR read PC as
+// `Align(PC, 4)`, which is `literal_base`; a table branch reads it unaligned.
+// Of the DSP extension, the forms icicle faults on or saturates wrongly are
+// held by hand in `test_thumb2_exec.py` instead, to the pseudocode's values.
 //
 // A program that reaches any of them stops, naming the address, rather than
 // running on past an instruction that did not happen -- the contract in
@@ -152,6 +153,257 @@ Shifted shift_register(uint32_t value, unsigned type, uint32_t amount, bool carr
     }
 }
 
+// --- the DSP extension --------------------------------------------------------
+//
+// What Armv7E-M adds to Armv7-M: SIMD on halfwords and bytes, saturation, and
+// the halfword and most-significant-word multiplies. Each is DDI0403's A7
+// pseudocode and the names here follow it. Two rules cover the whole group:
+// SP or PC as any operand is UNPREDICTABLE, and **Q is sticky** -- these set
+// it and nothing here clears it; only `MSR` does.
+
+inline bool bad_reg(unsigned r) { return r == kSp || r == kPc; }
+
+inline void set_q(Cpu& cpu) { cpu.set_apsr(cpu.apsr() | kFlagQ); }
+
+inline int64_t half(uint32_t value, bool top) {
+    return static_cast<int16_t>(top ? value >> 16 : value);
+}
+
+/// `SignedSatQ`: `value` clamped to a signed `width`-bit range, 1 to 32.
+int64_t signed_sat(int64_t value, unsigned width, bool& saturated) {
+    const int64_t high = (int64_t{1} << (width - 1)) - 1;
+    const int64_t low = -high - 1;
+    saturated = value > high || value < low;
+    return value > high ? high : value < low ? low : value;
+}
+
+/// `UnsignedSatQ`: `value` clamped to 0 .. 2^width - 1, width 0 to 31.
+int64_t unsigned_sat(int64_t value, unsigned width, bool& saturated) {
+    const int64_t high = (int64_t{1} << width) - 1;
+    saturated = value > high || value < 0;
+    return value > high ? high : value < 0 ? 0 : value;
+}
+
+/// The parallel additions and subtractions, A5.3.14 and A5.3.15: six
+/// operations in six flavours. `op` is hw1[6:4] -- ADD8, ADD16, ASX, -, SUB8,
+/// SUB16, SAX -- and `flavour` hw2[6:4]: S, Q, SH, -, U, UQ, UH. Only S and U
+/// write GE, one bit per byte of the result, so a halfword lane sets two; Q
+/// and UQ saturate each lane without touching the Q flag.
+StepResult parallel(Cpu& cpu, unsigned op, unsigned flavour, unsigned rd,
+                    uint32_t n, uint32_t m) {
+    if (op == 0b011 || op == 0b111 || (flavour & 3u) == 3u) {
+        return StepResult::Unimplemented;
+    }
+    const bool is_unsigned = bit(flavour, 2);
+    const unsigned width = (op & 3u) == 0 ? 8u : 16u;
+    const unsigned lanes = 32u / width;
+    const uint32_t mask = low_mask(width);
+    auto lane = [&](uint32_t word, unsigned i) -> int64_t {
+        const uint32_t raw = (word >> (i * width)) & mask;
+        return is_unsigned ? int64_t{raw}
+                           : static_cast<int64_t>(static_cast<int32_t>(sign_extend_bits(raw, width)));
+    };
+    uint32_t result = 0;
+    uint32_t ge = 0;
+    for (unsigned i = 0; i < lanes; ++i) {
+        // ASX subtracts in the bottom lane and adds in the top, crossing the
+        // halves of Rm; SAX is the other way round.
+        bool subtract = bit(op, 2);
+        unsigned other = i;
+        if (op == 0b010 || op == 0b110) {
+            subtract = (op == 0b010) == (i == 0);
+            other = 1 - i;
+        }
+        const int64_t value = subtract ? lane(n, i) - lane(m, other)
+                                       : lane(n, i) + lane(m, other);
+        int64_t out = value;
+        bool unused = false;
+        switch (flavour & 3u) {
+            case 0: {
+                const bool set = is_unsigned && !subtract ? value >= int64_t{1} << width
+                                                          : value >= 0;
+                if (set) ge |= (width == 8 ? 1u : 3u) << (i * width / 8);
+                break;
+            }
+            case 1:
+                out = is_unsigned ? unsigned_sat(value, width, unused)
+                                  : signed_sat(value, width, unused);
+                break;
+            default:
+                out = value >> 1;   // arithmetic: a negative difference halves down
+                break;
+        }
+        result |= (static_cast<uint32_t>(out) & mask) << (i * width);
+    }
+    cpu.set_reg(rd, result);
+    if ((flavour & 3u) == 0) {
+        cpu.set_apsr((cpu.apsr() & ~kApsrGe) | (ge << 16));
+    }
+    return StepResult::Ok;
+}
+
+/// `QADD`, `QDADD`, `QSUB`, `QDSUB`: Rm plus or minus Rn, Rn doubled first
+/// in the D forms, every step saturated to 32 bits and any saturation
+/// setting Q. Note the operand order: the first source is Rm.
+StepResult saturating_add(Cpu& cpu, unsigned kind, unsigned rd, uint32_t n, uint32_t m) {
+    bool saturated = false;
+    bool doubled_saturated = false;
+    int64_t other = static_cast<int32_t>(n);
+    if (bit(kind, 0)) {
+        other = signed_sat(2 * other, 32, doubled_saturated);
+    }
+    const int64_t first = static_cast<int32_t>(m);
+    const int64_t value = signed_sat(bit(kind, 1) ? first - other : first + other, 32, saturated);
+    cpu.set_reg(rd, static_cast<uint32_t>(value));
+    if (saturated || doubled_saturated) set_q(cpu);
+    return StepResult::Ok;
+}
+
+/// `SSAT`, `USAT` and their halfword forms, from the plain-binary-immediate
+/// group. `amount` and `sat` are the encoding's shift and saturate fields;
+/// a right shift of zero is the halfword form.
+StepResult saturate(Cpu& cpu, bool is_unsigned, bool shift_right, unsigned rn,
+                    unsigned rd, unsigned amount, unsigned sat) {
+    if (bad_reg(rd) || bad_reg(rn)) {
+        return StepResult::Unimplemented;
+    }
+    const uint32_t value = cpu.reg(rn);
+    bool saturated = false;
+    if (shift_right && amount == 0) {
+        if (bit(sat, 4)) return StepResult::Unimplemented;
+        const unsigned width = is_unsigned ? sat : sat + 1;
+        uint32_t result = 0;
+        for (unsigned i = 0; i < 2; ++i) {
+            bool lane = false;
+            const int64_t out = is_unsigned ? unsigned_sat(half(value, i == 1), width, lane)
+                                            : signed_sat(half(value, i == 1), width, lane);
+            result |= (static_cast<uint32_t>(out) & 0xFFFFu) << (16 * i);
+            saturated = saturated || lane;
+        }
+        cpu.set_reg(rd, result);
+    } else {
+        const int64_t operand = shift_right
+            ? int64_t{static_cast<int32_t>(value) >> amount}
+            : int64_t{static_cast<int32_t>(value << amount)};
+        const int64_t out = is_unsigned ? unsigned_sat(operand, sat, saturated)
+                                        : signed_sat(operand, sat + 1, saturated);
+        cpu.set_reg(rd, static_cast<uint32_t>(out));
+    }
+    if (saturated) set_q(cpu);
+    return StepResult::Ok;
+}
+
+/// `PKHBT` and `PKHTB`: the bottom half of one register and the top of the
+/// other, Rm shifted first -- left for BT, arithmetically right for TB, where
+/// a zero amount means 32 as it does for every `ASR`.
+StepResult pack_halfword(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
+    const unsigned rn = bits(hw1, 3, 0);
+    const unsigned rd = bits(hw2, 11, 8);
+    const unsigned rm = bits(hw2, 3, 0);
+    if (bit(hw1, 4) || bit(hw2, 4) || bad_reg(rd) || bad_reg(rn) || bad_reg(rm)) {
+        return StepResult::Unimplemented;
+    }
+    const bool top_from_n = bit(hw2, 5);
+    const unsigned amount = (bits(hw2, 14, 12) << 2) | bits(hw2, 7, 6);
+    const uint32_t shifted =
+        shift_immediate(cpu.reg(rm), top_from_n ? 2u : 0u, amount, cpu.c()).value;
+    const uint32_t n = cpu.reg(rn);
+    cpu.set_reg(rd, top_from_n ? (n & 0xFFFF0000u) | (shifted & 0xFFFFu)
+                               : (shifted & 0xFFFF0000u) | (n & 0xFFFFu));
+    return StepResult::Ok;
+}
+
+/// The halfword, dual and most-significant-word multiplies, A5.3.17 with
+/// op1 not zero. `kind` is hw2[5:4]; Ra = PC is the form without an
+/// accumulator, except for `SMMLS`, which has none.
+StepResult dsp_multiply(Cpu& cpu, unsigned op, unsigned kind, unsigned rn,
+                        unsigned ra, unsigned rd, unsigned rm) {
+    if (bad_reg(rd) || bad_reg(rn) || bad_reg(rm) || ra == kSp) {
+        return StepResult::Unimplemented;
+    }
+    if ((op >= 2 && bit(kind, 1)) || (op == 7 && kind != 0) || (op == 6 && ra == kPc)) {
+        return StepResult::Unimplemented;
+    }
+    const bool accumulate = ra != kPc;
+    const uint32_t n = cpu.reg(rn);
+    const uint32_t m = cpu.reg(rm);
+    const int64_t acc = accumulate ? int64_t{static_cast<int32_t>(cpu.reg(ra))} : 0;
+    // The forms that can overflow 32 bits set Q when they do; the
+    // multiply-only forms of op 1 and 3 cannot be asked to.
+    auto set_word = [&](int64_t value, bool can_set_q) {
+        cpu.set_reg(rd, static_cast<uint32_t>(value));
+        if (can_set_q && value != static_cast<int32_t>(value)) set_q(cpu);
+    };
+    switch (op) {
+        case 1:                                              // SMLA<x><y>, SMUL<x><y>
+            set_word(half(n, bit(kind, 1)) * half(m, bit(kind, 0)) + acc, accumulate);
+            return StepResult::Ok;
+        case 2:                                              // SMLAD{X}, SMUAD{X}
+        case 4: {                                            // SMLSD{X}, SMUSD{X}
+            const uint32_t swapped = bit(kind, 0) ? (m >> 16) | (m << 16) : m;
+            const int64_t low = half(n, false) * half(swapped, false);
+            const int64_t high = half(n, true) * half(swapped, true);
+            set_word((op == 2 ? low + high : low - high) + acc, true);
+            return StepResult::Ok;
+        }
+        case 3: {                                            // SMLAW<y>, SMULW<y>
+            const int64_t product = int64_t{static_cast<int32_t>(n)} * half(m, bit(kind, 0));
+            set_word((product + acc * 65536) >> 16, accumulate);
+            return StepResult::Ok;
+        }
+        case 5:                                              // SMMLA{R}, SMMUL{R}
+        case 6: {                                            // SMMLS{R}
+            // Bits 63:32 of a sum that may not fit 64 signed bits; unsigned
+            // arithmetic keeps the same bits without the overflow.
+            const uint64_t product = static_cast<uint64_t>(
+                int64_t{static_cast<int32_t>(n)} * int64_t{static_cast<int32_t>(m)});
+            const uint64_t base = static_cast<uint64_t>(acc) << 32;
+            uint64_t value = op == 5 ? base + product : base - product;
+            if (bit(kind, 0)) value += 0x80000000u;
+            cpu.set_reg(rd, static_cast<uint32_t>(value >> 32));
+            return StepResult::Ok;
+        }
+        default: {                                           // USADA8, USAD8
+            uint32_t sum = accumulate ? cpu.reg(ra) : 0u;
+            for (unsigned i = 0; i < 32; i += 8) {
+                const uint32_t a = (n >> i) & 0xFFu;
+                const uint32_t b = (m >> i) & 0xFFu;
+                sum += a > b ? a - b : b - a;
+            }
+            cpu.set_reg(rd, sum);
+            return StepResult::Ok;
+        }
+    }
+}
+
+/// The long multiplies Armv7E-M adds, A5.3.18: `SMLAL<x><y>`, `SMLALD{X}`,
+/// `SMLSLD{X}` and `UMAAL`. None sets a flag: 64 bits hold every result.
+StepResult dsp_long_multiply(Cpu& cpu, unsigned op, unsigned kind, unsigned rn,
+                             unsigned low, unsigned high, unsigned rm) {
+    if (bad_reg(low) || bad_reg(high) || bad_reg(rn) || bad_reg(rm) || low == high) {
+        return StepResult::Unimplemented;
+    }
+    const uint32_t n = cpu.reg(rn);
+    const uint32_t m = cpu.reg(rm);
+    const uint64_t acc = (static_cast<uint64_t>(cpu.reg(high)) << 32) | cpu.reg(low);
+    uint64_t value = 0;
+    if (op == 6 && kind == 0b0110) {                         // UMAAL
+        value = uint64_t{n} * m + cpu.reg(low) + cpu.reg(high);
+    } else if (op == 4 && (kind >> 2) == 0b10) {             // SMLAL<x><y>
+        value = acc + static_cast<uint64_t>(half(n, bit(kind, 1)) * half(m, bit(kind, 0)));
+    } else if ((op == 4 || op == 5) && (kind >> 1) == 0b110) {   // SMLALD{X}, SMLSLD{X}
+        const uint32_t swapped = bit(kind, 0) ? (m >> 16) | (m << 16) : m;
+        const int64_t lo = half(n, false) * half(swapped, false);
+        const int64_t hi = half(n, true) * half(swapped, true);
+        value = acc + static_cast<uint64_t>(op == 4 ? lo + hi : lo - hi);
+    } else {
+        return StepResult::Unimplemented;
+    }
+    cpu.set_reg(low, static_cast<uint32_t>(value));
+    cpu.set_reg(high, static_cast<uint32_t>(value >> 32));
+    return StepResult::Ok;
+}
+
 // --- data processing --------------------------------------------------------
 //
 // The modified-immediate and shifted-register groups share one table of
@@ -194,7 +446,7 @@ StepResult data_processing(Cpu& cpu, unsigned op, bool setflags, unsigned rn,
                 case 11: sum = add_with_carry(left, ~right, cpu.c()); break;   // SBC
                 case 13: sum = add_with_carry(left, ~right, true); break;      // SUB, CMP
                 case 14: sum = add_with_carry(~left, right, true); break;      // RSB
-                default: return StepResult::Unimplemented;  // PKH and the holes
+                default: return StepResult::Unimplemented;  // the holes
             }
             if (!compare) {
                 cpu.set_reg(rd, sum.value);
@@ -236,6 +488,9 @@ StepResult shifted_register(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
         return StepResult::Unimplemented;
     }
     const unsigned amount = (bits(hw2, 14, 12) << 2) | bits(hw2, 7, 6);
+    if (bits(hw1, 8, 5) == 0b0110) {
+        return pack_halfword(cpu, hw1, hw2);
+    }
     const Shifted operand = shift_immediate(cpu.reg(rm), bits(hw2, 5, 4), amount, cpu.c());
     return data_processing(cpu, bits(hw1, 8, 5), bit(hw1, 4), bits(hw1, 3, 0),
                            bits(hw2, 11, 8), operand);
@@ -299,7 +554,10 @@ StepResult plain_immediate(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t addres
         cpu.set_reg(rd, (cpu.reg(rd) & ~mask) | (insert & mask));
         return StepResult::Ok;
     }
-    return StepResult::Unimplemented;  // SSAT, USAT and the halfword forms: DSP
+    if (op == 0b10000 || op == 0b10010 || op == 0b11000 || op == 0b11010) {
+        return saturate(cpu, bit(op, 3), bit(op, 1), rn, rd, lsb, tail);   // SSAT, USAT
+    }
+    return StepResult::Unimplemented;
 }
 
 /// The SYSm values `MRS` and `MSR` accept that read or write xPSR: APSR,
@@ -862,7 +1120,26 @@ StepResult register_group(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
         cpu.set_reg(rd, result);
         return StepResult::Ok;
     }
-    return StepResult::Unimplemented;  // the DSP parallel and saturating arithmetic
+    if (bad_reg(rn) || bad_reg(rd) || bad_reg(rm)) {
+        return StepResult::Unimplemented;
+    }
+    if (bit(hw1, 7) && !bit(kind, 3)) {
+        return parallel(cpu, op, kind, rd, cpu.reg(rn), cpu.reg(rm));
+    }
+    if (bit(hw1, 7) && op == 0b000 && (kind >> 2) == 0b10) {
+        return saturating_add(cpu, kind & 3u, rd, cpu.reg(rn), cpu.reg(rm));
+    }
+    if (bit(hw1, 7) && op == 0b010 && kind == 0b1000) {   // SEL
+        const uint32_t ge = bits(cpu.apsr(), 19, 16);
+        uint32_t result = 0;
+        for (unsigned i = 0; i < 4; ++i) {
+            const uint32_t from = bit(ge, i) ? cpu.reg(rn) : cpu.reg(rm);
+            result |= from & (0xFFu << (8 * i));
+        }
+        cpu.set_reg(rd, result);
+        return StepResult::Ok;
+    }
+    return StepResult::Unimplemented;
 }
 
 // --- multiply and divide ------------------------------------------------------
@@ -882,7 +1159,8 @@ StepResult multiply(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
     const uint32_t right = cpu.reg(rm);
 
     if (!long_form) {
-        if (op != 0 || bits(hw2, 7, 6) != 0) return StepResult::Unimplemented;
+        if (bits(hw2, 7, 6) != 0) return StepResult::Unimplemented;
+        if (op != 0) return dsp_multiply(cpu, op, bits(hw2, 5, 4), rn, ra, rd, rm);
         const uint32_t product = left * right;
         if (kind == 0) {                                     // MUL, MLA
             cpu.set_reg(rd, ra == kPc ? product : product + cpu.reg(ra));
@@ -892,7 +1170,7 @@ StepResult multiply(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
             cpu.set_reg(rd, cpu.reg(ra) - product);
             return StepResult::Ok;
         }
-        return StepResult::Unimplemented;  // the DSP halfword multiplies
+        return StepResult::Unimplemented;
     }
 
     const unsigned low = ra;
@@ -930,7 +1208,7 @@ StepResult multiply(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
         cpu.set_reg(high, quotient);
         return StepResult::Ok;
     }
-    return StepResult::Unimplemented;  // UMAAL and the DSP long multiplies
+    return dsp_long_multiply(cpu, op, kind, rn, low, high, rm);
 }
 
 }  // namespace

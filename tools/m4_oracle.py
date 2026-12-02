@@ -128,26 +128,7 @@ ATTEMPTS = 400_000
 #: the generator therefore never emits. **The test reads this table too**: an
 #: encoding here must come back `Unimplemented`, so "not covered by vectors"
 #: and "refused" are one list and cannot drift apart.
-#:
-#: The sat and DSP group is refused rather than half-done because every one of
-#: them can set the **Q** flag, which `Cpu::set_apsr` does not model. Agreement
-#: filtering would keep only the cases where Q stayed clear, and an
-#: implementation passing those would be wrong on exactly the inputs that
-#: saturate. Most of the group the decoder does not name either, and those the
-#: core refuses by reaching the end of its decode; the four it does name are
-#: the ones the test can draw.
 REFUSED: dict[str, str] = {
-    **{m: "can set Q, which the core does not model" for m in (
-        "ssat", "usat", "ssat16", "usat16", "qadd", "qsub", "qdadd", "qdsub",
-        "qadd16", "qadd8", "qasx", "qsax", "qsub16", "qsub8",
-        "uqadd16", "uqadd8", "uqasx", "uqsax", "uqsub16", "uqsub8",
-        "smlabb", "smlabt", "smlatb", "smlatt", "smlad", "smladx",
-        "smlawb", "smlawt", "smlsd", "smlsdx", "smuad", "smuadx",
-    )},
-    **{m: "sets or reads the GE flags, which the core does not model" for m in (
-        "sadd16", "sadd8", "sasx", "ssax", "ssub16", "ssub8",
-        "uadd16", "uadd8", "uasx", "usax", "usub16", "usub8", "sel",
-    )},
     # The Armv6-M core already stops on SVC and BKPT and says why in exec.cc;
     # an Armv7-M part takes them exactly as an Armv6-M one does, so nothing
     # about the wider profile changes that answer.
@@ -173,8 +154,13 @@ WIDE_REFUSED: dict[str, str] = {
 #: Mnemonics the core *executes* that are kept out of the vectors anyway, each
 #: because a single step in these two oracles cannot show what it did. Most are
 #: the Armv6-M core's own code path, unchanged, and that core's tests cover
-#: them; the exclusives are the `exclusive` group's, in `GROUPS`.
+#: them; the exclusives are the `exclusive` group's, and the DSP extension the
+#: `dsp` group's, in `GROUPS`.
 UNVECTORED: dict[str, str] = {
+    # The decoder names only these four of the DSP extension, so only these
+    # could reach the random generator, whose PSR has no Q or GE to start from.
+    **{m: "reads or sets Q, which the random PSR never holds; the dsp group "
+          "draws Q and GE as well" for m in ("ssat", "usat", "ssat16", "usat16")},
     **{m: "a lone step starts on whatever monitor the case before left; "
           "the exclusive group runs each after a CLREX instead" for m in (
         "ldrex", "ldrexb", "ldrexh", "strex", "strexb", "strexh", "clrex",
@@ -1213,12 +1199,142 @@ def draw_system(rng: random.Random) -> tuple | None:
             {"regs": regs, "apsr": rng.getrandbits(32) & GROUP_PSR})
 
 
-#: Each group: its draw, and how many cases each form keeps.
+#: The parallel additions and subtractions, by prefix: hw2[6:4].
+PARALLEL_FLAVOURS = {"s": 0, "q": 1, "sh": 2, "u": 4, "uq": 5, "uh": 6}
+
+#: ... and by operation: hw1[6:4].
+PARALLEL_OPS = {"add8": 0, "add16": 1, "asx": 2, "sub8": 4, "sub16": 5, "sax": 6}
+
+#: The halfword and word multiplies, A5.3.17, as op1 and hw2[5:4]; Ra = PC
+#: is the form without an accumulator.
+DSP_MULTIPLIES = {
+    **{f"smla{x}{y}": (1, n << 1 | m) for n, x in enumerate("bt")
+       for m, y in enumerate("bt")},
+    "smlad": (2, 0), "smladx": (2, 1), "smlawb": (3, 0), "smlawt": (3, 1),
+    "smlsd": (4, 0), "smlsdx": (4, 1), "smmla": (5, 0), "smmlar": (5, 1),
+    "smmls": (6, 0), "smmlsr": (6, 1), "usada8": (7, 0),
+}
+
+#: ... and each one's form with no accumulator, by the name that has one.
+#: `SMMLS` has none.
+DSP_PRODUCTS = {
+    "smlabb": "smulbb", "smlabt": "smulbt", "smlatb": "smultb", "smlatt": "smultt",
+    "smlad": "smuad", "smladx": "smuadx", "smlawb": "smulwb", "smlawt": "smulwt",
+    "smlsd": "smusd", "smlsdx": "smusdx", "smmla": "smmul", "smmlar": "smmulr",
+    "usada8": "usad8",
+}
+
+#: The long multiplies Armv7E-M adds, A5.3.18, as op1 and hw2[7:4].
+DSP_LONG = {
+    **{f"smlal{x}{y}": (4, 0b1000 | n << 1 | m) for n, x in enumerate("bt")
+       for m, y in enumerate("bt")},
+    "smlald": (4, 0b1100), "smlaldx": (4, 0b1101),
+    "smlsld": (5, 0b1100), "smlsldx": (5, 0b1101), "umaal": (6, 0b0110),
+}
+
+#: Every DSP form, each with its two halfwords' fixed bits and the order its
+#: operand fields are written in: Rd, Rn, Rm and, for some, Ra or a second
+#: destination.
+DSP_FORMS: dict[str, tuple[int, int, str]] = {
+    **{prefix + op: (0xFA80 | code << 4, 0xF000 | flavour << 4, "dnm")
+       for prefix, flavour in PARALLEL_FLAVOURS.items()
+       for op, code in PARALLEL_OPS.items()},
+    **{name: (0xFA80, 0xF080 | kind << 4, "dmn")
+       for kind, name in enumerate(("qadd", "qdadd", "qsub", "qdsub"))},
+    "sel": (0xFAA0, 0xF080, "dnm"),
+    "ssat": (0xF300, 0x0000, "sat"), "usat": (0xF380, 0x0000, "sat"),
+    "ssat16": (0xF320, 0x0000, "sat16"), "usat16": (0xF3A0, 0x0000, "sat16"),
+    "pkhbt": (0xEAC0, 0x0000, "pkh"), "pkhtb": (0xEAC0, 0x0020, "pkh"),
+    **{name: (0xFB00 | op << 4, kind << 4, "dnma")
+       for name, (op, kind) in DSP_MULTIPLIES.items()},
+    **{DSP_PRODUCTS[name]: (0xFB00 | op << 4, 0xF000 | kind << 4, "dnm")
+       for name, (op, kind) in DSP_MULTIPLIES.items() if name in DSP_PRODUCTS},
+    **{name: (0xFB80 | op << 4, kind << 4, "lhnm")
+       for name, (op, kind) in DSP_LONG.items()},
+}
+
+#: Operands that make a saturating or overflowing form do so, drawn a third
+#: of the time beside uniform words.
+EDGES = (0, 1, 0x7FFF, 0x8000, 0x7FFF7FFF, 0x80008000, 0x7F7F7F7F,
+         0x80808080, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF)
+
+
+def draw_dsp(rng: random.Random) -> tuple | None:
+    """One instruction of the DSP extension, from a PSR whose Q and GE are
+    drawn too: `SEL` reads GE, the S and U forms write it, and the saturating
+    forms set Q, which is sticky, so a case starting with Q set shows a form
+    that must not clear it.
+
+    Icicle faults on the Q-prefixed SIMD forms, `QADD` and its kin, `SMLAW`
+    and `USAD8`, and saturates `SSAT` and `USAT` wrongly; `parted` keeps the
+    record and the hand tests the architecture's answer.
+    """
+    form = rng.choice(sorted(DSP_FORMS))
+    hw1, hw2, layout = DSP_FORMS[form]
+    usable = [r for r in range(15) if r != 13]
+    regs: dict[int, int] = {}
+
+    def value() -> int:
+        return rng.choice(EDGES) if rng.randrange(3) == 0 else rng.getrandbits(32)
+
+    if layout in ("sat", "sat16", "pkh"):
+        rd, rn = rng.choice(usable), rng.choice(usable)
+        hw1 |= rn
+        hw2 |= rd << 8
+        regs[rn] = value()
+        if layout == "sat":
+            shift_right = rng.randrange(2)
+            amount = rng.randrange(1 if shift_right else 0, 32)
+            sat = rng.randrange(32)
+            hw1 |= shift_right << 5
+            hw2 |= (amount >> 2) << 12 | (amount & 3) << 6 | sat
+            width = sat if form == "usat" else sat + 1
+            shift = f", {'asr' if shift_right else 'lsl'} #{amount}" if amount else ""
+            text = f"{form} r{rd}, #{width}, r{rn}{shift}"
+        elif layout == "sat16":
+            sat = rng.randrange(16)
+            hw2 |= sat
+            text = f"{form} r{rd}, #{sat if form == 'usat16' else sat + 1}, r{rn}"
+        else:
+            rm = rng.choice(usable)
+            amount = rng.randrange(32)
+            hw2 |= (amount >> 2) << 12 | (amount & 3) << 6 | rm
+            regs[rm] = value()
+            shift = f"lsl #{amount}" if form == "pkhbt" else f"asr #{amount or 32}"
+            text = f"{form} r{rd}, r{rn}, r{rm}, {shift}"
+    elif layout == "lhnm":
+        low, high = rng.sample(usable, 2)
+        rn, rm = rng.choice(usable), rng.choice(usable)
+        hw1 |= rn
+        hw2 |= low << 12 | high << 8 | rm
+        for r in (low, high, rn, rm):
+            regs[r] = value()
+        text = f"{form} r{low}, r{high}, r{rn}, r{rm}"
+    else:
+        rd, rn, rm = (rng.choice(usable) for _ in range(3))
+        hw1 |= rn
+        hw2 |= rd << 8 | rm
+        for r in (rn, rm):
+            regs[r] = value()
+        first, second = (rm, rn) if layout == "dmn" else (rn, rm)
+        text = f"{form} r{rd}, r{first}, r{second}"
+        if layout == "dnma":
+            ra = rng.choice(usable)
+            hw2 |= ra << 12
+            regs[ra] = value()
+            text += f", r{ra}"
+    return (struct.pack("<HH", hw1, hw2), text, form, _anywhere(rng, 4),
+            {"regs": regs, "apsr": rng.getrandbits(32) & GROUP_PSR})
+
+
+#: Each group: its draw, and how many cases each form keeps. The DSP group
+#: keeps a third as many per form, having more forms than the rest together.
 GROUPS: dict[str, tuple] = {
     "literal": (draw_literal, PER_MNEMONIC),
     "table": (draw_table, PER_MNEMONIC),
     "exclusive": (draw_exclusive, PER_MNEMONIC),
     "system": (draw_system, PER_MNEMONIC),
+    "dsp": (draw_dsp, PER_MNEMONIC // 3),
 }
 
 
