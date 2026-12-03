@@ -32,3 +32,5 @@ Found 2026-12-03 under OH-311. map_counter answers (executed - origin)/ipt as a 
 **Note 2026-12-03:** Took core/cortexm0/cpu.h and cpu.cc back now that OH-312 is done on origin/master (c302b67); rebased onto it, core rebuilt, tests/cortexm0 + tests/webui pass.
 
 **Note 2026-12-03:** Landed on origin/master at 2283e96; bare pytest: 5 failed, 2903 passed, 798 skipped with only the 5 known OH-250 composer failures.
+
+**Note 2026-12-03:** Landing came back clean: code on origin/master at 2283e96 (51b9710 core/ABI, rebased once past 32f2d9f), done at 99d8063. tests/cortexm0 + tests/webui 1242 passed; bare pytest 5 failed / 2903 passed, the 5 being OH-250's composer tests that fail identically on origin/master, so checkall's suite row is red for that reason only. Claim check OK (311 tickets against OH-323). The sync tool tools/tickets/tickets.mjs does not exist here. Filed alongside: OH-328 (the wrap's OVRFLW event).
