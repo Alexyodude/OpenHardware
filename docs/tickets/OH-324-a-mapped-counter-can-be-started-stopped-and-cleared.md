@@ -1,7 +1,7 @@
 ---
 id: OH-324
 title: A mapped counter can be started, stopped and cleared by a board's TASKS words
-status: blocked
+status: open
 priority: P2
 owner: oh-324
 created: '2026-12-03'
@@ -22,3 +22,5 @@ Found 2026-12-03 under OH-311. A map_counter counter runs from the moment it is 
 **Note 2026-12-03:** Blocked on OH-323. This note supersedes the body's "once OH-311 is done": OH-311 is done, and the files are now held by another ticket. OH-323 (in-progress, claimed 2026-12-03 13:17:18 in 5810446) claims core/cortexm0/abi.h, abi.cc, abi.py and tests/cortexm0/test_board_counter*. It released cpu.h and cpu.cc in de74a35 so OH-312 lands into them first, and takes them back after. This ticket's claim commit lost the push race to both and never reached master, and a second open claim on a file fails check_ticket_claims (rules/ticket-claims.md §2), so it claims nothing here. The code is finished but not on master: branch oh-324 in worktree OpenHardware-wt/oh-324, in the one commit 'WIP OH-324'. There tests/cortexm0 passes, the three firmware-path tests, the stopped-compare test (with tick_compares' running guard removed) and the write-of-zero test (with the bit-0 check removed) each fail without the fix, and the second architect review found the core change correct. Bare pytest there fails only the five composer tests OH-250 and OH-277 already track, and test_tickets on an OH-312/OH-323 collision that ba63030 has since resolved. M4 is unticked because its ABI number, 19, is also what OH-323 targets. To resume: run tickets.py owner on each of the six paths and wait until nothing open claims them (OH-312, OH-323, OH-326, OH-328 and OH-329 want cpu.h and cpu.cc too); then tickets.py start OH-324 if its lock was released, and tickets.py set OH-324 --status in-progress --touch on the six paths. Rebase branch oh-324 onto origin/master, expecting conflicts in Counter, count() and the map_counter read path, where OH-323 adds a width (held plus ticks must then be masked to it). Take the next unused CORTEXM0_ABI_VERSION, re-tick M4, then rerun tests/cortexm0 and checkall.
 
 **Note 2026-12-03:** Landing came back with nothing pushed, for two reasons. The ticket it filed as OH-327 collided with 949b40a, which took that id first; it is renumbered OH-329. And three pushes of this note lost the race to other workers' ticket commits that landed during the run of tests/rules/test_tickets.py (about 3.5 minutes). The re-landing runs only test_this_repositorys_tickets_parse_and_do_not_collide, which is the one test a ticket file can change.
+
+**Note 2026-12-03:** Reopened by MOI's blocked sweep: what it waited on holds: OH-323 is done.
