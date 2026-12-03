@@ -7,6 +7,7 @@ owner: session/timing
 created: '2026-08-23'
 touches:
 - core/i8086/timing.*
+- tests/i8086/test_timing.py
 - core/i8086/abi.h
 - core/i8086/abi.cc
 - core/i8086/abi.py
@@ -43,3 +44,5 @@ Gate: 1,446 passed, 17 skipped; all eight checkers exit 0.
 **Note 2026-12-03:** Landing came back landed: 5642e1b (the segment-prefix slice) and 1b286e2 (status open, a partial slice; the F2 cells stay planned), after three push rejections, each from other sessions' ticket-doc pushes. Whole suite twice on rebased trees: 5 failed, 2710 passed, 783 skipped, 1 xfailed, and later 5 failed, 2718 passed, 784 skipped, 1 xfailed. The five are exactly OH-250's unfetched-third_party composer tests both times. The final rebases ran only the timing tests and the claim check; I verified that between the second full run's base (e6d9053) and the slice's final base (c1856c6) only docs/tickets changed. The claim check was run as check_ticket_claims.py --base origin/master, because its default base, the local master ref, is stale in a worktree and blames other tickets' landed commits on the holder. No sync, since there is no tickets.mjs. No tickets were filed: OH-250 already covers the only other failure.
 
 **Note 2026-12-03:** lends tests/i8086/test_timing.py to OH-356, which makes the corpus sample read every file of a slice as small as CI's, so the length-coverage test stops failing there; dropped from touches until OH-356 lands. Lent by OH-356's session.
+
+**Note 2026-12-03:** tests/i8086/test_timing.py back from OH-356, which landed in c83e828.
