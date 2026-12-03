@@ -2,7 +2,7 @@
 id: OH-311
 title: A board can map a counter that advances with executed instructions and pends
   an IRQ at a compare value
-status: in-progress
+status: done
 priority: P2
 owner: oh-311
 created: '2026-12-03'
