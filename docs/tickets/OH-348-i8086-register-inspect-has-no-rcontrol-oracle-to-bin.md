@@ -1,0 +1,11 @@
+---
+id: OH-348
+title: i8086 register-inspect has no rcontrol oracle to bind to
+status: open
+priority: P3
+created: '2026-12-03'
+---
+
+docs/features/i8086.md lists i8086.dbg.register-inspect with oracle 'rcontrol dumpr', but dumpr dumps memory, not CPU registers; rcontrol has no command that reads a board's registers, so the cell cannot be proved over rcontrol as written. Either bind it to a real oracle (an rcontrol extension in a patch, or the board's own debug view read another way) or re-scope the cell. OH-9 left it planned.
+
+The fix edits docs/features/i8086.md, which OH-9 claimed when this was filed; claim it with `tickets set --touch` once OH-9 is done.
