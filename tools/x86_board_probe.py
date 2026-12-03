@@ -8,9 +8,12 @@
 Design: `.omc/plans/oh-9-design.md` section 5. Three jobs:
 
     python tools/x86_board_probe.py --write-hex demo.hex
-    python tools/x86_board_probe.py --wait-port 5000 --timeout 60
     python tools/x86_board_probe.py --port 5000          # the assertions
     python tools/x86_board_probe.py --exit --port 5000   # send `exit` only
+
+Both keep retrying a refused connect for `--timeout` seconds (default 60)
+while PICSimLab starts, and open exactly one connection; `Probe.connect`
+says why there is no separate wait for the port.
 
 **The demo image.** At physical FFFF0, where an 8086 fetches after reset, a
 far jump to 0000:0100. At 00100 a program that stores A5 5A C3 3C at
@@ -45,7 +48,6 @@ import argparse
 import os
 import pathlib
 import re
-import socket
 import sys
 import time
 
@@ -74,6 +76,8 @@ POLL_CAP = 20.0
 POLL_INTERVAL = 0.25
 #: Seconds the stopped simulation is watched to prove it stays stopped.
 STOP_HOLD = 2.0
+#: Seconds between connect attempts while the port still refuses.
+CONNECT_RETRY = 0.5
 
 BOARD = "x86"
 PROCESSOR = "8086"
@@ -252,9 +256,33 @@ class Probe:
         print(text, flush=True)
         self.transcript.append(text)
 
-    def connect(self) -> None:
+    def connect(self, timeout: float = 0.0) -> None:
+        """Connect, retrying only a refused connect, for up to `timeout` s.
+
+        A refused connect never reached rcontrol. Anything else -- an accepted
+        connection that drops, a timeout -- fails at once, because a second
+        connection is exactly what must not happen: upstream's `rcontrol_loop`
+        keeps one `ret` for all its client slots in a pass, so one client
+        disconnecting closes the next slot's client right after its reply.
+        A separate "is the port open" connection did that to this probe
+        (run 46999487139), so there is no such connection any more.
+        """
         self.log(f"connect {self.client.host}:{self.client.port}")
-        banner = self.client.connect()
+        deadline = time.monotonic() + timeout
+        attempts = 1
+        while True:
+            try:
+                banner = self.client.connect()
+                break
+            except RControlConnectionError as exc:
+                refused = isinstance(exc.__cause__, ConnectionRefusedError)
+                if not refused or time.monotonic() >= deadline:
+                    self.log(f"  {attempts} attempt(s)")
+                    raise
+            attempts += 1
+            time.sleep(CONNECT_RETRY)
+        if attempts > 1:
+            self.log(f"  accepted on attempt {attempts}")
         self.log("  banner: " + " / ".join(line.strip() for line in banner.splitlines() if line.strip()))
 
     def send(self, command: str, quiet: bool = False) -> str:
@@ -368,12 +396,12 @@ def _summary(transcript: list[str], verdict: str) -> None:
         fh.write("\n```\n")
 
 
-def probe_main(host: str, port: int, exit_only: bool = False) -> int:
+def probe_main(host: str, port: int, exit_only: bool = False, timeout: float = 0.0) -> int:
     probe = Probe(host, port)
     verdict = "FAILED"
     code = 1
     try:
-        probe.connect()
+        probe.connect(timeout)
         if exit_only:
             probe.send_exit()
         else:
@@ -392,29 +420,6 @@ def probe_main(host: str, port: int, exit_only: bool = False) -> int:
     return code
 
 
-def wait_port(host: str, port: int, timeout: float) -> int:
-    """Exit status 0 once a TCP connect succeeds, 1 after `timeout` seconds."""
-    deadline = time.monotonic() + timeout
-    attempts = 0
-    last: OSError | None = None
-    while True:
-        attempts += 1
-        try:
-            with socket.create_connection((host, port), timeout=1.0):
-                print(f"{host}:{port} is listening (attempt {attempts})", flush=True)
-                return 0
-        except OSError as exc:
-            last = exc
-        if time.monotonic() >= deadline:
-            print(
-                f"error: nothing listening on {host}:{port} after {timeout:.0f}s "
-                f"({attempts} attempts; last: {last})",
-                file=sys.stderr,
-            )
-            return 1
-        time.sleep(0.5)
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default=DEFAULT_HOST)
@@ -422,10 +427,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="rcontrol port to probe (default %(default)s)")
     parser.add_argument("--write-hex", metavar="PATH", type=pathlib.Path,
                         help="write the demo Intel HEX image and exit")
-    parser.add_argument("--wait-port", metavar="N", type=int,
-                        help="exit 0 once a TCP connect to N succeeds")
     parser.add_argument("--timeout", type=float, default=60.0,
-                        help="seconds --wait-port waits (default %(default)s)")
+                        help="seconds to keep retrying a refused connect "
+                             "while PICSimLab starts (default %(default)s)")
     parser.add_argument("--exit", action="store_true",
                         help="connect and send `exit` only, asserting nothing else")
     args = parser.parse_args(argv)
@@ -434,9 +438,7 @@ def main(argv: list[str] | None = None) -> int:
         args.write_hex.write_text(demo_hex(), encoding="ascii", newline="\n")
         print(f"wrote {args.write_hex}")
         return 0
-    if args.wait_port is not None:
-        return wait_port(args.host, args.wait_port, args.timeout)
-    return probe_main(args.host, args.port, exit_only=args.exit)
+    return probe_main(args.host, args.port, exit_only=args.exit, timeout=args.timeout)
 
 
 if __name__ == "__main__":

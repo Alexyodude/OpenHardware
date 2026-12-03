@@ -222,8 +222,7 @@ jobs:
           "$PSL/src/picsimlab_NOGUI" x86 8086 "$DEMO" > "$LOGS/launch1.log" 2>&1 &
           pid=$!
           echo "pid $pid"
-          python "$OH/tools/x86_board_probe.py" --wait-port "$PORT" --timeout 60
-          python "$OH/tools/x86_board_probe.py" --exit --port "$PORT"
+          python "$OH/tools/x86_board_probe.py" --exit --port "$PORT" --timeout 60
           for _ in $(seq 120); do
             kill -0 "$pid" 2>/dev/null || break
             sleep 0.5
@@ -243,12 +242,16 @@ jobs:
           unset DISPLAY
           "$PSL/src/picsimlab_NOGUI" x86 8086 "$DEMO" > "$LOGS/launch2.log" 2>&1 &
           echo "$!" > "$RUNNER_TEMP/picsimlab.pid"
-          python "$OH/tools/x86_board_probe.py" --wait-port "$PORT" --timeout 60
 
       # -- step 8 ------------------------------------------------------------
+      # The probe waits for the port itself, by retrying a refused connect,
+      # and never opens a second connection: upstream's rcontrol_loop shares
+      # one `ret` across its client slots, so a separate port check closed
+      # beside the probe's connection got the probe's closed after one reply
+      # (run 46999487139). See Probe.connect.
       - name: Probe the x86 board
         run: |
-          python "$OH/tools/x86_board_probe.py" --port "$PORT"
+          python "$OH/tools/x86_board_probe.py" --port "$PORT" --timeout 60
           pid="$(cat "$RUNNER_TEMP/picsimlab.pid")"
           for _ in $(seq 120); do
             kill -0 "$pid" 2>/dev/null || break

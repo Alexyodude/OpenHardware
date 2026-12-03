@@ -23,6 +23,8 @@ import shutil
 import socket
 import subprocess
 import tarfile
+import threading
+import time
 
 import pytest
 
@@ -181,7 +183,64 @@ def test_probe_fails_when_nothing_listens():
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     assert probe.probe_main("127.0.0.1", port) != 0
-    assert probe.wait_port("127.0.0.1", port, 0.5) != 0
+    assert probe.probe_main("127.0.0.1", port, timeout=0.5) != 0
+
+
+BANNER = ("\r\nPICSimLab Remote Control Interface\r\n\r\n  Type help "
+          "to see supported commands\r\n\r\n>")
+
+
+def _late_rcontrol(delay: float, answer_exit: bool):
+    """A port that refuses for `delay` seconds, then accepts and counts.
+
+    Each accepted client gets the banner; with `answer_exit` it then reads
+    one line and replies ``Ok``, as `exit` does, else it is dropped at once.
+    """
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    accepted = []
+
+    def serve():
+        time.sleep(delay)
+        with socket.socket() as srv:
+            srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            srv.bind(("127.0.0.1", port))
+            srv.listen()
+            srv.settimeout(3.0)
+            while True:
+                try:
+                    conn, _ = srv.accept()
+                except OSError:
+                    return
+                accepted.append(conn)
+                with conn:
+                    conn.sendall(BANNER.encode())
+                    if answer_exit:
+                        conn.recv(64)
+                        conn.sendall(b"Ok\r\n>")
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    return port, accepted, thread
+
+
+def test_probe_retries_a_refused_connect_and_opens_one_connection():
+    # Upstream's rcontrol_loop shares one `ret` across its client slots, so a
+    # connection that only checks the port can close the probe's next to it
+    # (run 46999487139). The probe waits by retrying its own connect instead:
+    # a refused connect never reaches rcontrol, and only one is ever accepted.
+    port, accepted, thread = _late_rcontrol(0.5, answer_exit=True)
+    assert probe.probe_main("127.0.0.1", port, exit_only=True, timeout=30) == 0
+    thread.join(10)
+    assert len(accepted) == 1
+
+
+def test_probe_does_not_reconnect_after_an_accepted_connection_drops():
+    port, accepted, thread = _late_rcontrol(0.0, answer_exit=False)
+    assert probe.probe_main("127.0.0.1", port, timeout=30) != 0
+    thread.join(10)
+    assert len(accepted) == 1
 
 
 def test_demo_hex_holds_the_reset_jump_and_the_program():
