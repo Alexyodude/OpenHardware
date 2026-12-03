@@ -190,11 +190,12 @@ BANNER = ("\r\nPICSimLab Remote Control Interface\r\n\r\n  Type help "
           "to see supported commands\r\n\r\n>")
 
 
-def _late_rcontrol(delay: float, answer_exit: bool):
+def _late_rcontrol(delay: float, answer_exit: bool, banner: bool = True):
     """A port that refuses for `delay` seconds, then accepts and counts.
 
-    Each accepted client gets the banner; with `answer_exit` it then reads
-    one line and replies ``Ok``, as `exit` does, else it is dropped at once.
+    Each accepted client gets the banner, or with `banner` false is closed
+    before it; with `answer_exit` it then reads one line and replies ``Ok``,
+    as `exit` does, else it is dropped at once.
     """
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -215,6 +216,8 @@ def _late_rcontrol(delay: float, answer_exit: bool):
                     return
                 accepted.append(conn)
                 with conn:
+                    if not banner:
+                        continue
                     conn.sendall(BANNER.encode())
                     if answer_exit:
                         conn.recv(64)
@@ -239,6 +242,15 @@ def test_probe_retries_a_refused_connect_and_opens_one_connection():
 def test_probe_does_not_reconnect_after_an_accepted_connection_drops():
     port, accepted, thread = _late_rcontrol(0.0, answer_exit=False)
     assert probe.probe_main("127.0.0.1", port, timeout=30) != 0
+    thread.join(10)
+    assert len(accepted) == 1
+
+
+def test_probe_does_not_retry_a_connect_closed_before_the_banner():
+    # An accepted connect that fails is not refused: it reached rcontrol, so
+    # a retry would be the second connection the shared `ret` punishes.
+    port, accepted, thread = _late_rcontrol(0.0, answer_exit=False, banner=False)
+    assert probe.probe_main("127.0.0.1", port, timeout=5) != 0
     thread.join(10)
     assert len(accepted) == 1
 
