@@ -632,6 +632,52 @@ public:
     bool map_compare(uint32_t counter, uint32_t compare, uint32_t event,
                      unsigned irq, uint32_t enable, uint32_t enable_mask);
 
+    /// A read-only register whose read answers the level on each pin: the
+    /// nRF52840's GPIO `IN` (OH-274), ported from riscv32's.
+    ///
+    /// Bit `n` is pin `n`, for each pin named in `pads`, and is decided in
+    /// this order, where `pad` is the word at `pad_base + n * pad_stride`:
+    ///
+    ///  1. 0 where `pad & connect_mask` is not `connect_value`: the input
+    ///     buffer is disconnected.
+    ///  2. bit `n` of `out_address` where bit `n` of `enable_address` is set:
+    ///     an output reads back what it drives.
+    ///  3. what `drive_input` last said, where it drives pin `n`.
+    ///  4. 1 where `pad & pull_mask` is `pull_up_value`; 0 otherwise -- a
+    ///     pull-down, or no pull at all.
+    ///
+    /// **The pad tests are (mask, value) pairs rather than riscv32's bare
+    /// masks**, because the nRF's are not single set bits: PIN_CNF.INPUT
+    /// connects the buffer when it is CLEAR, and PULL is a two-bit field
+    /// whose pull-up is 3 (PS v1.7, §6.9.2). A board whose bit connects when
+    /// set gives `connect_value == connect_mask`.
+    ///
+    /// The last case of 4 is a FLOATING pin, and its 0 is stated rather than
+    /// measured: the board that maps this says where the number comes from.
+    /// A pin not in `pads` reads 0 and its pad register is never asked.
+    ///
+    /// **Every pad register must be readable**, and `out_address` and
+    /// `enable_address` too: a read through one that is not faults naming
+    /// `address`, the address the instruction used. Writes to `address` are
+    /// ignored, as a read-only register ignores them. Mapping the same
+    /// address again replaces it and forgets its drive, and so does mapping
+    /// anything else there (`forget_input`).
+    void map_input(uint32_t address, uint32_t out_address,
+                   uint32_t enable_address, uint32_t pad_base,
+                   uint32_t pad_stride, uint32_t pads, uint32_t connect_mask,
+                   uint32_t connect_value, uint32_t pull_mask,
+                   uint32_t pull_up_value);
+
+    /// What the world outside the chip drives onto the pins of the input
+    /// register at `address`: `driven` says which pins, `levels` to what.
+    ///
+    /// Replaces the previous call's whole statement rather than adding to it,
+    /// so a pin left out is a pin nothing drives. **The only way a level from
+    /// outside enters this core**, so a run is reproduced by its image and
+    /// the sequence of these calls. False, having changed nothing, where
+    /// `address` is no input register.
+    bool drive_input(uint32_t address, uint32_t driven, uint32_t levels);
+
     /// Instructions retired since construction. The only source of virtual
     /// time, and deliberately an integer: `rules/determinism.md` §3 notes that
     /// accumulating simulated time in a float makes step size affect results.
@@ -880,6 +926,39 @@ private:
         unsigned irq = 0;
     };
     std::vector<Compare> compares_;
+
+    /// A `map_input`: where its inputs are, which pins have pads, the two
+    /// pad tests, and what the outside last drove.
+    ///
+    /// Beside `mmio_` for the reason `Counter` is: its read is computed from
+    /// other registers, and a word per address cannot say that. Registered
+    /// in `mmio_` too, as a word that ignores writes, so `is_mapped` answers
+    /// for it and a write lands nowhere.
+    struct Input {
+        uint32_t out = 0;
+        uint32_t enable = 0;
+        uint32_t pad_base = 0;
+        uint32_t pad_stride = 0;
+        uint32_t pads = 0;
+        uint32_t connect_mask = 0;
+        uint32_t connect_value = 0;
+        uint32_t pull_mask = 0;
+        uint32_t pull_up_value = 0;
+        uint32_t driven = 0;
+        uint32_t levels = 0;
+    };
+    std::unordered_map<uint32_t, Input> inputs_;
+
+    /// The level of every pin of `input`, or false having noted a fault at
+    /// `address` where a register it is computed from cannot be read. See
+    /// `map_input` for the order each bit is decided in.
+    bool input_levels(const Input& input, uint32_t address, uint32_t& out) const;
+
+    /// Forget the input at `at`, drive and all. Every `map_*` calls it for
+    /// the address it maps, so anything mapped over an input replaces it --
+    /// `mmio_read` asks `inputs_` before the stored word, and an input left
+    /// behind would go on answering for an address it no longer owns.
+    void forget_input(uint32_t at) { inputs_.erase(at); }
 
     /// Whether `address` is a word `map_register` made and nothing has made
     /// into anything else since -- the only kind whose stored value is what

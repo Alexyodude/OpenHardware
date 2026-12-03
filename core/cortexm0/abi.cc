@@ -198,6 +198,21 @@ int cortexm0_map_compare(CortexM0Cpu* cpu, uint32_t counter, uint32_t compare,
                : 0;
 }
 
+void cortexm0_map_input(CortexM0Cpu* cpu, uint32_t address, uint32_t out,
+                        uint32_t enable, uint32_t pad_base, uint32_t pad_stride,
+                        uint32_t pads, uint32_t connect_mask,
+                        uint32_t connect_value, uint32_t pull_mask,
+                        uint32_t pull_up_value) {
+    as_handle(cpu)->cpu.map_input(address, out, enable, pad_base, pad_stride,
+                                  pads, connect_mask, connect_value, pull_mask,
+                                  pull_up_value);
+}
+
+int cortexm0_drive_input(CortexM0Cpu* cpu, uint32_t address, uint32_t driven,
+                         uint32_t levels) {
+    return as_handle(cpu)->cpu.drive_input(address, driven, levels) ? 1 : 0;
+}
+
 uint64_t cortexm0_executed(const CortexM0Cpu* cpu) {
     return as_handle(cpu)->cpu.executed();
 }

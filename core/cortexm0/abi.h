@@ -28,7 +28,7 @@ extern "C" {
 /// Bumped whenever this header's shape changes. Python refuses to run against
 /// a library that disagrees, which turns a silent struct mismatch into a clear
 /// failure at import.
-#define CORTEXM0_ABI_VERSION 19
+#define CORTEXM0_ABI_VERSION 20
 
 /// r0-r15, then the flags.
 ///
@@ -178,6 +178,26 @@ CORTEXM0_API int cortexm0_map_compare(CortexM0Cpu* cpu, uint32_t counter,
                                       uint32_t compare, uint32_t event,
                                       uint32_t irq, uint32_t enable,
                                       uint32_t enable_mask);
+
+/// A read-only register whose read answers the level on each pin in `pads`:
+/// 0 where `pad & connect_mask` is not `connect_value`, the pad being the
+/// word at `pad_base + n * pad_stride`; `out`'s bit where `enable`'s is set;
+/// the `cortexm0_drive_input` level where one drives the pin; 1 where
+/// `pad & pull_mask` is `pull_up_value`; 0 otherwise. An nRF52840's GPIO IN
+/// over PIN_CNF. See cpu.h.
+CORTEXM0_API void cortexm0_map_input(CortexM0Cpu* cpu, uint32_t address,
+                                     uint32_t out, uint32_t enable,
+                                     uint32_t pad_base, uint32_t pad_stride,
+                                     uint32_t pads, uint32_t connect_mask,
+                                     uint32_t connect_value, uint32_t pull_mask,
+                                     uint32_t pull_up_value);
+
+/// What the outside drives onto the pins of the input register at `address`:
+/// `driven` which pins, `levels` to what, replacing the last call's whole
+/// statement. Returns 1, or 0 having changed nothing when `address` is no
+/// `cortexm0_map_input` register.
+CORTEXM0_API int cortexm0_drive_input(CortexM0Cpu* cpu, uint32_t address,
+                                      uint32_t driven, uint32_t levels);
 
 /// Instructions retired since the core was created. Virtual time's only source.
 CORTEXM0_API uint64_t cortexm0_executed(const CortexM0Cpu* cpu);

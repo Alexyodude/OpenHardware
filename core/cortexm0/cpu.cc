@@ -75,6 +75,7 @@ void Cpu::clear_registers() {
     streams_.clear();
     counters_.clear();
     compares_.clear();
+    inputs_.clear();
     // The System Control Space is reset rather than removed: it is the
     // architecture's, not a board's, so no board can be installed without it
     // and none can take it away. See cpu.h -- an enabled SysTick surviving
@@ -392,6 +393,7 @@ void Cpu::clear_memory() {
 
 void Cpu::map_register(uint32_t address, uint32_t value) {
     const uint32_t at = address & ~3u;
+    forget_input(at);
     Mapped entry;
     entry.value = value;
     entry.target = at;
@@ -401,6 +403,7 @@ void Cpu::map_register(uint32_t address, uint32_t value) {
 
 void Cpu::map_alias(uint32_t address, uint32_t target, WriteOp op, bool readable) {
     const uint32_t at = address & ~3u;
+    forget_input(at);
     Mapped entry;
     entry.target = target & ~3u;
     entry.source = target & ~3u;
@@ -411,6 +414,7 @@ void Cpu::map_alias(uint32_t address, uint32_t target, WriteOp op, bool readable
 
 void Cpu::map_mirror(uint32_t address, uint32_t source, bool invert, uint32_t mask) {
     const uint32_t at = address & ~3u;
+    forget_input(at);
     Mapped entry;
     entry.target = at;
     entry.source = source & ~3u;
@@ -421,6 +425,7 @@ void Cpu::map_mirror(uint32_t address, uint32_t source, bool invert, uint32_t ma
 
 void Cpu::map_field(uint32_t address, uint32_t target, uint32_t shift) {
     const uint32_t at = address & ~3u;
+    forget_input(at);
     Mapped entry;
     // `source` is the word itself, so a read starts from this entry's own
     // fields; `target` is where bit 0 lives. See `map_field` in cpu.h.
@@ -433,6 +438,7 @@ void Cpu::map_field(uint32_t address, uint32_t target, uint32_t shift) {
 
 void Cpu::map_constant(uint32_t address, uint32_t value) {
     const uint32_t at = address & ~3u;
+    forget_input(at);
     Mapped entry;
     entry.value = value;
     entry.target = at;
@@ -444,6 +450,7 @@ void Cpu::map_constant(uint32_t address, uint32_t value) {
 void Cpu::map_stream(uint32_t address, uint32_t enable_address,
                      uint32_t enable_mask) {
     const uint32_t at = address & ~3u;
+    forget_input(at);
     // Registered in `mmio_` as well, so `is_mapped` sees it and a read answers
     // this entry's value, which stays zero. The stream table alone would make
     // the address respond to writes and fault on reads.
@@ -461,6 +468,7 @@ void Cpu::map_stream(uint32_t address, uint32_t enable_address,
 void Cpu::map_counter(uint32_t address, uint32_t instructions_per_tick,
                       unsigned width) {
     const uint32_t at = address & ~3u;
+    forget_input(at);
     // Registered in `mmio_` too, so `is_mapped` sees it and a write lands
     // somewhere harmless. TIMERAWL is "RO" per pico-sdk's timer.h, and a write
     // to it is ignored rather than refused, which is what the part does.
@@ -489,6 +497,85 @@ void Cpu::map_counter(uint32_t address, uint32_t instructions_per_tick,
     counter.mask = width == 0 || width >= 32 ? 0xFFFFFFFFu
                                              : (1u << width) - 1;
     counters_[at] = counter;
+}
+
+void Cpu::map_input(uint32_t address, uint32_t out_address,
+                    uint32_t enable_address, uint32_t pad_base,
+                    uint32_t pad_stride, uint32_t pads, uint32_t connect_mask,
+                    uint32_t connect_value, uint32_t pull_mask,
+                    uint32_t pull_up_value) {
+    const uint32_t at = address & ~3u;
+    // Registered in `mmio_` too, so `is_mapped` sees it; `mmio_read` asks
+    // `inputs_` first, and a write lands in a word that ignores it, as a
+    // read-only register's does. A stream or counter here is replaced, as
+    // mapping anything over an input replaces the input.
+    streams_.erase(at);
+    counters_.erase(at);
+    Mapped entry;
+    entry.target = at;
+    entry.source = at;
+    entry.writable = false;
+    mmio_[at] = entry;
+
+    Input input;
+    input.out = out_address & ~3u;
+    input.enable = enable_address & ~3u;
+    input.pad_base = pad_base;
+    input.pad_stride = pad_stride;
+    input.pads = pads;
+    input.connect_mask = connect_mask;
+    input.connect_value = connect_value;
+    input.pull_mask = pull_mask;
+    input.pull_up_value = pull_up_value;
+    // Assigned whole, so mapping the same address again forgets its drive.
+    inputs_[at] = input;
+}
+
+bool Cpu::drive_input(uint32_t address, uint32_t driven, uint32_t levels) {
+    const auto found = inputs_.find(address & ~3u);
+    if (found == inputs_.end()) {
+        return false;
+    }
+    found->second.driven = driven;
+    found->second.levels = levels;
+    return true;
+}
+
+bool Cpu::input_levels(const Input& input, uint32_t address,
+                       uint32_t& out) const {
+    uint32_t out_word = 0;
+    uint32_t enable_word = 0;
+    if (!mmio_read(input.out, out_word) || !mmio_read(input.enable, enable_word)) {
+        note_fault(address, false);
+        return false;
+    }
+    uint32_t value = 0;
+    for (uint32_t pin = 0; pin < 32; ++pin) {
+        const uint32_t bit = 1u << pin;
+        if ((input.pads & bit) == 0) {
+            continue;
+        }
+        uint32_t pad = 0;
+        if (!mmio_read(input.pad_base + pin * input.pad_stride, pad)) {
+            // Named at the input register, the address the instruction used:
+            // `mmio_read` may have recorded the pad's own address on the way,
+            // and this replaces it.
+            note_fault(address, false);
+            return false;
+        }
+        if ((pad & input.connect_mask) != input.connect_value) {
+            continue;
+        }
+        if ((enable_word & bit) != 0) {
+            value |= out_word & bit;
+        } else if ((input.driven & bit) != 0) {
+            value |= input.levels & bit;
+        } else if ((pad & input.pull_mask) == input.pull_up_value) {
+            value |= bit;
+        }
+    }
+    out = value;
+    return true;
 }
 
 bool Cpu::is_plain_word(uint32_t address) const {
@@ -581,6 +668,11 @@ bool Cpu::mmio_read(uint32_t address, uint32_t& out) const {
     const auto found = mmio_.find(address & ~3u);
     if (found == mmio_.end()) {
         return false;
+    }
+    // An input, like a counter, derives its answer rather than storing one.
+    const auto input = inputs_.find(address & ~3u);
+    if (input != inputs_.end()) {
+        return input_levels(input->second, address, out);
     }
     // A counter derives its answer rather than storing one, so it is checked
     // before the stored-value path below.
