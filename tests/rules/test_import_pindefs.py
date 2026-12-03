@@ -2142,7 +2142,7 @@ def test_every_pad_either_names_its_pin_or_says_why_it_has_none():
     # and the Uno's pins come from its own variant -- and a count that skipped
     # it would be a count of most of the boards.
     files = sorted(pindefs.BOARDS_DIR.glob("*.json"))
-    assert len(files) == 38, [one.stem for one in files]
+    assert len(files) == 40, [one.stem for one in files]
     for path in files:
         board = path.stem
         for pad in json.loads(path.read_text(encoding="utf-8"))["pads"]:
@@ -2209,12 +2209,16 @@ def test_every_pad_either_names_its_pin_or_says_why_it_has_none():
     # reset pads were traced too, as captions. 587 with D11, D12 and D15.
     # 611 once OH-218 kept the SMD pads a DIP footprint carries beside its
     # through-hole ones: the nRF54LM20A DIP's 20 castellated port pins and
-    # the ESP32-C3 DIP-SMD's underside D2-D5.
-    assert naming == 611, naming
+    # the ESP32-C3 DIP-SMD's underside D2-D5. 648 with the Adafruit HUZZAH32
+    # ESP32 Feather (OH-248), whose file names 21, and the Olimex ESP32-POE,
+    # whose file names 16.
+    assert naming == 648, naming
     # 211 once OH-231 counted the XIAO STM32C5's two VOUT_3V3 pads. 218 once
     # OH-218 kept the ESP32-C3 DIP-SMD's underside VBAT, EN and two GND, and
-    # the nRF54LM20A DIP's castellated 3V3_OUT, GND and VBUS.
-    assert supplies == 218, supplies
+    # the nRF54LM20A DIP's castellated 3V3_OUT, GND and VBUS. 227 with the
+    # HUZZAH32's six (VBAT, EN, VBUS, RESET, 3.3V, GND) and the POE's three
+    # (+5V, +3.3V, GND).
+    assert supplies == 227, supplies
     # 41 before `nRF54_RST` was given the reason its two neighbours in the
     # same debug cluster already carried; 42 until the six SWD pads on the
     # RP2040, SAMD21 and nRF52840 stopped saying nobody had published them.
@@ -2247,8 +2251,9 @@ def test_every_pad_either_names_its_pin_or_says_why_it_has_none():
     # `naming`, where they are the same eleven the 582 above gained. 48 once its
     # BOOT and reset pads became captions and its two VOUT_3V3 pads supplies.
     # 45 once its underside D11, D12 and D15 were traced, the three more
-    # `naming` gained.
-    assert specific == 45, specific
+    # `naming` gained. 47 with the HUZZAH32's pad 14, on no net, and the
+    # POE's /ESP_EN, traced to the module's EN (OH-248).
+    assert specific == 47, specific
     # 15 until OH-200 named the C5's and C6's ten JTAG and BOOT pads. 5 until
     # OH-209 gave the RP2350 SMD's BOOT the reason Seeed's board file states.
     # 4 until OH-224 answered MG24_EN, nRF54_EN, 54L15_TX20 and 54L15_RX20
@@ -2258,7 +2263,8 @@ def test_every_pad_either_names_its_pin_or_says_why_it_has_none():
         f"{ {board: sorted(labels) for board, labels in outstanding.items()} }"
     )
     # 874 once OH-218 kept the 31 SMD pads above: 24 named and 7 supplies.
-    assert naming + supplies + specific + generic == 874
+    # 922 with OH-248's two boards: 37 named, 9 supplies and 2 specific.
+    assert naming + supplies + specific + generic == 922
 
 
 def test_the_tracer_refuses_a_part_string_that_matches_more_than_one_footprint():

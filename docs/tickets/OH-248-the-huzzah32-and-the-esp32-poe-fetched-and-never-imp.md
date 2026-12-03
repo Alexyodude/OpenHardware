@@ -17,6 +17,7 @@ touches:
 - README.md
 - tests/webui/test_pin_view.py
 - tools/site_licences.py
+- tests/rules/test_import_pindefs.py
 ---
 
 Slice of OH-174 (its fourth: 'the other two fetched sources, HUZZAH32 and ESP32-POE'). Filed 2026-11-05 with no claims; take it and claim with tickets.py set --touches.
@@ -42,3 +43,5 @@ DONE WHEN both boards are manifest rows that pass board_manifest.py --check, eac
 **Note 2026-12-03:** Filed OH-300 for the stale-base claim check found while diagnosing M5.
 
 **Note 2026-12-03:** Borrows tests/webui/test_pin_view.py from OH-161 and tools/site_licences.py from OH-245 (lends c5fd292, 5d7d874): the board count becomes 40, the two manifest-row tests keep only rows whose chip is in FIRMWARE_VERIFIED, and BOARD_MODELS gains the two composed GLBs. Both go back at landing.
+
+**Note 2026-12-03:** Borrows tests/rules/test_import_pindefs.py, free since OH-202 landed (386b013): its pad count reads 40 files, 624 naming, 220 supplies, 47 specific, 891 in all, with the two new boards' share named in each history sentence. It goes back to nobody at landing, OH-202 being done; OH-199 lends tests/rules/test_compose_board_3d.py to OH-248 once OH-262 lands, and takes it back from OH-248's landing commit.
