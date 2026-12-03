@@ -7,8 +7,6 @@ priority: P2
 owner: oh-323
 created: '2026-12-03'
 touches:
-- core/cortexm0/cpu.h
-- core/cortexm0/cpu.cc
 - core/cortexm0/abi.h
 - core/cortexm0/abi.cc
 - core/cortexm0/abi.py
@@ -24,3 +22,5 @@ Found 2026-12-03 under OH-311. map_counter answers (executed - origin)/ipt as a 
 - [ ] M3 A width outside 1..32 is refused by the binding with ValueError, and an omitted width is the full 32-bit word, so the RP2040's TIMERAWL is unchanged: tests/cortexm0 and the rp2040 board tests pass.
 - [ ] M4 `CORTEXM0_ABI_VERSION` and `ABI_VERSION` are 19 with a note saying what changed, and the binding loads the rebuilt library.
 - [ ] M5 `python tools/checkall.py` and bare `pytest` pass, and the change is on origin/master.
+
+**Note 2026-12-03:** Released core/cortexm0/cpu.h and cpu.cc. OH-312 took both in 61de53b while this ticket held them, so each side's check_ticket_claims failed on the other's open claim ("claimed by both", and once one is done, "changed while holding"). OH-312's code (a838cae) is ready, so it lands first; this ticket takes the two files back with `tickets.py set --touch` once OH-312 is done, rebases onto it and lands. The code is committed locally and not yet on origin.
