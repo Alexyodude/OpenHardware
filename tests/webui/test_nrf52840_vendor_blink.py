@@ -161,7 +161,7 @@ def test_errata_66_copies_each_ficr_word_into_its_temp_coefficient():
     field holds the calibration value. Only the field is asserted: the part
     keeps those bits alone, and the module says what it keeps above them."""
     with chip() as cpu:
-        for (address, field), ficr in zip(TEMP_COEFFICIENTS, FICR_TEMP):
+        for (address, _), ficr in zip(TEMP_COEFFICIENTS, FICR_TEMP):
             cpu.write_word(address, cpu.read_word(ficr))
         for (address, field), value in zip(TEMP_COEFFICIENTS, FICR_TEMP.values()):
             assert cpu.read_word(address) & field == value & field, hex(address)

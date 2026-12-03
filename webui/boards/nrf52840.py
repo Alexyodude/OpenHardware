@@ -46,8 +46,9 @@ PS section.
 
 **Nothing else is modelled**: no RADIO, no UARTE, no RTC, no TIMER, no USBD,
 no temperature measurement, and no clock status registers. An image that
-touches any of them faults at a named address. It does not get a zero that it then acts on, and this
-repository ranks that loud stop above a plausible wrong value. A vendor
+touches any of them faults at a named address. It does not get a zero that
+it then acts on, and this repository ranks that loud stop above a plausible
+wrong value. A vendor
 Arduino image still stops before its first LED toggle: its FreeRTOS tick
 needs RTC1, and its scheduler the process stack. With no cable its USB
 stack reaches no USBD register. OH-279 lists the rest.
@@ -443,8 +444,8 @@ def install_temp(cpu: Cpu) -> None:
 
     At this part's revision `SystemInit` copies each FICR TEMP word into the
     TEMP register of the same name (Nordic MDK `system_nrf52840.c`, Seeed
-    core 667f05f), and `SystemInit` reads none of them back. Each
-    is RW at the reset value its table prints.
+    core 667f05f), and `SystemInit` reads none of them back. Each is RW at
+    the reset value its table prints.
 
     **A coefficient keeps the whole word written**, where the part keeps
     only its field -- A 12 bits, B 14, T 8 -- and reads zeros above it. So
@@ -454,8 +455,8 @@ def install_temp(cpu: Cpu) -> None:
 
     **The measurement is left unmapped**: TASKS_START, EVENTS_DATARDY and
     TEMP.TEMP. The reading is the die's temperature, which this model does
-    not keep, and a constant would be the plausible wrong value. A read of
-    either register faults at its address.
+    not keep, and a constant would be the plausible wrong value. An access
+    to any of the three faults at its address.
     """
     for offset, value in TEMP_COEFFICIENTS.items():
         cpu.map_register(TEMP + offset, value)
