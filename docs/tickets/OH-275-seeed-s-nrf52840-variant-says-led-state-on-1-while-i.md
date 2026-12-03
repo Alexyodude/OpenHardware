@@ -2,8 +2,9 @@
 id: OH-275
 title: Seeed's nRF52840 variant says LED_STATE_ON (1) while its own initVariant and
   Zephyr treat the LEDs as active low
-status: open
+status: in-progress
 priority: P2
+owner: oh-275
 created: '2026-11-05'
 ---
 
