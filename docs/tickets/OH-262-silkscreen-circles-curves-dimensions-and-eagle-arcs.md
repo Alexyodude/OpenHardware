@@ -70,3 +70,5 @@ back. OH-250 and OH-277 wait on the same file.
 The composer's into-hole test passes with the Pro Micro's `{"ink": 1}`. checkall passed every row except two:
 - **claims:** it compares against a stale local `master`; `python tools/check_ticket_claims.py --base origin/master` passes.
 - **tests:** fails on the same 36 failures.
+
+**Note 2026-12-03:** Landing came back: the rebase onto origin/master 68a8f20 was clean, and the tests gave 356 passed, 13 skipped and 27 failed. All 27 failures are cadquery-ocp's missing TDF_LabelSequence, Face_s and Solid_s (OH-315), and the composer's into-hole test passed. Plain check_ticket_claims exited 1 because it diffs against the stale local master, which this worktree must not move; with --base origin/master it passes (315 tickets). The next landing uses --base origin/master.
