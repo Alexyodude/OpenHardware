@@ -74,6 +74,7 @@ void Cpu::clear_registers() {
     // next board installed over it.
     streams_.clear();
     counters_.clear();
+    compares_.clear();
     // The System Control Space is reset rather than removed: it is the
     // architecture's, not a board's, so no board can be installed without it
     // and none can take it away. See cpu.h -- an enabled SysTick surviving
@@ -464,6 +465,75 @@ void Cpu::map_counter(uint32_t address, uint32_t instructions_per_tick) {
         instructions_per_tick == 0 ? 1u : instructions_per_tick;
     counter.origin = executed_;
     counters_[at] = counter;
+}
+
+bool Cpu::is_plain_word(uint32_t address) const {
+    const uint32_t at = address & ~3u;
+    const auto found = mmio_.find(at);
+    if (found == mmio_.end() || counters_.count(at) != 0 ||
+        streams_.count(at) != 0) {
+        return false;
+    }
+    const Mapped& entry = found->second;
+    return entry.target == at && entry.source == at &&
+           entry.op == WriteOp::Store && !entry.field && !entry.invert &&
+           entry.readable && entry.writable && entry.mask == 0xFFFFFFFFu;
+}
+
+bool Cpu::map_compare(uint32_t counter, uint32_t compare, uint32_t event,
+                      unsigned irq, uint32_t enable, uint32_t enable_mask) {
+    if (counters_.count(counter & ~3u) == 0 || !is_plain_word(compare) ||
+        !is_plain_word(event) || !is_plain_word(enable) ||
+        irq >= nvic_lines()) {
+        return false;
+    }
+    Compare attached;
+    attached.counter = counter & ~3u;
+    attached.compare = compare & ~3u;
+    attached.event = event & ~3u;
+    attached.enable = enable & ~3u;
+    attached.enable_mask = enable_mask;
+    attached.irq = irq;
+    compares_.push_back(attached);
+    return true;
+}
+
+void Cpu::tick_compares() {
+    for (const Compare& attached : compares_) {
+        const auto counter = counters_.find(attached.counter);
+        if (counter == counters_.end()) {
+            continue;
+        }
+        // `executed_` was incremented before this runs, so `elapsed` is at
+        // least 1 and is a multiple of the rate exactly when the value a read
+        // answers moved on this instruction. A count that did not move did
+        // not *become* anything, which is what keeps a CC written equal to
+        // the current count from firing -- nRF52840 PS v1.7, §6.22.7.
+        //
+        // The part says a CC written to COUNTER + 1 in the cycle the counter
+        // moves "may not" fire; here it does. Nothing written against the
+        // part can depend on a "may not".
+        const uint64_t elapsed = executed_ - counter->second.origin;
+        const uint32_t rate = counter->second.instructions_per_tick;
+        if (elapsed % rate != 0) {
+            continue;
+        }
+        const uint32_t value = static_cast<uint32_t>(elapsed / rate);
+        const auto compare = mmio_.find(attached.compare);
+        const auto event = mmio_.find(attached.event);
+        const auto enable = mmio_.find(attached.enable);
+        if (compare == mmio_.end() || event == mmio_.end() ||
+            enable == mmio_.end() || compare->second.value != value) {
+            continue;
+        }
+        // The event is set whatever INTEN says: INTEN gates the interrupt,
+        // not the event (§6.22.9). A line not yet enabled at the NVIC stays
+        // pending until it is, as on the part.
+        event->second.value = 1;
+        if ((enable->second.value & attached.enable_mask) != 0) {
+            scs_.irq_pending[attached.irq / 32] |= 1u << (attached.irq % 32);
+        }
+    }
 }
 
 const std::vector<uint8_t>& Cpu::stream(uint32_t address) const {

@@ -28,7 +28,7 @@ extern "C" {
 /// Bumped whenever this header's shape changes. Python refuses to run against
 /// a library that disagrees, which turns a silent struct mismatch into a clear
 /// failure at import.
-#define CORTEXM0_ABI_VERSION 17
+#define CORTEXM0_ABI_VERSION 18
 
 /// r0-r15, then the flags.
 ///
@@ -164,6 +164,17 @@ CORTEXM0_API uint32_t cortexm0_stream(const CortexM0Cpu* cpu, uint32_t address,
 /// is a stated approximation; this core has no cycle model. See cpu.h.
 CORTEXM0_API void cortexm0_map_counter(CortexM0Cpu* cpu, uint32_t address,
                                        uint32_t instructions_per_tick);
+
+/// Attach a compare to the `cortexm0_map_counter` at `counter`: when the count
+/// becomes the word at `compare`, `event`'s word is set to 1 and, while
+/// `enable & enable_mask` is non-zero, NVIC line `irq` pends. Returns 1, or 0
+/// having attached nothing when `counter` does not count, any of the three
+/// words is not a plain `cortexm0_map_register` word, or `irq` is past this
+/// profile's NVIC lines. See cpu.h.
+CORTEXM0_API int cortexm0_map_compare(CortexM0Cpu* cpu, uint32_t counter,
+                                      uint32_t compare, uint32_t event,
+                                      uint32_t irq, uint32_t enable,
+                                      uint32_t enable_mask);
 
 /// Instructions retired since the core was created. Virtual time's only source.
 CORTEXM0_API uint64_t cortexm0_executed(const CortexM0Cpu* cpu);

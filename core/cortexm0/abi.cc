@@ -189,6 +189,15 @@ void cortexm0_map_counter(CortexM0Cpu* cpu, uint32_t address,
     as_handle(cpu)->cpu.map_counter(address, instructions_per_tick);
 }
 
+int cortexm0_map_compare(CortexM0Cpu* cpu, uint32_t counter, uint32_t compare,
+                         uint32_t event, uint32_t irq, uint32_t enable,
+                         uint32_t enable_mask) {
+    return as_handle(cpu)->cpu.map_compare(counter, compare, event, irq,
+                                           enable, enable_mask)
+               ? 1
+               : 0;
+}
+
 uint64_t cortexm0_executed(const CortexM0Cpu* cpu) {
     return as_handle(cpu)->cpu.executed();
 }

@@ -55,7 +55,10 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #: 17, like 13, changes behaviour and no shape (OH-310): SVC now takes SVCall
 #: where it was refused, and the NVIC, PendSV and priority arbitration exist.
 #: A stale library would still refuse every SVC an RTOS issues.
-ABI_VERSION = 17
+#:
+#: 18 adds `cortexm0_map_compare` (OH-311): a counter's compare match sets an
+#: event word and pends an NVIC line.
+ABI_VERSION = 18
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
 PROFILE_V6M = 0
@@ -236,6 +239,11 @@ _SIGNATURES = {
     ),
     "cortexm0_map_counter": (
         [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32], None
+    ),
+    "cortexm0_map_compare": (
+        [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+         ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32],
+        ctypes.c_int,
     ),
     "cortexm0_executed": ([ctypes.c_void_p], ctypes.c_uint64),
     "cortexm0_fp_regs_size": ([], ctypes.c_uint32),
@@ -542,6 +550,30 @@ class Cpu:
         board picks the number and says what it does not claim.
         """
         self._lib.cortexm0_map_counter(self._handle, address, instructions_per_tick)
+
+    def map_compare(self, counter: int, *, compare: int, event: int, irq: int,
+                    enable: int, enable_mask: int) -> None:
+        """Make the `map_counter` at `counter` raise something at a value.
+
+        When the count *becomes* the word at `compare`, `event`'s word is set
+        to 1, and while `enable & enable_mask` is non-zero NVIC line `irq`
+        pends -- an nRF52 RTC's CC[n], EVENTS_COMPARE[n] and INTEN. A CC
+        written equal to the current count does not fire, as on the part.
+
+        Raises `AbiError`, attaching nothing, when `counter` does not count,
+        any of the three words is not a plain `map_register` word, or `irq`
+        is past this profile's NVIC lines -- so set the profile first.
+        """
+        if not self._lib.cortexm0_map_compare(
+            self._handle, counter, compare, event, irq, enable, enable_mask
+        ):
+            raise AbiError(
+                f"no compare attached to 0x{counter:08x}: it must be a "
+                f"map_counter address, compare/event/enable "
+                f"(0x{compare:08x}/0x{event:08x}/0x{enable:08x}) plain "
+                f"map_register words, and line {irq} one this profile's NVIC "
+                f"has."
+            )
 
     def executed(self) -> int:
         """Instructions retired since this core was created.

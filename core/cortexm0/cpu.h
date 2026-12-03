@@ -577,6 +577,26 @@ public:
     /// number and says what it does and does not claim.
     void map_counter(uint32_t address, uint32_t instructions_per_tick);
 
+    /// Attach a compare to the `map_counter` at `counter`: when the count
+    /// *becomes* the word at `compare`, `event`'s word is set to 1, and while
+    /// `enable & enable_mask` is non-zero NVIC line `irq` pends too. The
+    /// nRF52's RTC is the shape -- CC[n], EVENTS_COMPARE[n], INTEN -- and
+    /// FreeRTOS takes its tick from it (OH-311).
+    ///
+    /// **Attached rather than a wider `map_counter`**, because an RTC has
+    /// several CC registers on one COUNTER, and four counters would be four
+    /// origins that drift apart on a remap.
+    ///
+    /// **Refused, attaching nothing, rather than answering wrongly later**:
+    /// a `counter` that does not count; a `compare`, `event` or `enable` that
+    /// is not a plain `map_register` word -- an alias keeps its write in its
+    /// target and a counter answers from the clock, so the compare would read
+    /// a word nothing writes; and an `irq` this profile's NVIC does not have,
+    /// which would latch and never be taken. Which line a peripheral raises is
+    /// the board's fact and is never derived here.
+    bool map_compare(uint32_t counter, uint32_t compare, uint32_t event,
+                     unsigned irq, uint32_t enable, uint32_t enable_mask);
+
     /// Instructions retired since construction. The only source of virtual
     /// time, and deliberately an integer: `rules/determinism.md` §3 notes that
     /// accumulating simulated time in a float makes step size affect results.
@@ -592,7 +612,12 @@ public:
     void note_executed() {
         ++executed_;
         tick_systick();
+        tick_compares();
     }
+
+    /// Every `map_compare` whose counter moved on the instruction that just
+    /// retired. Pends rather than takes, for the reason `tick_systick` gives.
+    void tick_compares();
 
     /// The System Control Space: SysTick, IPSR, PRIMASK and the vector table.
     ///
@@ -802,6 +827,26 @@ private:
         uint64_t origin = 0;
     };
     std::unordered_map<uint32_t, Counter> counters_;
+
+    /// A `map_compare`: every field an address, plus the line it raises.
+    ///
+    /// **The counter is held by address and looked up on every tick**, so a
+    /// `map_counter` over it -- which restarts its origin and may change its
+    /// rate -- is followed rather than compared against a stale copy.
+    struct Compare {
+        uint32_t counter = 0;
+        uint32_t compare = 0;
+        uint32_t event = 0;
+        uint32_t enable = 0;
+        uint32_t enable_mask = 0;
+        unsigned irq = 0;
+    };
+    std::vector<Compare> compares_;
+
+    /// Whether `address` is a word `map_register` made and nothing has made
+    /// into anything else since -- the only kind whose stored value is what
+    /// a read answers and a write changes.
+    bool is_plain_word(uint32_t address) const;
 
     /// Retired instructions. Virtual time's only source; see `executed()`.
     uint64_t executed_ = 0;
