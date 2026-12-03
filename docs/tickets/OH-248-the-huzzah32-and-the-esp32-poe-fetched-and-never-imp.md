@@ -18,6 +18,7 @@ touches:
 - tests/webui/test_pin_view.py
 - tools/site_licences.py
 - tests/rules/test_compose_board_3d.py
+- tests/rules/test_import_pindefs.py
 ---
 
 Slice of OH-174 (its fourth: 'the other two fetched sources, HUZZAH32 and ESP32-POE'). Filed 2026-11-05 with no claims; take it and claim with tickets.py set --touches.
@@ -53,3 +54,5 @@ DONE WHEN both boards are manifest rows that pass board_manifest.py --check, eac
 **Note 2026-12-03:** tests/rules/test_import_pindefs.py is out of this ticket's touches again. OH-218 (in progress) claims it on origin/master, and two open claims on one file fail check_ticket_claims. This ticket's change there is 1940197's four counts (40 files, 648 naming, 227 supplies, 47 specific), already rebased onto OH-218's 6c93dca. OH-218's session has been asked to lend it; it is claimed again only once lent or once OH-218 is done, and given back after landing.
 
 **Note 2026-12-03:** Follow-up filed as OH-322 (on origin/master at 3bd57ee): the ABSENT reasons for 8 HUZZAH32 and 27 POE placements, BODYLESS and PASSIVES_NOBODY_MODELS (the POE's L2), and TVS1's SOT-23-5 turn, all in tools/compose_board_3d.py, which OH-199 holds. OH-322 claims no file until OH-199 is done and the compose test is free. The simplify step ran three times against origin/master. The first two stopped before any pass, because their test commands failed on what this worktree does not fetch: the compose tests (other boards' sources) and the S3 JTAG pindefs test (third_party/bsp/zephyr). The third deselected those, and its pass 1 changed nothing (+1031 -33 before and after).
+
+**Note 2026-12-03:** Claims tests/rules/test_import_pindefs.py now that OH-218 is done (68a8f20); its count bump for the HUZZAH32 and the ESP32-POE is OH-248's.
