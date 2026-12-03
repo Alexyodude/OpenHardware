@@ -93,6 +93,23 @@ def test_a_queue_deeper_than_the_part_has_is_clamped_and_not_refused():
 #: adequacy test below caught that, which is what it is for.
 STRIDE = 13
 
+#: A corpus of at most this many files is read whole, not strided.
+#:
+#: **CI fetches a slice**, 43 opcodes chosen in `.github/workflows/rules.yml`
+#: for what each can fail on, and one file in 13 of those is four files that
+#: reached lengths 2 to 5 and never 1 or 6 -- so the adequacy test below
+#: failed on CI until OH-356. Read whole, the same
+#: slice reaches lengths 1 to 7 and both queue states, in about 20 seconds.
+#: The whole corpus is 322 files (2026-12-03), far above this.
+SAMPLED_ABOVE = 100
+
+
+def sample() -> list[pathlib.Path]:
+    """The corpus files the bound is checked over: every one of a slice, and
+    one in every `STRIDE` of the whole."""
+    files = corpus_files()
+    return files[::STRIDE] if len(files) > SAMPLED_ABOVE else files
+
 #: How many opcode files this reads.
 #:
 #: **The bound does not depend on the opcode.** It is arithmetic over an
@@ -117,7 +134,7 @@ def test_no_captured_instruction_beats_the_bus(request):
     total = violations = tight = 0
     worst: tuple | None = None
 
-    for path in corpus_files()[::STRIDE]:
+    for path in sample():
         for case in json.loads(gzip.decompress(path.read_bytes())):
             cycles = len(case["cycles"])
             length = len(case["bytes"])
@@ -155,7 +172,7 @@ def test_the_sample_covers_every_length_and_both_queue_states():
     """
     lengths: collections.Counter = collections.Counter()
     queues: collections.Counter = collections.Counter()
-    for path in corpus_files()[::STRIDE]:
+    for path in sample():
         for case in json.loads(gzip.decompress(path.read_bytes())):
             lengths[len(case["bytes"])] += 1
             queues[len(case["initial"].get("queue") or ())] += 1

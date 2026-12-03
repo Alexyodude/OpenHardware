@@ -667,7 +667,8 @@ def test_the_real_tree_never_resolves_a_pad_from_nothing():
     _needs_the_fetched_packages()
 
     unread = _unread_without_a_compiler()
-    for name in sorted(set(BOARDS) - set(unread)):
+    unfetched = _unfetched()
+    for name in sorted(set(BOARDS) - set(unread) - set(unfetched)):
         report = board_report(name)
         for pad in report["pads"]:
             if pad["chip_pin"] is not None:
@@ -677,6 +678,7 @@ def test_the_real_tree_never_resolves_a_pad_from_nothing():
                 assert pad["index"] is None
                 assert "reason" in pad, f"{name} {pad['label']} is null with no reason"
     _skip_the_unread(unread)
+    _skip_the_unfetched(unfetched)
 
 
 def _unread_without_a_compiler() -> list[str]:
@@ -695,6 +697,32 @@ def _skip_the_unread(unread: list[str]) -> None:
         pytest.skip(f"SKIPPED for {unread} only, every other board checked: no "
                     f"arm-none-eabi-g++ installed; pio pkg install --global --tool "
                     f"{pindefs._PICO_COMPILERS['arm-none-eabi-g++']}")
+
+
+def _unfetched() -> dict[str, list[str]]:
+    """Each registered board with a source whose checkout is not on disk, and
+    how to get each missing one.
+
+    **`--fetch` clones `third_party/bsp/` and nothing else**, and that is all
+    CI runs. A board read from a hand download (`third_party/seeed-pcb`) or a
+    `tools/get_board_sources.py` fetch (`third_party/adafruit-feather-esp32-c6`)
+    is therefore unreadable there, and the whole-tree tests raised PindefError
+    on it until OH-356 instead of checking every other board."""
+    missing: dict[str, list[str]] = {}
+    for name, board in sorted(BOARDS.items()):
+        for source in board.sources:
+            checkout = source.root if source.root is not None else BSP_DIR / source.package
+            if not checkout.is_dir():
+                missing.setdefault(name, []).append(
+                    f"{checkout.name}: {PACKAGES[source.package].how_to_fetch()}")
+    return missing
+
+
+def _skip_the_unfetched(unfetched: dict[str, list[str]]) -> None:
+    """A skip naming the boards left out for want of a download, and each one."""
+    if unfetched:
+        pytest.skip(f"SKIPPED for {sorted(unfetched)} only, every other board "
+                    f"checked: {sorted({how for hows in unfetched.values() for how in hows})}")
 
 
 def test_a_board_the_registry_does_not_know_is_an_error():
@@ -1227,13 +1255,19 @@ def test_the_committed_modules_match_the_generator():
     _needs_the_fetched_packages()
     chips = pindefs.chips_with_header_markers()
     assert chips == ["ESP32-C3", "ESP32-C5", "ESP32-C6", "nRF52840", "RP2040", "RP2350"]
+    unfetched = _unfetched()
+    left_out = {name: hows for name, hows in unfetched.items()
+                if any(name in pindefs.header_boards(chip) for chip in chips)}
     for chip in chips:
+        if set(pindefs.header_boards(chip)) & set(unfetched):
+            continue
         text = pindefs.module_path(chip).read_text(encoding="utf-8")
         start = text.find(pindefs.HEADER_BEGIN)
         stop = text.find(pindefs.HEADER_END) + len(pindefs.HEADER_END)
         assert _pins_only(text[start:stop]) == _pins_only(
             pindefs.render_header(pindefs.header_table(chip))
         ), chip
+    _skip_the_unfetched(left_out)
 
 
 def test_the_committed_board_files_match_the_generator():
@@ -1248,12 +1282,14 @@ def test_the_committed_board_files_match_the_generator():
     the hand reading refuses (OH-181)."""
     _needs_the_fetched_packages()
     unread = _unread_without_a_compiler()
-    for name in sorted(set(BOARDS) - set(unread)):
+    unfetched = _unfetched()
+    for name in sorted(set(BOARDS) - set(unread) - set(unfetched)):
         on_disk = json.loads(pindefs.board_path(name).read_text(encoding="utf-8"))
         assert _document_pins_only(pindefs.filled_board(name)) == _document_pins_only(
             on_disk
         ), name
     _skip_the_unread(unread)
+    _skip_the_unfetched(unfetched)
 
 
 def test_every_registered_board_file_carries_the_join():
@@ -1885,7 +1921,13 @@ def test_the_s3s_usb_pads_rest_on_the_same_five_variants_as_its_jtag():
             if found:
                 stated.setdefault(int(found.group(1)), []).append(folder)
         assert set(stated) == {expect}, (name, {k: len(v) for k, v in stated.items()})
-        assert len(stated[expect]) == 5, (name, len(stated[expect]))
+        # **More than one, not exactly five.** It was five for all three at
+        # 2787dab; at 6793dff (2026-12-03) `kodedot` no longer states MTMS and
+        # it is four, while the USB pads are still five. The package is not
+        # pinned (rules/upstream-sync.md section 4), so a count of variants is
+        # a fact about the day it was read. What this test is for is the
+        # first draft's error -- ONE variant -- and every variant agreeing.
+        assert len(stated[expect]) > 1, (name, stated[expect])
     pads = {p["label"]: p for p in json.loads(
         (ROOT / "webui" / "boards" / "XIAO-ESP32-S3-SMD.json").read_text(encoding="utf-8"))["pads"]}
     assert pads["USB_DN"]["chip_pin"] == "GPIO19"
