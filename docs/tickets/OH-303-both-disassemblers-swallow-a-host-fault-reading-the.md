@@ -2,7 +2,7 @@
 id: OH-303
 title: Both disassemblers swallow a host fault reading the image and show it as the
   end of a region
-status: open
+status: in-progress
 priority: P2
 created: '2026-12-03'
 touches:
