@@ -71,9 +71,13 @@ unsigned priority_of(const Cpu& cpu, unsigned number) {
 
 /// The execution priority, B1.5.4: PRIMASK raises it to 0; otherwise it is
 /// the highest -- numerically lowest -- priority of any active exception, and
-/// in Thread mode with nothing active it is 256, below everything. PRIGROUP
-/// is not modelled and is zero, which with at most three implemented bits
-/// makes every priority a group priority.
+/// in Thread mode with nothing active it is 256, below everything. Each active
+/// priority counts only as its group, the bits above `PRIGROUP` (OH-312).
+///
+/// That is the whole of grouping. The result is a multiple of the group's
+/// size, so a pending exception's group is above it exactly when its full
+/// priority is, and the comparison against the full value stays right; and
+/// the subpriority still orders the pending exceptions among themselves.
 unsigned execution_priority(const Cpu& cpu) {
     const SystemControl& scs = cpu.scs();
     if (scs.primask) {
@@ -82,7 +86,7 @@ unsigned execution_priority(const Cpu& cpu) {
     unsigned priority = 256;
     for (unsigned number = 0; number < kExceptionCount; ++number) {
         if (scs.active[number]) {
-            priority = std::min(priority, priority_of(cpu, number));
+            priority = std::min(priority, priority_of(cpu, number) & ~((2u << scs.prigroup) - 1u));
         }
     }
     return priority;

@@ -103,8 +103,26 @@ constexpr uint32_t kSystCountFlag = 1u << 16;
 /// already records as the reason the two are not the same part.
 constexpr uint32_t kScbIcsr = 0xE000ED04u;
 constexpr uint32_t kScbVtor = 0xE000ED08u;
+constexpr uint32_t kScbAircr = 0xE000ED0Cu;
 constexpr uint32_t kScbShpr2 = 0xE000ED1Cu;
 constexpr uint32_t kScbShpr3 = 0xE000ED20u;
+
+/// AIRCR, ARM DDI0403E B3.2.6 (OH-312). It reads `VECTKEYSTAT` in the top
+/// halfword, `ENDIANNESS` clear for little-endian, and `PRIGROUP`. A write
+/// counts only with `VECTKEY` in the top halfword, which only a whole-word
+/// write can carry; any other is ignored, as the part ignores it.
+constexpr uint32_t kAircrVectKey = 0x05FAu;
+constexpr uint32_t kAircrVectKeyStat = 0xFA05u << 16;
+constexpr unsigned kAircrPrigroupShift = 8;
+constexpr uint32_t kAircrPrigroup = 7u << kAircrPrigroupShift;
+/// `SYSRESETREQ`, `VECTCLRACTIVE` and `VECTRESET`: the three that ask for a
+/// reset of some kind -- two under Armv6-M, where bit 0 is reserved and so
+/// ignored (DDI0419 B3.2.6). A keyed write setting any of them is **refused**,
+/// so the step stops naming AIRCR: a core that took it as a reset would
+/// restart an image no caller asked to restart, and one that ignored it
+/// would run on past the line the firmware expected never to return from.
+constexpr uint32_t kAircrResetRequests = 7u;
+constexpr uint32_t kAircrResetRequestsV6m = 6u;
 
 /// ICSR bits. `PENDSTSET` reads as whether SysTick is waiting to be taken and
 /// writes as a request to make it so; `PENDSTCLR` only writes. `PENDSVSET` and
@@ -218,6 +236,10 @@ struct SystemControl {
     uint8_t irq_priority[kNvicLines] = {};
     /// PendSV requested through ICSR.PENDSVSET and not yet taken.
     bool pendsv_pending = false;
+    /// AIRCR.PRIGROUP: priority bits [7:PRIGROUP+1] are the group, which is
+    /// all that pre-empts (B1.5.4). Zero at reset, and always zero under
+    /// Armv6-M, which has no such field (DDI0419 B3.2.6).
+    uint8_t prigroup = 0;
     /// Which exceptions are active: entered and not yet returned from. More
     /// than one when a handler has been pre-empted, and the lowest priority
     /// among them is what a pending exception has to beat (B1.5.4).
@@ -342,6 +364,11 @@ public:
         profile_ = value;
         itstate_ = 0;
         apsr_ &= apsr_bits();
+        // PRIGROUP likewise: Armv6-M has none, and one carried across would
+        // go on splitting priorities there (OH-312).
+        if (value != Profile::V7EM) {
+            scs_.prigroup = 0;
+        }
     }
 
     /// The IT block in progress: EPSR's IT[7:0], in the architecture's own

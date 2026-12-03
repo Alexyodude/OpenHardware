@@ -23,6 +23,12 @@
 // active and return deactivates the one IPSR names, so a return from a nested
 // handler restores the outer one's priority.
 //
+// **AIRCR.PRIGROUP splits each priority into group and subpriority** (OH-312),
+// and only the group pre-empts: an active exception raises the execution
+// priority to its group alone. Armv6-M has no PRIGROUP, and there it reads
+// zero. A keyed AIRCR write asking for a reset is refused, as a fault naming
+// AIRCR, rather than acted on.
+//
 // **SVC enters SVCall from the instruction's own step**, with the stacked
 // return address the instruction after it. Pending it for the next step
 // instead would need state nothing else reads, and a failed entry would then
@@ -31,9 +37,9 @@
 // HardFault on the part; this core takes none, so it refuses the SVC
 // untouched. So does one inside an IT block, whose frame would need ITSTATE.
 //
-// Not modelled: PRIGROUP and the rest of AIRCR, BASEPRI and FAULTMASK, STIR,
-// IABR, ICSR.VECTPENDING, and the faults. Each is a write that faults here
-// rather than one that is quietly ignored.
+// Not modelled: BASEPRI and FAULTMASK, STIR, IABR, ICSR.VECTPENDING, and the
+// faults. Each is a write that faults here rather than one that is quietly
+// ignored.
 //
 // **One stack: the main one.** Armv6-M has a banked process stack selected by
 // `CONTROL.SPSEL`, and nothing here selects it: an image comes out of reset on

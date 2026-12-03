@@ -137,6 +137,7 @@ bool Cpu::in_system_control(uint32_t address) const {
         case kSystCalib:
         case kScbIcsr:
         case kScbVtor:
+        case kScbAircr:
         case kScbShpr2:
         case kScbShpr3:
             return true;
@@ -187,6 +188,9 @@ bool Cpu::scs_read(uint32_t address, uint32_t& out) const {
             return true;
         case kScbVtor:
             out = scs_.vector_table;
+            return true;
+        case kScbAircr:
+            out = kAircrVectKeyStat | (uint32_t{scs_.prigroup} << kAircrPrigroupShift);
             return true;
         case kScbShpr2:
             out = scs_.handler_priority[0];
@@ -279,6 +283,21 @@ bool Cpu::scs_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
         case kScbVtor:
             scs_.vector_table = merge(scs_.vector_table);
             return true;
+        case kScbAircr: {
+            if (byte_mask != 0xFFFFFFFFu || (value >> 16) != kAircrVectKey) {
+                return true;
+            }
+            const bool v7em = profile_ == Profile::V7EM;
+            if ((value & (v7em ? kAircrResetRequests : kAircrResetRequestsV6m)) != 0) {
+                note_fault(address, false);
+                return false;
+            }
+            if (v7em) {
+                scs_.prigroup =
+                    static_cast<uint8_t>((value & kAircrPrigroup) >> kAircrPrigroupShift);
+            }
+            return true;
+        }
         // Only the bytes that name an exception this core has, and only their
         // implemented bits: SVCall in SHPR2's top byte, PendSV and SysTick in
         // SHPR3's top two. A reserved byte reads as zero whatever was written.
