@@ -6,8 +6,7 @@ status: blocked
 priority: P2
 owner: oh-301
 created: '2026-12-03'
-touches:
-- webui/boards/XIAO-nRF52840-SMD.json
+touches: []
 ---
 
 Split from OH-298, whose item 1 this is. OH-298 could not land it whole: the board file and the test that holds it must change together, and the test's file is OH-262's.
@@ -30,3 +29,5 @@ Tests: a node test through PLACEMENT_PROBE in tests/webui/test_board3d.py, where
 **Note 2026-12-03:** Correction to change 3: tools/get_board_sources.py is not where the module boards' sources are recorded and cannot be. It names no vendor (tests/rules/test_board_sources.py::test_the_fetcher_names_no_vendor) and records nothing; it fetches what tools/board_sources.py (OH-248's) lists. The XIAO module boards' URL and size are recorded in PCB_SOURCES in tools/compose_board_3d.py (OH-199's), which fetch_pcb downloads into third_party/seeed-pcb/ and size-checks. MG24 and nRF54LM20A are not in PCB_SOURCES either, so a fresh checkout skips them the same way today. The nRF52840 entry (URL and 6,259,390 bytes; fetch_pcb writes the zip's one .kicad_pcb as nRF52840.kicad_pcb whatever it is called, and refuses a zip with more than one, so check that zip holds exactly one) belongs in PCB_SOURCES once OH-199 is done. Add it to touches then.
 
 **Note 2026-12-03:** Milestones. M1: XIAO-nRF52840-SMD.json groups pads 21 and 22 underside (group field only), and test_the_committed_xiao_board_files_state_the_importers_underside passes with nRF52840 in MODULE_BOARDS against third_party/seeed-pcb/nRF52840.kicad_pcb. M2: PCB_SOURCES records the nRF52840 archive, and fetch_pcb('nRF52840') lands that board from a clean third_party/. M3: placeModel's outline branch centres on the topside pads (all pads where all are underside); a node test through PLACEMENT_PROBE fails on the all-pads centre, and a second case with every pad underside centres on all of them. M4: pytest and python tools/checkall.py pass. Unblocks when OH-298, OH-262 and OH-199 are done (or lend board3d.js, test_board3d.py, test_import_board.py and compose_board_3d.py); add them then with tickets set --touch.
+
+**Note 2026-12-03:** lends webui/boards/XIAO-nRF52840-SMD.json to OH-218, whose item 1 regenerates all 25 XIAO board files from today's importer. It writes pads 21 and 22 (NFC1, NFC2) as header-column-2 and header-column-3, topside as header-top had them, so this ticket's change 2 still applies to the regenerated file. No session held OH-301 when OH-218 needed the file, so OH-218's session made this lend on OH-301's behalf while OH-301 is blocked; the file comes back when OH-218 lands.
