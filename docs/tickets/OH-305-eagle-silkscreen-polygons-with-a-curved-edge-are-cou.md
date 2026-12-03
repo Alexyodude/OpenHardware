@@ -1,7 +1,7 @@
 ---
 id: OH-305
 title: EAGLE silkscreen polygons with a curved edge are counted and not drawn
-status: in-progress
+status: done
 priority: P2
 owner: oh-303
 created: '2026-12-03'
