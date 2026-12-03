@@ -935,6 +935,13 @@ EXPLAINS: dict[str, set[str]] = {
     # The STM32C5 refuses nothing (OH-231): its MCU is drawn with the model
     # whose exposed pad is nearest, and the jumper is NO_BODY.
     "XIAO-STM32C5-SMD": set(),
+    # The HUZZAH32 refuses nothing (OH-248). The ESP32-POE shares Olimex's
+    # own parts with the C6-EVB: two cans, the inductor, both regulators,
+    # the UEXT box and the battery socket.
+    "Adafruit HUZZAH32 ESP32 Feather": set(),
+    "Olimex ESP32-POE": {
+        "CPOL-RM2.5mm_6.3x11mm_PTH", "DBS135", "ESOIC-8", "GBH-254-SMT-10",
+        "LIPO_BAT_VERTICAL_DW02S"},
 }
 # **An SMD variant leaves off exactly what its DIP sibling does** -- same PCB,
 # same placements, same absences -- so the entries are derived the same way
@@ -6693,6 +6700,9 @@ INTO_HOLES = {
     "XIAO-nRF54l15-DIP": {"ink": 2},
     "Adafruit QT Py ESP32-C3": {"ink": 1},
     "SparkFun Pro Micro ESP32-C3": {"ink": 1},
+    # BUT1's two 0.7 mm locating holes, 1.8 mm apart in Olimex's own
+    # footprint, under the button's outline and its knockout reference.
+    "Olimex ESP32-POE": {"ink": 5, "text": 1},
 }
 
 
@@ -7730,6 +7740,12 @@ REFUSED_BY_SCHEMATIC = {
     # and ESP-PROG1 headers and the PWR2 terminal.
     "Olimex ESP32-C6-EVB": {"R9", "R10", "R18", "R33", "R34", "EXT1", "ESP-PROG1",
                             "PWR2"},
+    # Adafruit's schematic states every passive the HUZZAH32 places (OH-248).
+    "Adafruit HUZZAH32 ESP32 Feather": set(),
+    # The parts Olimex value NA, as on the C6-EVB, and D2: its footprint
+    # places a BAT54, and the SOT23-3 row draws SOT-23-3, which is not that.
+    "Olimex ESP32-POE": {"C21", "C26", "C28", "C29", "D2", "R16", "R43", "R44",
+                         "R45", "R49", "R54", "TVS2", "TVS3", "U8"},
 }
 
 
@@ -10262,7 +10278,9 @@ def test_every_composed_boards_text_is_lettered_or_refused_by_name():
     expected = {"PCBCUPID Glyph Mini RP2040": {named[0]: 49},
                 "PCBCUPID Glyph C3": {named[0]: 48, named[2]: 1},
                 "PCBCUPID Glyph C6": {named[0]: 48, named[2]: 1},
-                "Olimex ESP32-C3-DevKit-Lipo": {named[1]: 33}}
+                "Olimex ESP32-C3-DevKit-Lipo": {named[1]: 33},
+                # RST1, USB-UART1, BUT1 and BAT_SENS_E1's references (OH-248).
+                "Olimex ESP32-POE": {named[1]: 4}}
     assert {board: said for board, said in refusals.items() if said} == {
         board: said for board, said in expected.items() if board in refusals}
 

@@ -17,7 +17,7 @@ touches:
 - README.md
 - tests/webui/test_pin_view.py
 - tools/site_licences.py
-- tests/rules/test_import_pindefs.py
+- tests/rules/test_compose_board_3d.py
 ---
 
 Slice of OH-174 (its fourth: 'the other two fetched sources, HUZZAH32 and ESP32-POE'). Filed 2026-11-05 with no claims; take it and claim with tickets.py set --touches.
@@ -45,3 +45,9 @@ DONE WHEN both boards are manifest rows that pass board_manifest.py --check, eac
 **Note 2026-12-03:** Borrows tests/webui/test_pin_view.py from OH-161 and tools/site_licences.py from OH-245 (lends c5fd292, 5d7d874): the board count becomes 40, the two manifest-row tests keep only rows whose chip is in FIRMWARE_VERIFIED, and BOARD_MODELS gains the two composed GLBs. Both go back at landing.
 
 **Note 2026-12-03:** Borrows tests/rules/test_import_pindefs.py, free since OH-202 landed (386b013): its pad count reads 40 files, 624 naming, 220 supplies, 47 specific, 891 in all, with the two new boards' share named in each history sentence. It goes back to nobody at landing, OH-202 being done; OH-199 lends tests/rules/test_compose_board_3d.py to OH-248 once OH-262 lands, and takes it back from OH-248's landing commit.
+
+**Note 2026-12-03:** Claims tests/rules/test_compose_board_3d.py now rather than after OH-262: OH-262 narrowed to tools/eagle.py (34b9bc2) and no longer lists it, and it was unclaimed on origin. The change is EXPLAINS' two entries only, as agreed with OH-199's session; the HUZZAH32 refuses nothing and the POE refuses the five Olimex parts it shares with the C6-EVB. Goes back to OH-199 at landing with a takes-back note there. Rebased over OH-218 (6c93dca): the pad totals are now 648 named, 227 supplies, 922 in all.
+
+**Note 2026-12-03:** Compose tests in an OCP venv (decided by an opus critic): the test file now names the two boards in EXPLAINS, INTO_HOLES (POE BUT1's two 0.7 mm holes: ink 5, text 1), REFUSED_BY_SCHEMATIC (HUZZAH32 none; POE its 13 NA parts and D2's BAT54) and the lettering table (POE's 4 knockout references). What needs tools/compose_board_3d.py, held by OH-199, goes to a follow-up ticket: ABSENT reasons for 8 HUZZAH32 and 27 POE placements, then BODYLESS and PASSIVES_NOBODY_MODELS (POE L2 L_2016_MM), and TVS1's SOT-23-5 turn. In this worktree only these two boards are fetched, so the filled-polygon, lettering and INTO_HOLES completeness checks and the three Uno tests fail on what is not fetched; CI installs no OCP and skips them all.
+
+**Note 2026-12-03:** tests/rules/test_import_pindefs.py is out of this ticket's touches again. OH-218 (in progress) claims it on origin/master, and two open claims on one file fail check_ticket_claims. This ticket's change there is 1940197's four counts (40 files, 648 naming, 227 supplies, 47 specific), already rebased onto OH-218's 6c93dca. OH-218's session has been asked to lend it; it is claimed again only once lent or once OH-218 is done, and given back after landing.
