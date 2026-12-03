@@ -2,7 +2,7 @@
 id: OH-264
 title: A core library older than its sources is loaded without a word, and its tests
   fail as wrong answers
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-263
 created: '2026-11-05'
