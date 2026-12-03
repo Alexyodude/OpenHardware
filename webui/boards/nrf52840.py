@@ -35,21 +35,22 @@ before `main` (OH-273):
 - POWER's RESETREAS, and the USB supply, DC/DC and interrupt-enable
   registers TinyUSB reaches with no cable attached (OH-279);
 - the NVMC's READY and CONFIG registers;
-- the FICR words that describe the part and its flash, and the two the
-  errata checks read;
+- the FICR words that describe the part and its flash, the two the
+  errata checks read, and the TEMP calibration words errata 66 reads;
+- TEMP's coefficient registers, which errata 66's workaround writes;
 - the UICR configuration words.
 
-`install_clock` and `install_nvm` list each one with its PS section.
+`install_clock`, `install_nvm` and `install_temp` list each one with its
+PS section.
 `tests/webui/nrf52840/premain.bin` makes those accesses and then lights an LED.
 
 **Nothing else is modelled**: no RADIO, no UARTE, no RTC, no TIMER, no USBD,
-and no clock status registers. An image that touches any of them faults at a
-named address. It does not get a zero that it then acts on, and this
+no temperature measurement, and no clock status registers. An image that
+touches any of them faults at a named address. It does not get a zero that it then acts on, and this
 repository ranks that loud stop above a plausible wrong value. A vendor
-Arduino image still stops before its first LED toggle. Its errata 66
-workaround needs FICR's TEMP calibration words, and its FreeRTOS tick needs
-RTC1 and an NVIC. With no cable its USB stack reaches no USBD register.
-OH-279 lists the rest.
+Arduino image still stops before its first LED toggle: its FreeRTOS tick
+needs RTC1, and its scheduler the process stack. With no cable its USB
+stack reaches no USBD register. OH-279 lists the rest.
 """
 
 from __future__ import annotations
@@ -228,6 +229,31 @@ UICR = 0x10001000
 UICR_CONFIG = (0x200, 0x204, 0x208, 0x20C, 0x210, 0x304)
 UICR_ERASED = 0xFFFFFFFF
 
+#: FICR TEMP, PS v1.7 section 4.4.1: 17 read-only calibration words from
+#: 0x10000404, A0-A5, B0-B5, T0-T4, each at the `resetValue` Nordic's own
+#: `nrf52840.svd` (MDK, Seeed core 667f05f) prints. These are calibration
+#: words, so a real die's may differ from them; `install_nvm` says why
+#: they are mapped anyway.
+FICR_TEMP = 0x404
+FICR_TEMP_VALUES = (
+    0xFFFFF320, 0xFFFFF343, 0xFFFFF35D, 0xFFFFF400, 0xFFFFF452, 0xFFFFF37B,
+    0xFFFF3FCC, 0xFFFF3F98, 0xFFFF3F98, 0xFFFF0012, 0xFFFF004D, 0xFFFF3E10,
+    0xFFFFFFE2, 0xFFFFFF00, 0xFFFFFF14, 0xFFFFFF19, 0xFFFFFF50,
+)
+
+#: TEMP, PS v1.7's TEMP register table: the piecewise-linear coefficients,
+#: RW, as offset -> reset value, from the same svd. A0-A5 from 0x520, B0-B5
+#: from 0x540, T0-T4 from 0x560, in FICR TEMP's order.
+TEMP = 0x4000C000
+TEMP_COEFFICIENTS = dict(zip(
+    [0x520 + 4 * n for n in range(6)]
+    + [0x540 + 4 * n for n in range(6)]
+    + [0x560 + 4 * n for n in range(5)],
+    (0x326, 0x348, 0x3AA, 0x40E, 0x4BD, 0x5A3,
+     0x3FEF, 0x3FBE, 0x3FBE, 0x012, 0x124, 0x27C,
+     0xE2, 0x00, 0x19, 0x3C, 0x50),
+))
+
 
 class Cpu(typing.Protocol):
     """What this module needs of a core: the mapping calls it uses.
@@ -392,9 +418,14 @@ def install_nvm(cpu: Cpu) -> None:
     the PS does not document. A value the file does not list was refused:
     it has no `default:` case, so every workaround would silently turn off.
     Revisit this when USBD is modelled, since errata 186, 189 and 192 do
-    differ between revisions. At revision 3 errata 66 runs, and its first
-    read, FICR TEMP.A0 at 0x10000404, is not modelled yet, so that is where
-    `SystemInit` stops.
+    differ between revisions. At revision 3 errata 66 runs and reads FICR
+    TEMP. **Its words are the svd's printed values, a judgement as 0x134
+    is**: they are factory calibration, and nothing read says whether a
+    real die's equal them, so errata 66 loads nominal coefficients and not
+    any one die's. Unlike DEVICEID, no image here acts on them -- they only
+    shape a temperature reading this model does not make -- and leaving
+    them unmapped would stop every vendor image in `SystemInit`.
+    `install_temp` says where they go.
     """
     cpu.map_constant(NVMC + NVMC_READY, 1)
     cpu.map_constant(NVMC + NVMC_READYNEXT, 1)
@@ -403,6 +434,31 @@ def install_nvm(cpu: Cpu) -> None:
         cpu.map_constant(FICR + offset, value)
     for offset in UICR_CONFIG:
         cpu.map_constant(UICR + offset, UICR_ERASED)
+    for index, value in enumerate(FICR_TEMP_VALUES):
+        cpu.map_constant(FICR + FICR_TEMP + 4 * index, value)
+
+
+def install_temp(cpu: Cpu) -> None:
+    """TEMP's coefficient registers, which errata 66's workaround writes.
+
+    At this part's revision `SystemInit` copies each FICR TEMP word into the
+    TEMP register of the same name (Nordic MDK `system_nrf52840.c`, Seeed
+    core 667f05f), and `SystemInit` reads none of them back. Each
+    is RW at the reset value its table prints.
+
+    **A coefficient keeps the whole word written**, where the part keeps
+    only its field -- A 12 bits, B 14, T 8 -- and reads zeros above it. So
+    after the workaround A0 reads 0xFFFFF320 here and 0x320 on the part.
+    No core primitive stores a masked word with a reset value; OH-316 asks
+    for one.
+
+    **The measurement is left unmapped**: TASKS_START, EVENTS_DATARDY and
+    TEMP.TEMP. The reading is the die's temperature, which this model does
+    not keep, and a constant would be the plausible wrong value. A read of
+    either register faults at its address.
+    """
+    for offset, value in TEMP_COEFFICIENTS.items():
+        cpu.map_register(TEMP + offset, value)
 
 
 def pin_states(cpu: Cpu) -> dict[str, str]:
@@ -441,3 +497,4 @@ def install(cpu: Cpu) -> None:
     install_port(cpu)
     install_clock(cpu)
     install_nvm(cpu)
+    install_temp(cpu)

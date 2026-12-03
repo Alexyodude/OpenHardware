@@ -10,6 +10,8 @@
 #
 # - FICR 0x130 and 0x134, which every errata check in `SystemInit` reads
 #   first (Nordic MDK `nrf52_erratas.h`, Seeed core 667f05f);
+# - FICR's TEMP calibration words and TEMP's coefficient registers, which
+#   errata 66's workaround in `SystemInit` copies one into the other;
 # - POWER's USBREGSTATUS, DCDCEN, DCDCEN0 and the INTENSET/INTENCLR pair,
 #   through TinyUSB's `usb_hardware_init` and nrfx_power
 #   (adafruit/Adafruit_TinyUSB_Arduino e58ed11, `Adafruit_TinyUSB_nrf.cpp`).
@@ -17,8 +19,10 @@
 #
 # **Every address and value below is written out here.** The POWER offsets
 # are the nRF52840 PS v1.7 section 5.3.7's, cross-checked against
-# `NRF_POWER_Type` in the MDK's nrf52840.h. None is read from
-# `webui/boards/nrf52840.py`, so a wrong offset there fails here.
+# `NRF_POWER_Type` in the MDK's nrf52840.h. The TEMP words are the PS's FICR
+# TEMP and TEMP register tables as Nordic's own `nrf52840.svd` (MDK, Seeed
+# core 667f05f) gives them. None is read from `webui/boards/nrf52840.py`, so
+# a wrong offset there fails here.
 #
 # Nothing here ran on silicon, and none of it claims a vendor image runs:
 # OH-279's ticket lists what that still needs.
@@ -43,6 +47,31 @@ HFCLKSTARTED = 1 << 0
 # FICR words the errata checks read. Not in the PS; see the module.
 ERRATA_PART = 0x1000_0130
 ERRATA_REVISION = 0x1000_0134
+
+# FICR TEMP, 17 words from 0x10000404: A0-A5, B0-B5, T0-T4, read-only, each
+# at the reset value the svd prints. TEMP, at 0x4000C000: the same 17 in the
+# same order, RW, A0-A5 from 0x520, B0-B5 from 0x540, T0-T4 from 0x560. Each
+# coefficient is a field of the word: A 12 bits, B 14 bits, T 8 bits.
+FICR_TEMP = dict(zip(range(0x1000_0404, 0x1000_0448, 4), (
+    0xFFFFF320, 0xFFFFF343, 0xFFFFF35D, 0xFFFFF400, 0xFFFFF452, 0xFFFFF37B,
+    0xFFFF3FCC, 0xFFFF3F98, 0xFFFF3F98, 0xFFFF0012, 0xFFFF004D, 0xFFFF3E10,
+    0xFFFFFFE2, 0xFFFFFF00, 0xFFFFFF14, 0xFFFFFF19, 0xFFFFFF50,
+)))
+TEMP_COEFFICIENTS = (
+    [(0x4000_C520 + 4 * n, 0xFFF) for n in range(6)]
+    + [(0x4000_C540 + 4 * n, 0x3FFF) for n in range(6)]
+    + [(0x4000_C560 + 4 * n, 0xFF) for n in range(5)]
+)
+TEMP_RESET = (
+    0x326, 0x348, 0x3AA, 0x40E, 0x4BD, 0x5A3,
+    0x3FEF, 0x3FBE, 0x3FBE, 0x012, 0x124, 0x27C,
+    0xE2, 0x00, 0x19, 0x3C, 0x50,
+)
+assert len(FICR_TEMP) == len(TEMP_COEFFICIENTS) == len(TEMP_RESET) == 17
+
+# TEMP's measurement: TEMP.TEMP and EVENTS_DATARDY. Not on the errata path.
+TEMP_TEMP = 0x4000_C508
+TEMP_EVENTS_DATARDY = 0x4000_C100
 
 
 # --- POWER, as TinyUSB reaches it with no cable -----------------------------
@@ -105,14 +134,48 @@ def test_the_errata_checks_read_an_nrf52840_at_revision_3():
         assert cpu.read_word(ERRATA_PART) == 0x08, "FICR took a write"
 
 
+# --- errata 66: FICR TEMP into TEMP -----------------------------------------
+
+
+def test_ficr_temp_reads_its_calibration_words_and_takes_no_write():
+    """Errata 66's workaround reads all 17. They are FICR, so read-only,
+    and each reads the value the svd prints for it."""
+    with chip() as cpu:
+        for address, value in FICR_TEMP.items():
+            assert cpu.read_word(address) == value, hex(address)
+            cpu.write_word(address, 0)
+            assert cpu.read_word(address) == value, f"{address:#x} took a write"
+
+
+def test_the_temp_coefficients_reset_to_their_printed_values():
+    """Before the workaround runs, each TEMP coefficient reads its reset
+    value: the linearity errata 66 replaces."""
+    with chip() as cpu:
+        for (address, field), value in zip(TEMP_COEFFICIENTS, TEMP_RESET):
+            assert cpu.read_word(address) & field == value, hex(address)
+
+
+def test_errata_66_copies_each_ficr_word_into_its_temp_coefficient():
+    """What `SystemInit` does at this revision: `NRF_TEMP->A0 =
+    NRF_FICR->TEMP.A0` and so on through T4. Afterwards each coefficient's
+    field holds the calibration value. Only the field is asserted: the part
+    keeps those bits alone, and the module says what it keeps above them."""
+    with chip() as cpu:
+        for (address, field), ficr in zip(TEMP_COEFFICIENTS, FICR_TEMP):
+            cpu.write_word(address, cpu.read_word(ficr))
+        for (address, field), value in zip(TEMP_COEFFICIENTS, FICR_TEMP.values()):
+            assert cpu.read_word(address) & field == value & field, hex(address)
+
+
 def test_what_the_errata_path_does_not_reach_still_faults_by_address():
     """0xF0000FE0 and 0xF0000FE8 are the ROM-table words the MDK reads only
-    when FICR 0x130 is erased, which it is not here. 0x10000404 is FICR
-    TEMP.A0, the first word errata 66's workaround reads at this revision;
-    its calibration values are not modelled yet. Each faults at its own
-    address rather than reading a made-up value."""
+    when FICR 0x130 is erased, which it is not here. TEMP.TEMP and
+    EVENTS_DATARDY are TEMP's measurement, which nothing on the way to
+    `setup()` starts and which depends on a die temperature this model does
+    not keep. Each faults at its own address rather than reading a made-up
+    value."""
     with chip() as cpu:
-        for address in (0xF000_0FE0, 0xF000_0FE8, 0x1000_0404):
+        for address in (0xF000_0FE0, 0xF000_0FE8, TEMP_TEMP, TEMP_EVENTS_DATARDY):
             with pytest.raises(abi.MemoryFault) as caught:
                 cpu.read_word(address)
             assert f"{address:08x}" in str(caught.value), caught.value
