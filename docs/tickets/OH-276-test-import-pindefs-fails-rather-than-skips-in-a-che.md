@@ -2,8 +2,9 @@
 id: OH-276
 title: test_import_pindefs fails rather than skips in a checkout that fetched the
   BSPs but not every board source
-status: open
+status: in-progress
 priority: P2
+owner: oh-276-worktree
 created: '2026-11-05'
 ---
 
