@@ -28,8 +28,13 @@
 #   * this checkout's own libraries are Release, whatever the cache says: a
 #     multi-config build/ caches no type, and a tree configured Release and
 #     not yet built still holds Debug DLLs. Windows only, where MSVC's runtime
-#     names the build type; elsewhere the cache test above is what holds.
+#     names the build type; elsewhere the cache test above is what holds;
+#   * no library in this checkout is older than a source it is compiled from
+#     (OH-264), and the comparison that says so -- synthesised files. A
+#     checkout that moved a core's source FAILS the first until
+#     `python tools/build_core.py` is run, `ensure_built` never rebuilding.
 
+import os
 import platform
 import shutil
 import subprocess
@@ -271,4 +276,59 @@ def test_this_checkouts_libraries_are_release():
         f"{build_core.LIB_DIR} holds Debug builds whatever its CMakeCache.txt says -- "
         f"{'; '.join(debug)} -- and they run at a fraction of Release's speed. "
         f"Run: python tools/build_core.py (OH-220)"
+    )
+
+
+#: What a core's library is compiled from: every .cc in its directory is named
+#: in its CMakeLists.txt and every header there is included by one.
+#: CMakeLists.txt and the .py beside them are left out: changing one need not
+#: relink the library, so a test that counted it could still fail after the
+#: rebuild it asks for.
+CORE_SOURCE_SUFFIXES = (".c", ".cc", ".cpp", ".h", ".hpp")
+
+
+def source_newer_than(library, source_dir):
+    """The newest source in `source_dir` if it is newer than `library`, or None."""
+    sources = [path for path in source_dir.rglob("*")
+               if path.suffix in CORE_SOURCE_SUFFIXES]
+    newest = max(sources, key=lambda path: path.stat().st_mtime_ns, default=None)
+    if newest is None or newest.stat().st_mtime_ns <= library.stat().st_mtime_ns:
+        return None
+    return newest
+
+
+def test_a_source_changed_after_its_library_is_the_one_named(tmp_path):
+    source_dir = tmp_path / "core"
+    source_dir.mkdir()
+    library = tmp_path / "core.dll"
+    code, header = source_dir / "cpu.cc", source_dir / "cpu.h"
+    # The last two are newer than the library and not compiled into it.
+    written = ((code, 1000), (header, 1000), (library, 2000),
+               (source_dir / "abi.py", 3000), (source_dir / "CMakeLists.txt", 3000))
+    for path, when in written:
+        path.write_bytes(b"")
+        os.utime(path, (when, when))
+    assert source_newer_than(library, source_dir) is None
+
+    os.utime(header, (3000, 3000))
+    assert source_newer_than(library, source_dir) == header
+    os.utime(code, (4000, 4000))
+    assert source_newer_than(library, source_dir) == code
+
+
+def test_this_checkouts_libraries_are_not_older_than_their_sources():
+    built = [(core, path) for core in build_core.cores()
+             if (path := build_core.library_path(core)).is_file()]
+    if not built:
+        pytest.skip(f"SKIPPED: no core built in {build_core.LIB_DIR}; "
+                    f"python tools/build_core.py builds them")
+    stale = [f"{library.name} is older than "
+             f"{source.relative_to(build_core.REPO).as_posix()}"
+             for core, library in built
+             if (source := source_newer_than(library, build_core.CORE_DIR / core))
+             is not None]
+    assert not stale, (
+        f"{'; '.join(stale)}. ensure_built loads a library that exists and never "
+        f"rebuilds it, so every test here ran the old code. "
+        f"Run: python tools/build_core.py (OH-264)"
     )
