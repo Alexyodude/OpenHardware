@@ -1866,24 +1866,57 @@ class BoardSession:
             )
         machine = self.runtime.machine
         address = self.placement.window if memory_at is None else memory_at
-        if not machine.readable(self.cpu, address, memory_length):
-            hint = (
-                " -- that is a mapped register, not a region, so ask for it "
-                "with words="
-                if machine.is_register(self.cpu, address)
-                else ""
-            )
-            raise BoardRunError(
-                "window-outside-the-map",
-                f"{self.board} maps no region at 0x{address:08x}.."
-                f"0x{address + memory_length:08x}{hint}",
-            )
+        # **A fault on the host while reading is answered, section by
+        # section** (OH-230). Every read below is a foreign call, and on
+        # Windows a fault inside one is the `OSError` ctypes raises around it;
+        # uncaught, it dropped the connection without a reply. The section it
+        # hit says why it is empty, `faults` lists each such section, and the
+        # rest arrives. The core broke, so a running board stops as after a
+        # step that faulted (OH-225). A board already stopped keeps what
+        # stopped it -- a refusal of the firmware is still why it stopped --
+        # and a later read's fault is in `faults` only.
+        host = (OSError, self.runtime.abi.HostFault)
+        faults: list[dict[str, str]] = []
+
+        def faulted(section: str, what: str, error: Exception) -> str:
+            why = f"{what} faulted on the host: {error}"
+            faults.append({"section": section, "why": why})
+            if self.status == "running":
+                self.status, self.detail = "faulted", why
+            return why
+
+        window = f"{memory_length} bytes at 0x{address:08x}"
+        try:
+            in_map = machine.readable(self.cpu, address, memory_length)
+            register = not in_map and machine.is_register(self.cpu, address)
+        except host as error:
+            in_map = False
+            faulted("memory", f"checking {window}", error)
+        else:
+            if not in_map:
+                hint = (
+                    " -- that is a mapped register, not a region, so ask for "
+                    "it with words="
+                    if register
+                    else ""
+                )
+                raise BoardRunError(
+                    "window-outside-the-map",
+                    f"{self.board} maps no region at 0x{address:08x}.."
+                    f"0x{address + memory_length:08x}{hint}",
+                )
 
         watched = []
         for watch in words:
-            if not machine.is_register(self.cpu, watch) and not machine.readable(
-                self.cpu, watch, 4
-            ):
+            word = f"the word at 0x{watch:08x}"
+            try:
+                there = machine.is_register(self.cpu, watch) or machine.readable(
+                    self.cpu, watch, 4)
+            except host as error:
+                watched.append({"address": watch, "value": None,
+                                "why": faulted("words", f"checking {word}", error)})
+                continue
+            if not there:
                 raise BoardRunError(
                     "window-outside-the-map",
                     f"{self.board} has nothing at 0x{watch:08x} to watch",
@@ -1898,11 +1931,45 @@ class BoardSession:
             except self.runtime.abi.MemoryFault as fault:
                 watched.append(
                     {"address": watch, "value": None, "why": str(fault)})
+            except host as error:
+                watched.append({"address": watch, "value": None,
+                                "why": faulted("words", f"reading {word}", error)})
 
-        view = machine.view(self.cpu)
+        try:
+            view = machine.view(self.cpu)
+        except host as error:
+            view = None
+            no_registers = faulted("registers", "reading the registers", error)
+        memory: list[int] = []
+        if in_map:
+            try:
+                memory = list(machine.read(self.cpu, address, memory_length))
+            except host as error:
+                faulted("memory", f"reading {window}", error)
+        try:
+            uart = uart_view(self.runtime, self.cpu)
+        except host as error:
+            uart = {"present": False,
+                    "note": faulted("uart", "reading the UART's output", error)}
+        try:
+            pins = pin_levels(self.runtime, self.cpu)
+        except host as error:
+            pins = None
+            faulted("pins", "reading the pin levels", error)
+        if view is None:
+            listing = {"present": False, "lines": [],
+                       "note": f"no pc to list from: {no_registers}"}
+        else:
+            try:
+                listing = listing_view(self.runtime, self.cpu, view.pc)
+            except host as error:
+                listing = {"present": False, "lines": [], "note": faulted(
+                    "listing", f"disassembling around 0x{view.pc:08x}", error)}
+
         return {
             "board": self.board,
             "chip": self.chip,
+            # Read after every section, so a fault reading one is the status.
             "status": self.status,
             "detail": self.detail,
             # The board's own count of instructions retired since its image
@@ -1916,33 +1983,34 @@ class BoardSession:
             # registers through a sixteen-name Arm table, and `width` is here
             # so it does not print r0 as `0x000000a5` either. The machine
             # module is the only thing that knows either fact.
-            "registers": [
+            "registers": [] if view is None else [
                 {"name": r.name, "value": r.value, "width": r.width}
                 for r in view.registers
             ],
-            "flags": [{"name": name, "on": on} for name, on in view.flags],
+            "flags": [] if view is None else [
+                {"name": name, "on": on} for name, on in view.flags],
             # Explicit, so no caller has to mean "index 15" -- which is true on
             # Armv6-M and on nothing else here.
-            "pc": view.pc,
-            "memory": {
-                "at": address,
-                "bytes": list(machine.read(self.cpu, address, memory_length)),
-            },
+            "pc": None if view is None else view.pc,
+            "memory": {"at": address, "bytes": memory},
             "words": watched,
-            "uart": uart_view(self.runtime, self.cpu),
+            "uart": uart,
             # Levels only, and `null` for a board that maps no pins. The
             # geometry comes once from `/api/board/pins`; see `pin_levels` for
             # why the two are not one call.
-            "pins": pin_levels(self.runtime, self.cpu),
+            "pins": pins,
             # Around the program counter rather than the load address: what a
             # debugger shows is where execution *is*, and after a run that is
             # nowhere near where the image started.
-            "listing": listing_view(self.runtime, self.cpu, view.pc),
+            "listing": listing,
             # The parts on the I2C bus, by the id the bench gave each: what
             # the page shows of them (OH-161 step 5, slice 4c), including the
             # TA word a read would return and, where it would return none,
             # why. Empty for a board with nothing wired to its bus.
             "devices": {name: part.view() for name, part in self.devices.items()},
+            # Each section a fault on the host emptied, with why; empty when
+            # every read answered.
+            "faults": faults,
         }
 
     def close(self) -> None:

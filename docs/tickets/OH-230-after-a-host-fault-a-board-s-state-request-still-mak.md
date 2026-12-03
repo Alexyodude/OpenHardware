@@ -7,6 +7,7 @@ priority: P2
 created: '2026-10-13'
 touches:
 - tests/webui/test_board_state_fault.py
+- webui/api.py
 ---
 
 Found by OH-225's review and recorded in its note (2026-10-13). OH-223 and OH-225 made a host fault in a core's step stop the session as "faulted" and answer every step and run request. But after such a fault -- one that may have corrupted the core's memory or the process heap -- `/api/board/state` still makes foreign calls with nothing around them:
