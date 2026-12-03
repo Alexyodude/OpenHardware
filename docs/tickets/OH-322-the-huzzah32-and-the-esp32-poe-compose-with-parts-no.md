@@ -1,10 +1,10 @@
 ---
 id: OH-322
 title: The HUZZAH32 and the ESP32-POE compose with parts nothing explains
-status: open
+status: in-progress
 priority: P2
+owner: oh-322
 created: '2026-12-03'
-touches: []
 ---
 
 OH-248 made the Adafruit HUZZAH32 ESP32 Feather and the Olimex ESP32-POE manifest rows, so tools/compose_board_3d.py composes both. In an OCP venv (pip install cadquery-ocp, then python tools/compose_board_3d.py) tests/rules/test_compose_board_3d.py still fails on them, because tools/compose_board_3d.py, held by OH-199, has no reasons for their parts. CI installs no OCP and skips these tests.
