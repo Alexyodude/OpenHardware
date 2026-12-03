@@ -2,7 +2,7 @@
 id: OH-263
 title: BOARD_MASK is darker than the epoxy it was set above, and two more judged colours
   say what they no longer are
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-263
 created: '2026-11-05'
