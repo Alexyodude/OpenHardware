@@ -2,7 +2,7 @@
 id: OH-275
 title: Seeed's nRF52840 variant says LED_STATE_ON (1) while its own initVariant and
   Zephyr treat the LEDs as active low
-status: blocked
+status: done
 priority: P2
 owner: oh-275
 created: '2026-11-05'
@@ -35,3 +35,5 @@ Done when (amended 2026-12-03, see the notes below): the polarity is settled fro
 **Note 2026-12-03:** Landing came back a third time: one push carried an OH-331 commit and an OH-275 commit, and check_ticket_claims under either ticket flags the other's file. Landed as two pushes instead, each under its own OH_TICKET.
 
 **Note 2026-12-03:** Waiting on the owner, per MOI's blocked sweep: Decide whether to send the drafted LED_STATE_ON (1)→(0) PR for the XIAO nRF52840 and Sense variants to Seeed-Studio/Adafruit_nRF52_Arduino under your name, or drop it. It is on the To do list as blocked-openhardware-64049d-OH-275; ticking it done there reopens this ticket.
+
+**Note 2026-12-04:** Sent, on the owner's word (To-do answer, 2026-12-04: "send it ... exactly as drafted"): https://github.com/Seeed-Studio/Adafruit_nRF52_Arduino/pull/18, from the owner's account (fork Alexyodude/Adafruit_nRF52_Arduino, branch xiao-nrf52840-led-active-low, on upstream HEAD 667f05f). It changes only variants/Seeed_XIAO_nRF52840/variant.h:38 and variants/Seeed_XIAO_nRF52840_Sense/variant.h:40, LED_STATE_ON (1) to (0), with the drafted title and body; the _Plus and _Sense_Plus variants are left out. Closed: the Done-when is met. Whether Seeed merges it is theirs; the pin view's lit/dark is OH-331.
