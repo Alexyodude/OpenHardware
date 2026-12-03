@@ -1,7 +1,7 @@
 ---
 id: OH-253
 title: PROVENANCE.md does not record core/i8086/muldiv.cc as a port of MartyPC
-status: in-progress
+status: done
 priority: P2
 owner: oh-253-worker
 created: '2026-11-05'
