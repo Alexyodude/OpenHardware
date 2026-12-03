@@ -2,7 +2,7 @@
 id: OH-277
 title: A USB socket composer test fails rather than skips where OCP is installed and
   the modelled socket is not built
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-263
 created: '2026-12-03'
