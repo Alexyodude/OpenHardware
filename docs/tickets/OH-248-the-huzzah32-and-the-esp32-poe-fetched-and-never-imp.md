@@ -2,7 +2,7 @@
 id: OH-248
 title: 'The HUZZAH32 and the ESP32-POE, fetched and never imported, become manifest
   boards: three twin layers on a chip with no core'
-status: in-progress
+status: done
 priority: P2
 owner: oh-248
 created: '2026-11-05'
@@ -58,3 +58,5 @@ DONE WHEN both boards are manifest rows that pass board_manifest.py --check, eac
 **Note 2026-12-03:** Claims tests/rules/test_import_pindefs.py now that OH-218 is done (68a8f20); its count bump for the HUZZAH32 and the ESP32-POE is OH-248's.
 
 **Note 2026-12-03:** Landing came back: the claim check failed after rebasing onto cfe97db, which gave OH-305 tests/rules/test_compose_board_3d.py while OH-248's claim on it was still only on this branch. OH-305 lent it for the landing in b5d3908, at its session's request; it goes back to OH-305, not OH-199, when OH-248 is done.
+
+**Note 2026-12-03:** Landed on origin/master as 9e3d733. Gives back: tests/webui/test_pin_view.py to OH-161, tools/site_licences.py to OH-245, tests/rules/test_compose_board_3d.py to OH-305 (lent in b5d3908); tests/rules/test_import_pindefs.py to nobody (OH-218 is done; OH-276 claims it next); webui/boards/catalogue.py and tests/webui/test_board_catalogue.py came from OH-210, which is done. No tickets sync was run: this repository's tickets tool has no sync subcommand.
