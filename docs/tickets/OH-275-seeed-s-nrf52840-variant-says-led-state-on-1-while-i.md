@@ -33,3 +33,5 @@ Done when (amended 2026-12-03, see the notes below): the polarity is settled fro
 **Note 2026-12-03:** Milestone 5 ticked: both landed on origin/master with the claim check passing, OH-331's filing as aa414d5 (OK, 311 tickets against OH-331) and these notes as 32f2d9f (OK against OH-275). On review, the Done-when above is now amended in place rather than only in a note, and OH-331 names the test that holds its polarity.
 
 **Note 2026-12-03:** Landing came back a third time: one push carried an OH-331 commit and an OH-275 commit, and check_ticket_claims under either ticket flags the other's file. Landed as two pushes instead, each under its own OH_TICKET.
+
+**Note 2026-12-03:** Waiting on the owner, per MOI's blocked sweep: Decide whether to send the drafted LED_STATE_ON (1)→(0) PR for the XIAO nRF52840 and Sense variants to Seeed-Studio/Adafruit_nRF52_Arduino under your name, or drop it. It is on the To do list as blocked-openhardware-64049d-OH-275; ticking it done there reopens this ticket.
