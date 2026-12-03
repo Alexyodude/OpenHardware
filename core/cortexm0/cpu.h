@@ -602,7 +602,15 @@ public:
     /// measurement.** This core has no cycle model, so virtual time is counted
     /// in retired instructions. See `webui/boards/rp2040.py`, which picks the
     /// number and says what it does and does not claim.
-    void map_counter(uint32_t address, uint32_t instructions_per_tick);
+    ///
+    /// **`width` is the register's, and the count wraps at it** (OH-323): an
+    /// nRF52 RTC's COUNTER is 24 bits and goes from 0xFFFFFF to 0 (PS v1.7,
+    /// §6.22), so a read answers the low `width` bits and a `map_compare`
+    /// matches against those, reaching its CC again a period later. A width
+    /// of 0 or past 32 is read as the whole word -- the binding refuses both
+    /// before they get here, and zero bits would be the hang above again.
+    void map_counter(uint32_t address, uint32_t instructions_per_tick,
+                     unsigned width);
 
     /// Attach a compare to the `map_counter` at `counter`: when the count
     /// *becomes* the word at `compare`, `event`'s word is set to 1, and while
@@ -852,6 +860,9 @@ private:
     struct Counter {
         uint32_t instructions_per_tick = 1;
         uint64_t origin = 0;
+        /// The low `width` bits `map_counter` was given; what a read answers
+        /// and a compare matches is the count under this.
+        uint32_t mask = 0xFFFFFFFFu;
     };
     std::unordered_map<uint32_t, Counter> counters_;
 

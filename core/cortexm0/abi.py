@@ -58,7 +58,10 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #:
 #: 18 adds `cortexm0_map_compare` (OH-311): a counter's compare match sets an
 #: event word and pends an NVIC line.
-ABI_VERSION = 18
+#:
+#: 19 gives `cortexm0_map_counter` a `width` (OH-323): the count wraps at it,
+#: as an nRF52 RTC's 24-bit COUNTER does.
+ABI_VERSION = 19
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
 PROFILE_V6M = 0
@@ -238,7 +241,8 @@ _SIGNATURES = {
         ctypes.c_uint32,
     ),
     "cortexm0_map_counter": (
-        [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32], None
+        [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32],
+        None,
     ),
     "cortexm0_map_compare": (
         [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
@@ -537,7 +541,8 @@ class Cpu:
         """
         self._lib.cortexm0_map_stream(self._handle, address, enable, enable_mask)
 
-    def map_counter(self, address: int, instructions_per_tick: int) -> None:
+    def map_counter(self, address: int, instructions_per_tick: int,
+                    width: int = 32) -> None:
         """An address whose read answers `executed // instructions_per_tick`.
 
         A free-running counter such as the RP2040's TIMERAWL. A register that
@@ -548,8 +553,16 @@ class Cpu:
         `instructions_per_tick` is a stated approximation -- this core has no
         cycle model, so virtual time is counted in retired instructions. The
         board picks the number and says what it does not claim.
+
+        The count wraps at `width` bits, the register's own: an nRF52 RTC's
+        COUNTER is 24. Raises `ValueError`, mapping nothing, for a width
+        outside 1..32 -- no bits never advances, and more is not a word.
         """
-        self._lib.cortexm0_map_counter(self._handle, address, instructions_per_tick)
+        if not 1 <= width <= 32:
+            raise ValueError(f"a counter is 1 to 32 bits wide, not {width}")
+        self._lib.cortexm0_map_counter(
+            self._handle, address, instructions_per_tick, width
+        )
 
     def map_compare(self, counter: int, *, compare: int, event: int, irq: int,
                     enable: int, enable_mask: int) -> None:

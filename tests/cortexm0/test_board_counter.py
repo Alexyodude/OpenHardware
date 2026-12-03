@@ -81,7 +81,7 @@ def _back_to_armv6m(cpu):
     cpu.set_profile(PROFILE_V6M)
 
 
-def install_rtc(cpu, instructions_per_tick: int) -> None:
+def install_rtc(cpu, instructions_per_tick: int, width: int = 32) -> None:
     """RTC1 as a board would map it: COUNTER counts, CC0 and EVENTS_COMPARE0
     are plain words firmware writes, and INTENSET/INTENCLR set and clear the
     bits of INTEN, which the compare reads as its gate."""
@@ -90,7 +90,7 @@ def install_rtc(cpu, instructions_per_tick: int) -> None:
     cpu.map_alias(INTENSET, INTEN, "set")
     cpu.map_alias(INTENCLR, INTEN, "clear")
     cpu.map_register(CC0)
-    cpu.map_counter(COUNTER, instructions_per_tick)
+    cpu.map_counter(COUNTER, instructions_per_tick, width=width)
     cpu.map_compare(COUNTER, compare=CC0, event=EVENTS_COMPARE0, irq=RTC1_IRQ,
                     enable=INTEN, enable_mask=INTEN_COMPARE0)
 
@@ -295,6 +295,62 @@ def test_a_counter_mapped_again_is_compared_from_its_new_start(cpu):
     cpu.step()
     assert cpu.read_word(COUNTER) == 4
     assert cpu.read_word(EVENTS_COMPARE0) == 1
+
+
+def test_a_counter_reads_masked_to_its_stated_width(cpu):
+    """OH-323. A two-bit counter at three instructions a tick reads 3 after
+    nine instructions and 0 after twelve: it wraps at its own top rather than
+    counting on into bits the register does not have."""
+    cpu.map_counter(COUNTER, 3, width=2)
+    spin(cpu)
+    for _ in range(9):
+        cpu.step()
+    assert cpu.read_word(COUNTER) == 3
+    for _ in range(3):
+        cpu.step()
+    assert cpu.read_word(COUNTER) == 0
+    for _ in range(3):
+        cpu.step()
+    assert cpu.read_word(COUNTER) == 1
+
+
+def test_a_24_bit_counter_wraps_and_its_compare_matches_again(cpu):
+    """OH-323, the nRF52 RTC's own width: COUNTER is 24 bits and goes from
+    0xFFFFFF to 0 (PS v1.7, §6.22), so a CC0 the count has passed is reached
+    again one period later. Stepped through 2^24 + CC0 instructions at one
+    instruction a tick, the fewest a whole period can take."""
+    install_rtc(cpu, 1, width=24)
+    spin(cpu)
+    cpu.write_word(CC0, 5)
+    step = cpu.step
+    for _ in range(5):
+        step()
+    assert cpu.read_word(EVENTS_COMPARE0) == 1
+    cpu.write_word(EVENTS_COMPARE0, 0)
+
+    for _ in range((1 << 24) - 1 - 5):
+        step()
+    assert cpu.read_word(COUNTER) == 0xFFFFFF
+    step()
+    assert cpu.read_word(COUNTER) == 0
+    assert cpu.read_word(EVENTS_COMPARE0) == 0
+
+    for _ in range(4):
+        step()
+    assert cpu.read_word(EVENTS_COMPARE0) == 0
+    step()
+    assert cpu.read_word(COUNTER) == 5
+    assert cpu.read_word(EVENTS_COMPARE0) == 1
+
+
+def test_a_width_the_word_cannot_hold_is_refused_and_maps_nothing(cpu):
+    """No bits never advances, which is the hang `map_counter` exists to
+    prevent, and more than 32 is not a word. Each is refused before the core
+    is asked, so nothing is mapped."""
+    for width in (0, 33, -1):
+        with pytest.raises(ValueError):
+            cpu.map_counter(COUNTER, 1, width=width)
+        assert not cpu.is_mapped(COUNTER)
 
 
 def test_clearing_the_registers_drops_every_compare(cpu):

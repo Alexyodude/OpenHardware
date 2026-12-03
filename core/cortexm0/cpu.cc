@@ -458,7 +458,8 @@ void Cpu::map_stream(uint32_t address, uint32_t enable_address,
     streams_[at] = stream;
 }
 
-void Cpu::map_counter(uint32_t address, uint32_t instructions_per_tick) {
+void Cpu::map_counter(uint32_t address, uint32_t instructions_per_tick,
+                      unsigned width) {
     const uint32_t at = address & ~3u;
     // Registered in `mmio_` too, so `is_mapped` sees it and a write lands
     // somewhere harmless. TIMERAWL is "RO" per pico-sdk's timer.h, and a write
@@ -483,6 +484,10 @@ void Cpu::map_counter(uint32_t address, uint32_t instructions_per_tick) {
     counter.instructions_per_tick =
         instructions_per_tick == 0 ? 1u : instructions_per_tick;
     counter.origin = executed_;
+    // `1u << 32` is undefined, so the whole word is spelled rather than
+    // shifted to.
+    counter.mask = width == 0 || width >= 32 ? 0xFFFFFFFFu
+                                             : (1u << width) - 1;
     counters_[at] = counter;
 }
 
@@ -537,7 +542,8 @@ void Cpu::tick_compares() {
         if (elapsed % rate != 0) {
             continue;
         }
-        const uint32_t value = static_cast<uint32_t>(elapsed / rate);
+        const uint32_t value =
+            static_cast<uint32_t>(elapsed / rate) & counter->second.mask;
         const auto compare = mmio_.find(attached.compare);
         const auto event = mmio_.find(attached.event);
         const auto enable = mmio_.find(attached.enable);
@@ -581,7 +587,8 @@ bool Cpu::mmio_read(uint32_t address, uint32_t& out) const {
     const auto counter = counters_.find(address & ~3u);
     if (counter != counters_.end()) {
         out = static_cast<uint32_t>((executed_ - counter->second.origin) /
-                                    counter->second.instructions_per_tick);
+                                    counter->second.instructions_per_tick) &
+              counter->second.mask;
         return true;
     }
 

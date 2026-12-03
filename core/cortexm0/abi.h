@@ -28,7 +28,7 @@ extern "C" {
 /// Bumped whenever this header's shape changes. Python refuses to run against
 /// a library that disagrees, which turns a silent struct mismatch into a clear
 /// failure at import.
-#define CORTEXM0_ABI_VERSION 18
+#define CORTEXM0_ABI_VERSION 19
 
 /// r0-r15, then the flags.
 ///
@@ -161,9 +161,12 @@ CORTEXM0_API uint32_t cortexm0_stream(const CortexM0Cpu* cpu, uint32_t address,
 /// `timer_busy_wait_us_32()` spins on. A register that does not advance makes
 /// that loop run forever, and unlike a missing register it cannot be made loud
 /// -- the address is modelled and the read does answer. `instructions_per_tick`
-/// is a stated approximation; this core has no cycle model. See cpu.h.
+/// is a stated approximation; this core has no cycle model. The count wraps
+/// at `width` bits, as an nRF52 RTC's 24-bit COUNTER does; 0 or past 32 is
+/// the whole word. See cpu.h.
 CORTEXM0_API void cortexm0_map_counter(CortexM0Cpu* cpu, uint32_t address,
-                                       uint32_t instructions_per_tick);
+                                       uint32_t instructions_per_tick,
+                                       uint32_t width);
 
 /// Attach a compare to the `cortexm0_map_counter` at `counter`: when the count
 /// becomes the word at `compare`, `event`'s word is set to 1 and, while

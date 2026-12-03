@@ -185,8 +185,8 @@ uint32_t cortexm0_stream(const CortexM0Cpu* cpu, uint32_t address, uint8_t* out,
 }
 
 void cortexm0_map_counter(CortexM0Cpu* cpu, uint32_t address,
-                          uint32_t instructions_per_tick) {
-    as_handle(cpu)->cpu.map_counter(address, instructions_per_tick);
+                          uint32_t instructions_per_tick, uint32_t width) {
+    as_handle(cpu)->cpu.map_counter(address, instructions_per_tick, width);
 }
 
 int cortexm0_map_compare(CortexM0Cpu* cpu, uint32_t counter, uint32_t compare,
