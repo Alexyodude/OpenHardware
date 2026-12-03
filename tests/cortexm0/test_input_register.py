@@ -301,3 +301,37 @@ def test_a_compare_cannot_take_an_input_for_a_plain_word(pins):
     with pytest.raises(AbiError):
         pins.map_compare(0x50010000, compare=GPIO_IN, event=0x50010004,
                          irq=0, enable=0x50010004, enable_mask=1)
+
+
+def test_an_input_built_on_an_input_faults_and_does_not_recurse(cpu):
+    """An input whose OUT, DIR or pad is an input register -- itself, or
+    another one that reads it back -- would read itself until the stack ran
+    out and took the process with it. The core refuses to read a word
+    through an input, so a mis-built board faults at IN instead (OH-274's
+    architect review)."""
+    other = GPIO_IN + 0x100
+    cpu.map_register(GPIO_DIR, 0)
+    for n in range(4):
+        cpu.map_register(pad(n), 0)
+    cpu.map_input(GPIO_IN, out=GPIO_IN, enable=GPIO_DIR, pad_base=PIN_CNF,
+                  pad_stride=PAD_STRIDE, pads=PADS,
+                  connect_mask=INPUT_DISCONNECT, connect_value=0,
+                  pull_mask=PULL, pull_up_value=PULL_UP)
+    with pytest.raises(MemoryFault) as caught:
+        cpu.read_word(GPIO_IN)
+    assert f"0x{GPIO_IN:08x}" in str(caught.value), str(caught.value)
+    cpu.map_register(GPIO_OUT, 0)
+    for address, enable in ((GPIO_IN, other), (other, GPIO_IN)):
+        cpu.map_input(address, out=GPIO_OUT, enable=enable, pad_base=PIN_CNF,
+                      pad_stride=PAD_STRIDE, pads=PADS,
+                      connect_mask=INPUT_DISCONNECT, connect_value=0,
+                      pull_mask=PULL, pull_up_value=PULL_UP)
+    with pytest.raises(MemoryFault) as caught:
+        cpu.read_word(other)
+    assert f"0x{other:08x}" in str(caught.value), str(caught.value)
+    cpu.map_input(GPIO_IN, out=GPIO_OUT, enable=GPIO_DIR, pad_base=GPIO_IN,
+                  pad_stride=PAD_STRIDE, pads=0b1,
+                  connect_mask=0, connect_value=0,
+                  pull_mask=PULL, pull_up_value=PULL_UP)
+    with pytest.raises(MemoryFault):
+        cpu.read_word(GPIO_IN)

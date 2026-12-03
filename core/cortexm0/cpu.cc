@@ -543,9 +543,15 @@ bool Cpu::drive_input(uint32_t address, uint32_t driven, uint32_t levels) {
 
 bool Cpu::input_levels(const Input& input, uint32_t address,
                        uint32_t& out) const {
+    // A source that is itself an input is refused rather than read: an
+    // input over itself, or two over each other, would recurse until the
+    // stack ran out.
+    const auto source = [this](uint32_t at, uint32_t& word) {
+        return inputs_.find(at & ~3u) == inputs_.end() && mmio_read(at, word);
+    };
     uint32_t out_word = 0;
     uint32_t enable_word = 0;
-    if (!mmio_read(input.out, out_word) || !mmio_read(input.enable, enable_word)) {
+    if (!source(input.out, out_word) || !source(input.enable, enable_word)) {
         note_fault(address, false);
         return false;
     }
@@ -556,7 +562,7 @@ bool Cpu::input_levels(const Input& input, uint32_t address,
             continue;
         }
         uint32_t pad = 0;
-        if (!mmio_read(input.pad_base + pin * input.pad_stride, pad)) {
+        if (!source(input.pad_base + pin * input.pad_stride, pad)) {
             // Named at the input register, the address the instruction used:
             // `mmio_read` may have recorded the pad's own address on the way,
             // and this replaces it.

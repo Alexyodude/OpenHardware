@@ -950,7 +950,8 @@ private:
     std::unordered_map<uint32_t, Input> inputs_;
 
     /// The level of every pin of `input`, or false having noted a fault at
-    /// `address` where a register it is computed from cannot be read. See
+    /// `address` where a register it is computed from cannot be read or is
+    /// itself an input, which would read itself without end. See
     /// `map_input` for the order each bit is decided in.
     bool input_levels(const Input& input, uint32_t address, uint32_t& out) const;
 
