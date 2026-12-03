@@ -1,9 +1,8 @@
 ---
 id: OH-322
 title: The HUZZAH32 and the ESP32-POE compose with parts nothing explains
-status: in-progress
+status: blocked
 priority: P2
-owner: oh-322
 created: '2026-12-03'
 ---
 
@@ -19,3 +18,5 @@ The test file's own tables (EXPLAINS, INTO_HOLES, REFUSED_BY_SCHEMATIC, the lett
 DONE WHEN: with both boards fetched, the four tests above pass in an OCP venv, and every new ABSENT reason is read from the vendor's own file.
 
 This ticket claims no file yet, because two open tickets may not claim one (rules/ticket-claims.md). tools/compose_board_3d.py is OH-199's (in progress). tests/rules/test_compose_board_3d.py is OH-248's until it lands, and OH-262 takes it next. Whoever takes this adds both with `tickets set --touch` once OH-199 is done and the test file is free.
+
+**Note 2026-12-03:** Taken 2026-12-03 and given back; nothing edited. The ticket rests on OH-248's work, which is not on origin/master (d4f41fd): tools/board_manifest.py has no HUZZAH32 or ESP32-POE row (grep -i huzzah over tools/*.py finds only board_sources.py), webui/boards/ has neither board file, and tests/rules/test_compose_board_3d.py names neither board in EXPLAINS, INTO_HOLES or REFUSED_BY_SCHEMATIC, so the 'as of OH-248' tables are on OH-248's unlanded branch (origin has only master and wip/pre-move-20261115; no local branch or worktree carries it). OH-248 is in-progress. Without the rows compose_board_3d.py composes neither board, so none of the four tests can be made to fail first, let alone pass. Separately, tools/compose_board_3d.py is still OH-199's (in-progress), and no venv on this machine has cadquery-ocp. Set blocked: reopen when OH-248 has landed and OH-199 has done with or lent the composer; then claim tools/compose_board_3d.py and tests/rules/test_compose_board_3d.py with set --touch, pip install cadquery-ocp in a worktree venv, fetch both boards (python tools/get_board_sources.py adafruit-huzzah32 olimex-esp32-poe) and run python tools/compose_board_3d.py --board B --check for the ABSENT lists.
