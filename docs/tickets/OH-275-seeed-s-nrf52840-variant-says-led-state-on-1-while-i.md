@@ -31,3 +31,5 @@ Done when (amended 2026-12-03, see the notes below): the polarity is settled fro
 **Note 2026-12-03:** Landing came back again: another session took OH-326 on origin/master (563f3dc) before the filing landed, so the follow-up is renumbered OH-331, with headroom past max OH-326. The branch is rebuilt as two commits on origin/master: the filing alone, then this ticket's notes.
 
 **Note 2026-12-03:** Milestone 5 ticked: both landed on origin/master with the claim check passing, OH-331's filing as aa414d5 (OK, 311 tickets against OH-331) and these notes as 32f2d9f (OK against OH-275). On review, the Done-when above is now amended in place rather than only in a note, and OH-331 names the test that holds its polarity.
+
+**Note 2026-12-03:** Landing came back a third time: one push carried an OH-331 commit and an OH-275 commit, and check_ticket_claims under either ticket flags the other's file. Landed as two pushes instead, each under its own OH_TICKET.
