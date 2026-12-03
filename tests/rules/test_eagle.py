@@ -538,11 +538,6 @@ def test_no_fetched_eagle_board_leaves_a_silkscreen_arc_or_circle_undrawn():
 # --- silkscreen polygons with a curved edge (OH-305) ----------------------------
 
 
-def _area(points) -> float:
-    return sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2)
-               in zip(points, points[1:] + points[:1])) / 2
-
-
 def test_a_curved_silkscreen_polygon_is_filled_along_its_arcs_where_its_element_puts_it(tmp_path):
     """**A polygon on tPlace with a curved edge was counted and dropped**
     (OH-305): SparkFun's logos on the C3 Mini, the C6 Pocket and the C6
@@ -558,8 +553,6 @@ def test_a_curved_silkscreen_polygon_is_filled_along_its_arcs_where_its_element_
     ring whose last vertex turns 90 degrees closes along a quarter circle
     about (2, 0), so it is that quarter disc, pi. A curve that is no arc
     stays counted, as a hatched pour does."""
-    import math
-
     board = _inked(
         tmp_path,
         '<polygon width="0" layer="21"><vertex x="0" y="0"/><vertex x="2" y="0"/>'
@@ -582,7 +575,8 @@ def test_a_curved_silkscreen_polygon_is_filled_along_its_arcs_where_its_element_
     assert plain.layer == "F.SilkS" and near(plain.points[0], (0, 0)), plain
     assert near(plain.points[1], (2, 0)) and near(plain.points[2], (2, 2)), plain
     assert len(plain.points) > 4 and on_circle(plain.points[2:], 2, 0, 2), plain
-    assert math.pi * 0.99 < _area(list(plain.points)) <= math.pi, _area(list(plain.points))
+    area = compose.signed_area(list(plain.points)) / 2
+    assert math.pi * 0.99 < area <= math.pi, area
 
     segment = (math.pi / 2 - 1) / 4
     for fill, layer, sign in ((front, "F.SilkS", 1), (back, "B.SilkS", -1)):
@@ -591,7 +585,8 @@ def test_a_curved_silkscreen_polygon_is_filled_along_its_arcs_where_its_element_
         assert near(points[0], (10, 5)) and len(points) > 4, points
         arc = points[:-1]
         assert on_circle(arc, 9.5, 5.5, math.sqrt(0.5)), arc
-        assert 0.5 + segment * 0.95 < sign * _area(points) <= 0.5 + segment, _area(points)
+        area = sign * compose.signed_area(points) / 2
+        assert 0.5 + segment * 0.95 < area <= 0.5 + segment, area
     assert [p for p in front.points[:-1] if p[0] < 10 - 1e-9] == [], front
     assert near(front.points[-2], (10, 6)) and near(front.points[-1], (9, 6)), front
     assert [p for p in back.points[:-1] if p[1] > 5 + 1e-9] == [], back
@@ -606,6 +601,14 @@ def test_no_fetched_eagle_board_leaves_a_silkscreen_polygon_unread():
     boards = _boards()
     if not boards:
         pytest.skip("SKIPPED: no EAGLE board file is fetched")
+    curved = 0
     for path in boards:
         unread = dict(eagle.read_board(path).silk_unread)
         assert "polygon" not in unread, (path.name, unread)
+        curved += sum(
+            1 for polygon in ET.parse(path).getroot().iter("polygon")
+            if polygon.get("layer") in eagle.INK_LAYERS
+            and any(float(v.get("curve") or 0) for v in polygon.iter("vertex"))
+        )
+    # Otherwise this passes on a fetched set with no curved polygon to read.
+    assert curved, "no fetched EAGLE board has a curved polygon of ink"

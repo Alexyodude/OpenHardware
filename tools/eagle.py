@@ -393,7 +393,7 @@ class Board:
     #: the strokes they flatten to (OH-122, OH-262).
     silk: tuple[Stroke, ...] = ()
     #: The ink filled rather than stroked, in the same frame (OH-163): an
-    #: EAGLE board's `<polygon>`s, curved edges flattened (OH-305), its
+    #: EAGLE board's solid `<polygon>`s, curved edges flattened (OH-305), its
     #: rectangles and filled circles and dots (OH-262) on those layers, and a
     #: KiCad board's filled polygons as `compose_board_3d.from_kicad` gives
     #: them.
@@ -840,8 +840,11 @@ def _ink(board: ET.Element, elements: list[Element], packages: dict
 
     def fill(polygon: ET.Element, layer: str, transform=None) -> None:
         # A vertex's `curve` is the sweep of the edge leaving it, the last
-        # vertex's the edge closing the ring (OH-305); each is flattened by
-        # `arc_points` before the polygon is placed, so a mirror reverses it.
+        # vertex's the edge closing the ring (OH-305): read so, each of
+        # SparkFun's three gears is a simple ring, and read as the edge
+        # arriving, or with the sign flipped, each crosses itself. Each is
+        # flattened by `arc_points` before the polygon is placed, so a mirror
+        # reverses it.
         corners = polygon.findall("vertex")
         if (polygon.get("pour") or "solid") != "solid":
             unread["polygon"] += 1
