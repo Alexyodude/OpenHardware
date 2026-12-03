@@ -1,7 +1,7 @@
 ---
 id: OH-262
 title: EAGLE silkscreen curved wires and circles are counted and not drawn
-status: in-progress
+status: done
 priority: P2
 created: '2026-11-05'
 touches:
