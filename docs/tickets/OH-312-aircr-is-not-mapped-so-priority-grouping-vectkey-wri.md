@@ -2,13 +2,15 @@
 id: OH-312
 title: AIRCR is not mapped, so priority grouping, VECTKEY writes and SYSRESETREQ are
   missing
-status: blocked
+status: in-progress
 priority: P2
 created: '2026-12-03'
 touches:
 - tests/cortexm0/test_aircr*
 - core/cortexm0/exception.cc
 - core/cortexm0/exception.h
+- core/cortexm0/cpu.h
+- core/cortexm0/cpu.cc
 ---
 
 Found 2026-12-03 under OH-310. The core maps no AIRCR (0xE000ED0C), so an access to it is a fault, and OH-310 took priority grouping as all-preemption (PRIGROUP 0) rather than model it. FreeRTOS's Cortex-M4 port reads AIRCR in xPortStartScheduler under configASSERT to check PRIGROUP, and CMSIS's NVIC_SetPriorityGrouping and NVIC_SystemReset write it with VECTKEY 0x05FA. Done when AIRCR reads VECTKEYSTAT 0xFA05, ENDIANNESS 0 and PRIGROUP, ignores a write without VECTKEY, and PRIGROUP splits each priority into group and subpriority so only the group pre-empts (DDI0403E B1.5.4, B3.2.6), held by a hand test; SYSRESETREQ is reported, not acted on, unless a board asks for it. Its fix also needs core/cortexm0/cpu.h, cpu.cc and exception.cc, which OH-310 claims; take them with tickets set --touch once OH-310 is done.
@@ -29,3 +31,5 @@ Found 2026-12-03 under OH-310. The core maps no AIRCR (0xE000ED0C), so an access
 **Note 2026-12-03:** Filed OH-327 for a stop reason of its own when an AIRCR reset request is refused: it reports now as a MemoryFault at 0xe000ed0c, and telling it apart from an unmapped register needs core/cortexm0/abi.*, which OH-323 claims. Also claimed core/cortexm0/exception.h, whose header said PRIGROUP and AIRCR were not modelled.
 
 **Note 2026-12-03:** Blocked on OH-323, and cpu.h and cpu.cc released to it. Both tickets claimed core/cortexm0/cpu.h and cpu.cc on origin/master: OH-323 at 13:17:18 (5810446), this one 26 seconds later (61de53b). That broke rules/ticket-claims.md §2 for every session, OH-323's landing included. The later claim is this one, so it goes. The fix is done and reviewed: M1-M3 are green, tests/cortexm0 304 passed and 22 skipped, the architect approved, and the deslop pass ran. It is committed on local branch oh-312 in worktree OpenHardware-wt/oh-312 at a838cae and is not pushed. It edits cpu.h and cpu.cc, so it cannot land while OH-323 is open. Resume when OH-323 is done: tickets set OH-312 --touch both files and set it in-progress, rebase a838cae onto origin/master, rerun the M2 red check against OH-323's cpu.* changes, then land.
+
+**Note 2026-12-03:** Resumed. OH-323 released core/cortexm0/cpu.h and cpu.cc in de74a35, by agreement with its session so that this lands first, and kept abi.* and test_board_counter*. Re-claimed both files here and set in-progress. a838cae rebased cleanly onto de74a35 as 067927c. No commit since 61de53b touches core/cortexm0 or tests/cortexm0, so the M2 red check from before the release still stands. OH-323 takes cpu.* back once this is done.
