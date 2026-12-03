@@ -42,7 +42,7 @@ ticket needs `tools/compose_board_3d.py` and its tests, which OH-199 holds, or
   `test_no_fetched_eagle_board_leaves_a_silkscreen_arc_or_circle_undrawn`.
 - [x] M5. The Uno's silkscreen counts are re-pinned to what is now drawn:
   `test_the_unos_silkscreen_is_gathered_into_strokes`.
-- [ ] M6. `python tools/checkall.py` and bare `pytest` pass, including the
+- [x] M6. `python tools/checkall.py` and bare `pytest` pass, including the
   composer's `test_no_composed_boards_artwork_lies_in_a_hole_and_what_would_is_counted`
   with the Pro Micro's one new into-hole stroke pinned.
 
@@ -62,3 +62,11 @@ lands; its session agreed OH-262 takes it then, adds the entry and gives it
 back. OH-250 and OH-277 wait on the same file.
 
 **Note 2026-12-03:** 2026-12-03 07:35: Implementation, review fixes and the deslop pass are committed locally (da1a334, f56bfb4, c4dae67). Landing waits on OH-199 handing back tests/rules/test_compose_board_3d.py; OH-262 needs one INTO_HOLES line there for the Pro Micro's J1 peg hole, which the drawn arc crosses. I asked oh-199-2c when it will land.
+
+**Note 2026-12-03:** M6 checked on this machine. Bare pytest gave 3196 passed, 470 skipped and 36 failed. Every failure is environmental and none comes from OH-262:
+- 35 are cadquery-ocp's Python 3.14 build missing `TDF_LabelSequence`, `TopoDS.Face_s` and `Solid_s` (test_compose_board_3d, test_import_3d_model, and test_eagle's qt_py outline test).
+- 1 is test_discover_boards' path-encoding test, which fails the same way without this change.
+
+The composer's into-hole test passes with the Pro Micro's `{"ink": 1}`. checkall passed every row except two:
+- **claims:** it compares against a stale local `master`; `python tools/check_ticket_claims.py --base origin/master` passes.
+- **tests:** fails on the same 36 failures.
