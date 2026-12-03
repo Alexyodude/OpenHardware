@@ -6684,13 +6684,15 @@ def test_artwork_reaching_into_a_hole_is_dropped_and_counted_by_the_hole():
 #: sweeps, a pad its outline -- against each hole as cut. Ink round Seeed's
 #: USB-C on the XIAO ESP32-C3 and nRF54L15 crosses its routed slots, text
 #: on the RP2350's underside lies over a USB-C peg, and one of Adafruit's
-#: silkscreen strokes on the QT Py reaches an X6 peg. Every other composed
-#: board draws nothing over a hole.
+#: silkscreen strokes on the QT Py reaches an X6 peg, as one of the arcs
+#: SparkFun draws round the Pro Micro's USB-C (J1) reaches its 0.65 mm peg
+#: hole (OH-262). Every other composed board draws nothing over a hole.
 INTO_HOLES = {
     "XIAO-ESP32-C3-DIP": {"ink": 5},
     "XIAO-RP2350-DIP": {"text": 6},
     "XIAO-nRF54l15-DIP": {"ink": 2},
     "Adafruit QT Py ESP32-C3": {"ink": 1},
+    "SparkFun Pro Micro ESP32-C3": {"ink": 1},
 }
 
 

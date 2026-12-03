@@ -8,6 +8,7 @@ touches:
 - tools/eagle.py
 - tests/rules/test_eagle.py
 - tests/rules/test_import_board.py
+- tests/rules/test_compose_board_3d.py
 ---
 
 OH-163 step 3 drew silkscreen lines, rects, KiCad arcs and filled polygons. An
