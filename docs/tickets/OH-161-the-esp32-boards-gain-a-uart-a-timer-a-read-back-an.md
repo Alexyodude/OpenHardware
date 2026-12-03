@@ -52,6 +52,11 @@ touches:
 - webui/static/emulator.js
 - tests/webui/test_board_run.py
 - webui/static/board3d.js
+- webui/boards/rp2350.py
+- webui/api.py
+- webui/emulator_server.py
+- core/riscv32/**
+- tests/riscv32/**
 ---
 
 A sketch on an ESP32 board here can set a pin high and wait; it cannot print, time, read a pin, or talk to anything. That is the whole API, and it is honest about it -- every absence carries a hint naming the modelling decision (OH-138) -- but the decisions are now the gap.
@@ -873,3 +878,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-03:** lends tests/webui/test_pin_view.py to OH-248, which adds the HUZZAH32 and ESP32-POE manifest rows: the board count 38 becomes 40, and the two manifest-row tests leave out the rows that run no firmware. No session held OH-161 when OH-248 needed it, so OH-248's session made this lend on OH-161's behalf; the file comes back when OH-248 lands, and no other claim of OH-161's changed.
 
 **Note 2026-12-03:** lends webui/emulator_server.py to OH-210, whose IMAGE_DEF check at load adds two refusal reasons that BOARD_ERROR_STATUS must list; dropped from touches until OH-210 lands.
+
+**Note 2026-12-03:** takes back webui/boards/rp2350.py, webui/api.py, webui/emulator_server.py, core/riscv32/** and tests/riscv32/** from OH-210, which is done.
