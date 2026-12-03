@@ -57,6 +57,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import datetime as _dt
+import functools
 import os
 import pathlib
 import re
@@ -143,7 +144,18 @@ def glob_to_regex(pattern: str) -> re.Pattern[str]:
     when they write it, and requiring the `/**` is a footgun that shows up as
     a claim silently matching nothing.
     """
-    glob = normalise(pattern)
+    return _translate(normalise(pattern))
+
+
+@functools.lru_cache(maxsize=None)
+def _translate(glob: str) -> re.Pattern[str]:
+    """`glob_to_regex` after normalising, built once per glob.
+
+    Cached because the claim check asks about every file for every claim of
+    every open ticket, and translating afresh on each call helped make it take
+    minutes on a board of 300 tickets (OH-335). The key is the normalised glob
+    rather than the raw pattern, since normalising reads `REPO`.
+    """
     looks_like_dir = not re.search(r"[*?]", glob) and not re.search(r"\.[A-Za-z0-9]+$", glob)
     if looks_like_dir:
         glob = glob.rstrip("/") + "/**"
@@ -345,16 +357,24 @@ def collisions(tickets: list[Ticket]) -> list[tuple[Ticket, Ticket, str]]:
     files = [normalise(p.relative_to(REPO)) for p in REPO.rglob("*") if p.is_file()]
     files = [f for f in files if not f.startswith((".git/", ".omc/", "third_party/"))]
 
-    out: list[tuple[Ticket, Ticket, str]] = []
+    # Each ticket's claimed files are found once, as indices into `files`, and
+    # pairs are compared by intersecting those sets. Matching per pair instead
+    # grew with the square of the board and took minutes (OH-335). The lowest
+    # shared index is the path reported: the first in walk order, as before.
     openers = [t for t in tickets if t.is_open]
+    claimed = []
+    for ticket in openers:
+        regexes = [glob_to_regex(p) for p in ticket.touches]
+        claimed.append({i for i, f in enumerate(files) if any(r.match(f) for r in regexes)})
+
+    out: list[tuple[Ticket, Ticket, str]] = []
     for i, a in enumerate(openers):
-        for b in openers[i + 1 :]:
-            for path in files:
-                if any(matches_claim(p, path) for p in a.touches) and any(
-                    matches_claim(p, path) for p in b.touches
-                ):
-                    out.append((a, b, path))
-                    break
+        if not claimed[i]:
+            continue
+        for j in range(i + 1, len(openers)):
+            shared = claimed[i] & claimed[j]
+            if shared:
+                out.append((a, openers[j], files[min(shared)]))
     return out
 
 
