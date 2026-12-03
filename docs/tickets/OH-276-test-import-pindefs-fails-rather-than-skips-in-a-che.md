@@ -6,6 +6,8 @@ status: in-progress
 priority: P2
 owner: oh-276-worktree
 created: '2026-11-05'
+touches:
+- tools/import_pindefs.py
 ---
 
 Found 2026-11-05 under OH-64, in a worktree whose third_party/ held only bsp/ (arduino-esp32, arduino-pico, seeed-nrf52, seeed-samd, silabs-arduino, zephyr). _needs_the_fetched_packages skips only when the BSPs are absent, so with them present and the rest absent:
@@ -24,3 +26,5 @@ The same class as OH-250 (composer tests), in another file. Done when: each test
 - [ ] M3 With every source fetched, the same three tests run and pass rather than skip.
 - [ ] M4 The two S3 failures are run against arduino-esp32 at today's HEAD in a separate clone, the outcome is recorded here with the revision, and each reproduced failure is fixed or filed.
 - [ ] M5 `python tools/checkall.py` and pytest pass, and the change is on origin/master.
+
+**Note 2026-12-03:** Reproduced at arduino-esp32 HEAD e059110 (2026-12-02) in a separate clone, other packages as fetched: test_the_real_tree_never_resolves_a_pad_from_nothing, test_the_committed_modules_match_the_generator and test_the_committed_board_files_match_the_generator PASS (3 passed in 9 min), so the ('MTMS', 4) the ticket saw in the first is not reproduced at today's HEAD. test_the_s3s_usb_pads_rest_on_the_same_five_variants_as_its_jtag FAILS with ('MTMS', 4): upstream 6729985 'feat(board): Move Kode Dot to ESP32-P4 (#12953)' took kodedot out of the esp32s3 variants, leaving MTMS/MTDI/MTDO/MTCK in XIAO_ESP32S3_Plus, esp32s3usbotg, fobe_quill_esp32s3_mesh and uPesy_esp32s3_basic, all still agreeing on 42/41/40/39; USB_DN/USB_DP stay in 5 and agree. At the pinned 2787dab all five tests pass on a full fetch. The generator depends on agreement, not on the count, so the fix is to the test's count assertion.
