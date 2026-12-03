@@ -2,7 +2,7 @@
 id: OH-335
 title: 'check_ticket_claims takes minutes: collisions recompiles every glob for every
   ticket pair and file'
-status: in-progress
+status: done
 priority: P2
 created: '2026-12-03'
 touches:
@@ -25,3 +25,5 @@ Done when: the claim set each open ticket matches is computed once (each pattern
 **Note 2026-12-03:** M2 corrected: the first version of test_a_pattern_is_translated_once compared results with 'is' and passed on the old code too, because re.compile caches (reviewer's catch). It now counts re.compile calls across three lookups: 3 on the old tickets.py, 1 with the fix.
 
 **Note 2026-12-03:** M5 done, with the known baseline: full pytest is 2900 passed, 798 skipped, 5 failed, all 5 in tests/rules/test_compose_board_3d.py from vendor files missing in this worktree (third_party/arduino-uno/*.brd and others). They fail the same way with the old tickets.py, and OH-250 already covers them. Every checkall checker passes alone: licenses, deltas, banned_symbols, board_claims, ticket_claims, facts exit 0; layering, board_contract, part_schemas exit 3 SKIPPED (no PICSimLab source); ticket_guard self-test 6/6. checkall's FAILED line is only its pytest row. Not available in this repo/environment, so skipped: simplify cli.js, pnpm typecheck (Python repo), tools/tickets/tickets.mjs milestone/sync (the CLI is tools/tickets.py, which has neither).
+
+**Note 2026-12-03:** Landed on master at 2d3b4b3.
