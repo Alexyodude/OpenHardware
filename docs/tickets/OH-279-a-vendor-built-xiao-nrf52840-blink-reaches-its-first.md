@@ -1,7 +1,7 @@
 ---
 id: OH-279
 title: A vendor-built XIAO nRF52840 Blink reaches its first LED toggle
-status: in-progress
+status: open
 priority: P2
 owner: oh-279
 created: '2026-12-03'
@@ -53,3 +53,5 @@ Depends on OH-271, OH-272, OH-288, OH-310 and OH-311. Needs OH-64.
 **Note 2026-12-03:** Review (opus code-reviewer, 2026-12-03): APPROVE with four text fixes and one nit, all applied and none changing a value: the FICR TEMP words are the svd's nominal values and not any one die's; SystemInit reads none of TEMP's coefficients back; the SystemInit claim is scoped to its revision-3 path with none of ENABLE_SWO, ENABLE_TRACE, CONFIG_NFCT_PINS_AS_GPIOS or CONFIG_GPIO_AS_PINRESET defined (Seeed's XIAO variant headers define none of them); a long docstring line re-wrapped; the test asserts its three tables are 17 long so zip cannot truncate. The three nRF52840 suites: 24 passed, 2 skipped (toolchain).
 
 **Note 2026-12-03:** M9 done: python tools/checkall.py fails two rows, neither on a file this ticket changes. (1) 'no two tickets claim one file' diffs against the local master branch, which is stale (d4bfc28); against origin/master the only hit was this branch carrying OH-316's file, so that filing is now its own commit as OH-310's and OH-311's were, and python tools/check_ticket_claims.py --base <that commit> prints OK against OH-279. (2) 'the test suites pass': 5 failed, 2847 passed, 795 skipped, all 5 in tests/rules/test_compose_board_3d.py (four need third_party/arduino-uno/UNO-TH_Rev3e.brd, which is fetched by hand; one is the usb_c_shell obround), which OH-250 and OH-313 already name.
+
+**Note 2026-12-03:** Session 2 ends with the ticket open, not done: the Done-when (a vendor-built image reaching its first LED toggle, watched by a named test) still needs MSP/PSP/BASEPRI/CONTROL (OH-288, open), a board counter that pends IRQ 17 (OH-311, blocked) and then RTC1's registers here, and a boot at the 0x27000 link base without a SoftDevice. SystemInit's own accesses on the revision-3 path are now all modelled. No arm toolchain or arduino-cli exists on this machine, so no vendor image was built or run. Ralph gate: omc ralph verify clean against its baseline, recorded after the implementation commit (so it guards the deslop pass and landing, not the change itself; the change's red-then-green evidence is M6/M7). The simplify step's cli.js does not exist on this machine and was skipped.
