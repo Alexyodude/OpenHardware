@@ -74,8 +74,22 @@ def _brute_force(tickets, files):
     return out
 
 
-def test_a_pattern_is_translated_once():
-    assert T.glob_to_regex("core/**") is T.glob_to_regex("core/**")
+def test_a_pattern_is_translated_once(monkeypatch):
+    """`re.compile` caches too, so comparing the results would pass either way.
+
+    What costs is the translation, a Python loop over the pattern, so count it.
+    """
+    built = []
+    real = T.re.compile
+
+    def counting(*args, **kwargs):
+        built.append(args[0])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(T.re, "compile", counting)
+    for _ in range(3):
+        T.glob_to_regex("src/oh335_translated_once/**")
+    assert len(built) == 1, f"translated {len(built)} times"
 
 
 def test_each_ticket_matches_each_file_once_on_a_board_of_hundreds(tmp_path, monkeypatch):
