@@ -2,8 +2,9 @@
 id: OH-264
 title: A core library older than its sources is loaded without a word, and its tests
   fail as wrong answers
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-263
 created: '2026-11-05'
 touches:
 - tools/build_core.py
