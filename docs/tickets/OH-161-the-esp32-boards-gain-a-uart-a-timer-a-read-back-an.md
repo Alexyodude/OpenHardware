@@ -53,7 +53,6 @@ touches:
 - tests/webui/test_board_run.py
 - webui/static/board3d.js
 - webui/boards/rp2350.py
-- webui/api.py
 - webui/emulator_server.py
 - core/riscv32/**
 - tests/riscv32/**
@@ -880,3 +879,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-03:** lends webui/emulator_server.py to OH-210, whose IMAGE_DEF check at load adds two refusal reasons that BOARD_ERROR_STATUS must list; dropped from touches until OH-210 lands.
 
 **Note 2026-12-03:** takes back webui/boards/rp2350.py, webui/api.py, webui/emulator_server.py, core/riscv32/** and tests/riscv32/** from OH-210, which is done.
+
+**Note 2026-12-03:** lends webui/api.py to OH-230 (BoardSession.state() answers a host fault section by section instead of dropping the request); dropped from touches until OH-230 lands. No session held OH-161 when OH-230 came to land, so OH-230's session made this lend on OH-161's behalf, as OH-248's was; api.py has not been edited under OH-161 since 2026-10-15, and no other claim of OH-161's changed.
