@@ -2,7 +2,7 @@
 id: OH-210
 title: 'The RP2350''s edges after OH-157: one half shown as both, an unchecked IMAGE_DEF,
   RESETS stored not obeyed'
-status: in-progress
+status: done
 priority: P2
 created: '2026-10-08'
 touches:
@@ -61,3 +61,5 @@ Done when each is fixed with a test that fails when reverted where it is behavio
 **Note 2026-12-03:** borrows webui/emulator_server.py from OH-161 too: the two new refusal reasons, no-image-def and arm-image-def, need their BOARD_ERROR_STATUS rows (test_every_reason_the_api_can_raise_has_a_status). Returned when this lands.
 
 **Note 2026-12-03:** Milestones: M3 met (7635792: map_mirror in core/riscv32, RESET_DONE reads as ~RESET within 29 bits; tests fail without it). M1 and M2 met (0e54858: rp2350.check_image refuses no-image-def and arm-image-def, an absolute-only UF2 is read and decided by its IMAGE_DEF; three tests failed with the check and fallback disabled). M5 met (4def1fa, note on OH-36). M4 amended: no riscv32-esp-elf GCC 14.2 on this machine, so blink.bin cannot be rebuilt to wait on RESET_DONE; a hand-encoded program that waits on it (test_a_program_that_waits_on_reset_done_gets_past_the_wait) stands in, and the rebuild is filed as its own ticket at landing. M6 pending.
+
+**Note 2026-12-03:** landed on master: items 4 (IMAGE_DEF checked at load), 5 (RESET_DONE as RESET's inverse via core/riscv32 map_mirror) and 7 (OH-36 note); returns webui/boards/rp2350.py, webui/api.py, webui/emulator_server.py, core/riscv32/** and tests/riscv32/** to OH-161.
