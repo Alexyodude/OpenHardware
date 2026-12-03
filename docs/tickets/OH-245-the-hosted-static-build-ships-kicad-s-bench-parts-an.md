@@ -8,6 +8,7 @@ owner: oh-245-worker
 created: '2026-10-16'
 touches:
 - tests/rules/test_site_licences.py
+- tools/site_licences.py
 ---
 
 Found while closing OH-242. The 3D models are gitignored and built per machine, so the build GitHub Pages serves has none: every board draws as its footprint, and the bench's part tree says 'No part models here. Run tools/import_3d_model.py --parts to fetch them.' (webui/static/board3d-panel.js renderTree), which a visitor to a hosted page cannot do. KiCad's parts may ship (CC BY-SA 4.0, tools/site_licences.py), so the workflow could build them: cadquery-ocp 8.0.1.1.0 publishes a cp314 manylinux wheel, and tools/import_3d_model.py --parts fetches from KiCad's GitLab. Not done in OH-242 because nothing here could run it: no local Python has OCP, and whether the bench's parts work in the static build at all (circuit.js through the in-page /api) has not been checked. Verify: a CI-equivalent build (fresh venv, the workflow's packages plus cadquery-ocp) ships models/parts/*.glb, test_site_browser places a part on the bench, and with no parts the static page's hint does not name a tool. The hint's wording is board3d-panel.js's or a build_site adaptation, claimed when taken.
@@ -36,3 +37,5 @@ Found while closing OH-242. The 3D models are gitignored and built per machine, 
 **Note 2026-12-03:** Blocked, not done: the tools/site_licences.py half landed (a parts-only build ships KiCad's parts with a true notice). Milestones 3-5 wait on OH-244 (.github/workflows/pages.yml, tools/build_site.py, tests/webui/test_site_browser.py) and OH-172 (webui/static/board3d-panel.js); the workflow step must pin cadquery-ocp==7.9.3.1.1, not 8.x.
 
 **Note 2026-12-03:** lends tools/site_licences.py to OH-248, for two BOARD_MODELS rows (Adafruit-HUZZAH32-ESP32-Feather.glb, Olimex-ESP32-POE.glb), the models its two new manifest rows compose. No session held OH-245 when OH-248 needed it, so OH-248's session made this lend on OH-245's behalf while OH-245 waits on OH-244 and OH-172; the file comes back when OH-248 lands.
+
+**Note 2026-12-03:** tools/site_licences.py back from OH-248, which landed in 731dd5e.
