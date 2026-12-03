@@ -2,7 +2,7 @@
 id: OH-335
 title: 'check_ticket_claims takes minutes: collisions recompiles every glob for every
   ticket pair and file'
-status: open
+status: in-progress
 priority: P2
 created: '2026-12-03'
 touches:
@@ -17,3 +17,5 @@ Cause, read from `tools/tickets.py`: `collisions()` walks every pair of open tic
 Effect: a lander that runs the claim check before a push, as rules/ticket-claims.md asks, times out or waits minutes; OH-230's lander and its retry both stalled on it. A check nobody can wait for gets skipped.
 
 Done when: the claim set each open ticket matches is computed once (each pattern compiled once, each file matched once per ticket), collisions are found by intersecting those sets, the verdicts are unchanged on the current board, and a test bounds the run on a synthetic board of a few hundred tickets.
+
+**Note 2026-12-03:** Milestones (tickets.py has no milestone subcommand, so recorded here; ticked by later notes only once each check passes): M1 collisions() returns the same (a, b, path) list as before on the current board, compared by script. M2 glob_to_regex builds each pattern once (test asserts the same compiled object comes back). M3 tests/rules/test_tickets_collisions.py bounds collisions() on a synthetic board of 300 tickets and fails against the old code. M4 python tools/check_ticket_claims.py on the current board finishes in under 30 s. M5 pytest and python tools/checkall.py pass in this worktree.
