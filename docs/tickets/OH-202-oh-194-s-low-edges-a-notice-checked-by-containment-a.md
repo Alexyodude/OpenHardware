@@ -2,7 +2,7 @@
 id: OH-202
 title: 'OH-194''s low edges: a notice checked by containment, a PROVENANCE trace no
   tool repeats, a dispute side with no source'
-status: in-progress
+status: done
 priority: P2
 owner: oh-202
 created: '2026-10-08'
@@ -31,3 +31,5 @@ Done when each of the three is fixed with a test that fails when it is reverted,
 **Note 2026-12-03:** M4 met: the targeted tests pass (tests/rules/test_import_pindefs.py, tests/rules/test_board_sources.py), and each new test fails with its fix reverted. checkall: every row passes except two. The claim row compared against an origin/master that had moved; a rebase fixed it, and check_ticket_claims standalone says OK. The other is pytest. The full pytest, run after python tools/build_core.py (a stale cortexm0.dll had failed about 40 board_run tests), has 19 failures, and none of them imports import_pindefs. OH-250, OH-277 and OH-245 (the OCP 8.0.1 vs 7.9.3 mismatch) cover some; the rest are filed as OH-313. The simplify CLI made no changes. M5 (landing) is next.
 
 **Note 2026-12-03:** Landing came back from the coder/sonnet subagent without a push. Rebase, targeted tests and full suite were all fine (19 failed / 2960 passed, every failure on the known list in OH-245/250/277/313). It stopped because check_ticket_claims failed. The default base is the local 'master' ref, which was at d34804e and stale, so every file that had landed on origin showed up as OH-202's (the OH-300 bug). That ref belongs to the main checkout, so it was left alone. I rebased onto origin/master 94c437f. Its new non-ticket files are cortexm0, riscv32, import_3d_model and webui boards, none of which OH-202's files touch. The targeted tests passed again (133 passed). check_ticket_claims --base origin/master: OK. I landed it myself.
+
+**Note 2026-12-03:** M5 met: OH-202 landed on origin/master as 848a553. M1-M5 are all met.
