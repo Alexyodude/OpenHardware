@@ -1,8 +1,9 @@
 ---
 id: OH-274
 title: 'nRF52840 GPIO: IN does not read back and PIN_CNF does not reset to 0x2'
-status: open
+status: in-progress
 priority: P2
+owner: oh-274-wt
 created: '2026-11-05'
 ---
 
