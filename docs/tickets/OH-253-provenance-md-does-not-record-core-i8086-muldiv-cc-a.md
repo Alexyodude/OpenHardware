@@ -1,12 +1,13 @@
 ---
 id: OH-253
 title: PROVENANCE.md does not record core/i8086/muldiv.cc as a port of MartyPC
-status: blocked
+status: in-progress
 priority: P2
 owner: oh-253-worker
 created: '2026-11-05'
 touches:
 - tests/rules/test_provenance.py
+- PROVENANCE.md
 ---
 
 OH-11 replaced the host multiply and divide in core/i8086/muldiv.cc with a step-by-step port of the 8088's CORX, CORD, NEGATE, PREIMUL, IMULCOF, MULCOF, PREIDIV and POSTIDIV microcode routines as MartyPC models them in its muldiv.rs (MIT, Copyright Daniel Balsom, github.com/dbalsom/martypc at commit f0ebca4e411e55685b661e9efe1d136a9c727a7c). The file carries MartyPC's full MIT notice beside this repository's, which is all the licence asks, and check_licenses passes.
@@ -24,3 +25,5 @@ This ticket claims no file yet, because two open tickets may not claim one (rule
 **Note 2026-12-03:** M2 built, not landed: tests/rules/test_provenance.py (claimed here) finds exactly core/i8086/muldiv.cc and its commit, and fails at HEAD: '1 failed, 1 passed', missing ['core/i8086/muldiv.cc', 'core/i8086/muldiv.cc at f0ebca4e411e55685b661e9efe1d136a9c727a7c']. With the drafted entry appended in memory it finds nothing missing. Kept as a local commit on branch oh-253 and not pushed, since alone it would turn master red; it lands with the entry once PROVENANCE.md is OH-253's.
 
 **Note 2026-12-03:** Still blocked, 2026-12-03 rerun: origin/master still has OH-244 in-progress claiming PROVENANCE.md, with no lock in any checkout and no commit since d34804e. Releasing it from OH-244's ticket was refused by the permission policy a second time, so it waits for OH-244's own session or the owner. The test, tests/rules/test_provenance.py, is rebased onto current master on branch oh-253 and still fails naming only core/i8086/muldiv.cc and f0ebca4e411e55685b661e9efe1d136a9c727a7c.
+
+**Note 2026-12-04:** Unblocked: OH-244 gave up PROVENANCE.md in bffc42d with the owner's approval, its notes having said to and no worktree or branch holding an unlanded edit to it. OH-253 claims it now (M1). Next: the §4 entry and table row drafted above.
