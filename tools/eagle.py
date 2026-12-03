@@ -393,8 +393,8 @@ class Board:
     #: the strokes they flatten to (OH-122, OH-262).
     silk: tuple[Stroke, ...] = ()
     #: The ink filled rather than stroked, in the same frame (OH-163): an
-    #: EAGLE board's straight-edged `<polygon>`s, rectangles and filled
-    #: circles and dots (OH-262) on those layers, and a
+    #: EAGLE board's `<polygon>`s, curved edges flattened (OH-305), its
+    #: rectangles and filled circles and dots (OH-262) on those layers, and a
     #: KiCad board's filled polygons as `compose_board_3d.from_kicad` gives
     #: them.
     silk_fills: tuple[Fill, ...] = ()
@@ -742,8 +742,7 @@ CIRCLE_STEP_FLOOR_MM = 0.02
 def _ink(board: ET.Element, elements: list[Element], packages: dict
          ) -> tuple[tuple[Stroke, ...], tuple[Fill, ...], tuple[tuple[str, int], ...]]:
     """Every silkscreen wire and ring circle on the board, as placed strokes,
-    and every straight-edged polygon, rectangle and filled circle, as placed
-    fills.
+    and every polygon, rectangle and filled circle, as placed fills.
 
     **The Arduino Uno printed nothing because this did not exist** (OH-122):
     `read_board` built `Board` with the `silk` default, so `compose` said
@@ -775,9 +774,10 @@ def _ink(board: ET.Element, elements: list[Element], packages: dict
 
     What is NOT read is counted by kind, the same contract `kicad._silk_of`
     keeps: text, an arc `arc_points` refuses, a circle with no radius, and a
-    polygon with a curved edge -- SparkFun's open-hardware gear -- or one
-    poured other than solid; so the composer prints what it left out
-    instead of leaving silence.
+    polygon poured other than solid or with an edge `arc_points` refuses; so
+    the composer prints what it left out instead of leaving silence. A
+    polygon's curved edge -- SparkFun's open-hardware gear -- is flattened
+    as a curved wire is (OH-305).
     """
     strokes: list[Stroke] = []
     fills: list[Fill] = []
@@ -839,12 +839,21 @@ def _ink(board: ET.Element, elements: list[Element], packages: dict
         fills.append(Fill(layer, tuple(ring), 0.0))
 
     def fill(polygon: ET.Element, layer: str, transform=None) -> None:
+        # A vertex's `curve` is the sweep of the edge leaving it, the last
+        # vertex's the edge closing the ring (OH-305); each is flattened by
+        # `arc_points` before the polygon is placed, so a mirror reverses it.
         corners = polygon.findall("vertex")
-        if ((polygon.get("pour") or "solid") != "solid"
-                or any(corner.get("curve") is not None for corner in corners)):
+        if (polygon.get("pour") or "solid") != "solid":
             unread["polygon"] += 1
             return
-        points = [(float(corner.get("x")), float(corner.get("y"))) for corner in corners]
+        ends = [(float(corner.get("x")), float(corner.get("y"))) for corner in corners]
+        points = []
+        try:
+            for corner, here, there in zip(corners, ends, ends[1:] + ends[:1]):
+                points += arc_points(*here, *there, float(corner.get("curve") or 0))[:-1]
+        except EagleError:
+            unread["polygon"] += 1
+            return
         if transform is not None:
             points = [transform(x, y) for x, y in points]
         fills.append(Fill(layer, tuple(points), float(polygon.get("width") or 0.0)))

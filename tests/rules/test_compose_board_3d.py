@@ -3304,8 +3304,9 @@ def test_an_eagle_silkscreen_polygon_is_read_as_a_fill_where_its_element_puts_it
     counted them and dropped them. Read now as fills, every vertex placed as
     a wire's ends are -- turned with its element, mirrored with one at MR
     and moved to the other face -- with the polygon's width as its pen; a
-    board-level polygon as drawn. A polygon with a curved edge, or poured
-    other than solid, stays counted; one on tDocu is no ink at all."""
+    board-level polygon as drawn. A polygon with a curved edge is filled
+    along its arcs (OH-305), as `test_eagle` holds; one poured other than
+    solid stays counted; one on tDocu is no ink at all."""
     path = tmp_path / "inked.brd"
     path.write_text(
         '<?xml version="1.0" encoding="utf-8"?>'
@@ -3335,12 +3336,19 @@ def test_an_eagle_silkscreen_polygon_is_read_as_a_fill_where_its_element_puts_it
     got = [(fill.layer, tuple((round(x, 9), round(y, 9)) for x, y in fill.points),
             fill.width_mm) for fill in board.silk_fills]
     # (1, 0) turned a quarter about (10, 5) is (10, 6); mirrored, (9, 5).
-    assert got == [
+    assert len(got) == 5 and [got[0], got[1], got[3]] == [
         ("B.SilkS", ((1.0, 1.0), (2.0, 1.0), (2.0, 2.0)), 0.0),
         ("F.SilkS", ((10.0, 6.0), (10.0, 8.0), (9.0, 8.0)), 0.01),
         ("B.SilkS", ((9.0, 5.0), (7.0, 5.0), (7.0, 6.0)), 0.01),
     ], got
-    assert dict(board.silk_unread) == {"polygon": 4}, board.silk_unread
+    # The curved one starts at its element's origin, runs along its arc and
+    # ends on its two straight corners, placed the same way.
+    for (layer, points, width), face, corners in (
+            (got[2], "F.SilkS", ((10.0, 6.0), (9.0, 6.0))),
+            (got[4], "B.SilkS", ((9.0, 5.0), (9.0, 6.0)))):
+        assert (layer, width, points[0], points[-2:]) == (face, 0.15, (10.0, 5.0), corners), got
+        assert len(points) > 3, got
+    assert dict(board.silk_unread) == {"polygon": 2}, board.silk_unread
 
 
 def test_an_eagle_silkscreen_rectangle_is_read_as_a_filled_quad(tmp_path):

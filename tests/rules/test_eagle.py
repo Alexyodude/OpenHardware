@@ -533,3 +533,79 @@ def test_no_fetched_eagle_board_leaves_a_silkscreen_arc_or_circle_undrawn():
             assert len(board.silk) > len(straight), (
                 f"{path.name}: {len(curved)} curved wires and {len(rings)} ring "
                 f"circles in the file, and no stroke beyond its straight wires")
+
+
+# --- silkscreen polygons with a curved edge (OH-305) ----------------------------
+
+
+def _area(points) -> float:
+    return sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2)
+               in zip(points, points[1:] + points[:1])) / 2
+
+
+def test_a_curved_silkscreen_polygon_is_filled_along_its_arcs_where_its_element_puts_it(tmp_path):
+    """**A polygon on tPlace with a curved edge was counted and dropped**
+    (OH-305): SparkFun's logos on the C3 Mini, the C6 Pocket and the C6
+    Thing Plus. A vertex's `curve` is the sweep of the edge leaving it, the
+    last vertex's the edge closing the ring; each is flattened by
+    `arc_points` before the polygon is placed, so a mirror reverses it.
+
+    The package's edge from (0, 0) to (1, 0) turns 90 degrees about
+    (0.5, 0.5), bulging below the triangle it closes, which then holds the
+    triangle's 0.5 and the segment's (pi/2 - 1)/4. Turned a quarter about
+    (10, 5) it lies right of x = 10 on a circle about (9.5, 5.5); mirrored,
+    below y = 5 on the same circle, wound the other way. The board-level
+    ring whose last vertex turns 90 degrees closes along a quarter circle
+    about (2, 0), so it is that quarter disc, pi. A curve that is no arc
+    stays counted, as a hatched pour does."""
+    import math
+
+    board = _inked(
+        tmp_path,
+        '<polygon width="0" layer="21"><vertex x="0" y="0"/><vertex x="2" y="0"/>'
+        '<vertex x="2" y="2" curve="90"/></polygon>',
+        '<polygon width="0.15" layer="21"><vertex x="0" y="0" curve="90"/>'
+        '<vertex x="1" y="0"/><vertex x="1" y="1"/></polygon>'
+        '<polygon width="0" layer="21"><vertex x="0" y="0" curve="400"/>'
+        '<vertex x="1" y="0"/><vertex x="1" y="1"/></polygon>'
+        '<polygon width="0" layer="21" pour="hatch"><vertex x="0" y="0"/>'
+        '<vertex x="1" y="0"/><vertex x="1" y="1"/></polygon>')
+    plain, front, back = board.silk_fills
+
+    def on_circle(points, cx, cy, r):
+        return all(abs(math.hypot(x - cx, y - cy) - r) < 1e-9 for x, y in points)
+
+    def near(a, b):
+        return abs(a[0] - b[0]) < 1e-9 and abs(a[1] - b[1]) < 1e-9
+
+    # The closing edge, from (2, 2) back to (0, 0), is drawn.
+    assert plain.layer == "F.SilkS" and near(plain.points[0], (0, 0)), plain
+    assert near(plain.points[1], (2, 0)) and near(plain.points[2], (2, 2)), plain
+    assert len(plain.points) > 4 and on_circle(plain.points[2:], 2, 0, 2), plain
+    assert math.pi * 0.99 < _area(list(plain.points)) <= math.pi, _area(list(plain.points))
+
+    segment = (math.pi / 2 - 1) / 4
+    for fill, layer, sign in ((front, "F.SilkS", 1), (back, "B.SilkS", -1)):
+        points = list(fill.points)
+        assert fill.layer == layer and fill.width_mm == 0.15, fill
+        assert near(points[0], (10, 5)) and len(points) > 4, points
+        arc = points[:-1]
+        assert on_circle(arc, 9.5, 5.5, math.sqrt(0.5)), arc
+        assert 0.5 + segment * 0.95 < sign * _area(points) <= 0.5 + segment, _area(points)
+    assert [p for p in front.points[:-1] if p[0] < 10 - 1e-9] == [], front
+    assert near(front.points[-2], (10, 6)) and near(front.points[-1], (9, 6)), front
+    assert [p for p in back.points[:-1] if p[1] > 5 + 1e-9] == [], back
+    assert near(back.points[-2], (9, 5)) and near(back.points[-1], (9, 6)), back
+    assert dict(board.silk_unread) == {"polygon": 4}, board.silk_unread
+
+
+def test_no_fetched_eagle_board_leaves_a_silkscreen_polygon_unread():
+    """Every polygon on an ink layer of every fetched EAGLE board is filled
+    (OH-305): none is counted as left out, those with a curved edge --
+    SparkFun's logos -- included."""
+    boards = _boards()
+    if not boards:
+        pytest.skip("SKIPPED: no EAGLE board file is fetched")
+    for path in boards:
+        unread = dict(eagle.read_board(path).silk_unread)
+        assert "polygon" not in unread, (path.name, unread)
