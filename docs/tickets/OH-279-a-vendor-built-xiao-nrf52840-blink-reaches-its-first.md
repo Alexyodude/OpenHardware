@@ -6,7 +6,6 @@ priority: P2
 owner: oh-279
 created: '2026-12-03'
 touches:
-- webui/boards/nrf52840.py
 - tests/webui/test_nrf52840_vendor_blink.py
 - tests/webui/nrf52840/vendor-blink.*
 - tests/webui/test_nrf52840_peripherals.py
@@ -55,3 +54,5 @@ Depends on OH-271, OH-272, OH-288, OH-310 and OH-311. Needs OH-64.
 **Note 2026-12-03:** M9 done: python tools/checkall.py fails two rows, neither on a file this ticket changes. (1) 'no two tickets claim one file' diffs against the local master branch, which is stale (d4bfc28); against origin/master the only hit was this branch carrying OH-316's file, so that filing is now its own commit as OH-310's and OH-311's were, and python tools/check_ticket_claims.py --base <that commit> prints OK against OH-279. (2) 'the test suites pass': 5 failed, 2847 passed, 795 skipped, all 5 in tests/rules/test_compose_board_3d.py (four need third_party/arduino-uno/UNO-TH_Rev3e.brd, which is fetched by hand; one is the usb_c_shell obround), which OH-250 and OH-313 already name.
 
 **Note 2026-12-03:** Session 2 ends with the ticket open, not done: the Done-when (a vendor-built image reaching its first LED toggle, watched by a named test) still needs MSP/PSP/BASEPRI/CONTROL (OH-288, open), a board counter that pends IRQ 17 (OH-311, blocked) and then RTC1's registers here, and a boot at the 0x27000 link base without a SoftDevice. SystemInit's own accesses on the revision-3 path are now all modelled. No arm toolchain or arduino-cli exists on this machine, so no vendor image was built or run. Ralph gate: omc ralph verify clean against its baseline, recorded after the implementation commit (so it guards the deslop pass and landing, not the change itself; the change's red-then-green evidence is M6/M7). The simplify step's cli.js does not exist on this machine and was skipped.
+
+**Note 2026-12-03:** lends webui/boards/nrf52840.py to OH-274, whose board half maps GPIO IN, resets PIN_CNF to 0x2 and adds drive_pins there; dropped from touches until OH-274 lands. No session held OH-279 when OH-274 needed the file, so OH-274's session made this lend on OH-279's behalf; the file comes back when OH-274 lands.
