@@ -1,7 +1,7 @@
 ---
 id: OH-274
 title: 'nRF52840 GPIO: IN does not read back and PIN_CNF does not reset to 0x2'
-status: in-progress
+status: done
 priority: P2
 owner: oh-274-worker
 created: '2026-11-05'
@@ -33,3 +33,5 @@ Done when: PIN_CNF resets to 0x2, IN reflects driven outputs and the board's inp
 **Note 2026-12-03:** Filed OH-350 for joining the page bench (SUPPLY with cited VIH/VIL, hold_volts, the pad table, then drive_gpio -> drive_pins). It claims nothing until taken, as OH-289 does, because every file it needs is held by an open ticket.
 
 **Note 2026-12-03:** Architect review (sonnet) approved, and noted that an input whose OUT, DIR or pad is an input register, itself or another reading it back, recursed until the stack overflowed. The core now refuses to read a word through an input and faults at IN; the new test dumped core before the fix (c88b662). M5 ticked: bare pytest gives 5 failed, 2940 passed, 802 skipped, and all five are tests/rules/test_compose_board_3d.py failing on vendor CAD not in this worktree (third_party/arduino-uno/UNO-TH_Rev3e.brd), which is OH-250's. checkall gives the same five on its suite row; its claim row compared against a stale local master, and check_ticket_claims --base origin/master is OK. Every other checker is OK or SKIPPED for want of a PICSimLab source checkout. The ralph simplify step's cli.js at a C:/ path does not exist on this machine and was skipped, as was the findings.mjs precedent query. The deslop pass over the changed files found nothing to cut.
+
+**Note 2026-12-03:** Landed on master in 8a4a0e168dc824593e5459ab933f68df184001ae.
