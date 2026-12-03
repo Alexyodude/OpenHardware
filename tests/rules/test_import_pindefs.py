@@ -1568,7 +1568,7 @@ def test_the_committed_files_with_unnumbered_pins_are_the_ones_oh_26_named():
         assert f"{len(pins)} pins on this board are named with NO flat number" in (
             document["assumption"]
         ), name
-    assert unnumbered == 150, (
+    assert unnumbered == 170, (
         "recomputed rather than restated. 123 when OH-26 measured it; 125 once "
         "OH-170 read NFC1 and NFC2 off Seeed's nRF54L15 board file; 127 once it "
         "traced the MG24's SWDIO to PA02 and SWCLK to PA01; 131 once the "
@@ -1581,7 +1581,7 @@ def test_the_committed_files_with_unnumbered_pins_are_the_ones_oh_26_named():
         "points to P1.08 and P1.09; 136 once OH-224's review traced its "
         "USER_LED the same way, to P2.00; 147 once OH-231 read the XIAO STM32C5's "
         "D0-D10 off Seeed's own board file, eleven more than the SWDIO and SWCLK "
-        "already counted; 150 once its underside D11, D12 and D15 were read too. ST, Silicon Labs and Nordic all "
+        "already counted; 150 once its underside D11, D12 and D15 were read too; 170 once OH-218 kept the SMD pads a DIP footprint carries beside its through-hole ones, the nRF54LM20A DIP's twenty castellated port pins. ST, Silicon Labs and Nordic all "
         "number by port, so every pad resolved on any of them lands in this "
         "bucket"
     )
@@ -2207,9 +2207,14 @@ def test_every_pad_either_names_its_pin_or_says_why_it_has_none():
     # 582 once OH-231 traced the XIAO STM32C5's D0-D10 through Seeed's own
     # board file: eleven more than the 571 before. 584 once its BOOT and
     # reset pads were traced too, as captions. 587 with D11, D12 and D15.
-    assert naming == 587, naming
-    # 211 once OH-231 counted the XIAO STM32C5's two VOUT_3V3 pads.
-    assert supplies == 211, supplies
+    # 611 once OH-218 kept the SMD pads a DIP footprint carries beside its
+    # through-hole ones: the nRF54LM20A DIP's 20 castellated port pins and
+    # the ESP32-C3 DIP-SMD's underside D2-D5.
+    assert naming == 611, naming
+    # 211 once OH-231 counted the XIAO STM32C5's two VOUT_3V3 pads. 218 once
+    # OH-218 kept the ESP32-C3 DIP-SMD's underside VBAT, EN and two GND, and
+    # the nRF54LM20A DIP's castellated 3V3_OUT, GND and VBUS.
+    assert supplies == 218, supplies
     # 41 before `nRF54_RST` was given the reason its two neighbours in the
     # same debug cluster already carried; 42 until the six SWD pads on the
     # RP2040, SAMD21 and nRF52840 stopped saying nobody had published them.
@@ -2252,7 +2257,8 @@ def test_every_pad_either_names_its_pin_or_says_why_it_has_none():
         f"{generic} pads still carry only the generic sentence: "
         f"{ {board: sorted(labels) for board, labels in outstanding.items()} }"
     )
-    assert naming + supplies + specific + generic == 843
+    # 874 once OH-218 kept the 31 SMD pads above: 24 named and 7 supplies.
+    assert naming + supplies + specific + generic == 874
 
 
 def test_the_tracer_refuses_a_part_string_that_matches_more_than_one_footprint():
