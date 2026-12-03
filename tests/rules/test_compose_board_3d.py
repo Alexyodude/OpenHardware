@@ -1445,6 +1445,15 @@ def test_a_usb_socket_faces_off_the_board_a_cable_can_reach():
     receptacles = {c.package: c for c in compose.CORRESPONDENCE
                    if c.package.startswith("USB2.0-TYPE-C")}
     assert receptacles, "no USB-C is drawn"
+    #: A modelled socket is built, not fetched, so a checkout can hold OCP and
+    #: no socket: there is then nothing to place (OH-277).
+    for component in receptacles.values():
+        made = compose.MODELLED / f"{component.model}.obj"
+        if component.modelled and not made.is_file():
+            pytest.skip(
+                f"SKIPPED: {made} has not been built. Run: "
+                f"python tools/model_from_datasheet.py --part {component.model}"
+            )
     meshes = {package: compose.component_mesh(component, 0.05)
               for package, component in receptacles.items()}
 
@@ -1515,6 +1524,19 @@ def test_a_usb_socket_faces_off_the_board_a_cable_can_reach():
         f"{len(xiaos)} composed XIAOs are fetched and {checked} USB-C sockets "
         f"were checked"
     )
+
+
+def test_the_usb_socket_test_skips_where_its_model_is_not_built(
+        monkeypatch, tmp_path):
+    """OH-277. Where OpenCASCADE is installed and the modelled socket was never
+    built, the test above says which file is missing and how to build it."""
+    pytest.importorskip("OCP", reason="OpenCASCADE is needed to tessellate")
+    monkeypatch.setattr(compose, "MODELLED", tmp_path)
+    with pytest.raises(pytest.skip.Exception) as skipped:
+        test_a_usb_socket_faces_off_the_board_a_cable_can_reach()
+    said = str(skipped.value)
+    assert str(tmp_path / "USB2.0-TYPE-C.obj") in said
+    assert "python tools/model_from_datasheet.py --part USB2.0-TYPE-C" in said
 
 
 def test_composing_refuses_a_part_turned_the_wrong_way():
