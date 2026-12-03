@@ -6,7 +6,8 @@ status: blocked
 priority: P2
 owner: oh-301
 created: '2026-12-03'
-touches: []
+touches:
+- webui/boards/XIAO-nRF52840-SMD.json
 ---
 
 Split from OH-298, whose item 1 this is. OH-298 could not land it whole: the board file and the test that holds it must change together, and the test's file is OH-262's.
@@ -31,3 +32,5 @@ Tests: a node test through PLACEMENT_PROBE in tests/webui/test_board3d.py, where
 **Note 2026-12-03:** Milestones. M1: XIAO-nRF52840-SMD.json groups pads 21 and 22 underside (group field only), and test_the_committed_xiao_board_files_state_the_importers_underside passes with nRF52840 in MODULE_BOARDS against third_party/seeed-pcb/nRF52840.kicad_pcb. M2: PCB_SOURCES records the nRF52840 archive, and fetch_pcb('nRF52840') lands that board from a clean third_party/. M3: placeModel's outline branch centres on the topside pads (all pads where all are underside); a node test through PLACEMENT_PROBE fails on the all-pads centre, and a second case with every pad underside centres on all of them. M4: pytest and python tools/checkall.py pass. Unblocks when OH-298, OH-262 and OH-199 are done (or lend board3d.js, test_board3d.py, test_import_board.py and compose_board_3d.py); add them then with tickets set --touch.
 
 **Note 2026-12-03:** lends webui/boards/XIAO-nRF52840-SMD.json to OH-218, whose item 1 regenerates all 25 XIAO board files from today's importer. It writes pads 21 and 22 (NFC1, NFC2) as header-column-2 and header-column-3, topside as header-top had them, so this ticket's change 2 still applies to the regenerated file. No session held OH-301 when OH-218 needed the file, so OH-218's session made this lend on OH-301's behalf while OH-301 is blocked; the file comes back when OH-218 lands.
+
+**Note 2026-12-03:** webui/boards/XIAO-nRF52840-SMD.json comes back from OH-218, which landed as 6c93dca and is done (68a8f20). The regenerated file writes pads 21 and 22 (NFC1, NFC2) as header-column-2 and header-column-3, topside, so change 2 still applies to it.
