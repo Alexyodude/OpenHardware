@@ -8,6 +8,7 @@ created: '2026-12-03'
 touches:
 - tools/eagle.py
 - tests/rules/test_eagle.py
+- tests/rules/test_compose_board_3d.py
 ---
 
 Split out of OH-262 (2026-12-03). An EAGLE silkscreen <polygon> with a curved edge -- a vertex carrying a `curve` attribute -- is counted as `polygon` by tools/eagle.py's _ink and not drawn. One per SparkFun board: the open-source-hardware gear on the Pro Micro ESP32-C3, the Qwiic Pocket ESP32-C6 and the Thing Plus ESP32-C6. The fix flattens each curved edge with eagle.arc_points, as OH-262 does for curved wires, and draws the result as a Fill.
@@ -25,3 +26,5 @@ Done when: no fetched EAGLE board leaves a `polygon` unread on its ink layers, a
 **Note 2026-12-03:** Drafted while blocked, outside the repo, against OH-262's da1a334 with the fill change applied: the M1 test (a curved edge, a curved closing edge, a refused curve and a hatch) and the M2 fetched-board test each pass with the change and fail without it (SparkFun_Dev_ESP32_C3_MINI.brd counts a polygon); the composer pin moves to {"polygon": 2} with the two curved fills checked by their ends; test_every_filled_polygon_of_ink_is_filled_to_its_own_area passes unchanged, so its crossing counts stay as pinned. Nothing in the repo is edited until OH-262 and OH-199 let go of the files.
 
 **Note 2026-12-03:** lends tests/rules/test_compose_board_3d.py to OH-248 for its landing; dropped from touches until OH-248 is done. OH-305's edit there (the polygon pin near line 3294) does not overlap OH-248's table entries. Lent at oh-303-d1's request, committed by OH-248's session.
+
+**Note 2026-12-03:** tests/rules/test_compose_board_3d.py back from OH-248, which landed in 731dd5e.
