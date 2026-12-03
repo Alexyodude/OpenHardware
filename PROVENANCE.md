@@ -22,6 +22,7 @@ facts to hand them.
 | `patches/` | **GPL-2-or-later** | diffs against PICSimLab's GPL source |
 | `webui/static/vendor/` | **MIT** © three.js authors | vendored dependency, unmodified |
 | `tests/fixtures/sst8088/` | **MIT** © Daniel Balsom | excerpt of SingleStepTests/8088 |
+| `core/i8086/muldiv.cc` | **MIT** © Daniel Balsom and this repository's authors | a port of MartyPC's `muldiv.rs`; see §4 |
 | `build/site/`, built and never tracked | **MIT**, with Pyodide's runtime under its own licences and 3D models under **CC BY-SA 4.0** | the static site, which redistributes everything it serves; see §4 |
 | `build/compiler/`, built and never tracked | **GPL-3.0-or-later** and **LGPL**, with its source beside it | avr-gcc as WebAssembly, for the static site's Build; see §4 |
 
@@ -424,6 +425,20 @@ oracle this project has.
 The full corpus is ≈2 GB and is fetched, not vendored:
 `tools/get_8088_tests.sh` puts it in the git-ignored `third_party/`. The
 eleven committed cases exist so the reader has offline, deterministic tests.
+
+### `core/i8086/muldiv.cc` — ported from MartyPC, not kept verbatim (OH-11)
+
+The multiply and divide routines -- CORX, CORD, NEGATE, PREIMUL, IMULCOF,
+MULCOF, PREIDIV and POSTIDIV, the 8088's own microcode -- are a C++ port of
+`crates/lib/marty_core/src/cpu_808x/muldiv.rs` in
+[MartyPC](https://github.com/dbalsom/martypc) at commit
+f0ebca4e411e55685b661e9efe1d136a9c727a7c. MIT, © 2022-2026 Daniel Balsom.
+
+It sits under §4 though it is not verbatim, because a translation is still
+derived: MartyPC's notice is kept whole in the file's header beside this
+repository's, which is all MIT asks. `tests/rules/test_provenance.py` fails if
+a file keeping another author's notice is not named here with every commit its
+header pins (OH-253).
 
 ### Fetched, never tracked: the newstroke stroke font (OH-163)
 
