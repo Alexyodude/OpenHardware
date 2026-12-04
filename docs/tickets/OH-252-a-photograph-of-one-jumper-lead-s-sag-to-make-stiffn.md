@@ -1,7 +1,7 @@
 ---
 id: OH-252
 title: A photograph of one jumper lead's sag, to make STIFFNESS a measurement
-status: blocked
+status: done
 priority: P3
 created: '2026-11-05'
 ---
@@ -19,3 +19,5 @@ One hazard for whoever tunes STIFFNESS from it: weaker bending can let a slack l
 A second: a STIFFNESS fitted this way is fitted at the shipped GRAVITY and holds only there, because with bending on weight is what the bend is measured against. Measured 2026-11-05 at slack 1.35, the shipped lead is 1.27% shallower than its chain at a tenth of the gravity, 0.25% at the shipped value and 0.04% deeper at ten times it. Retuning GRAVITY (from a video of a fall, say) means fitting STIFFNESS again after it.
 
 When taken, this will claim webui/static/wires.js and tests/webui/test_wires.py; it claims nothing while OH-162 holds them.
+
+**Note 2026-12-04:** Won't do. The owner, 2026-12-04: drop it, no photo will be taken. The shipped STIFFNESS stays as it is; the chain test and the hazard notes in tests/webui/test_wires.py stay as they are. Closed as won't-do.
