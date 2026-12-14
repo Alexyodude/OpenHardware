@@ -93,15 +93,17 @@ namespace cortexm0 {
 
 /// Take exception `number`: stack the interrupted frame and enter its handler.
 ///
-/// False when a stack write or the vector fetch faulted, having changed
-/// nothing a caller should trust. On a real part that is a HardFault escalating
+/// False when the vector fetch or a stack write would fault, having changed
+/// nothing: the vector is read and every frame word asked before any is
+/// written (OH-293). On a real part that is a HardFault escalating
 /// to lockup; here it is a `MemoryFault` naming the address, which is the more
 /// useful of the two when a board's map is what is actually wrong.
 bool EnterException(Cpu& cpu, unsigned number);
 
 /// Undo it. `exc_return` is the value that reached PC.
 ///
-/// False when the frame could not be read, when `exc_return` names the
+/// False when the frame could not be read, when `exc_return` has a clear bit
+/// in 27:5 and so is not an EXC_RETURN at all (OH-293), when it names the
 /// process stack -- see the header note on why that is refused rather than
 /// approximated -- when it names the extended frame under Armv6-M, or when it
 /// returns to Thread mode with another handler still active, or to Handler

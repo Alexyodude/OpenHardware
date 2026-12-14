@@ -36,6 +36,11 @@ constexpr unsigned kStackedSingles = 16;
 /// NOT(CONTROL.FPCA) at entry, and return sets FPCA back from it.
 constexpr uint32_t kExcReturnStandardFrame = 1u << 4;
 
+/// EXC_RETURN bits 27:5, which are all ones in every valid one (B1.5.8). The
+/// top nibble is what makes it EXC_RETURN at all, `kExcReturnBase`; bits 4:0
+/// are the frame type and the mode and stack returned to.
+constexpr uint32_t kExcReturnOnes = 0x0FFFFFE0u;
+
 /// Whether this core has the FP extension at all. Armv6-M's EXC_RETURN has
 /// bit 4 set by definition, and a value with it clear is not a return there.
 bool has_fp(const Cpu& cpu) { return cpu.profile() == Profile::V7EM; }
@@ -130,39 +135,52 @@ bool EnterException(Cpu& cpu, unsigned number) {
                           (realigned ? kXpsrFrameAlign : 0u) |
                           (cpu.scs().ipsr & kIcsrVectActive);
 
-    // **Nothing is committed until all eight words are written.** A stack
-    // pointing at a region that does not exist would otherwise leave the
-    // machine half-entered: SP moved, some words stored, PC still in the
-    // interrupted code. Writing to a local frame pointer and only then moving
-    // SP keeps the failure a clean one.
-    const bool stacked =
-        cpu.write_word(frame + kFrameR0, cpu.reg(0)) &&
-        cpu.write_word(frame + kFrameR1, cpu.reg(1)) &&
-        cpu.write_word(frame + kFrameR2, cpu.reg(2)) &&
-        cpu.write_word(frame + kFrameR3, cpu.reg(3)) &&
-        cpu.write_word(frame + kFrameR12, cpu.reg(12)) &&
-        cpu.write_word(frame + kFrameLr, cpu.reg(kLr)) &&
-        cpu.write_word(frame + kFrameReturnAddress, cpu.reg(kPc) & ~1u) &&
-        cpu.write_word(frame + kFrameXpsr, xpsr);
-    if (!stacked) {
+    // **The vector is read before a word of the frame is written** (OH-293).
+    // The architecture's ExceptionEntry calls PushStack and then
+    // ExceptionTaken, which reads it (ARM DDI0403E B1.5.6), so a table it
+    // cannot read is a fault taken with the frame already on the stack. This core takes no such fault; it stops,
+    // and a stop promises the caller the state it can restart from -- which
+    // a frame written below SP is not, whatever SP says. Entry used to stack
+    // first and read second, so a bad VTOR changed memory and reported that
+    // it had changed nothing.
+    //
+    // The order is observable in one case only: a vector table inside the
+    // frame being stacked, where the part would read back a stacked word.
+    // That table is already overwritten by the entry that reads it, so no
+    // program depends on what it answers.
+    uint32_t handler = 0;
+    if (!cpu.read_word(cpu.scs().vector_table + 4u * number, handler)) {
         return false;
     }
+
+    // **Nothing is committed until the whole frame is written, and none of it
+    // is written until every word of it would be.** A stack pointing at a
+    // region that does not exist would otherwise leave the machine
+    // half-entered: SP moved, some words stored, PC still in the interrupted
+    // code. Writing to a local frame pointer and only then moving SP kept
+    // registers clean; `write_words` keeps memory clean too, including the
+    // case a range check cannot see -- a mapped word that refuses (OH-292).
+    //
+    // The words are in frame order, so the FP part follows the basic frame
+    // with no gap: S0 at +0x20 is the ninth word and FPSCR at +0x60 the
+    // twenty-fifth. The reserved word at +0x64 is not written.
+    //
     // Under LSPEN the FP part is only reserved: nothing is written, and an
     // unmapped reservation faults where the architecture says it does -- at
     // the handler's first FP instruction, which fills it (`vfp.cc`).
+    uint32_t words[(kFrameFpscr + 4u) / 4u] = {
+        cpu.reg(0), cpu.reg(1), cpu.reg(2), cpu.reg(3),
+        cpu.reg(12), cpu.reg(kLr), cpu.reg(kPc) & ~1u, xpsr,
+    };
+    size_t count = kFrameBytes / 4u;
     if (extended && !lazy) {
         for (unsigned i = 0; i < kStackedSingles; ++i) {
-            if (!cpu.write_word(frame + kFrameS0 + 4u * i, cpu.sreg(i))) {
-                return false;
-            }
+            words[(kFrameS0 / 4u) + i] = cpu.sreg(i);
         }
-        if (!cpu.write_word(frame + kFrameFpscr, cpu.fpscr())) {
-            return false;
-        }
+        words[kFrameFpscr / 4u] = cpu.fpscr();
+        count = (kFrameFpscr + 4u) / 4u;
     }
-
-    uint32_t handler = 0;
-    if (!cpu.read_word(cpu.scs().vector_table + 4u * number, handler)) {
+    if (!cpu.write_words(frame, words, count)) {
         return false;
     }
 
@@ -195,6 +213,17 @@ bool EnterException(Cpu& cpu, unsigned number) {
 }
 
 bool ReturnFromException(Cpu& cpu, uint32_t exc_return) {
+    // Bits 27:5 are all ones in every EXC_RETURN there is, and one with any
+    // of them clear is UNPREDICTABLE (ARM DDI0403E B1.5.8; DDI0419 B1.5.8
+    // says <27:4> of Armv6-M, whose bit 4 is refused below). `step` hands
+    // over everything from `kExcReturnBase` up, so without this a handler
+    // branching to 0xF0000009 unstacked a frame as if it were 0xFFFFFFF9
+    // (OH-293). Refused, as the other malformed returns here are: the part's
+    // behaviour is not defined, and guessing one would carry on as if a
+    // return that may not have been meant had happened.
+    if ((exc_return & kExcReturnOnes) != kExcReturnOnes) {
+        return false;
+    }
     const uint32_t kind = exc_return & 0xFu;
     if (kind != (kExcReturnThread & 0xFu) && kind != (kExcReturnHandler & 0xFu)) {
         // 0b1101 is "return to Thread mode on the process stack", and this core

@@ -453,9 +453,10 @@ public:
     /// first was not enough, because a mapped word can still turn the write
     /// down -- see `accepts_word`.
     ///
-    /// The architecture would leave them written: a BusFault partway down an
-    /// STM is restartable (ARM DDI0403E B1.5.6) because rewriting the words is
-    /// harmless to memory. This core takes no BusFault; it stops, and a stop
+    /// The architecture would leave them written: an STM that faults partway
+    /// is restarted from its first word (ARM DDI0403E B1.5, the exception
+    /// model), which is safe because rewriting the words is harmless to
+    /// memory. This core takes no BusFault; it stops, and a stop
     /// promises the caller the state it can restart from.
     bool write_words(uint32_t address, const uint32_t* values, size_t count);
 

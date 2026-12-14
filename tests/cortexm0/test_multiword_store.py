@@ -26,8 +26,8 @@
 #
 # The contract is this repository's, not the architecture's: on silicon a
 # BusFault partway through an STM leaves the words before it written (ARM
-# DDI0403E B1.5.6 lets an interrupted or faulting multiple be restarted from
-# the start, which only works because rewriting them is harmless to memory).
+# DDI0403E B1.5, the exception model, restarts a faulting multiple from its
+# first word, which only works because rewriting them is harmless to memory).
 # This core takes no BusFault; it stops, and a caller that stops is promised
 # the state it can restart from. Each test below therefore asserts the earlier
 # word unchanged, the base register unchanged, and PC on the store.

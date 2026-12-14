@@ -52,6 +52,8 @@ import subprocess
 
 import pytest
 
+from core.cortexm0.abi import PROFILE_V6M, PROFILE_V7EM, MemoryFault
+
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
 #: The System Control Space, at the addresses Armv6-M fixes. Spelled here
@@ -64,6 +66,11 @@ SYST_CALIB = 0xE000E01C
 SCB_ICSR = 0xE000ED04
 SCB_VTOR = 0xE000ED08
 SCB_SHPR3 = 0xE000ED20
+
+#: The floating-point extension's context control, Armv7E-M only (OH-271).
+FPCCR = 0xE000EF34
+FPCCR_ASPEN = 1 << 31
+CONTROL_FPCA = 1 << 2
 
 SYST_ENABLE = 1 << 0
 SYST_TICKINT = 1 << 1
@@ -97,6 +104,7 @@ APSR = 0xA0000000
 
 B_SELF = 0xE7FE
 BX_LR = 0x4770
+BX_R1 = 0x4708
 PUSH_R4_LR = 0xB510
 POP_R4_PC = 0xBD10
 
@@ -345,6 +353,60 @@ def test_the_handler_is_entered_through_the_vector_table_at_vtor(cpu):
     assert cpu.get_regs().as_list()[15] == HANDLER + 0x40
 
 
+
+def test_an_unreadable_vector_leaves_the_stack_as_it_was(cpu):
+    """**The vector is read before a word of the frame is written** (OH-293).
+
+    Entry used to stack eight words and only then read the handler's address,
+    so a table pointing at nothing faulted with SP and PC put back and the
+    frame already written below SP -- a non-Ok step that changed memory,
+    against the contract in cpu.h. The architecture's ExceptionEntry calls
+    PushStack and then ExceptionTaken, which reads the vector (ARM DDI0403E
+    B1.5.6); this core reads it first because it stops where the part would
+    take a fault, and a stop promises the state it can restart from.
+    """
+    build(cpu, STACK_TOP)
+    sentinel = bytes(range(0x40, 0x60))
+    cpu.write_block(STACK_TOP - 0x20, sentinel)
+    cpu.write_word(SCB_VTOR, 0x30000000)   # nothing is mapped there
+    before = cpu.get_regs()
+    cpu.write_word(SCB_ICSR, ICSR_PENDSTSET)
+    with pytest.raises(MemoryFault, match="0x3000003c"):
+        cpu.step()
+    after = cpu.get_regs()
+    assert after.as_list() == before.as_list()
+    assert after.apsr == before.apsr
+    assert cpu.read_block(STACK_TOP - 0x20, 0x20) == sentinel
+    assert cpu.read_word(SCB_ICSR) & ICSR_PENDSTSET, "the request was lost"
+    assert cpu.read_word(SCB_ICSR) & 0x1FF == 0, "entered Handler mode"
+
+
+def test_a_refusing_fp_word_leaves_the_whole_extended_frame_unwritten(cpu):
+    """The extended frame is 26 words (B1.5.7, PushStack), and the FP part was
+    written after the eight basic words, a word at a time. A word of it that
+    refuses -- here FPSCR's slot is a stream on no gate, the mapped word
+    OH-292 made every multi-word store ask first -- left the basic frame and
+    S0-S15 written. Now none of the frame lands."""
+    edge = 0x20000000 + 264 * 1024      # the conftest's SRAM ends here
+    cpu.map_stream(edge, enable=0x40000F00, enable_mask=1)
+    try:
+        cpu.set_profile(PROFILE_V7EM)
+        build(cpu, edge + 8)             # frame = edge - 0x60; FPSCR at edge
+        cpu.write_word(FPCCR, FPCCR_ASPEN)   # no LSPEN: written, not reserved
+        cpu.set_fp(list(range(0x100, 0x120)), fpscr=0, control=CONTROL_FPCA)
+        sentinel = bytes(range(0x60))
+        cpu.write_block(edge - 0x60, sentinel)
+        before = cpu.get_regs().as_list()
+        cpu.write_word(SCB_ICSR, ICSR_PENDSTSET)
+        with pytest.raises(MemoryFault, match=f"0x{edge:08x}"):
+            cpu.step()
+        assert cpu.get_regs().as_list() == before
+        assert cpu.read_block(edge - 0x60, 0x60) == sentinel
+        assert cpu.get_fp().control & CONTROL_FPCA, "FPCA was cleared"
+    finally:
+        cpu.set_fp([0] * 32, fpscr=0, control=0)
+        cpu.set_profile(PROFILE_V6M)
+
 # --- return -----------------------------------------------------------------
 
 
@@ -406,6 +468,37 @@ def test_an_exc_return_in_thread_mode_is_a_wild_branch_and_not_a_return(cpu):
         cpu.step()
     assert "fffffff8" in str(caught.value).lower(), caught.value
 
+
+
+def test_an_exc_return_with_a_cleared_bit_in_27_to_5_is_refused(cpu):
+    """**Bits 27:5 of EXC_RETURN are all ones, or it is not one** (OH-293).
+
+    ARM DDI0403E B1.5.8 makes an ExceptionReturn whose EXC_RETURN<27:5> is
+    not all ones UNPREDICTABLE, and DDI0419 B1.5.8 the same of <27:4> under
+    Armv6-M, whose bit 4 is already refused when clear. `write_pc_or_return`
+    hands over anything from 0xF0000000 up, and only the low five bits were
+    read, so a handler branching to 0xF0000009 unstacked a frame as if it had
+    been 0xFFFFFFF9. Each value below is 0xFFFFFFF9 with one cleared bit, or
+    all of them, and each is refused with the handler where it was."""
+    build(cpu, STACK_TOP, handler=(BX_R1,))
+    cpu.write_word(SCB_ICSR, ICSR_PENDSTSET)
+    cpu.step()
+    assert cpu.get_regs().as_list()[15] == HANDLER
+    for exc_return in (0xF0000009, 0xFFFFFFD9, 0xFFFFFDF9, 0xF7FFFFF9):
+        regs = cpu.get_regs().as_list()
+        regs[1] = exc_return
+        cpu.set_regs(regs, apsr=cpu.get_regs().apsr)
+        with pytest.raises(MemoryFault):
+            cpu.step()
+        assert cpu.get_regs().as_list() == regs, f"0x{exc_return:08x}"
+        assert cpu.read_word(SCB_ICSR) & 0x1FF == EXC_SYSTICK, f"0x{exc_return:08x}"
+    # And with every bit in place it is the return it always was.
+    regs = cpu.get_regs().as_list()
+    regs[1] = 0xFFFFFFF9
+    cpu.set_regs(regs, apsr=cpu.get_regs().apsr)
+    cpu.step()
+    assert cpu.get_regs().as_list()[15] == RESUME
+    assert cpu.get_regs().as_list()[13] == STACK_TOP
 
 # --- masking, and not pre-empting itself ------------------------------------
 
