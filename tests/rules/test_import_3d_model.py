@@ -626,16 +626,21 @@ def test_a_model_whose_import_raised_is_not_served_from_its_old_mesh(
     assert served()["Broken Board"] == "/models/Broken.glb"
 
 
-@pytest.mark.parametrize("text", [
+#: Index files `write_index` cannot read which boards were skipped, or which
+#: models failed, out of. Six cases in one test, not parametrised:
+#: `test_inventory.py` counts each `def test_*` once (OH-296).
+UNREADABLE_INDEXES = (
     '{"boards": {',
     '["not", "an", "index"]',
     '{"boards": {}, "skipped": "Skipped"}',
     '{"boards": {}, "skipped": [1]}',
     '{"boards": {}, "skipped": [], "failed": "Broken"}',
     '{"boards": ["Kept"]}',
-])
+)
+
+
 def test_an_index_that_does_not_read_as_one_is_refused_by_path(
-        tmp_path, monkeypatch, text):
+        tmp_path, monkeypatch):
     """**Which boards were skipped, and which models failed, are read out of
     the old index** (OH-260, OH-296), so an index that does not read as one
     is refused, naming its path, rather than read as saying nothing -- which
@@ -652,11 +657,17 @@ def test_an_index_that_does_not_read_as_one_is_refused_by_path(
     monkeypatch.setattr(import_3d_model, "OUT", tmp_path)
     monkeypatch.setattr(import_3d_model, "COMPOSED", (("Skipped", "chip", "Skipped"),))
     _probe_glb(tmp_path, "Skipped", composed=True)
-    (tmp_path / "index.json").write_text(text, encoding="utf-8")
-    with pytest.raises(SystemExit) as refused:
-        write_index()
-    assert str(tmp_path / "index.json") in str(refused.value)
-    assert "delete it" in str(refused.value)
+    accepted = []
+    for text in UNREADABLE_INDEXES:
+        (tmp_path / "index.json").write_text(text, encoding="utf-8")
+        try:
+            write_index()
+        except SystemExit as refused:
+            assert str(tmp_path / "index.json") in str(refused), (text, refused)
+            assert "delete it" in str(refused), (text, refused)
+        else:
+            accepted.append(text)
+    assert not accepted, f"read as a model index: {accepted}"
 
 
 def test_a_part_with_no_forward_direction_writes_none():
