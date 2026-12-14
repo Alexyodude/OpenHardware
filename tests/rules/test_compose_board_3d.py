@@ -828,13 +828,17 @@ def test_nothing_is_declared_absent_that_no_board_actually_has():
     boards' `PMOS_1.0X0.6X0.35MM`, so the obvious single key silently covered
     three boards out of four.
 
-    Skips per layout rather than in one lump, so a checkout holding some of
-    the vendor files still checks those.
+    A key unused on the fetched boards may be a key for a board that is not
+    fetched -- the Uno's `TP-SP` on a checkout holding only the KiCad boards
+    (OH-313) -- and nothing here says which board a key is for. So a key is
+    called dead only when every board is fetched; with some fetched and an
+    unused key, the test skips naming both.
     """
     seen: set[str] = set()
-    fetched = False
+    fetched, unfetched = False, []
     for spec in compose.COMPOSITIONS:
         if not spec.layout.is_file():
+            unfetched.append(spec.board)
             continue
         fetched = True
         # By `absent_why`, so a key that `ABSENT_ONLY_FROM` limits to one
@@ -844,6 +848,9 @@ def test_nothing_is_declared_absent_that_no_board_actually_has():
     if not fetched:
         pytest.skip("SKIPPED: no vendor layout is fetched")
     unused = [p for p in compose.ABSENT if p not in seen]
+    if unused and unfetched:
+        pytest.skip(f"SKIPPED: {unused} are on no fetched board, and not every "
+                    f"board is fetched: {unfetched}")
     assert not unused, (
         f"{unused} appear in ABSENT and on no fetched board. Either the "
         f"package name is mistyped -- in which case the board draws without "
@@ -6753,7 +6760,13 @@ def test_no_composed_boards_artwork_lies_in_a_hole_and_what_would_is_counted():
                                   and compose.point_in(hole, point)]
         assert not lying, (spec.board, lying[:3])
         checked.append(spec.board)
-    assert set(INTO_HOLES) <= set(checked) or len(checked) < len(_fill_layouts()), checked
+    # Each key names a board this test would check, fetched or not: by its
+    # first composition, as `_fill_layouts` takes it. Comparing against the
+    # boards checked failed a checkout holding only some of them (OH-313).
+    firsts: dict = {}
+    for spec in compose.COMPOSITIONS:
+        firsts.setdefault(spec.layout, spec.board)
+    assert set(INTO_HOLES) <= set(firsts.values()), set(INTO_HOLES) - set(firsts.values())
 
 
 def _glb_faces(path: pathlib.Path, colour: str) -> list[tuple[tuple[float, float, float], ...]]:
