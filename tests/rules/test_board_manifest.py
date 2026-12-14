@@ -469,6 +469,27 @@ def test_a_licence_file_that_does_not_read_its_notice_is_refused(monkeypatch):
     assert "does not read 'All text below may be dropped'" in str(caught.value)
 
 
+def test_a_licence_file_with_text_beyond_its_notice_is_refused(tmp_path, monkeypatch):
+    """The board file says the README "reads in full" its notice, so the
+    notice is compared with the whole file: containment passed a README with
+    a line added above it, and that sentence would then be false (OH-280, as
+    OH-202 did for the registry's own test). Synthetic, so it runs unfetched:
+    the README is the registry's own notice, alone and then with a line
+    above it."""
+    row = row_named("PCBCUPID Glyph C3")
+    notice = board_sources.source(row.source).licence.notice
+    readme = board_sources.source(row.source).dest(tmp_path) / "README.md"
+    readme.parent.mkdir(parents=True)
+    monkeypatch.setattr(board_manifest, "REPO", tmp_path)
+    # Rewrapped and CRLF, as a checkout may have it: still the notice in full.
+    readme.write_text(notice.replace(" community, ", " community,\r\n"), encoding="utf-8")
+    assert board_manifest.licence_evidence(row).endswith(f"reads in full {notice!r}")
+    readme.write_text("This repository has moved.\n\n" + notice, encoding="utf-8")
+    with pytest.raises(ManifestError) as caught:
+        board_manifest.licence_evidence(row)
+    assert f"does not read {notice!r} and nothing else" in str(caught.value), caught.value
+
+
 def test_a_licence_file_that_is_not_on_disk_is_refused_naming_it(tmp_path, monkeypatch):
     row = _file_licensed()
     _registry_with(monkeypatch, row.source, file="LICENCE-nowhere.txt")

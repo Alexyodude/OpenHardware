@@ -711,12 +711,19 @@ def licence_evidence(entry: Row) -> str:
             )
         path = board_sources.source(entry.source).dest(REPO) / licence.file
         text = " ".join(path.read_text(encoding="utf-8", errors="replace").split())
-        for words in (licence.quote, licence.notice):
-            if " ".join(words.split()) not in text:
-                raise ManifestError(
-                    f"{entry.board}: {path.relative_to(REPO).as_posix()} does not "
-                    f"read {words!r}"
-                )
+        if " ".join(licence.quote.split()) not in text:
+            raise ManifestError(
+                f"{entry.board}: {path.relative_to(REPO).as_posix()} does not "
+                f"read {licence.quote!r}"
+            )
+        # A notice is the file IN FULL, as the sentence below says it is, so
+        # it is compared whole: containment passed a README with text added
+        # above the notice, and then that sentence would be false (OH-280).
+        if licence.notice and text != " ".join(licence.notice.split()):
+            raise ManifestError(
+                f"{entry.board}: {path.relative_to(REPO).as_posix()} does not "
+                f"read {licence.notice!r} and nothing else"
+            )
         # A README asserting a licence is not the licence (OH-194), and the
         # board file says which it rests on.
         graded = (f"; graded {licence.evidence.label}: {licence.cite}"
