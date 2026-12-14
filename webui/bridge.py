@@ -643,15 +643,19 @@ async def serve(
     ws_port: int,
     allowed_origins: frozenset[str],
 ) -> None:
-    import websockets
-    from websockets.datastructures import Headers
-    from websockets.http11 import Response
-
+    # The refusal comes before the import (OH-358): it is the one thing this
+    # function must never fail to say, and it needs nothing websockets has.
+    # Checked second, a host without websockets raised ModuleNotFoundError
+    # in its place.
     if bind not in LOOPBACK:
         raise BridgeError(
             f"refusing to bind {bind!r}: the bridge can drive the simulator, "
             f"including loading firmware. Loopback only ({sorted(LOOPBACK)})."
         )
+
+    import websockets
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
 
     LAUNCH["host"], LAUNCH["port"] = rcontrol_host, rcontrol_port
     client = RControlClient(host=rcontrol_host, port=rcontrol_port)
