@@ -69,7 +69,11 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #: reset request stops with step result 4, `RESET_REQUESTED`, where it was 2.
 #: A stale library would go on reporting `NVIC_SystemReset` as a missing
 #: register.
-ABI_VERSION = 21
+#:
+#: 22, like 21, changes behaviour (OH-325): a write that sets a compare's
+#: gate while its event reads 1 pends the line, as a level on the part does.
+#: A stale library would leave that interrupt to the next match.
+ABI_VERSION = 22
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
 PROFILE_V6M = 0
@@ -605,6 +609,8 @@ class Cpu:
         to 1, and while `enable & enable_mask` is non-zero NVIC line `irq`
         pends -- an nRF52 RTC's CC[n], EVENTS_COMPARE[n] and INTEN. A CC
         written equal to the current count does not fire, as on the part.
+        The line is a level, so setting the gate while the event reads 1
+        pends it on that write.
 
         Raises `AbiError`, attaching nothing, when `counter` does not count,
         any of the three words is not a plain `map_register` word, or `irq`

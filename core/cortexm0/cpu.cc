@@ -649,6 +649,25 @@ void Cpu::tick_compares() {
     }
 }
 
+void Cpu::pend_gated_compares(uint32_t written) {
+    for (const Compare& attached : compares_) {
+        if (attached.enable != written) {
+            continue;
+        }
+        const auto event = mmio_.find(attached.event);
+        const auto enable = mmio_.find(attached.enable);
+        // Only the gate's write is a level change this looks at. A write of 1
+        // to the event word with the gate already set is the same level by
+        // the other input, and nothing has asked for it yet.
+        if (event == mmio_.end() || enable == mmio_.end() ||
+            event->second.value == 0 ||
+            (enable->second.value & attached.enable_mask) == 0) {
+            continue;
+        }
+        scs_.irq_pending[attached.irq / 32] |= 1u << (attached.irq % 32);
+    }
+}
+
 const std::vector<uint8_t>& Cpu::stream(uint32_t address) const {
     static const std::vector<uint8_t> none;
     const auto found = streams_.find(address & ~3u);
@@ -841,6 +860,7 @@ bool Cpu::mmio_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
         case WriteOp::Clear: stored &= ~value; break;
         case WriteOp::Xor: stored ^= value; break;
     }
+    pend_gated_compares(entry.target);
     return true;
 }
 

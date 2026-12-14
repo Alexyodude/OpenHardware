@@ -659,7 +659,9 @@ public:
     /// *becomes* the word at `compare`, `event`'s word is set to 1, and while
     /// `enable & enable_mask` is non-zero NVIC line `irq` pends too. The
     /// nRF52's RTC is the shape -- CC[n], EVENTS_COMPARE[n], INTEN -- and
-    /// FreeRTOS takes its tick from it (OH-311).
+    /// FreeRTOS takes its tick from it (OH-311). The line is a level, so a
+    /// write that sets the gate while the event reads 1 pends it as well
+    /// (OH-325, `pend_gated_compares`).
     ///
     /// **Attached rather than a wider `map_counter`**, because an RTC has
     /// several CC registers on one COUNTER, and four counters would be four
@@ -742,6 +744,16 @@ public:
     /// Every `map_compare` whose counter moved on the instruction that just
     /// retired. Pends rather than takes, for the reason `tick_systick` gives.
     void tick_compares();
+
+    /// Pend the line of every `map_compare` gated by the word at `written`
+    /// whose event reads 1 and whose gate bit now does (OH-325). An nRF52
+    /// peripheral's interrupt is a level, EVENTS_x AND INTEN.x (PS v1.7,
+    /// §6.22.9), so an INTENSET after the event pends at once -- not at the
+    /// next match, a whole period away. Called by `mmio_write` for the word a
+    /// store or an alias landed in, which for INTENSET is INTEN, its target.
+    /// A `map_field` whose bit 0 is a gate's bit is not a shape any board
+    /// maps, so its write does not ask.
+    void pend_gated_compares(uint32_t written);
 
     /// The System Control Space: SysTick, IPSR, PRIMASK and the vector table.
     ///

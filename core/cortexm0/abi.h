@@ -28,7 +28,7 @@ extern "C" {
 /// Bumped whenever this header's shape changes. Python refuses to run against
 /// a library that disagrees, which turns a silent struct mismatch into a clear
 /// failure at import.
-#define CORTEXM0_ABI_VERSION 21
+#define CORTEXM0_ABI_VERSION 22
 
 /// r0-r15, then the flags.
 ///
@@ -170,7 +170,8 @@ CORTEXM0_API void cortexm0_map_counter(CortexM0Cpu* cpu, uint32_t address,
 
 /// Attach a compare to the `cortexm0_map_counter` at `counter`: when the count
 /// becomes the word at `compare`, `event`'s word is set to 1 and, while
-/// `enable & enable_mask` is non-zero, NVIC line `irq` pends. Returns 1, or 0
+/// `enable & enable_mask` is non-zero, NVIC line `irq` pends -- as it does
+/// when a write sets that gate while the event reads 1. Returns 1, or 0
 /// having attached nothing when `counter` does not count, any of the three
 /// words is not a plain `cortexm0_map_register` word, or `irq` is past this
 /// profile's NVIC lines. See cpu.h.

@@ -143,6 +143,46 @@ def test_the_event_is_set_with_the_interrupt_disabled_and_nothing_pends(cpu):
     assert not pending(cpu)
 
 
+def test_enabling_the_interrupt_after_the_event_pends_the_line_at_once(cpu):
+    """OH-325. The RTC's interrupt is a level, EVENTS_COMPARE[n] AND
+    INTEN.COMPARE[n] (§6.22.9), so firmware that sees the event first and
+    sets INTENSET after pends the line on that write -- not on a match the
+    count has already made and will not make again for a whole period."""
+    install_rtc(cpu, 1)
+    spin(cpu)
+    cpu.write_word(CC0, 3)
+    for _ in range(3):
+        cpu.step()
+    assert cpu.read_word(EVENTS_COMPARE0) == 1
+    assert not pending(cpu)
+
+    cpu.write_word(INTENSET, INTEN_COMPARE0)
+    assert pending(cpu)
+
+
+def test_a_gate_write_pends_only_while_the_event_and_its_own_bit_are_set(cpu):
+    """OH-325's other half: a write to INTEN pends nothing while the event
+    reads 0, nor while it reads 1 and the write leaves the compare's own bit
+    clear -- another channel's bit is not this one's gate."""
+    install_rtc(cpu, 1)
+    spin(cpu)
+    cpu.write_word(INTENSET, INTEN_COMPARE0)
+    cpu.write_word(INTENCLR, INTEN_COMPARE0)
+    assert not pending(cpu)
+
+    cpu.write_word(CC0, 2)
+    for _ in range(2):
+        cpu.step()
+    assert cpu.read_word(EVENTS_COMPARE0) == 1
+    cpu.write_word(INTENSET, INTEN_COMPARE0 << 1)
+    cpu.write_word(INTEN, INTEN_COMPARE0 << 1)
+    assert not pending(cpu)
+
+    cpu.write_word(EVENTS_COMPARE0, 0)
+    cpu.write_word(INTENSET, INTEN_COMPARE0)
+    assert not pending(cpu)
+
+
 def test_a_compare_already_reached_waits_for_the_count_to_arrive_at_it(cpu):
     """§6.22.7: the event is the count becoming CC, so a CC written equal to
     the count does not fire, and a match fires once and not again while the
