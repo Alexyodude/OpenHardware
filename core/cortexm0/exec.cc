@@ -825,9 +825,7 @@ StepResult execute_v7em(Cpu& cpu, uint16_t encoding, uint16_t second,
     return StepResult::Ok;
 }
 
-}  // namespace
-
-StepResult step(Cpu& cpu) {
+StepResult step_once(Cpu& cpu) {
     // **An exception is taken between instructions, before the fetch.**
     //
     // Not inside `note_executed`, where the tick happens: by then the
@@ -913,6 +911,24 @@ StepResult step(Cpu& cpu) {
         return result;
     }
     return StepResult::Ok;
+}
+
+}  // namespace
+
+StepResult step(Cpu& cpu) {
+    // **A refused reset request is a stop of its own, not a fault** (OH-327).
+    // Every path that refuses a write answers `false` and becomes
+    // `MemoryFault` wherever it is -- an instruction's store, a multi-word
+    // store's question, an exception frame -- so the reason is read once,
+    // here, from the access that refused, rather than threaded back through
+    // each of them. It is forgotten first, so a stop that noted no access of
+    // its own cannot inherit the last step's.
+    cpu.forget_reset_request();
+    const StepResult result = step_once(cpu);
+    if (result == StepResult::MemoryFault && cpu.fault_was_reset_request()) {
+        return StepResult::ResetRequested;
+    }
+    return result;
 }
 
 }  // namespace cortexm0

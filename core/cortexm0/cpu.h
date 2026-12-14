@@ -279,6 +279,16 @@ enum class StepResult : int {
     /// separate from `Unimplemented` because the encoding is known and the
     /// program, not the emulator, is what is missing something.
     UsageFault = 3,
+    /// A keyed AIRCR write asking for a reset -- SYSRESETREQ, VECTCLRACTIVE
+    /// or VECTRESET -- which the core refuses (OH-312, `kAircrResetRequests`)
+    /// and reports as itself (OH-327). It used to come back as `MemoryFault`
+    /// naming 0xE000ED0C, the answer an unmapped peripheral gets, so a caller
+    /// could not tell "the firmware asked to be reset" from "the board is
+    /// missing a register" without parsing the text. The store is refused, so
+    /// the processor is untouched exactly as for the three above: whether a
+    /// board acts on the request is the caller's to decide, and no board here
+    /// does yet.
+    ResetRequested = 4,
 };
 
 /// Which architecture profile `step` decodes for (OH-64).
@@ -814,6 +824,20 @@ public:
     /// difference between SIO and a UART.
     uint32_t fault_address() const { return fault_address_; }
     bool fault_was_fetch() const { return fault_was_fetch_; }
+    /// Whether the most recent failed access was a refused reset request
+    /// rather than a fault (OH-327). `step` turns a `MemoryFault` it caused
+    /// into `StepResult::ResetRequested`.
+    ///
+    /// Held with the address rather than passed back through every accessor,
+    /// because a write's answer is a bool the whole executor already carries;
+    /// a reason beside it would be a second return value threaded through
+    /// every store for one register. Any other fault noted clears it.
+    bool fault_was_reset_request() const { return fault_was_reset_request_; }
+    /// Forget the reason, keeping the address. `step` calls this first, because
+    /// some refusals note no address -- an exception return the frame or
+    /// EXC_RETURN rules out -- and the reason a previous step left must not
+    /// name this one.
+    void forget_reset_request() { fault_was_reset_request_ = false; }
     /// Record that a *fetch* failed at `address`.
     ///
     /// Takes the address rather than only setting the flag, because the two
@@ -829,6 +853,11 @@ private:
     void note_fault(uint32_t address, bool fetch) const {
         fault_address_ = address;
         fault_was_fetch_ = fetch;
+        fault_was_reset_request_ = false;
+    }
+    void note_reset_request(uint32_t address) const {
+        note_fault(address, false);
+        fault_was_reset_request_ = true;
     }
 
     void set_flag(uint32_t mask, bool on) {
@@ -869,6 +898,7 @@ private:
     // remember to set it.
     mutable uint32_t fault_address_ = 0;
     mutable bool fault_was_fetch_ = false;
+    mutable bool fault_was_reset_request_ = false;
 
     /// `mutable` for exactly one field of it: **`SYST_CSR.COUNTFLAG` clears
     /// when it is read.** That is genuinely a read that changes state, so it

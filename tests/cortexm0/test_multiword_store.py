@@ -36,7 +36,7 @@
 
 import pytest
 
-from core.cortexm0.abi import PROFILE_V6M, PROFILE_V7EM, MemoryFault
+from core.cortexm0.abi import PROFILE_V6M, PROFILE_V7EM, MemoryFault, ResetRequested
 from tests.cortexm0.conftest import PC, SRAM, SRAM_SIZE
 
 #: The first word past the conftest's SRAM. The refusing word is mapped here,
@@ -166,14 +166,15 @@ def test_a_refused_store_appends_nothing_to_an_earlier_stream(cpu):
 
 def test_a_refused_reset_request_leaves_the_word_before_it(cpu):
     """The System Control Space refuses too: VTOR then a keyed AIRCR write
-    asking for SYSRESETREQ, which OH-312 stops on. VTOR keeps its value."""
+    asking for SYSRESETREQ, which OH-312 stops on and OH-327 reports as a
+    reset request rather than a fault. VTOR keeps its value."""
     cpu.write_word(SCB_VTOR, 0x00000000)
     place(cpu, STMIA_R0_R1_R2)
     before = registers(cpu, r0=SCB_VTOR)
     regs = list(before)
     regs[1], regs[2] = 0x20004000, VECTKEY | SYSRESETREQ
     cpu.set_regs(regs, apsr=0)
-    with pytest.raises(MemoryFault, match="0xe000ed0c"):
+    with pytest.raises(ResetRequested):
         cpu.step()
     assert cpu.get_regs().as_list() == regs
     assert cpu.read_word(SCB_VTOR) == 0

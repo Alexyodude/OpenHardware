@@ -735,7 +735,9 @@ bool Cpu::mmio_accepts(uint32_t address, uint32_t value, uint32_t byte_mask) con
                                                             : kAircrResetRequestsV6m;
         if ((address & ~3u) == kScbAircr && byte_mask == 0xFFFFFFFFu &&
             (value >> 16) == kAircrVectKey && (value & requests) != 0) {
-            note_fault(address, false);
+            // Noted as a reset request, not a fault, so `step` can say which
+            // it was (OH-327).
+            note_reset_request(address);
             return false;
         }
         return true;

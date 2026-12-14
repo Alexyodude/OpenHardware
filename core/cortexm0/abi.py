@@ -64,7 +64,12 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #:
 #: 20 adds `cortexm0_map_input` and `cortexm0_drive_input` (OH-274): a
 #: register whose read answers each pin's level, the nRF52840's GPIO IN.
-ABI_VERSION = 20
+#:
+#: 21, like 13 and 17, changes behaviour and no shape (OH-327): a keyed AIRCR
+#: reset request stops with step result 4, `RESET_REQUESTED`, where it was 2.
+#: A stale library would go on reporting `NVIC_SystemReset` as a missing
+#: register.
+ABI_VERSION = 21
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
 PROFILE_V6M = 0
@@ -78,6 +83,7 @@ OK = 0
 UNIMPLEMENTED = 1
 MEMORY_FAULT = 2
 USAGE_FAULT = 3
+RESET_REQUESTED = 4
 
 #: CONTROL.FPCA, the one bit of CONTROL the core models.
 CONTROL_FPCA = 1 << 2
@@ -114,6 +120,22 @@ class UsageFault(AbiError):
     NOCP UsageFault, which this core stops at rather than takes (OH-271).
     Firmware that reaches it has not enabled the FPU -- `SystemInit` does, by
     writing CP10 and CP11 in CPACR."""
+
+
+class ResetRequested(AbiError):
+    """The firmware asked for a reset: a keyed AIRCR write setting
+    SYSRESETREQ, VECTCLRACTIVE or VECTRESET, which is what CMSIS's
+    `NVIC_SystemReset` does (OH-327).
+
+    The core refuses the write and stops on it, PC on the store and AIRCR
+    untouched, rather than restart an image no caller asked to restart or run
+    on past a line the firmware expects never to return from (OH-312).
+    Whether a board acts on it is the caller's decision.
+
+    **A sibling of `MemoryFault`, not a kind of one.** It used to arrive as
+    one, worded as an unmapped peripheral's access is, and a caller could tell
+    the two apart only by parsing the text -- so `except MemoryFault` must not
+    catch it."""
 
 
 class HostFault(AbiError):
@@ -677,9 +699,11 @@ class Cpu:
         """One instruction, or raise saying why not.
 
         Raising rather than returning a code, because every caller in this
-        repository treats both non-zero results as a stop. The PC is untouched
-        in both cases, so the exception message can name the address and the
-        caller can read the encoding back out of memory.
+        repository treats every non-zero result as a stop. The PC is untouched
+        in each case, so the exception message can name the address and the
+        caller can read the encoding back out of memory. Each result raises its
+        own class, so a caller that wants to treat a reset request differently
+        from a fault catches `ResetRequested` rather than reading a message.
 
         A host fault in the core raises `HostFault`, chained from the
         `OSError` ctypes raised. A closed Cpu is refused first: the core would
@@ -696,6 +720,13 @@ class Cpu:
         pc = self.get_regs().r[15]
         if result == UNIMPLEMENTED:
             raise Unimplemented(f"no implementation for the encoding at 0x{pc:08x}")
+        if result == RESET_REQUESTED:
+            raise ResetRequested(
+                f"the firmware asked for a reset: a keyed write to AIRCR at "
+                f"0x{self._lib.cortexm0_fault_address(self._handle):08x} by the "
+                f"instruction at 0x{pc:08x}, which this core refuses rather "
+                f"than acts on"
+            )
         if result == USAGE_FAULT:
             # Two causes, told apart the way a fault handler would: CPACR.
             # Granted access means the instruction got past NOCP, so what

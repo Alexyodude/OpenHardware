@@ -25,7 +25,8 @@
 
 import pytest
 
-from core.cortexm0.abi import PROFILE_V6M, PROFILE_V7EM, MemoryFault
+from core.cortexm0.abi import (PROFILE_V6M, PROFILE_V7EM, MEMORY_FAULT,
+                                RESET_REQUESTED, MemoryFault, ResetRequested)
 
 SCB_ICSR = 0xE000ED04
 SCB_VTOR = 0xE000ED08
@@ -228,17 +229,70 @@ def test_a_keyed_reset_request_stops_rather_than_resets(cpu):
     Resetting is a board's decision and no board here makes it; ignoring it
     would leave the program spinning silently. So the store stops, PC on it
     and AIRCR untouched -- PRIGROUP included. VECTRESET and VECTCLRACTIVE
-    are debug-only, UNPREDICTABLE otherwise, and stop the same way."""
+    are debug-only, UNPREDICTABLE otherwise, and stop the same way.
+
+    The stop is a reset request of its own, not a MemoryFault (OH-327): the
+    message an unmapped peripheral gets told a caller nothing it could act
+    on without parsing it."""
     cpu.set_profile(PROFILE_V7EM)
     for request in (SYSRESETREQ, VECTCLRACTIVE, VECTRESET):
         lay_out(cpu, {}, [STR_R1_R0, B_SELF])
         regs = cpu.get_regs().as_list()
         regs[0], regs[1] = SCB_AIRCR, VECTKEY | (3 << 8) | request
         cpu.set_regs(regs, apsr=0)
-        with pytest.raises(MemoryFault, match="0xe000ed0c"):
+        with pytest.raises(ResetRequested, match="0x20001000"):
             cpu.step()
         assert cpu.get_regs().r[15] == PROGRAM
         assert cpu.read_word(SCB_AIRCR) == AIRCR_RESET
+
+
+def test_a_reset_request_and_a_missing_register_are_told_apart(cpu):
+    """**The point of OH-327.** The same `str r1, [r0]`, once at an address
+    nothing maps and once at AIRCR with SYSRESETREQ, stops with step results
+    2 and 4 -- read raw off `cortexm0_step`, so no message is parsed -- and
+    raises `MemoryFault` and `ResetRequested`, neither of which is the other.
+    PC is on the store both times."""
+    unmapped = 0x40000000
+    raw = cpu._lib.cortexm0_step
+    for address, value, code in ((unmapped, 1, MEMORY_FAULT),
+                                 (SCB_AIRCR, VECTKEY | SYSRESETREQ, RESET_REQUESTED)):
+        lay_out(cpu, {}, [STR_R1_R0, B_SELF])
+        regs = cpu.get_regs().as_list()
+        regs[0], regs[1] = address, value
+        cpu.set_regs(regs, apsr=0)
+        assert raw(cpu._handle) == code
+        assert cpu.get_regs().r[15] == PROGRAM
+    assert not issubclass(ResetRequested, MemoryFault)
+    assert not issubclass(MemoryFault, ResetRequested)
+    lay_out(cpu, {}, [STR_R1_R0, B_SELF])
+    regs = cpu.get_regs().as_list()
+    regs[0], regs[1] = unmapped, 1
+    cpu.set_regs(regs, apsr=0)
+    with pytest.raises(MemoryFault, match="0x40000000"):
+        cpu.step()
+
+
+def test_a_reset_request_does_not_colour_the_next_stop(cpu):
+    """A refused return notes no fault address, so a reason left over from
+    the previous step would have it reported as a reset. Each step starts
+    with none: after a reset stop, a handler returning through an EXC_RETURN
+    with a cleared bit (OH-293) stops as the MemoryFault it is."""
+    BX_R1 = 0x4708
+    lay_out(cpu, {EXC_IRQ0: [BX_R1]}, [STR_R1_R0, B_SELF])
+    regs = cpu.get_regs().as_list()
+    regs[0], regs[1] = SCB_AIRCR, VECTKEY | SYSRESETREQ
+    cpu.set_regs(regs, apsr=0)
+    with pytest.raises(ResetRequested):
+        cpu.step()
+    irq_priorities(cpu, 0x00)
+    cpu.write_word(NVIC_ISPR, 1)
+    cpu.step()
+    assert ipsr(cpu) == EXC_IRQ0
+    regs = cpu.get_regs().as_list()
+    regs[1] = 0xF0000009
+    cpu.set_regs(regs, apsr=cpu.get_regs().apsr)
+    with pytest.raises(MemoryFault):
+        cpu.step()
 
 
 def test_an_unkeyed_reset_request_is_ignored(cpu):

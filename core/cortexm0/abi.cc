@@ -243,7 +243,8 @@ int cortexm0_step(CortexM0Cpu* cpu) {
     handle->step_pc = processor.reg(cortexm0::kPc);
     const cortexm0::StepResult result = cortexm0::step(processor);
     // Only a retired instruction ages the machine. On Unimplemented,
-    // MemoryFault or UsageFault the processor is untouched, PC included, so a program
+    // MemoryFault, UsageFault or ResetRequested the processor is untouched,
+    // PC included, so a program
     // stopped by one must not go on accruing virtual time -- a caller that
     // steps a halted core in a loop would otherwise watch its timer advance.
     if (result == cortexm0::StepResult::Ok) {
