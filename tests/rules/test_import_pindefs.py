@@ -2840,8 +2840,15 @@ def test_the_printed_report_of_the_board_no_package_covers_does_not_cite_package
     two resolved pads are Seeed's schematic symbols'. It prints the board
     file's sentence for that board instead, naming the field its own pads say
     why in: the report's `reason`, where the file's is `why_null`.
+
+    The board's own file is a hand download, so a checkout holding Seeed's
+    symbol library and not that zip skips naming it, as the whole-tree tests
+    do (OH-313).
     """
     _symbol_library()
+    missing = _unfetched().get("XIAO-STM32C5-SMD")
+    if missing:
+        pytest.skip(f"SKIPPED: {missing}")
     report = board_report("XIAO-STM32C5-SMD")
     derivation = report["derivation"]
     assert "found no board-support package covering this board" in derivation, derivation
