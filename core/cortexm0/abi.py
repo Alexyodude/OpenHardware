@@ -72,7 +72,10 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #:
 #: 22, like 21, changes behaviour (OH-325): a write that sets a compare's
 #: gate while its event reads 1 pends the line, as a level on the part does.
-#: A stale library would leave that interrupt to the next match.
+#: A stale library would leave that interrupt to the next match. And a
+#: compare whose word a board maps over after attaching does nothing until
+#: the word is plain again (OH-326), where a stale one set a word nothing
+#: reads and pended the line anyway.
 ABI_VERSION = 22
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
@@ -614,7 +617,9 @@ class Cpu:
 
         Raises `AbiError`, attaching nothing, when `counter` does not count,
         any of the three words is not a plain `map_register` word, or `irq`
-        is past this profile's NVIC lines -- so set the profile first.
+        is past this profile's NVIC lines -- so set the profile first. One of
+        the three mapped over afterwards leaves the compare doing nothing
+        until a plain word is mapped back.
         """
         if not self._lib.cortexm0_map_compare(
             self._handle, counter, compare, event, irq, enable, enable_mask

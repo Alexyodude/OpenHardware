@@ -673,7 +673,9 @@ public:
     /// target and a counter answers from the clock, so the compare would read
     /// a word nothing writes; and an `irq` this profile's NVIC does not have,
     /// which would latch and never be taken. Which line a peripheral raises is
-    /// the board's fact and is never derived here.
+    /// the board's fact and is never derived here. A word mapped over after
+    /// the compare attached is held to the same rule while it runs
+    /// (`compare_serves`, OH-326).
     bool map_compare(uint32_t counter, uint32_t compare, uint32_t event,
                      unsigned irq, uint32_t enable, uint32_t enable_mask);
 
@@ -1001,6 +1003,15 @@ private:
         unsigned irq = 0;
     };
     std::vector<Compare> compares_;
+
+    /// Whether `attached`'s compare, event and gate are still plain words
+    /// (OH-326). `map_compare` refuses any that is not, and a board may map
+    /// over one afterwards -- a mirror answers from its source, so an event
+    /// set in its own word would never be read. Asked on every match and
+    /// gate write rather than dropping the compare at the remap, so a compare
+    /// follows the map as it follows its counter: a plain word mapped back
+    /// serves again.
+    bool compare_serves(const Compare& attached) const;
 
     /// A `map_input`: where its inputs are, which pins have pads, the two
     /// pad tests, and what the outside last drove.

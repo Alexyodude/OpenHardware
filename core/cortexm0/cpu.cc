@@ -610,6 +610,11 @@ bool Cpu::map_compare(uint32_t counter, uint32_t compare, uint32_t event,
     return true;
 }
 
+bool Cpu::compare_serves(const Compare& attached) const {
+    return is_plain_word(attached.compare) && is_plain_word(attached.event) &&
+           is_plain_word(attached.enable);
+}
+
 void Cpu::tick_compares() {
     for (const Compare& attached : compares_) {
         const auto counter = counters_.find(attached.counter);
@@ -632,11 +637,16 @@ void Cpu::tick_compares() {
         }
         const uint32_t value =
             static_cast<uint32_t>(elapsed / rate) & counter->second.mask;
+        // Asked only once the count moved, so a tick that cannot match costs
+        // no lookups. A word mapped over since `map_compare` is skipped
+        // rather than written: see `compare_serves`.
+        if (!compare_serves(attached)) {
+            continue;
+        }
         const auto compare = mmio_.find(attached.compare);
         const auto event = mmio_.find(attached.event);
         const auto enable = mmio_.find(attached.enable);
-        if (compare == mmio_.end() || event == mmio_.end() ||
-            enable == mmio_.end() || compare->second.value != value) {
+        if (compare->second.value != value) {
             continue;
         }
         // The event is set whatever INTEN says: INTEN gates the interrupt,
@@ -651,7 +661,7 @@ void Cpu::tick_compares() {
 
 void Cpu::pend_gated_compares(uint32_t written) {
     for (const Compare& attached : compares_) {
-        if (attached.enable != written) {
+        if (attached.enable != written || !compare_serves(attached)) {
             continue;
         }
         const auto event = mmio_.find(attached.event);
@@ -659,8 +669,7 @@ void Cpu::pend_gated_compares(uint32_t written) {
         // Only the gate's write is a level change this looks at. A write of 1
         // to the event word with the gate already set is the same level by
         // the other input, and nothing has asked for it yet.
-        if (event == mmio_.end() || enable == mmio_.end() ||
-            event->second.value == 0 ||
+        if (event->second.value == 0 ||
             (enable->second.value & attached.enable_mask) == 0) {
             continue;
         }

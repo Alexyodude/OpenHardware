@@ -285,6 +285,46 @@ def test_a_line_only_the_wider_nvic_has_is_accepted_on_that_profile(cpu):
     assert pending(cpu)
 
 
+def test_a_compare_whose_word_is_mapped_over_does_nothing_until_it_is_plain(cpu):
+    """OH-326. `map_compare` refuses a word that is not plain when it
+    attaches, and the same holds while it runs: with EVENTS_COMPARE0 mapped
+    over as a mirror, a match neither pends the line nor writes a word the
+    mirror never answers from. The compare follows the map, as it follows a
+    counter mapped again, so a plain word mapped back fires at the next
+    match."""
+    install_rtc(cpu, 1)
+    cpu.map_mirror(EVENTS_COMPARE0, CC0)
+    spin(cpu)
+    cpu.write_word(CC0, 2)
+    cpu.write_word(INTENSET, INTEN_COMPARE0)
+    for _ in range(2):
+        cpu.step()
+    assert cpu.read_word(COUNTER) == 2
+    assert not pending(cpu)
+
+    cpu.map_register(EVENTS_COMPARE0)
+    cpu.write_word(CC0, 4)
+    for _ in range(2):
+        cpu.step()
+    assert cpu.read_word(EVENTS_COMPARE0) == 1
+    assert pending(cpu)
+
+
+def test_a_gate_mapped_over_neither_pends_at_a_match_nor_on_a_write(cpu):
+    """OH-326 for the gate, and for OH-325's write: INTEN mapped over as a
+    constant whose read has the compare's bit set gates nothing, at the
+    match or when it is written."""
+    install_rtc(cpu, 1)
+    cpu.map_constant(INTEN, INTEN_COMPARE0)
+    spin(cpu)
+    cpu.write_word(CC0, 2)
+    for _ in range(2):
+        cpu.step()
+    assert not pending(cpu)
+    cpu.write_word(INTEN, INTEN_COMPARE0)
+    assert not pending(cpu)
+
+
 def test_two_compares_on_one_counter_each_fire_at_their_own_value(cpu):
     """An RTC has several CC registers on one COUNTER, so the compare is
     attached to the counter rather than being a property of it."""
