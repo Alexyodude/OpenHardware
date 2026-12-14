@@ -76,7 +76,9 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #: compare whose word a board maps over after attaching does nothing until
 #: the word is plain again (OH-326), where a stale one set a word nothing
 #: reads and pended the line anyway. It also adds `cortexm0_map_overflow`
-#: (OH-328): a counter's wrap sets an event word and pends an NVIC line.
+#: (OH-328): a counter's wrap sets an event word and pends an NVIC line;
+#: and `cortexm0_map_masked` (OH-316): a word with a reset value that keeps
+#: only its field.
 ABI_VERSION = 22
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
@@ -258,6 +260,10 @@ _SIGNATURES = {
         None,
     ),
     "cortexm0_map_field": (
+        [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32],
+        None,
+    ),
+    "cortexm0_map_masked": (
         [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32],
         None,
     ),
@@ -567,6 +573,23 @@ class Cpu:
         if not 0 <= shift < 32:
             raise AbiError(f"bit {shift} is not in a 32-bit register")
         self._lib.cortexm0_map_field(self._handle, address, target, shift)
+
+    def map_masked(self, address: int, value: int, mask: int) -> None:
+        """A word that resets to `value` and keeps only the bits of `mask`.
+
+        A field register that reads zeros above its field, such as the
+        nRF52840's TEMP A0: 12 bits, reset 0x326, so errata 66's write of
+        0xFFFFF320 reads back 0x320. See the core's `map_masked`.
+
+        Raises `AbiError`, mapping nothing, for a `value` with bits outside
+        `mask`: a reset the field cannot hold is a board's typo, and masking
+        it would answer a value the part's table does not print.
+        """
+        if value & ~mask & 0xFFFFFFFF:
+            raise AbiError(
+                f"reset {value:#010x} has bits {value & ~mask:#010x} outside "
+                f"the field {mask:#010x}")
+        self._lib.cortexm0_map_masked(self._handle, address, value, mask)
 
     def map_constant(self, address: int, value: int) -> None:
         """An address whose reads answer `value` and whose writes are ignored.

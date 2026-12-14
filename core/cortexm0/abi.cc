@@ -161,6 +161,11 @@ void cortexm0_map_field(CortexM0Cpu* cpu, uint32_t address, uint32_t target,
     as_handle(cpu)->cpu.map_field(address, target, shift);
 }
 
+void cortexm0_map_masked(CortexM0Cpu* cpu, uint32_t address, uint32_t value,
+                         uint32_t mask) {
+    as_handle(cpu)->cpu.map_masked(address, value, mask);
+}
+
 void cortexm0_map_constant(CortexM0Cpu* cpu, uint32_t address, uint32_t value) {
     as_handle(cpu)->cpu.map_constant(address, value);
 }

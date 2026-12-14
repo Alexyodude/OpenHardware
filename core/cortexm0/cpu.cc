@@ -396,6 +396,17 @@ void Cpu::map_register(uint32_t address, uint32_t value) {
     mmio_[at] = entry;
 }
 
+void Cpu::map_masked(uint32_t address, uint32_t value, uint32_t mask) {
+    const uint32_t at = address & ~3u;
+    forget_input(at);
+    Mapped entry;
+    entry.value = value;
+    entry.target = at;
+    entry.source = at;
+    entry.mask = mask;
+    mmio_[at] = entry;
+}
+
 void Cpu::map_alias(uint32_t address, uint32_t target, WriteOp op, bool readable) {
     const uint32_t at = address & ~3u;
     forget_input(at);

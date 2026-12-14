@@ -578,6 +578,26 @@ public:
     /// field-to-field map would be a parameter nothing passes.
     void map_field(uint32_t address, uint32_t target, uint32_t shift);
 
+    /// A register that resets to `value` and keeps only the bits of `mask`:
+    /// a field register that reads zeros above its field (OH-316).
+    ///
+    /// The nRF52840's TEMP coefficients are the case -- A0-A5 keep 12 bits,
+    /// B0-B5 14 and T0-T4 8, each resetting to the value PS v1.7's TEMP table
+    /// prints -- and errata 66's workaround writes each from a FICR word whose
+    /// upper bits are all ones, so on the part A0 reads 0x320 after it.
+    /// `map_register` keeps the whole word, and `map_mirror` of the address
+    /// over itself masks the read but starts at zero, losing the reset.
+    ///
+    /// **The mask is applied where the word is read, not where it is
+    /// written**: a store keeps the whole word, as `map_register`'s does, and
+    /// every read of this address answers `value & mask`. The bits above the
+    /// field are never read back, so masking the write as well would be a
+    /// branch that changes nothing -- the argument `map_mirror` makes about
+    /// its own write. A mirror, alias or field whose source is this word would
+    /// see them; nothing maps one onto a field register. Not a plain word, so
+    /// `map_compare` refuses it.
+    void map_masked(uint32_t address, uint32_t value, uint32_t mask);
+
     /// A register whose reads answer `value` and whose writes are ignored.
     ///
     /// Hardware's read-only status register. `map_mirror` cannot stand in for

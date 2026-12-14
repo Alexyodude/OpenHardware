@@ -131,6 +131,12 @@ CORTEXM0_API void cortexm0_map_mirror(CortexM0Cpu* cpu, uint32_t address,
 CORTEXM0_API void cortexm0_map_field(CortexM0Cpu* cpu, uint32_t address,
                                      uint32_t target, uint32_t shift);
 
+/// A word that resets to `value` and keeps only the bits of `mask`: a read
+/// answers `stored & mask`, so a field register such as the nRF52840's TEMP
+/// A0 reads zeros above its 12 bits whatever was written. See cpu.h.
+CORTEXM0_API void cortexm0_map_masked(CortexM0Cpu* cpu, uint32_t address,
+                                      uint32_t value, uint32_t mask);
+
 /// An address whose reads answer `value` and whose writes are ignored: a
 /// read-only status register. `cortexm0_map_mirror` cannot stand in, because a
 /// mirror reads from a source register and a constant has none.
