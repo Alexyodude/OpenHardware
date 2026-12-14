@@ -679,6 +679,23 @@ public:
     bool map_compare(uint32_t counter, uint32_t compare, uint32_t event,
                      unsigned irq, uint32_t enable, uint32_t enable_mask);
 
+    /// Attach an overflow to the `map_counter` at `counter`: when the count
+    /// wraps to 0 at its width, `event`'s word is set to 1, and while
+    /// `enable & enable_mask` is non-zero NVIC line `irq` pends -- an nRF52
+    /// RTC's EVENTS_OVRFLW and INTEN.OVRFLW, the wrap from 0xFFFFFF to 0
+    /// (PS v1.7, §6.22 and §6.22.10; OH-328).
+    ///
+    /// **A compare whose CC is 0 and is no word**, so it is one: held in
+    /// `compares_`, matched by `tick_compares`, gated as a level by
+    /// `pend_gated_compares` and dropped by `clear_registers`. The count is 0
+    /// at the map call and first *becomes* 0 at the wrap, which is the same
+    /// rule that keeps a CC of 0 from firing at the start.
+    ///
+    /// Refused, attaching nothing, as `map_compare` refuses, less the
+    /// compare word this does not have.
+    bool map_overflow(uint32_t counter, uint32_t event, unsigned irq,
+                      uint32_t enable, uint32_t enable_mask);
+
     /// A read-only register whose read answers the level on each pin: the
     /// nRF52840's GPIO `IN` (OH-274), ported from riscv32's.
     ///
@@ -1001,10 +1018,14 @@ private:
         uint32_t enable = 0;
         uint32_t enable_mask = 0;
         unsigned irq = 0;
+        /// `map_overflow`: matched against 0 rather than a word, and
+        /// `compare` is unused.
+        bool overflow = false;
     };
     std::vector<Compare> compares_;
 
-    /// Whether `attached`'s compare, event and gate are still plain words
+    /// Whether `attached`'s compare (an overflow has none), event and gate
+    /// are still plain words
     /// (OH-326). `map_compare` refuses any that is not, and a board may map
     /// over one afterwards -- a mirror answers from its source, so an event
     /// set in its own word would never be read. Asked on every match and

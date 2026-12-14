@@ -39,6 +39,9 @@ COUNTER = RTC1 + 0x504
 CC0 = RTC1 + 0x540
 #: INTEN.COMPARE0.
 INTEN_COMPARE0 = 1 << 16
+EVENTS_OVRFLW = RTC1 + 0x104
+#: INTEN.OVRFLW.
+INTEN_OVRFLW = 1 << 1
 #: RTC1's line on the nRF52840 (PS v1.7, §4.2.4: ID 17).
 RTC1_IRQ = 17
 
@@ -421,6 +424,99 @@ def test_a_24_bit_counter_wraps_and_its_compare_matches_again(cpu):
     step()
     assert cpu.read_word(COUNTER) == 5
     assert cpu.read_word(EVENTS_COMPARE0) == 1
+
+
+def install_overflow(cpu) -> None:
+    """EVENTS_OVRFLW and INTEN.OVRFLW on the RTC `install_rtc` mapped."""
+    cpu.map_register(EVENTS_OVRFLW)
+    cpu.map_overflow(COUNTER, event=EVENTS_OVRFLW, irq=RTC1_IRQ, enable=INTEN,
+                     enable_mask=INTEN_OVRFLW)
+
+
+def test_the_wrap_sets_the_overflow_event_and_pends_the_line(cpu):
+    """OH-328. On the part the wrap to 0 sets EVENTS_OVRFLW and, with
+    INTEN.OVRFLW, raises the RTC's line (PS v1.7, §6.22 and §6.22.10). A
+    three-bit counter at two instructions a tick reads 7 after fourteen
+    instructions and wraps on the sixteenth: not before, and again one
+    period of sixteen later."""
+    install_rtc(cpu, 2, width=3)
+    install_overflow(cpu)
+    spin(cpu)
+    cpu.write_word(INTENSET, INTEN_OVRFLW)
+    for _ in range(15):
+        cpu.step()
+    assert cpu.read_word(COUNTER) == 7
+    assert cpu.read_word(EVENTS_OVRFLW) == 0
+    assert not pending(cpu)
+
+    cpu.step()
+    assert cpu.read_word(COUNTER) == 0
+    assert cpu.read_word(EVENTS_OVRFLW) == 1
+    assert pending(cpu)
+
+    cpu.write_word(EVENTS_OVRFLW, 0)
+    cpu.write_word(0xE000E280, 1 << RTC1_IRQ)
+    for _ in range(15):
+        cpu.step()
+    assert cpu.read_word(EVENTS_OVRFLW) == 0
+    cpu.step()
+    assert cpu.read_word(EVENTS_OVRFLW) == 1
+    assert pending(cpu)
+
+
+def test_the_overflow_event_is_its_own_and_the_gate_is_a_level(cpu):
+    """The wrap sets EVENTS_OVRFLW whatever INTEN says and leaves
+    EVENTS_COMPARE0 to its own CC, and an INTENSET.OVRFLW after it pends the
+    line on the write, as OH-325 made a compare's gate do."""
+    install_rtc(cpu, 1, width=2)
+    install_overflow(cpu)
+    spin(cpu)
+    cpu.write_word(CC0, 3)
+    for _ in range(3):
+        cpu.step()
+    assert cpu.read_word(EVENTS_COMPARE0) == 1
+    assert cpu.read_word(EVENTS_OVRFLW) == 0
+    cpu.write_word(EVENTS_COMPARE0, 0)
+    cpu.step()
+    assert cpu.read_word(COUNTER) == 0
+    assert cpu.read_word(EVENTS_OVRFLW) == 1
+    assert cpu.read_word(EVENTS_COMPARE0) == 0
+    assert not pending(cpu)
+
+    cpu.write_word(INTENSET, INTEN_COMPARE0)
+    assert not pending(cpu)
+    cpu.write_word(INTENSET, INTEN_OVRFLW)
+    assert pending(cpu)
+
+
+def test_an_overflow_that_cannot_be_served_is_refused_and_attaches_nothing(cpu):
+    """`map_compare`'s refusals, less the compare word an overflow does not
+    have: an address that does not count, an event or gate that is not a
+    plain word, and a line this profile's NVIC does not have."""
+    cpu.set_profile(PROFILE_V6M)
+    unmapped = RTC1 + 0x800
+    good = dict(event=EVENTS_OVRFLW, irq=RTC1_IRQ, enable=INTEN,
+                enable_mask=INTEN_OVRFLW)
+    refusals = [
+        (unmapped, {}),
+        (INTEN, {}),
+        (COUNTER, {"event": unmapped}),
+        (COUNTER, {"event": COUNTER}),
+        (COUNTER, {"enable": INTENSET}),
+        (COUNTER, {"irq": 32}),
+    ]
+    cpu.map_register(EVENTS_OVRFLW)
+    cpu.map_register(INTEN, INTEN_OVRFLW)
+    cpu.map_alias(INTENSET, INTEN, "set")
+    cpu.map_counter(COUNTER, 1, width=1)
+    for counter, change in refusals:
+        with pytest.raises(AbiError):
+            cpu.map_overflow(counter, **{**good, **change})
+    spin(cpu)
+    for _ in range(4):
+        cpu.step()
+    assert cpu.read_word(EVENTS_OVRFLW) == 0
+    assert cpu.read_word(NVIC_ISPR) == 0
 
 
 def test_a_width_the_word_cannot_hold_is_refused_and_maps_nothing(cpu):

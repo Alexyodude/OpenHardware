@@ -198,6 +198,14 @@ int cortexm0_map_compare(CortexM0Cpu* cpu, uint32_t counter, uint32_t compare,
                : 0;
 }
 
+int cortexm0_map_overflow(CortexM0Cpu* cpu, uint32_t counter, uint32_t event,
+                          uint32_t irq, uint32_t enable, uint32_t enable_mask) {
+    return as_handle(cpu)->cpu.map_overflow(counter, event, irq, enable,
+                                            enable_mask)
+               ? 1
+               : 0;
+}
+
 void cortexm0_map_input(CortexM0Cpu* cpu, uint32_t address, uint32_t out,
                         uint32_t enable, uint32_t pad_base, uint32_t pad_stride,
                         uint32_t pads, uint32_t connect_mask,

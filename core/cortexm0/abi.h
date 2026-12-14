@@ -180,6 +180,15 @@ CORTEXM0_API int cortexm0_map_compare(CortexM0Cpu* cpu, uint32_t counter,
                                       uint32_t irq, uint32_t enable,
                                       uint32_t enable_mask);
 
+/// Attach an overflow to the `cortexm0_map_counter` at `counter`: when the
+/// count wraps to 0 at its width, `event`'s word is set to 1 and, while
+/// `enable & enable_mask` is non-zero, NVIC line `irq` pends -- an nRF52
+/// RTC's EVENTS_OVRFLW. Returns 1, or 0 having attached nothing for the
+/// reasons `cortexm0_map_compare` gives, less the compare word. See cpu.h.
+CORTEXM0_API int cortexm0_map_overflow(CortexM0Cpu* cpu, uint32_t counter,
+                                       uint32_t event, uint32_t irq,
+                                       uint32_t enable, uint32_t enable_mask);
+
 /// A read-only register whose read answers the level on each pin in `pads`:
 /// 0 where `pad & connect_mask` is not `connect_value`, the pad being the
 /// word at `pad_base + n * pad_stride`; `out`'s bit where `enable`'s is set;

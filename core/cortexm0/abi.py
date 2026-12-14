@@ -75,7 +75,8 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #: A stale library would leave that interrupt to the next match. And a
 #: compare whose word a board maps over after attaching does nothing until
 #: the word is plain again (OH-326), where a stale one set a word nothing
-#: reads and pended the line anyway.
+#: reads and pended the line anyway. It also adds `cortexm0_map_overflow`
+#: (OH-328): a counter's wrap sets an event word and pends an NVIC line.
 ABI_VERSION = 22
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
@@ -279,6 +280,11 @@ _SIGNATURES = {
     "cortexm0_map_compare": (
         [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
          ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32],
+        ctypes.c_int,
+    ),
+    "cortexm0_map_overflow": (
+        [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+         ctypes.c_uint32, ctypes.c_uint32],
         ctypes.c_int,
     ),
     "cortexm0_map_input": (
@@ -630,6 +636,29 @@ class Cpu:
                 f"(0x{compare:08x}/0x{event:08x}/0x{enable:08x}) plain "
                 f"map_register words, and line {irq} one this profile's NVIC "
                 f"has."
+            )
+
+    def map_overflow(self, counter: int, *, event: int, irq: int, enable: int,
+                     enable_mask: int) -> None:
+        """Make the `map_counter` at `counter` raise something at its wrap.
+
+        When the count wraps to 0 at its width, `event`'s word is set to 1,
+        and while `enable & enable_mask` is non-zero NVIC line `irq` pends --
+        an nRF52 RTC's EVENTS_OVRFLW and INTEN.OVRFLW. A compare whose CC is
+        0, so a level like one: setting the gate while the event reads 1
+        pends the line on that write.
+
+        Raises `AbiError`, attaching nothing, for the reasons `map_compare`
+        gives, less the compare word an overflow does not have.
+        """
+        if not self._lib.cortexm0_map_overflow(
+            self._handle, counter, event, irq, enable, enable_mask
+        ):
+            raise AbiError(
+                f"no overflow attached to 0x{counter:08x}: it must be a "
+                f"map_counter address, event/enable "
+                f"(0x{event:08x}/0x{enable:08x}) plain map_register words, "
+                f"and line {irq} one this profile's NVIC has."
             )
 
     def map_input(self, address: int, *, out: int, enable: int, pad_base: int,

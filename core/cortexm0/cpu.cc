@@ -610,9 +610,26 @@ bool Cpu::map_compare(uint32_t counter, uint32_t compare, uint32_t event,
     return true;
 }
 
+bool Cpu::map_overflow(uint32_t counter, uint32_t event, unsigned irq,
+                       uint32_t enable, uint32_t enable_mask) {
+    if (counters_.count(counter & ~3u) == 0 || !is_plain_word(event) ||
+        !is_plain_word(enable) || irq >= nvic_lines()) {
+        return false;
+    }
+    Compare attached;
+    attached.counter = counter & ~3u;
+    attached.event = event & ~3u;
+    attached.enable = enable & ~3u;
+    attached.enable_mask = enable_mask;
+    attached.irq = irq;
+    attached.overflow = true;
+    compares_.push_back(attached);
+    return true;
+}
+
 bool Cpu::compare_serves(const Compare& attached) const {
-    return is_plain_word(attached.compare) && is_plain_word(attached.event) &&
-           is_plain_word(attached.enable);
+    return (attached.overflow || is_plain_word(attached.compare)) &&
+           is_plain_word(attached.event) && is_plain_word(attached.enable);
 }
 
 void Cpu::tick_compares() {
@@ -643,12 +660,15 @@ void Cpu::tick_compares() {
         if (!compare_serves(attached)) {
             continue;
         }
-        const auto compare = mmio_.find(attached.compare);
-        const auto event = mmio_.find(attached.event);
-        const auto enable = mmio_.find(attached.enable);
-        if (compare->second.value != value) {
+        // An overflow's CC is 0: a count that moved to 0 wrapped.
+        const uint32_t cc = attached.overflow
+                                ? 0u
+                                : mmio_.find(attached.compare)->second.value;
+        if (cc != value) {
             continue;
         }
+        const auto event = mmio_.find(attached.event);
+        const auto enable = mmio_.find(attached.enable);
         // The event is set whatever INTEN says: INTEN gates the interrupt,
         // not the event (§6.22.9). A line not yet enabled at the NVIC stays
         // pending until it is, as on the part.
