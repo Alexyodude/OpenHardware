@@ -61,6 +61,26 @@ TicketError = T.TicketError
 SKIPPED = 3
 
 
+def default_base() -> str:
+    """`origin/master` where that ref exists, else `master` (OH-300).
+
+    A linked worktree never fast-forwards its local `master`, so once origin
+    moves, the merge-base with it falls back to wherever that branch was left
+    and every file other tickets changed on origin since reads as changed by
+    the held ticket. Under OH-248 that was 95 commits and nine tickets' files.
+    `origin/master` moves with every fetch. A clone with no remote has no such
+    ref, and keeps the old base rather than one that does not resolve --
+    `changed_files` returns nothing for that, which would pass.
+    """
+    found = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", "origin/master^{commit}"],
+        cwd=T.REPO,
+        capture_output=True,
+        text=True,
+    )
+    return "origin/master" if found.returncode == 0 else "master"
+
+
 def changed_files(base: str) -> list[str]:
     """Files this branch changed relative to `base`."""
     try:
@@ -141,7 +161,7 @@ def unmatched_claims(tickets) -> tuple[list[tuple[str, str]], int]:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    base = "master"
+    base = default_base()
     if "--base" in argv:
         base = argv[argv.index("--base") + 1]
     staged = "--staged" in argv
