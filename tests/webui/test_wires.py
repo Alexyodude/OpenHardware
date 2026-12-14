@@ -353,6 +353,11 @@ def test_a_wire_resting_on_a_box_reports_the_contact_the_collider_resolved(tmp_p
     only `depth > 0` -- the caller's gate, not this test, is what keeps a
     snapped node out of `inside`. Recorded because the first draft of this
     docstring claimed the opposite.
+
+    **`proudOfBox` has no other-two-slabs test since OH-282**: it measures
+    the distance to the box, and the mutation that matches the one above is
+    dropping the gaps on the other two axes, which fails `beside` the same
+    way -- the next test is where that change is measured.
     """
     result = run(tmp_path, """
         const box = {kind: "box", min: [-6, 0, -3], max: [6, 3.5, 3]};
@@ -414,6 +419,72 @@ def test_a_wire_resting_on_a_box_reports_the_contact_the_collider_resolved(tmp_p
     # above the face with a 0.16 tube is 0.06 in, and 36.5 above is nothing.
     assert result["above"] == {"inside": 0, "proud": 0, "pinned": 0}, result["above"]
     assert abs(result["near"]["proud"] - (result["radius"] - 0.1)) < 1e-9, result["near"]
+
+
+def test_a_tube_at_a_boxs_edge_reports_how_far_it_reaches_into_both_faces(tmp_path):
+    """**OH-282: `proud` was a slab test, and a slab test is blind at an edge.**
+
+    `proudOfBox` measured a node against one face, and only while the node lay
+    strictly within the box's other two slabs. A node on or past an edge is
+    within neither pair, so it read 0 with its tube buried in both faces that
+    meet there -- and a lead draped over a box rests its corner node exactly
+    there. Measured 2026-12-14 against the box below with a 0.16 tube:
+
+    | node             | where               | before | after  |
+    |------------------|---------------------|--------|--------|
+    | (-6, 3.5, 0)     | on the -X top edge  | 0      | 0.16   |
+    | (-6.05, 3.55, 0) | 0.05 off each face  | 0      | 0.0893 |
+    | (0, 3.55, 0)     | over the top face   | 0.11   | 0.11   |
+
+    `proud` is now the tube's depth into the box: the radius less the node's
+    distance to the box, which is one formula for a face, an edge and a
+    corner. The middle row is `0.16 - 0.05 * sqrt(2)`, and is the number that
+    tells this from a fix taking the larger of the two face terms (0.11).
+
+    `offTheCorner` is the three-face case, 0.05 off each. `clear` is 0.12 off
+    two faces at once -- inside the tube on either axis alone, 0.17 from the
+    edge -- which a fix that measured each face separately would still call
+    contact.
+
+    Each node is a rope whose two ends coincide, so every node, pinned ends
+    included, is the one point; `contact` measures pinned ends for `proud`
+    too, which is what makes that a single-point probe.
+    """
+    result = run(tmp_path, """
+        const box = {kind: "box", min: [-6, 0, -3], max: [6, 3.5, 3]};
+        const R = 0.16;
+        function at(p) {
+          const rope = new Rope(p, p);
+          rope.colliders = [box];
+          return rope.contact(R);
+        }
+        console.log(JSON.stringify({
+          radius: R,
+          onTheEdge: at([-6, 3.5, 0]),
+          offTheEdge: at([-6.05, 3.55, 0]),
+          overTheFace: at([0, 3.55, 0]),
+          offTheCorner: at([-6.05, 3.55, 3.05]),
+          clear: at([-6.12, 3.62, 0]),
+        }));
+    """)
+    radius = result["radius"]
+    # On the edge: the centre touches the box, so the whole tube is in it.
+    assert result["onTheEdge"] == {"inside": 0, "proud": radius, "pinned": 0}, (
+        result["onTheEdge"]
+    )
+    # Off the edge by 0.05 on each axis: the tube reaches the edge from
+    # 0.05 * sqrt(2) away. THIS is the ticket; it read 0.
+    assert abs(result["offTheEdge"]["proud"]
+               - (radius - 0.05 * math.sqrt(2))) < 1e-9, result["offTheEdge"]
+    assert result["offTheEdge"]["inside"] == 0, result["offTheEdge"]
+    # Over a face it was already right, and must stay so.
+    assert abs(result["overTheFace"]["proud"] - 0.11) < 1e-9, result["overTheFace"]
+    # Three faces meet at a corner, and the same formula covers it.
+    assert abs(result["offTheCorner"]["proud"]
+               - (radius - 0.05 * math.sqrt(3))) < 1e-9, result["offTheCorner"]
+    # 0.12 off two faces is inside the tube on either axis alone and 0.17
+    # from the edge, so the tube does not reach the box.
+    assert result["clear"] == {"inside": 0, "proud": 0, "pinned": 0}, result["clear"]
 
 
 def test_a_wire_told_its_thickness_rests_its_tube_on_a_solid_not_its_centre(tmp_path):
@@ -494,8 +565,8 @@ def test_a_wire_told_its_thickness_rests_its_tube_on_a_solid_not_its_centre(tmp_
     corners -- which is what OH-251 stopped. Kept out, that arch rests on the
     two top EDGES and on no face at all: `aboveTheTop` read 0.223 with the
     radius, and `proud` 0.096 without it, from a node 0.064 past an edge,
-    because `proudOfBox` measures across faces and a node exactly on an edge
-    reads 0. Pinned at 10 the lead lies along the top as the table says,
+    because `proudOfBox` measured across faces and a node exactly on an edge
+    read 0 (until OH-282, the test above this one). Pinned at 10 the lead lies along the top as the table says,
     both before OH-251 and after; measured 2026-12-03, stretch 1.35% never
     told and 1.37% with the radius.
     """

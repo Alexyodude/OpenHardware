@@ -1111,8 +1111,9 @@ export class Rope {
    *
    *   `inside`  worst depth of a FREE node strictly inside a solid. A fault,
    *             and the number OH-78 meant to be watching. Zero is the pass.
-   *   `proud`   worst distance a node's TUBE reaches past a face while its
-   *             centre is on or outside it. **Contact, not interpenetration**
+   *   `proud`   worst distance a node's TUBE reaches into a solid while its
+   *             centre is on or outside it -- past a face, an edge or a
+   *             corner alike since OH-282. **Contact, not interpenetration**
    *             -- and until OH-162 it was unavoidable: `collide` moved node
    *             centres, so a lead resting on a chip had half its tube inside
    *             it by construction and calling that a fault would have failed
@@ -1511,43 +1512,43 @@ function depthInSphere(p, solid) {
 }
 
 /**
- * How far a tube of `radius` centred at `p` reaches past a face of `solid`,
- * given `p` itself is not inside it.
+ * How far a tube of `radius` centred at `p` reaches into `solid`, given `p`
+ * itself is not inside it: the radius less the distance from `p` to the box,
+ * or 0 once that distance is the radius or more.
  *
- * **The other two slabs are the whole point.** A node level with the top of a
- * chip but a board's width off to its left is not touching it, and without
- * that test every wire in the scene would report contact with everything at
- * its own height.
+ * **The distance to the box, and not to a face, since OH-282.** Until then
+ * this was a slab test: a node was measured against one face, and only while
+ * it lay strictly within the box's other two slabs. That kept a node level
+ * with the top of a chip but a board's width off to its left from reporting
+ * contact, and it was blind at an EDGE, which OH-162's review found: a node
+ * on or past an edge lies within neither pair of slabs, so it read 0 with its
+ * tube buried in both faces that meet there -- and a lead draped over a box
+ * rests its corner node exactly there. Measured 2026-12-14 with the box
+ * [-6, 0, -3]-[6, 3.5, 3] and a 0.16 tube: (-6, 3.5, 0), on the top -X edge,
+ * read 0 and reads 0.16; (-6.05, 3.55, 0), 0.05 off each face, read 0 and
+ * reads 0.0893, which is 0.16 - 0.05 * sqrt(2); (0, 3.55, 0) over the face
+ * read 0.11 and still does.
  *
- * **And the NEAR face is the only face**, which the first version of this
- * got wrong and the OH-132 review caught: it took the larger of the two
- * face terms, so a node above the box was always measured against the
- * bottom face, always exceeded the radius, and always clamped to it -- a
- * wire settled 33 units clear of the fixture reported its whole tube in
- * contact. The measure is the tube radius less the gap from the centre to
- * the slab on this axis: `radius` for a node on the face, less for one just
- * off it, nothing once the gap exceeds the radius.
+ * The distance is the length of the gaps past the box on each axis, a gap
+ * being 0 on an axis where `p` is within the box's span. That one formula is
+ * a face where one gap is not 0, an edge where two are and a corner where
+ * three are, and it keeps both lessons the slab test was written for: the
+ * node off to the side is far from the box on some axis and reads nothing,
+ * and the gap on an axis is to the NEAR face -- the first version took the
+ * larger of the two face terms, which the OH-132 review caught when a wire
+ * settled 33 units clear of the fixture reported its whole tube in contact.
  *
- * **Being a slab test is also what makes it blind at an EDGE**, which
- * OH-162's review found and which is not fixed here. A centre 0.01 past both
- * the +X and the +Y face is 0.0141 from the box's edge, well inside a 0.16
- * tube, and satisfies neither axis's other-two-slabs test, so this answers 0.
- * For a FREE node that is harmless once `collide` has run: being outside the
- * grown box means some axis clears by a whole radius, and the distance to the
- * box is at least that. It bites a PINNED end, which `collide` never moves,
- * and any rope measured without having been solved.
+ * For a FREE node this changes nothing once `collide` has run: being outside
+ * the grown box means some axis clears by a whole radius, and the distance
+ * to the box is at least that. It is a PINNED end, which `collide` never
+ * moves, and any rope measured without having been solved, that read low.
  */
 function proudOfBox(p, solid, radius) {
-  let over = 0;
+  let squared = 0;
   for (let axis = 0; axis < 3; axis++) {
-    let across = true;
-    for (let other = 0; other < 3; other++) {
-      if (other === axis) continue;
-      if (p[other] <= solid.min[other] || p[other] >= solid.max[other]) across = false;
-    }
-    if (!across) continue;
     const gap = Math.max(solid.min[axis] - p[axis], p[axis] - solid.max[axis], 0);
-    over = Math.max(over, radius - gap);
+    squared += gap * gap;
   }
-  return Math.min(over, radius);
+  const gap = Math.sqrt(squared);
+  return gap >= radius ? 0 : radius - gap;
 }
