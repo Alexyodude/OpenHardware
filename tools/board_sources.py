@@ -1260,7 +1260,8 @@ SOURCES: tuple[Source, ...] = (
             # unreleased", and says D swaps back from C which of GPIO1 and
             # GPIO5 senses the battery and which the external power. Both
             # are header pads; in D their nets are /GPIO1\BAT_MEASURE and
-            # /GPIO5\EXT_PWR_SENSE.
+            # /GPIO5\EXT_PWR_SENSE. C's way round is that file's word: C's
+            # board is not fetched or read, so it is not traced (OH-294).
             wanted=(
                 "HARDWARE/ESP32-C3-DevKit-Lipo_Rev_D/ESP32-C3-DevKit-Lipo_Rev_D.kicad_pcb",
                 "README.md",

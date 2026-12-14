@@ -263,11 +263,14 @@ repository's `LICENSE` is the GPL-3.0 text that README gives the software,
 so the hardware's licence is recorded graded `stated`, as above. Each
 `chip_pin` comes from the pad of the ESP32-C3-MINI-1 the pad's net reaches;
 the row's variant, `variants/esp32c3-devkit-lipo/`, names no label a pad
-carries. The pins hold for revisions B, C and D alike -- in each, every EXT1
-and EXT2 pad reaches the same pad of the module, traced 2026-09-30 in all
-three files, though only D's is fetched -- and the labels are revision D's
-nets, the revision Olimex's `Hardware-revision-changes.txt` calls
-"Preliminary, unreleased".
+carries. The pins are revision D's, the one fetched and read, and the
+labels are its nets; Olimex's `Hardware-revision-changes.txt`
+calls D "Preliminary, unreleased". Revisions B and C are expected to reach
+the same pads of the module from what that file, opened 2026-09-30 and not
+fetched, names as changed between B, C and D -- among it that C swaps which
+of GPIO1 and GPIO5 senses the battery and which the external power, and D
+swaps them back -- but neither board is fetched or read here, so that is
+expected and not traced (OH-294).
 
 `webui/boards/Olimex ESP32-C6-EVB.json` is written the same way, out of
 revision A, the only one, of Olimex's own KiCad 5 board file,

@@ -270,6 +270,53 @@ def test_a_licence_a_boards_cad_states_is_read_by_its_row_from_that_file():
             f"manifest row reads it from {row.cad} as {row.licence_statement[1]!r}")
 
 
+#: The Olimex paragraph of PROVENANCE.md section 2g, which says which of the
+#: board's revisions its pins were read from.
+OLIMEX_C3 = "`webui/boards/Olimex ESP32-C3-DevKit-Lipo.json`"
+
+
+def _unread_revisions(paragraph: str, fetched: set[str]) -> list[tuple[str, str]]:
+    """Each revision a sentence names that nothing fetches, with the sentence,
+    unless the sentence says it is not traced: a revision is named after
+    "revision" or "revisions", as in "revisions B, C and D"."""
+    named = re.compile(r"\b[Rr]evisions?\s+((?:[A-Z]\b(?:'s)?(?:,\s*|\s+and\s+|\s+or\s+)?)+)")
+    unread = []
+    for sentence in re.split(r"(?<=\.)\s+(?=[A-Z`])", " ".join(paragraph.split())):
+        if "not traced" in sentence:
+            continue
+        for found in named.finditer(sentence):
+            unread += [(letter, sentence) for letter in re.findall(r"\b[A-Z]\b", found[1])
+                       if letter not in fetched]
+    return unread
+
+
+def test_the_check_below_catches_a_trace_of_revisions_nothing_fetches():
+    """Negative control: the sentence OH-294 narrowed, which said every pad
+    was traced in revisions B, C and D though only D's board is fetched."""
+    before = ("The pins hold for revisions B, C and D alike -- in each, every EXT1 "
+              "and EXT2 pad reaches the same pad of the module, traced 2026-09-30 in "
+              "all three files, though only D's is fetched -- and the labels are "
+              "revision D's nets.")
+    assert [letter for letter, _ in _unread_revisions(before, {"D"})] == ["B", "C"]
+
+
+def test_provenance_names_only_the_olimex_c3_revisions_it_fetches():
+    """PROVENANCE.md 2g says which revisions of the ESP32-C3-DevKit-Lipo the
+    pins were read from. It said B, C and D, all traced, while the registry
+    fetches D's board alone and kicad.read_board could not read B's KiCad 5
+    file on the date given (OH-294). A revision is named only where its board
+    is fetched, or where the sentence says it is not traced."""
+    text = (REPO / "PROVENANCE.md").read_text(encoding="utf-8")
+    section = text.split("### 2g.", 1)[1].split("\n### ", 1)[0]
+    (paragraph,) = [one for one in section.split("\n\n") if one.startswith(OLIMEX_C3)]
+    fetched = {found[1] for path in source("olimex-esp32-c3-devkit-lipo").fetch.wanted
+               if (found := re.search(r"_Rev_([A-Z])/.*\.kicad_pcb$", path))}
+    assert fetched == {"D"}, fetched
+    assert not _unread_revisions(paragraph, fetched), _unread_revisions(paragraph, fetched)
+    # And the revision that is read is named, so the check above saw something.
+    assert re.search(r"\brevision D\b", " ".join(paragraph.split())), paragraph
+
+
 def test_a_layout_cell_that_states_a_kicad_version_states_the_files_own():
     """`pcb_layout` names the board file it opened and the version it read
     there, and which version a board file is decides how tools/kicad.py
