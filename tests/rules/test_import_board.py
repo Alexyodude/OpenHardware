@@ -815,55 +815,12 @@ def test_a_module_whose_board_answers_no_pin_under_it_is_refused_with_its_counts
 
 #: Each XIAO chip's module board as Seeed publish it, under
 #: `third_party/seeed-pcb/` -- fetched by `tools/compose_board_3d.py` or by
-#: hand, as `tools/import_pindefs.py` records.
+#: hand, as `tools/import_pindefs.py` records. It and `_has_symbol` stay here
+#: for `test_import_board_pads.py`, whose exact-regeneration test (OH-218)
+#: holds every pad's group and retired OH-216's underside-only test (OH-349).
 MODULE_BOARDS = {"ESP32-C3": "ESP32-C3", "ESP32-C5": "ESP32-C5", "ESP32-C6": "ESP32-C6",
                  "RP2350": "RP2350", "nRF54l15": "nRF54L15", "MG24": "MG24",
                  "nRF54LM20A": "nRF54LM20A"}
-
-
-def test_the_committed_xiao_board_files_state_the_importers_underside():
-    """**Every XIAO board file groups `underside` exactly the pads the
-    importer does** (OH-216), joined on pad number and place, with the
-    module's own board read wherever `MODULE_BOARDS` names one. Written into
-    the committed files once, group by group, because none of them is what
-    `tools/import_board.py` regenerates today: they carry the retired
-    importer's `header-top`/`header-bottom`, and nothing else was changed.
-
-    Seen red (2026-10-09): with the files' underside pads back to
-    `header-top`, every XIAO SMD board and three DIPs failed by name."""
-    lib = KICAD_LIB
-    if not lib.is_dir():
-        pytest.skip(f"SKIPPED: {lib} is not fetched. Run: "
-                    f"python tools/get_board_sources.py seeed-xiao")
-    wrong, left_out = [], []
-    for board in sorted((REPO / "webui" / "boards").glob("XIAO-*.json")):
-        stated = json.loads(board.read_text(encoding="utf-8"))
-        name = stated["source"]["footprint"]
-        chip = next((chip for chip in MODULE_BOARDS if f"-{chip}-" in f"{board.stem}-"),
-                    None)
-        module = (REPO / "third_party" / "seeed-pcb" / f"{MODULE_BOARDS[chip]}.kicad_pcb"
-                  if chip else None)
-        if module is not None and not module.is_file():
-            left_out.append(f"{board.stem}: {module.name} is not fetched")
-            continue
-        # A DIP footprint's pins are its SMD sibling's: two ways of mounting
-        # one module (OH-200). The symbol only names the pads, which are
-        # joined here on number and place and not on name.
-        root = name if _has_symbol(name) else f"{name.split('-DIP')[0].split('-SMD')[0]}-SMD"
-        geometry = read_geometry(KICAD_LIB / f"{name}.kicad_mod", select=(root,),
-                                 module=module)
-        fresh = build_board(geometry, KICAD_LIB / f"{name}.kicad_mod", {})
-        want = sorted((pad["pad"], pad["x"], pad["y"]) for pad in fresh["pads"]
-                      if pad["group"] == UNDERSIDE)
-        have = sorted((pad["pad"], pad["x"], pad["y"]) for pad in stated["pads"]
-                      if pad["group"] == UNDERSIDE)
-        if want != have:
-            wrong.append(f"{board.stem}: the importer puts {[w[0] for w in want]} "
-                         f"under the module, the file {[h[0] for h in have]}")
-    assert not wrong, "\n".join(wrong)
-    if left_out:
-        pytest.skip(f"SKIPPED in part: every other XIAO board file held; "
-                    f"left out: {left_out}")
 
 
 def _has_symbol(root: str) -> bool:
