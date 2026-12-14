@@ -4,7 +4,11 @@
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
 
 import hashlib
+import json
+import os
 import pathlib
+import subprocess
+import sys
 import urllib.error
 
 import pytest
@@ -25,6 +29,7 @@ from tools.discover_boards import (
 
 ROW = discover_boards.vendor("adafruit")
 GH = "https://github.com/adafruit/"
+REPO = pathlib.Path(__file__).resolve().parents[2]
 
 
 def _repo(name, fork=False, detected=None):
@@ -279,9 +284,8 @@ def test_a_fetch_that_cannot_reach_github_says_so_and_writes_nothing(tmp_path, m
     assert not discover_boards.listing_path(ROW, tmp_path).parent.exists()
 
 
-def test_a_tree_s_paths_are_read_as_the_vendor_wrote_them(tmp_path):
-    # git quotes a non-ASCII path unless asked not to; a quoted path is a
-    # board file named in octal escapes.
+def _vendor_repository(tmp_path):
+    """A bare repository holding one board file with a non-ASCII name."""
     work = tmp_path / "Adafruit-Ä-PCB"
     name = "Adafruit Ä Feather.brd"
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C"]
@@ -291,7 +295,33 @@ def test_a_tree_s_paths_are_read_as_the_vendor_wrote_them(tmp_path):
     discover_boards.subprocess.run([*git, str(work), "commit", "-qm", "x"], check=True)
     discover_boards.subprocess.run(
         ["git", "clone", "-q", "--bare", str(work), str(work) + ".git"], check=True)
+    return work, name
+
+
+def test_a_tree_s_paths_are_read_as_the_vendor_wrote_them(tmp_path):
+    # git quotes a non-ASCII path unless asked not to; a quoted path is a
+    # board file named in octal escapes.
+    work, name = _vendor_repository(tmp_path)
     assert discover_boards.read_tree(work.as_uri()).paths == (name,)
+
+
+def test_a_tree_s_paths_are_read_as_utf_8_whatever_the_locale(tmp_path):
+    # OH-314: git writes UTF-8 with core.quotepath off, and text=True decodes
+    # in the locale's code page -- cp949 on the Windows machine that found it,
+    # where the name above came back mangled. The test above cannot see that
+    # on a UTF-8 locale, so this reads the same tree in a Python whose locale
+    # is C with neither coercion nor UTF-8 mode, which decodes as ASCII.
+    work, name = _vendor_repository(tmp_path)
+    env = {**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
+    read = subprocess.run(
+        [sys.executable, "-c",
+         "import json, sys\n"
+         "from tools import discover_boards\n"
+         "print(json.dumps(discover_boards.read_tree(sys.argv[1]).paths))",
+         work.as_uri()],
+        cwd=REPO, env=env, capture_output=True, text=True, encoding="utf-8")
+    assert read.returncode == 0, read.stderr
+    assert tuple(json.loads(read.stdout)) == (name,)
 
 
 def test_every_board_a_join_matched_is_named(tmp_path):

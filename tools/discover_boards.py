@@ -268,9 +268,13 @@ def read_tree(url: str) -> Tree:
              "--bare", url + ".git", scratch],
             check=True, capture_output=True,
         )
+        # UTF-8, which is what git writes for a path it does not quote, and
+        # not the locale's code page, which text=True alone decodes in: cp949
+        # on the Windows machine that found it mangled a non-ASCII name.
         def git(*args: str) -> str:
             return subprocess.run(["git", "-C", scratch, *args], check=True,
-                                  capture_output=True, text=True).stdout
+                                  capture_output=True, text=True,
+                                  encoding="utf-8").stdout
         # -z, so a path git would quote -- a space is fine, a non-ASCII
         # letter is not -- is read as the vendor wrote it.
         return Tree(git("rev-parse", "HEAD").strip(),
