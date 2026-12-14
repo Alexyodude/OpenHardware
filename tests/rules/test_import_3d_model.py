@@ -528,6 +528,137 @@ def test_an_importer_run_does_not_bring_back_a_board_the_composer_left_out(
     assert "delete it" in str(refused.value)
 
 
+def _probe_glb(directory, stem, **extras):
+    """A one-triangle `.glb`, standing in for a mesh an earlier run left."""
+    from tools.import_3d_model import Mesh, write_glb
+    triangle = ([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0] * 3, [0, 1, 2])
+    write_glb(Mesh({"#123456": triangle}), directory / f"{stem}.glb",
+              stem, "test", (1.0, 1.0, 1.0), extras=extras)
+
+
+def test_an_index_from_before_the_skipped_list_does_not_bring_back_a_board(
+        tmp_path, monkeypatch):
+    """**An index written before OH-260 has no `skipped` list** (OH-296). Read
+    as an empty one, every board of `COMPOSED` with a `.glb` on the disk was
+    listed again, the old mesh of a board that composer left out included,
+    until the composer ran again. Without the list, the boards that index did
+    not list are the ones it left out; a board new to `COMPOSED` is then kept
+    out with them until the composer names it, which is the cost.
+
+    Seen red (2026-12-14): on the old reading, `Skipped` was served from its
+    old `.glb`."""
+    from tools import import_3d_model
+    from tools.import_3d_model import write_index
+
+    monkeypatch.setattr(import_3d_model, "OUT", tmp_path)
+    rows = (("Kept", "chip", "Kept"), ("Skipped", "chip", "Skipped"))
+    monkeypatch.setattr(import_3d_model, "COMPOSED", rows)
+    for stem in ("Kept", "Skipped"):
+        _probe_glb(tmp_path, stem, composed=True)
+    (tmp_path / "index.json").write_text(json.dumps({"boards": {
+        "Kept": {"chip": "chip", "file": "/models/Kept.glb"}}}), encoding="utf-8")
+
+    boards = json.loads(write_index().read_text(encoding="utf-8"))["boards"]
+    assert "Skipped" not in boards, boards["Skipped"]
+    assert boards["Kept"]["file"] == "/models/Kept.glb"
+    # And it is written down, so the next run reads it as any other skip.
+    assert json.loads((tmp_path / "index.json").read_text(
+        encoding="utf-8"))["skipped"] == ["Skipped"]
+
+
+def test_a_model_whose_import_raised_is_not_served_from_its_old_mesh(
+        tmp_path, monkeypatch):
+    """**A fetched model's import that raises ended `main` before
+    `write_index`** (OH-296), so the index the run left was the one before it,
+    and a later run, `--parts` or another `--chip`, listed the model's `.glb`
+    by its presence on the disk: the mesh an earlier run made, which this run
+    could not make again. The run that raises now writes the index with that
+    model's boards at `file: None` and the chip under `failed`, and every
+    later run keeps it out until an import of that chip succeeds.
+
+    Seen red (2026-12-14): on the old `main`, the later `write_index` served
+    `/models/Broken.glb`."""
+    from tools import import_3d_model
+    from tools.import_3d_model import Model, write_index
+
+    monkeypatch.setattr(import_3d_model, "OUT", tmp_path)
+    monkeypatch.setattr(import_3d_model, "REPO", tmp_path)
+    monkeypatch.setattr(import_3d_model, "COMPOSED", ())
+    monkeypatch.setattr(import_3d_model, "PARTS", ())
+    monkeypatch.setattr(import_3d_model, "MODELS", (
+        Model("Fine", "https://example.invalid/fine.zip", 1, ("Fine Board",)),
+        Model("Broken", "https://example.invalid/broken.zip", 1, ("Broken Board",)),
+    ))
+    for stem in ("Fine", "Broken"):
+        _probe_glb(tmp_path, stem)
+    refusing = {"Broken"}
+
+    def convert(model, deflection, check):
+        if model.chip in refusing:
+            raise SystemExit(f"{model.chip}: the archive changed")
+        return 1
+
+    monkeypatch.setattr(import_3d_model, "convert", convert)
+
+    def served():
+        boards = json.loads((tmp_path / "index.json").read_text(
+            encoding="utf-8"))["boards"]
+        return {board: entry["file"] for board, entry in boards.items()}
+
+    # An earlier run's index serves both meshes.
+    write_index()
+    assert served()["Broken Board"] == "/models/Broken.glb"
+
+    with pytest.raises(SystemExit, match="the archive changed"):
+        import_3d_model.main(["--all"])
+    assert served() == {"Fine Board": "/models/Fine.glb", "Broken Board": None}
+
+    # A later run that imports something else keeps it out.
+    write_index()
+    assert served()["Broken Board"] is None
+    assert import_3d_model.main(["--chip", "Fine"]) == 0
+    assert served()["Broken Board"] is None
+
+    # An import of that chip that succeeds brings it back.
+    refusing.clear()
+    assert import_3d_model.main(["--chip", "Broken"]) == 0
+    assert served()["Broken Board"] == "/models/Broken.glb"
+
+
+@pytest.mark.parametrize("text", [
+    '{"boards": {',
+    '["not", "an", "index"]',
+    '{"boards": {}, "skipped": "Skipped"}',
+    '{"boards": {}, "skipped": [1]}',
+    '{"boards": {}, "skipped": [], "failed": "Broken"}',
+    '{"boards": ["Kept"]}',
+])
+def test_an_index_that_does_not_read_as_one_is_refused_by_path(
+        tmp_path, monkeypatch, text):
+    """**Which boards were skipped, and which models failed, are read out of
+    the old index** (OH-260, OH-296), so an index that does not read as one
+    is refused, naming its path, rather than read as saying nothing -- which
+    would serve every old mesh on the disk. A truncated file, a document that
+    is not an object, and lists that are not lists of names. A `skipped`
+    that is one string read as its letters, kept nothing out, and passed.
+
+    Seen red (2026-12-14): on the old reading, four of the six were accepted
+    -- a `skipped` that is a string or holds a number, a `failed`, which it
+    never read, and `boards` that are a list."""
+    from tools import import_3d_model
+    from tools.import_3d_model import write_index
+
+    monkeypatch.setattr(import_3d_model, "OUT", tmp_path)
+    monkeypatch.setattr(import_3d_model, "COMPOSED", (("Skipped", "chip", "Skipped"),))
+    _probe_glb(tmp_path, "Skipped", composed=True)
+    (tmp_path / "index.json").write_text(text, encoding="utf-8")
+    with pytest.raises(SystemExit) as refused:
+        write_index()
+    assert str(tmp_path / "index.json") in str(refused.value)
+    assert "delete it" in str(refused.value)
+
+
 def test_a_part_with_no_forward_direction_writes_none():
     """**Absent, not `from: null`**, and the two are different claims.
 

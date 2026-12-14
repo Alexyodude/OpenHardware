@@ -2929,7 +2929,39 @@ COMPOSED += tuple(
 )
 
 
-def write_index(composed: tuple[tuple[str, str, str], ...] | None = None
+def read_index(index: pathlib.Path) -> dict[str, object]:
+    """The index an earlier run wrote, or `{}` where there is none.
+
+    **Refused, by path, where it does not read as one** (OH-260, OH-296).
+    Which boards the composer skipped, and which models an earlier run could
+    not import, are read out of it, and an index read as saying nothing would
+    serve every old mesh on the disk. So a document that is not an object,
+    `boards` that is not an object, and `skipped` or `failed` that is not a
+    list of names are refused, as a truncated file is: a `skipped` that was
+    one string read as its letters, kept nothing out, and passed.
+    """
+    if not index.is_file():
+        return {}
+    try:
+        document = json.loads(index.read_text(encoding="utf-8"))
+        if not isinstance(document, dict):
+            raise TypeError(f"it is a {type(document).__name__}, not an object")
+        if not isinstance(document.get("boards", {}), dict):
+            raise TypeError("its boards are not an object")
+        for key in ("skipped", "failed"):
+            names = document.get(key, [])
+            if not (isinstance(names, list) and all(isinstance(n, str) for n in names)):
+                raise TypeError(f"its {key} is not a list of names")
+    except (ValueError, TypeError) as exc:
+        raise SystemExit(
+            f"{index} does not read as a model index ({exc}), so which "
+            f"boards the composer skipped, and which models failed, is "
+            f"unknown: delete it and run the composer again") from exc
+    return document
+
+
+def write_index(composed: tuple[tuple[str, str, str], ...] | None = None,
+                converted: tuple[str, ...] = (), failed: tuple[str, ...] = ()
                 ) -> pathlib.Path:
     """Write `models/index.json`: which board has a model, and from where.
 
@@ -2950,21 +2982,34 @@ def write_index(composed: tuple[tuple[str, str, str], ...] | None = None
     read off the boards an old index holds, so that a board new to `COMPOSED`
     is not taken for a skipped one. A composer's list that names a board again
     brings it back.
+
+    **An index written before that list kept nothing out** (OH-296): read as
+    an empty list, it brought back every skipped board with a `.glb` on the
+    disk until the composer ran again. Without the list, the boards of
+    `COMPOSED` that index did not list are the ones taken as skipped. The cost
+    is a board new to `COMPOSED` since, which stays out with them until the
+    composer names it.
+
+    **A fetched model whose import raised is not served from its old `.glb`**
+    (OH-296). `failed` names the chips that raised in this run, `converted`
+    the ones that imported, and the chips an earlier run wrote down as failed
+    stay failed until one imports: their boards are written with `file: None`,
+    and the chips under `failed`. Otherwise the mesh an earlier run made, which
+    this run could not make again, was listed by its presence on the disk.
     """
     index = OUT / "index.json"
+    old = read_index(index)
     skipped: list[str] = []
     if composed is not None:
         named = {board for board, _chip, _slug in composed}
         skipped = [board for board, _chip, _slug in COMPOSED if board not in named]
+    elif "skipped" in old:
+        skipped = list(old["skipped"])
     elif index.is_file():
-        try:
-            skipped = list(json.loads(
-                index.read_text(encoding="utf-8")).get("skipped", []))
-        except (ValueError, AttributeError, TypeError) as exc:
-            raise SystemExit(
-                f"{index} does not read as a model index ({exc}), so which "
-                f"boards the composer skipped is unknown: delete it and run "
-                f"the composer again") from exc
+        listed = old.get("boards", {})
+        skipped = [board for board, _chip, _slug in COMPOSED if board not in listed]
+    chips = {model.chip for model in MODELS}
+    refused = sorted(chips & ((set(old.get("failed", [])) - set(converted)) | set(failed)))
     boards: dict[str, dict[str, object]] = {}
     for board, chip, slug in (composed if composed is not None else COMPOSED):
         if composed is None and board in skipped:
@@ -2996,14 +3041,15 @@ def write_index(composed: tuple[tuple[str, str, str], ...] | None = None
         }
     for model in MODELS:
         mesh = OUT / f"{model.chip}.glb"
+        served = mesh.is_file() and model.chip not in refused
         for board in model.boards:
             boards[board] = {
                 "chip": model.chip,
-                "file": f"/models/{model.chip}.glb" if mesh.is_file() else None,
-                "bytes": mesh.stat().st_size if mesh.is_file() else 0,
+                "file": f"/models/{model.chip}.glb" if served else None,
+                "bytes": mesh.stat().st_size if served else 0,
                 "source": model.url,
             }
-            if mesh.is_file():
+            if served:
                 boards[board]["pcb"] = read_extras(mesh).get("pcb")
     # Grouped by KiCad's own library folder, which is what the page shows as
     # a folder. Written whether or not each mesh is present, so a checkout
@@ -3036,6 +3082,7 @@ def write_index(composed: tuple[tuple[str, str, str], ...] | None = None
         ),
         "boards": boards,
         "skipped": skipped,
+        "failed": refused,
     }, indent=2) + "\n", encoding="utf-8")
     return index
 
@@ -3056,8 +3103,19 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("one of --chip, --all or --parts")
     wanted = MODELS if args.all else () if args.parts else (model_for(args.chip),)
 
+    converted: list[str] = []
+    failed: list[str] = []
     try:
-        total = sum(convert(model, args.deflection, args.check) for model in wanted)
+        total = 0
+        for model in wanted:
+            try:
+                total += convert(model, args.deflection, args.check)
+            except Unavailable:
+                raise
+            except BaseException:
+                failed.append(model.chip)
+                raise
+            converted.append(model.chip)
         if args.parts or args.all:
             total += sum(convert_part(part, args.deflection, args.check)
                          for part in PARTS)
@@ -3067,8 +3125,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"SKIPPED: OpenCASCADE is not installed ({exc}).\n"
               f"  pip install cadquery-ocp", file=sys.stderr)
         return 3
+    except BaseException:
+        # **The index is written before the error goes on** (OH-296). Ending
+        # here left the index of the run before, and a later run listed the
+        # model that raised by its old `.glb`; `write_index` keeps it out.
+        if not args.check:
+            write_index(converted=tuple(converted), failed=tuple(failed))
+        raise
     if not args.check:
-        index = write_index()
+        index = write_index(converted=tuple(converted))
         print(f"\n{total:,} bytes of glTF for {len(wanted)} model(s); "
               f"{index.relative_to(REPO)} rewritten")
     return 0
