@@ -2,10 +2,13 @@
 id: OH-294
 title: PROVENANCE §2g says the Olimex C3 Lipo's pins were traced in revisions B, C
   and D; only D is fetched or read
-status: open
+status: done
 priority: P3
 created: '2026-12-03'
-touches: []
+touches:
+- PROVENANCE.md
+- tools/board_sources.py
+- tests/rules/test_board_sources.py
 ---
 
 Held out of OH-202 (its item 2), because OH-244 claims PROVENANCE.md and OH-248 claims tools/board_sources.py; whoever takes this claims the files it edits then.
@@ -23,3 +26,5 @@ So the sentence states a check that no test or tool here performed or can repeat
 Also check the row comment in tools/board_sources.py that GPIO1/GPIO5 sense the other way round on revision C against the same evidence.
 
 Done when §2g claims only what a named test or fetched file in this repo shows, and a test fails if the sentence names a revision that nothing reads.
+
+**Note 2026-12-14:** Option 1 taken. PROVENANCE.md 2g now says the Olimex C3 Lipo's pins are revision D's, the one fetched and read, and that B and C are expected to reach the same module pads from Hardware-revision-changes.txt (opened 2026-09-30, not fetched), not traced. tools/board_sources.py's row comment on GPIO1/GPIO5 attributed the swap to that file ('says') and claimed no trace of C; it now says so outright (C's way round is the file's word, C's board not fetched or read). Nothing was fetched. Evidence: tests/rules/test_board_sources.py::test_provenance_names_only_the_olimex_c3_revisions_it_fetches, red against the old 2g (named B and C, which no wanted path fetches) and green after; ::test_the_check_below_catches_a_trace_of_revisions_nothing_fetches is its negative control, on the old sentence. The check exempts a sentence saying 'not traced', so it holds the wording, not the trace itself.
