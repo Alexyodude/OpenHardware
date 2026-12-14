@@ -2,7 +2,7 @@
 id: OH-250
 title: Five composer tests fail rather than skip in a checkout with no third_party
   fetched
-status: open
+status: done
 priority: P2
 created: '2026-11-05'
 ---
@@ -20,3 +20,5 @@ Done when: each of the five skips naming the file and the command that fetches i
 **Note 2026-12-03:** Skipped by the batch-oh-230 run, no code changed. All five tests are in tests/rules/test_compose_board_3d.py, which OH-199 (in-progress) claims. Take it once OH-199 is done; OH-276 and OH-277 are the same kind of unfetched-checkout failure.
 
 **Note 2026-12-03:** Handed out again by MOI on 2026-12-03 and not taken; no code changed. OH-199 went back in-progress at 03:32 (de1bb53), owner oh-199-worktree, and still claims tests/rules/test_compose_board_3d.py, where all five tests live. Claiming that file here would collide in check_ticket_claims, and the guard refuses the write. Take this once OH-199 is done, and fold in OH-277 (same file, same kind of fix). MOI hands this out because OH-250 has no touches, and adding touches would collide while OH-199 is open.
+
+**Note 2026-12-14:** Done 2026-12-14 by OH-356's c83e828 (2026-12-03), closed on the owner's word: on master feebcd0 with no third_party layouts, Uno .brd or built sockets, all five tests skip by name (no vendor layout is fetched; no USB socket is built, run python tools/model_from_datasheet.py; UNO-TH_Rev3e.brd is not fetched, with the get_board_sources.py command), where they failed before. OH-277's test in the same file is not checked here.
