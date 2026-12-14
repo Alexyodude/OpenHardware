@@ -20,18 +20,27 @@ that `board_manifest.py --check` holds; and a candidate whose chip is not in
 
 ## What a join rests on
 
-Two names, each the vendor's own: the **repository's name**, and the
-**`name=` of the `boards.txt` entry** that builds the variant. Each is cut
-into its runs of letters and of digits, lowercased, with the vendor's own name
-and the words that mark a repository as a PCB dropped; they join only where the
-two sorted lists are equal. `Adafruit-ESP32-C6-Feather-PCB` and `Adafruit
-Feather ESP32-C6` both read `6 32 c esp feather`, so word order is free and
-nothing else is. A near miss is not joined: a guess that looks like a match
-is the failure `rules/board-claims.md` exists to prevent.
+Names, each the vendor's own. On the repository's side, the **repository's
+name** and the **title of each board file in its tree** -- the file's name
+less its suffix, which is what the vendor called the board in its CAD (OH-284:
+`Adafruit-HUZZAH32-ESP32-Feather-PCB` is a repository name no `boards.txt`
+entry reads). On the variant's side, the **`name=` of the `boards.txt`
+entry** that builds it. Each is cut into its runs of letters and of digits,
+lowercased, with the vendor's own name and the words that mark a repository as
+a PCB dropped; they join only where the two sorted lists are equal.
+`Adafruit-ESP32-C6-Feather-PCB` and `Adafruit Feather ESP32-C6` both read `6
+32 c esp feather`, so word order is free and nothing else is. A near miss is
+not joined: a guess that looks like a match is the failure
+`rules/board-claims.md` exists to prevent. Every join prints which of the
+repository's names it matched, and which it did not.
 
 Where one set of words is read by two repositories, or by boards building two
 different variants, the join is **ambiguous and printed so**; neither side is
-chosen. A README or a board file's own title is not read in this slice.
+chosen. So is a repository whose names **disagree** -- its name reads one
+board and a board file's title another -- and both joins it would make are
+printed beside the names that made them. A README's title is not read: a
+blobless clone holds the tree and none of the files, so the listing has no
+README text to read it from.
 
 ## The licence is the repository's
 
@@ -44,7 +53,9 @@ for the CC BY-SA text Adafruit ships.
 ## The listing is pinned
 
 `--fetch` lists the organisation through GitHub's API, reads the tree of each
-joined repository from a blobless clone at its head commit, and writes the
+PCB repository from a blobless clone at its head commit -- every one, joined
+or not, since a board file's title is read before the join and not after it --
+and writes the
 result to `third_party/listings/<vendor>.json`, git-ignored as every other
 fetch is. Every run after that replays that file offline, and refuses it
 unless its sha256 is the one `VENDORS` pins, so a listing that changed is
@@ -166,6 +177,18 @@ class Listing(typing.NamedTuple):
     trees: dict[str, Tree]
 
 
+class Name(typing.NamedTuple):
+    """One of a vendor's statements of which board a repository is."""
+
+    repository: Repository
+    #: "repository name" or "board file title".
+    kind: str
+    #: What was read: the repository's name, or the board file's path.
+    text: str
+    #: Its words, as `words` reads them with the vendor's and PCB words dropped.
+    key: tuple[str, ...]
+
+
 class Board(typing.NamedTuple):
     """One `boards.txt` entry naming a vendor's board, and what it builds."""
 
@@ -180,10 +203,15 @@ class Join(typing.NamedTuple):
     key: tuple[str, ...]
     repositories: tuple[Repository, ...]
     boards: tuple[Board, ...]
+    #: The repositories' names that read `key`: what the join matched.
+    names: tuple[Name, ...] = ()
+    #: Other names of the same repositories, reading a different key that a
+    #: board also reads: the repository's own statements disagree.
+    disagreeing: tuple[Name, ...] = ()
 
     @property
     def ambiguous(self) -> bool:
-        return len(self.repositories) > 1 or len({
+        return len(self.repositories) > 1 or bool(self.disagreeing) or len({
             (board.package, board.variant) for board in self.boards
         }) > 1
 
@@ -283,23 +311,31 @@ def read_tree(url: str) -> Tree:
                           if path))
 
 
+def pcb_repositories(row: Vendor,
+                     repositories: typing.Iterable[Repository]) -> tuple[Repository, ...]:
+    """The vendor's own PCB repositories: a name holding one of its CAD words.
+
+    A fork is somebody else's copy; the vendor states its own boards.
+    """
+    return tuple(repo for repo in repositories
+                 if not repo.fork and set(words(repo.name)) & set(row.cad_words))
+
+
 def fetch(row: Vendor, bsp: pathlib.Path,
           root: pathlib.Path = REPO) -> tuple[pathlib.Path, str]:
-    """List the organisation again and read each joined repository's tree;
+    """List the organisation again and read each PCB repository's tree;
     return where the listing was written and its sha256.
 
     A listing that is not the pinned one is written beside the pinned file,
     as `<vendor>.json.new`, and never over it: the replay keeps reading what
     was pinned until the pin is edited and the new file moved over it.
     """
-    boards = read_boards(row, bsp)
+    # Refuses before any network call if the variants are not on disk.
+    read_boards(row, bsp)
     try:
         repositories = list_repositories(row)
-        result = join(row, Listing(repositories, {}), boards)
-        trees = {
-            repo.name: read_tree(repo.url)
-            for joined in result.joined for repo in joined.repositories
-        }
+        trees = {repo.name: read_tree(repo.url)
+                 for repo in pcb_repositories(row, repositories)}
     except (OSError, subprocess.CalledProcessError) as exc:
         said = getattr(exc, "stderr", None)
         said = said.decode(errors="replace").strip() if isinstance(said, bytes) else said
@@ -350,34 +386,55 @@ def read_boards(row: Vendor, bsp: pathlib.Path) -> tuple[Board, ...]:
 # -- the join -----------------------------------------------------------------
 
 
+def stated_names(row: Vendor, repo: Repository, tree: Tree | None) -> tuple[Name, ...]:
+    """Every name the vendor gives `repo`: its own, then each board file's title.
+
+    A title is the board file's name less its suffix, read from the tree in the
+    listing; a repository whose tree is not in the listing states its name only.
+    """
+    drop = (*row.vendor_words, *row.cad_words)
+    found = [Name(repo, "repository name", repo.name, words(repo.name, drop))]
+    for path in sorted(tree.paths if tree else ()):
+        if path.lower().endswith(BOARD_FILES):
+            title = pathlib.PurePosixPath(path).name.rpartition(".")[0]
+            found.append(Name(repo, "board file title", path, words(title, drop)))
+    return tuple(found)
+
+
 def join(row: Vendor, listing: Listing, boards: typing.Iterable[Board]) -> Result:
     """Meet the listing's PCB repositories and the boards on equal words.
 
-    Only a repository the listing holds can be joined: the key is computed
-    from its name in the listing, and from nothing else.
+    Only a repository the listing holds can be joined: its keys are computed
+    from its name and its board files' titles in the listing, and from nothing
+    else.
     """
-    repo_drop = (*row.vendor_words, *row.cad_words)
-    by_key: dict[tuple[str, ...], list[Repository]] = {}
-    for repo in listing.repositories:
-        # A fork is somebody else's copy; the vendor states its own boards.
-        if repo.fork or not set(words(repo.name)) & set(row.cad_words):
-            continue
-        key = words(repo.name, repo_drop)
-        if key:
-            by_key.setdefault(key, []).append(repo)
+    by_key: dict[tuple[str, ...], list[Name]] = {}
+    for repo in pcb_repositories(row, listing.repositories):
+        for name in stated_names(row, repo, listing.trees.get(repo.name)):
+            if name.key:
+                by_key.setdefault(name.key, []).append(name)
     boards_by_key: dict[tuple[str, ...], list[Board]] = {}
     unkeyed: list[Board] = []
     for board in boards:
         key = words(board.name, row.vendor_words)
         (boards_by_key.setdefault(key, []) if key else unkeyed).append(board)
-    joined = tuple(
-        Join(key, tuple(by_key[key]), tuple(boards_by_key[key]))
-        for key in sorted(by_key.keys() & boards_by_key.keys())
-    )
+    matched = sorted(by_key.keys() & boards_by_key.keys())
+    joined: list[Join] = []
+    for key in matched:
+        names = tuple(by_key[key])
+        repositories = tuple(dict.fromkeys(name.repository for name in names))
+        joined.append(Join(
+            key, repositories, tuple(boards_by_key[key]), names,
+            tuple(other for elsewhere in matched if elsewhere != key
+                  for other in by_key[elsewhere] if other.repository in repositories),
+        ))
+    held = {repo for each in joined for repo in each.repositories}
     return Result(
-        joined,
-        tuple(repo for key in sorted(by_key.keys() - boards_by_key.keys())
-              for repo in by_key[key]),
+        tuple(joined),
+        tuple(dict.fromkeys(
+            name.repository for key in sorted(by_key.keys() - boards_by_key.keys())
+            for name in by_key[key] if name.repository not in held
+        )),
         tuple(unkeyed) + tuple(board for key in sorted(boards_by_key.keys() - by_key.keys())
                                for board in boards_by_key[key]),
     )
@@ -388,6 +445,11 @@ def join(row: Vendor, listing: Listing, boards: typing.Iterable[Board]) -> Resul
 
 def _norm(chip: str) -> str:
     return chip.lower().replace("-", "")
+
+
+def _cited(names: typing.Iterable[Name]) -> str:
+    """`names` as each is printed: what kind of name, and what was read."""
+    return ", ".join(f"{name.kind} {name.text!r}" for name in names)
 
 
 def licence_files(tree: Tree) -> tuple[str, ...]:
@@ -409,10 +471,13 @@ def describe(row: Vendor, joined: Join, listing: Listing,
                            for each in joined.boards)
     lines = [
         f"  {board.name} <- {repo.name}",
-        f"    matched: repository name {repo.name!r} and {entries}, all reading "
+        f"    matched: {_cited(joined.names)} and {entries}, all reading "
         f"{' '.join(joined.key)!r} once {dropped} are dropped",
-        f"    variant: {board.package}/variants/{board.variant}",
     ]
+    lines += [f"    not matched: {name.kind} {name.text!r} reads {' '.join(name.key) or 'nothing'!r}"
+              for name in stated_names(row, repo, listing.trees.get(repo.name))
+              if name not in joined.names]
+    lines.append(f"    variant: {board.package}/variants/{board.variant}")
     chips = sorted({chip for each in joined.boards for chip in each.chips})
     reach = ("firmware runs on it: catalogue.FIRMWARE_VERIFIED names it"
              if any(_norm(chip) in verified for chip in chips) else
@@ -458,6 +523,16 @@ def report(row: Vendor, listing: Listing, result: Result,
             f"{', '.join(repo.name for repo in each.repositories)}; boards "
             f"{', '.join(f'{b.package}/{b.board} ({b.variant})' for b in each.boards)}"
         )
+        for repo in each.repositories:
+            elsewhere = [name for name in each.disagreeing if name.repository == repo]
+            if elsewhere:
+                here = [name for name in each.names if name.repository == repo]
+                lines.append(
+                    f"    {repo.name}'s names disagree: {_cited(here)} "
+                    f"read{'s' if len(here) == 1 else ''} {' '.join(each.key)!r}; "
+                    + "; ".join(f"{name.kind} {name.text!r} reads {' '.join(name.key)!r}"
+                                for name in elsewhere)
+                )
     lines += ["", f"CAD with no variant ({len(result.cad_only)}):"]
     lines += [f"  {repo.name}" for repo in result.cad_only]
     lines += ["", f"variant with no CAD ({len(result.variant_only)}):"]

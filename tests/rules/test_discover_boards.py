@@ -91,6 +91,8 @@ LISTING = Listing(
         "Adafruit-Metro-ESP32-S3-PCB": Tree("b" * 40, (
             "Rev B/Adafruit Metro ESP32-S3.brd", "docs/LICENSE.md",
         )),
+        # Every PCB repository's tree is read, joined or not (OH-284).
+        "Adafruit-Ghost-Board-PCB": Tree("d" * 40, ("Adafruit Ghost Board.brd",)),
     },
 )
 
@@ -256,7 +258,8 @@ def _offline_fetch(monkeypatch, repositories):
     """`fetch` reading `repositories` and LISTING's trees, with no network."""
     trees = {GH + name: tree for name, tree in LISTING.trees.items()}
     monkeypatch.setattr(discover_boards, "list_repositories", lambda row: repositories)
-    monkeypatch.setattr(discover_boards, "read_tree", lambda url: trees[url])
+    monkeypatch.setattr(discover_boards, "read_tree",
+                        lambda url: trees.get(url, Tree("e" * 40, ())))
 
 
 def test_a_fetch_never_overwrites_the_pinned_listing(tmp_path, monkeypatch):
@@ -356,6 +359,9 @@ def test_main_replays_the_pinned_listing_offline(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "joined (2):" in out and "CAD with no variant (1):" in out
     assert "Adafruit Feather ESP32-C6 <- Adafruit-ESP32-C6-Feather-PCB" in out
+    # The replay names which of the vendor's names each join matched (OH-284).
+    assert ("matched: repository name 'Adafruit-ESP32-C6-Feather-PCB', board file title "
+            "'Adafruit ESP32-C6 Feather.brd' and arduino-esp32/boards.txt") in out
 
 
 def test_main_exits_3_on_a_missing_listing_and_2_on_an_unknown_vendor(
@@ -367,3 +373,90 @@ def test_main_exits_3_on_a_missing_listing_and_2_on_an_unknown_vendor(
         discover_boards.main(["nope"])
     assert exited.value.code == 2
     assert "no vendor 'nope'" in capsys.readouterr().err
+
+
+#: A repository named differently from its boards.txt entry, as Adafruit's
+#: HUZZAH32 is from 'Adafruit ESP32 Feather', whose board file is titled as
+#: the boards.txt entry is.
+MATRIXPORTAL = Listing(
+    LISTING.repositories + (_repo("Adafruit-Matrix-Portal-S3-PCB"),),
+    {**LISTING.trees, "Adafruit-Matrix-Portal-S3-PCB": Tree("f" * 40, (
+        "LICENSE", "Adafruit MatrixPortal ESP32-S3.brd", "Adafruit MatrixPortal ESP32-S3.sch",
+    ))},
+)
+
+
+def test_a_board_is_joined_on_its_board_file_title_and_cites_it(tmp_path):
+    # The OH-284 DONE WHEN test: the repository's name reads '3 matrix portal
+    # s', which no boards.txt name reads; its board file's own title reads what
+    # 'Adafruit MatrixPortal ESP32-S3' reads, and that is the join.
+    result = _result(tmp_path, MATRIXPORTAL)
+    (portal,) = [each for each in result.joined if "matrixportal" in each.key]
+    assert not portal.ambiguous
+    assert [r.name for r in portal.repositories] == ["Adafruit-Matrix-Portal-S3-PCB"]
+    assert [b.board for b in portal.boards] == ["adafruit_matrixportal_esp32s3"]
+    assert [(n.kind, n.text) for n in portal.names] == \
+        [("board file title", "Adafruit MatrixPortal ESP32-S3.brd")]
+    assert "adafruit_matrixportal_esp32s3" not in {b.board for b in result.variant_only}
+    assert "Adafruit-Matrix-Portal-S3-PCB" not in {r.name for r in result.cad_only}
+    text = "\n".join(discover_boards.describe(ROW, portal, MATRIXPORTAL, []))
+    assert ("matched: board file title 'Adafruit MatrixPortal ESP32-S3.brd' and "
+            "arduino-esp32/boards.txt adafruit_matrixportal_esp32s3.name="
+            "'Adafruit MatrixPortal ESP32-S3'") in text
+    # The name that did not match is printed as not matched, never dropped.
+    assert "not matched: repository name 'Adafruit-Matrix-Portal-S3-PCB' reads '3 matrix portal s'" in text
+
+
+def test_a_board_file_title_alone_never_makes_a_pcb_repository(tmp_path):
+    # Which repositories are Adafruit's PCBs is still the name's 'PCB'; a
+    # library whose tree holds a .brd is not joined on that file's title.
+    library = Listing(
+        LISTING.repositories + (_repo("Adafruit_MatrixPortal_Library"),),
+        {**LISTING.trees, "Adafruit_MatrixPortal_Library": Tree(
+            "f" * 40, ("Adafruit MatrixPortal ESP32-S3.brd",))},
+    )
+    result = _result(tmp_path, library)
+    assert "adafruit_matrixportal_esp32s3" in {b.board for b in result.variant_only}
+
+
+def test_names_of_one_repository_that_disagree_are_ambiguous_and_neither_is_chosen(tmp_path):
+    # The Metro repository's name reads the Metro; a board file in its tree is
+    # titled as the Feather is. Neither name is preferred: both joins it would
+    # make are printed as ambiguous, and the disagreement is printed.
+    trees = dict(LISTING.trees)
+    trees["Adafruit-Metro-ESP32-S3-PCB"] = Tree("b" * 40, (
+        "Rev B/Adafruit Metro ESP32-S3.brd", "Adafruit Feather ESP32-C6.brd",
+    ))
+    listing = Listing(LISTING.repositories, trees)
+    result = _result(tmp_path, listing)
+    metro = next(each for each in result.joined if "metro" in each.key)
+    feather = next(each for each in result.joined if "feather" in each.key)
+    assert metro.ambiguous and feather.ambiguous
+    assert [(n.kind, n.text) for n in metro.disagreeing] == \
+        [("board file title", "Adafruit Feather ESP32-C6.brd")]
+    lines = report(ROW, listing, result, [])
+    joined = lines[lines.index(next(l for l in lines if l.startswith("joined"))):
+                   lines.index(next(l for l in lines if l.startswith("ambiguous")))]
+    assert joined == ["joined (0):", ""]
+    text = "\n".join(lines)
+    assert ("Adafruit-Metro-ESP32-S3-PCB's names disagree: repository name "
+            "'Adafruit-Metro-ESP32-S3-PCB', board file title "
+            "'Rev B/Adafruit Metro ESP32-S3.brd' read '3 32 esp metro s'; board file title "
+            "'Adafruit Feather ESP32-C6.brd' reads '32 6 c esp feather'") in text
+
+
+def test_a_fetch_reads_every_pcb_repository_s_tree_not_only_the_joined(tmp_path, monkeypatch):
+    # A title join needs the tree before the join, so the fetch cannot choose
+    # which trees to read by joining on the repository name first.
+    read: list[str] = []
+    trees = {GH + name: tree for name, tree in MATRIXPORTAL.trees.items()}
+    monkeypatch.setattr(discover_boards, "list_repositories",
+                        lambda row: MATRIXPORTAL.repositories)
+    monkeypatch.setattr(discover_boards, "read_tree",
+                        lambda url: read.append(url) or trees[url])
+    path, _ = discover_boards.fetch(ROW, _bsp(tmp_path), tmp_path)
+    # Not the fork, and not the repository with no PCB word in its name.
+    assert sorted(read) == sorted(GH + name for name in (
+        "Adafruit-ESP32-C6-Feather-PCB", "Adafruit-Metro-ESP32-S3-PCB",
+        "Adafruit-Ghost-Board-PCB", "Adafruit-Matrix-Portal-S3-PCB"))
+    assert "Adafruit-Matrix-Portal-S3-PCB" in json.loads(path.read_bytes())["trees"]
