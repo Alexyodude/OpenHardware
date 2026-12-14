@@ -334,3 +334,94 @@ def test_a_segment_push_never_moves_a_pinned_end(tmp_path):
     assert after[6:9] == before[6:9], "the tail moved"
     assert after[3:6] != before[3:6], "nothing pushed the free node"
     assert result["through"] < 1e-9, result
+
+
+def test_a_lead_over_a_ball_smaller_than_a_segment_does_not_pass_through_it(tmp_path):
+    """OH-281: OH-251 kept a lead's segments out of boxes and not spheres.
+
+    A ball of radius 0.5 held 2 up, on the line of a lead pinned 8 up either
+    side of it -- 1 across, under the 1.29 and 1.80 a segment is at spans 20
+    and 28. Nothing ships a sphere today,
+    since `board3d.js` sends boxes only, so this was latent. Measured
+    2026-12-14 on the solver before the fix, with `contact()` reading no node
+    inside and none proud in either row:
+
+        span  segment  through  top of the lead over the ball
+          20   1.286    0.3805   2.437
+          28   1.800    0.0000   0.160
+
+    At 20 a segment was left 0.38 through the ball between two clear nodes;
+    at 28 the lead fell straight through it and lay on the bench, which the
+    probe cannot see once it is through -- so `top`, the highest free node
+    within 2 of the ball, is asserted beside it: a lead that rests over the
+    ball holds a node at least a ball's radius above its centre.
+
+    `besideThePad` is the same ball 0.7 along from a head pinned 1 up, level
+    with its centre, so the head's segment starts through it and the only
+    way out the push has is to turn that segment about the head -- down, at
+    first, under the bench. It is there for the bench rule in
+    `segmentOutOfSphere`: without it the lead settles 23% over rest
+    (measured 2026-12-14), with it 1.9%, and `through` is 0 either way.
+
+    `centred` and `upright` are a segment through a ball's exact centre,
+    which has no line from the centre to leave by: one `collideSegments` on a
+    three-node rope pinned either side, the first segment level and then
+    standing straight up. The level one leaves upward and the upright one
+    along x, and neither is left through the ball or turned into NaN.
+    """
+    result = run(tmp_path, """
+        const BALL = { kind: "sphere", at: [0, 2, 0], r: 0.5 };
+        const rows = [];
+        for (const span of [20, 28]) {
+          const rope = settle(span, [BALL]);
+          const c = rope.contact(rope.radius);
+          let top = -Infinity;
+          for (let i = 1; i < rope.count - 1; i++) {
+            if (Math.abs(rope.position[i * 3 + 2]) > 2) continue;
+            top = Math.max(top, rope.position[i * 3 + 1]);
+          }
+          rows.push({ span, segment: rope.segment, inside: c.inside,
+                      stretch: rope.worstStretch(), top,
+                      ball: BALL.r, reach: BALL.r + rope.radius,
+                      centre: BALL.at[1],
+                      through: segmentThroughSolid(rope) });
+        }
+        const pad = new Rope([0, 1, -10], [0, 1, 10]);
+        pad.floor = 0;
+        pad.radius = 0.16;
+        pad.colliders = [{ kind: "sphere", at: [0, 1, -9.3], r: 0.5 }];
+        for (let frame = 0; frame < 600; frame++) pad.advance(1 / 60);
+        function centred(head, tail, at) {
+          const rope = new Rope(head, tail, 3);
+          rope.floor = -10;
+          rope.radius = 0.16;
+          rope.colliders = [{ kind: "sphere", at, r: 0.3 }];
+          rope.collideSegments();
+          return { middle: rope.point(1), through: segmentThroughSolid(rope) };
+        }
+        console.log(JSON.stringify({ rows, besideThePad: {
+          stretch: pad.worstStretch(), through: segmentThroughSolid(pad),
+          inside: pad.contact(pad.radius).inside },
+          centred: centred([0, 2, -5], [0, 2, 5], [0, 2, -2.5]),
+          upright: centred([0, 0, 0], [0, 10, 0], [0, 2.5, 0]) }));
+    """)
+    # The head is pinned, so the segment turns about it: the middle node
+    # moves twice what the centre needs, 2 * (0.3 + 0.16).
+    assert result["centred"]["middle"][0::2] == [0, 0], result["centred"]
+    assert abs(result["centred"]["middle"][1] - 2.92) < 1e-12, result["centred"]
+    assert result["centred"]["through"] < 1e-9, result["centred"]
+    assert abs(result["upright"]["middle"][0] - 0.92) < 1e-12, result["upright"]
+    assert result["upright"]["middle"][1:] == [5, 0], result["upright"]
+    assert result["upright"]["through"] < 1e-9, result["upright"]
+    beside = result["besideThePad"]
+    assert beside["through"] < 1e-9, beside
+    assert beside["inside"] == 0, beside
+    assert beside["stretch"] < 0.05, beside
+    for row in result["rows"]:
+        # The fixture is the ticket's only if the ball is under a segment.
+        assert 2 * row["ball"] < row["segment"], row
+        assert row["through"] < 1e-9, row
+        assert row["inside"] == 0, row
+        assert row["top"] >= row["centre"] + row["reach"] - 1e-6, (
+            "the lead is not resting over the ball", row)
+        assert row["stretch"] < 0.05, row

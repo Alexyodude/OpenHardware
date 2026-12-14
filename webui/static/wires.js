@@ -557,8 +557,9 @@ export class Rope {
    * Every segment, the two at the pinned ends included -- a pinned end is
    * never moved, so its segment turns about it. And both passes again, the
    * grown one first and the ungrown one only where it pushed, for the
-   * reason above. Boxes only: `board3d.js` sends no spheres, and a segment
-   * against a sphere is its own ticket.
+   * reason above. Boxes and, since OH-281, spheres: `board3d.js` sends no
+   * spheres, so until then a ball narrower than a segment could be threaded
+   * between two nodes and nobody would have seen it.
    *
    * **The segments go first and the nodes last**, so the guarantee above --
    * at the end of a pass no free node is inside anything -- is still the
@@ -577,10 +578,10 @@ export class Rope {
     this.collideNodes();
   }
 
-  /** The segment half of `collide`: each segment out of every box. */
+  /** The segment half of `collide`: each segment out of every solid. */
   collideSegments() {
     for (let i = 0; i < this.count - 1; i++) {
-      if (this.segmentOutOfBoxes(i, this.radius)) this.segmentOutOfBoxes(i, 0);
+      if (this.segmentOutOfSolids(i, this.radius)) this.segmentOutOfSolids(i, 0);
     }
   }
 
@@ -598,18 +599,96 @@ export class Rope {
   }
 
   /**
-   * Push segment `i` clear of every box, each grown by `r` (OH-251).
+   * Push segment `i` clear of every solid, each grown by `r` (OH-251; the
+   * spheres since OH-281).
    *
    * Returns whether any pushed, which gates the second, ungrown pass exactly
    * as `outOfSolids` does for a node.
    */
-  segmentOutOfBoxes(i, r) {
+  segmentOutOfSolids(i, r) {
     let pushed = false;
     for (const solid of this.colliders) {
-      if (solid.kind === "sphere") continue;
-      if (this.segmentOutOfBox(i, solid, r)) pushed = true;
+      const moved = solid.kind === "sphere"
+        ? this.segmentOutOfSphere(i, solid, r)
+        : this.segmentOutOfBox(i, solid, r);
+      if (moved) pushed = true;
     }
     return pushed;
+  }
+
+  /**
+   * Push segment `i` clear of one sphere grown by `r` (OH-281).
+   *
+   * **A sphere has one way out where a box has six**: the point of the
+   * segment nearest the centre leaves along the line from the centre
+   * through it, and needs to go as far as the grown radius less its
+   * distance. The two nodes then move along that line in the share of the
+   * point they carry, by `leastPush`, exactly as `segmentOutOfBox` moves
+   * them along an axis -- so a pinned end does not move and the segment
+   * turns about it, and a nearest point AT a pinned end cannot move at all.
+   *
+   * A segment through the exact centre has no line to leave by. It goes up,
+   * as a node at the centre does in `outOfSphere`, less the part of up that
+   * runs along the segment, which moves no point of it off the centre; a
+   * segment standing straight up goes along x instead.
+   *
+   * Down is not a way out if it puts a free end under the bench, for the
+   * reason `segmentOutOfBox` gives -- and with no other way out, the
+   * segment is left where it is: the node pass and the next of fourteen
+   * passes are what move it then. Measured 2026-12-14 on a 20-unit lead
+   * pinned 1 up, with a ball of radius 0.5 centred 1 up and 0.7 along from
+   * its head: without this, the segment at the head was pushed down and
+   * its free node lifted back by the bench, pass after pass, and the lead
+   * settled 23% over rest; with it, 1.9%.
+   *
+   * Returns whether it pushed.
+   */
+  segmentOutOfSphere(i, solid, r) {
+    const P = this.position;
+    const a = i * 3;
+    const b = a + 3;
+    const reach = solid.r + r;
+    const dx = P[b] - P[a];
+    const dy = P[b + 1] - P[a + 1];
+    const dz = P[b + 2] - P[a + 2];
+    const dd = dx * dx + dy * dy + dz * dz;
+    // The nearest point to the centre, as `segmentInSphere` finds it.
+    const t = dd === 0 ? 0 : clamped(
+      ((solid.at[0] - P[a]) * dx + (solid.at[1] - P[a + 1]) * dy
+        + (solid.at[2] - P[a + 2]) * dz) / dd);
+    let nx = along(P, a, b, 0, t) - solid.at[0];
+    let ny = along(P, a, b, 1, t) - solid.at[1];
+    let nz = along(P, a, b, 2, t) - solid.at[2];
+    let gap = Math.hypot(nx, ny, nz);
+    if (gap >= reach) return false;
+    const need = reach - gap;
+    if (gap === 0) {
+      // Up, less its part along the segment; along x where that is nothing.
+      const lift = dd === 0 ? 0 : dy / dd;
+      nx = -dx * lift;
+      ny = 1 - dy * lift;
+      nz = -dz * lift;
+      gap = Math.hypot(nx, ny, nz);
+      if (gap < 1e-9) {
+        nx = 1;
+        ny = 0;
+        nz = 0;
+        gap = 1;
+      }
+    }
+    nx /= gap;
+    ny /= gap;
+    nz /= gap;
+    const cost = leastPush(need, t, 0, t, i === 0, i + 1 === this.count - 1);
+    if (!(cost < Infinity) || cost === 0) return false;
+    if (ny < 0 && this.belowBench(a, b, -ny * PUSH[0], -ny * PUSH[1])) return false;
+    P[a] += nx * PUSH[0];
+    P[a + 1] += ny * PUSH[0];
+    P[a + 2] += nz * PUSH[0];
+    P[b] += nx * PUSH[1];
+    P[b + 1] += ny * PUSH[1];
+    P[b + 2] += nz * PUSH[1];
+    return true;
   }
 
   /**
@@ -1192,9 +1271,10 @@ export class Rope {
 //: in from a sphere's surface -- so for a segment that is a single point the
 //: two answers are the same number.
 //:
-//: It is a probe and not a collider: nothing here moves a node. The collider
-//: that keeps a segment out is `Rope.segmentOutOfBox` (OH-251), and it is
-//: held to this, which is written separately and exactly.
+//: It is a probe and not a collider: nothing here moves a node. The colliders
+//: that keep a segment out are `Rope.segmentOutOfBox` (OH-251) and
+//: `Rope.segmentOutOfSphere` (OH-281), and they are held to this, which is
+//: written separately and exactly.
 
 /**
  * The worst depth any point of any segment of `rope` reaches inside any of

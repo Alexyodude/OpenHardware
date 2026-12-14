@@ -503,7 +503,7 @@ def test_a_wire_told_its_thickness_rests_its_tube_on_a_solid_not_its_centre(tmp_
     |--------------------------------|------------|-------------|
     | box drape, `proud`             | 0.16       | 0           |
     | box drape, `inside`            | 0          | 0           |
-    | sphere, nearest free centre    | 3.000      | 3.160       |
+    | sphere, nearest point of lead  | 3.000      | 3.160       |
     | sphere, `proud`                | 0.16       | 0           |
     | bench at 2, lowest free centre | 2.000      | 2.160       |
 
@@ -549,6 +549,20 @@ def test_a_wire_told_its_thickness_rests_its_tube_on_a_solid_not_its_centre(tmp_
     Two more, against `collide`'s second resolution pass, are in
     `test_a_node_pushed_off_one_solid_is_not_left_inside_the_one_beside_it`,
     which is where that pass is measured.
+
+    **The sphere is measured at the lead and not at its nodes since OH-281,
+    2026-12-14.** That ticket keeps segments out of spheres as OH-251 kept
+    them out of boxes, so a lead over a ball rests on it by its segments,
+    and its nodes are the corners of the polygon those make, off the
+    surface: never told, the nearest free node is 3.045 from the centre and
+    `proud` 0.115, though a segment touches at 3.000; told, 3.208, a
+    segment at 3.160. So `nearestToBall` is the nearest point of any
+    segment, which reads the table's 3.000 and 3.160 again, and the
+    control's `proud` is asserted as contact, above 0 and at most the
+    radius, rather than as the whole radius a node on the surface gave. The
+    mutation `outOfSphere` reaching only `solid.r` no longer fails here for
+    the reason the two above do not, and fails in the at-the-centre test,
+    which drives the node pass alone.
 
     **On the one-behaviour rule**: this is one behaviour -- the tube rests on
     a solid rather than the centre -- asserted against the three shapes the
@@ -609,12 +623,19 @@ def test_a_wire_told_its_thickness_rests_its_tube_on_a_solid_not_its_centre(tmp_
           return lowest === Infinity ? null : lowest - box.max[1];
         }
 
-        // Nearest a free node's centre gets to the ball's centre.
+        // Nearest any point of the lead gets to the ball's centre, which is
+        // the origin: each segment's nearest point, clamped onto it.
         function nearestToBall(rope) {
           let nearest = Infinity;
-          for (let i = 1; i < rope.count - 1; i++) {
-            const [x, y, z] = rope.point(i);
-            nearest = Math.min(nearest, Math.hypot(x, y, z));
+          for (let i = 0; i < rope.count - 1; i++) {
+            const [ax, ay, az] = rope.point(i);
+            const [bx, by, bz] = rope.point(i + 1);
+            const [dx, dy, dz] = [bx - ax, by - ay, bz - az];
+            const dd = dx * dx + dy * dy + dz * dz;
+            let t = dd === 0 ? 0 : -(ax * dx + ay * dy + az * dz) / dd;
+            t = Math.min(1, Math.max(0, t));
+            nearest = Math.min(nearest,
+              Math.hypot(ax + dx * t, ay + dy * t, az + dz * t));
           }
           return nearest;
         }
@@ -694,7 +715,7 @@ def test_a_wire_told_its_thickness_rests_its_tube_on_a_solid_not_its_centre(tmp_
     assert result["stretch"] < 0.05, f"{result['stretch'] * 100:.2f}% over rest"
     # The sphere is a separate branch and would otherwise go unmeasured.
     assert abs(result["ballBare"] - result["ballRadius"]) < 1e-9, result["ballBare"]
-    assert result["ballBareProud"] == result["radius"], result["ballBareProud"]
+    assert 0 < result["ballBareProud"] <= result["radius"], result["ballBareProud"]
     assert abs(result["ballSolved"] - (result["ballRadius"] + result["radius"])) < 1e-9
     assert result["ballSolvedProud"] == 0, result["ballSolvedProud"]
     # So is the bench, which is a plane and neither of the two.
@@ -918,6 +939,12 @@ def test_a_node_at_a_spheres_centre_leaves_by_the_two_radii_together(tmp_path):
 
     **Mutations run, 2026-09-05**, both failing here: that branch pushing by
     `solid.r`, and pushing by `r` alone.
+
+    Driven through `collideNodes`, the node half of `collide`, since OH-281
+    gave `collide` a segment pass against spheres: the two segments either
+    side of this node run from the pins down to the centre, and that pass
+    moved the node to (1.41, 2.83, 0) before the node pass saw it. The
+    same reason moved the fixtures in the box tests above, under OH-251.
     """
     result = run(tmp_path, """
         const R = 0.16;
@@ -929,7 +956,7 @@ def test_a_node_at_a_spheres_centre_leaves_by_the_two_radii_together(tmp_path):
         rope.position[3] = 0;
         rope.position[4] = 0;
         rope.position[5] = 0;
-        rope.collide();
+        rope.collideNodes();
         console.log(JSON.stringify({
           radius: R, ballRadius: ball.r,
           landed: [rope.position[3], rope.position[4], rope.position[5]],
