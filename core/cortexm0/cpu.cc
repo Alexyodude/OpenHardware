@@ -284,21 +284,16 @@ bool Cpu::scs_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
         case kScbVtor:
             scs_.vector_table = merge(scs_.vector_table);
             return true;
-        case kScbAircr: {
-            if (byte_mask != 0xFFFFFFFFu || (value >> 16) != kAircrVectKey) {
-                return true;
-            }
-            const bool v7em = profile_ == Profile::V7EM;
-            if ((value & (v7em ? kAircrResetRequests : kAircrResetRequestsV6m)) != 0) {
-                note_fault(address, false);
-                return false;
-            }
-            if (v7em) {
+        case kScbAircr:
+            // A keyed reset request never arrives here: `mmio_accepts`
+            // refused it before `mmio_write` called this (OH-292), so what is
+            // left of a keyed write is PRIGROUP.
+            if (byte_mask == 0xFFFFFFFFu && (value >> 16) == kAircrVectKey &&
+                profile_ == Profile::V7EM) {
                 scs_.prigroup =
                     static_cast<uint8_t>((value & kAircrPrigroup) >> kAircrPrigroupShift);
             }
             return true;
-        }
         // Only the bytes that name an exception this core has, and only their
         // implemented bits: SVCall in SHPR2's top byte, PendSV and SysTick in
         // SHPR3's top two. A reserved byte reads as zero whatever was written.
@@ -728,15 +723,65 @@ bool Cpu::mmio_read(uint32_t address, uint32_t& out) const {
     return true;
 }
 
-bool Cpu::mmio_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
+bool Cpu::mmio_accepts(uint32_t address, uint32_t value, uint32_t byte_mask) const {
     if (in_system_control(address)) {
-        return scs_write(address, value, byte_mask);
+        // A keyed AIRCR write asking for a reset is **refused**, so the step
+        // stops naming AIRCR -- see `kAircrResetRequests` for why neither
+        // taking it nor ignoring it is right. Only a whole-word write carries
+        // VECTKEY, and Armv6-M reserves VECTRESET, so bit 0 there is an
+        // ordinary keyed write (DDI0419 B3.2.6). Every other SCS word takes
+        // every write.
+        const uint32_t requests = profile_ == Profile::V7EM ? kAircrResetRequests
+                                                            : kAircrResetRequestsV6m;
+        if ((address & ~3u) == kScbAircr && byte_mask == 0xFFFFFFFFu &&
+            (value >> 16) == kAircrVectKey && (value & requests) != 0) {
+            note_fault(address, false);
+            return false;
+        }
+        return true;
     }
     const uint32_t at = address & ~3u;
     const auto found = mmio_.find(at);
     if (found == mmio_.end()) {
         return false;
     }
+    const auto stream = streams_.find(at);
+    if (stream != streams_.end()) {
+        if (mmio_.find(stream->second.enable) == mmio_.end()) {
+            // The gate register was never mapped. A board description mistake,
+            // and faulting says so; capturing regardless would print bytes a
+            // real part would have discarded.
+            note_fault(address, false);
+            return false;
+        }
+        return true;
+    }
+    if (!found->second.writable) {
+        // A read-only register ignores the write, as hardware does. See
+        // `map_constant`. Ignoring is accepting: nothing is refused.
+        return true;
+    }
+    if (mmio_.find(found->second.target) == mmio_.end()) {
+        // An alias or a field whose target was never mapped, faulted for the
+        // reason the stream's gate is above.
+        note_fault(address, false);
+        return false;
+    }
+    return true;
+}
+
+bool Cpu::mmio_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
+    // Asked first, and then only acted on: every lookup below that could
+    // miss has already been answered by `mmio_accepts`, which is the one
+    // place a mapped word refuses (OH-292).
+    if (!mmio_accepts(address, value, byte_mask)) {
+        return false;
+    }
+    if (in_system_control(address)) {
+        return scs_write(address, value, byte_mask);
+    }
+    const uint32_t at = address & ~3u;
+    const auto found = mmio_.find(at);
 
     // A stream is checked before the word behaviours, because it is not one:
     // its write appends rather than stores, and falling through would latch
@@ -744,13 +789,6 @@ bool Cpu::mmio_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
     const auto stream = streams_.find(at);
     if (stream != streams_.end()) {
         const auto gate = mmio_.find(stream->second.enable);
-        if (gate == mmio_.end()) {
-            // The gate register was never mapped. A board description mistake,
-            // and faulting says so; capturing regardless would print bytes a
-            // real part would have discarded.
-            note_fault(address, false);
-            return false;
-        }
         if ((gate->second.value & stream->second.enable_mask) != 0) {
             stream->second.bytes.push_back(static_cast<uint8_t>(value >> 0));
         }
@@ -762,15 +800,9 @@ bool Cpu::mmio_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
 
     const Mapped& entry = found->second;
     if (!entry.writable) {
-        // A read-only register ignores the write, as hardware does. See
-        // `map_constant`.
         return true;
     }
     const auto target = mmio_.find(entry.target);
-    if (target == mmio_.end()) {
-        note_fault(address, false);
-        return false;
-    }
     if (entry.field) {
         // The word keeps its own fields and the bit goes to its owner. A write
         // that did not address byte 0 did not address the bit, so the owner is
@@ -881,6 +913,33 @@ bool Cpu::write_word(uint32_t address, uint32_t value) {
     (*region)[offset + 1] = static_cast<uint8_t>(value >> 8);
     (*region)[offset + 2] = static_cast<uint8_t>(value >> 16);
     (*region)[offset + 3] = static_cast<uint8_t>(value >> 24);
+    return true;
+}
+
+bool Cpu::accepts_word(uint32_t address, uint32_t value) const {
+    // The same two doors `write_word` takes, in the same order, so a mapped
+    // register cannot be judged by a region that happens to cover it.
+    if (is_mapped(address)) {
+        return mmio_accepts(address, value, 0xFFFFFFFFu);
+    }
+    return in_range(address, 4);
+}
+
+bool Cpu::write_words(uint32_t address, const uint32_t* values, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        if (!accepts_word(address + 4u * static_cast<uint32_t>(i), values[i])) {
+            return false;
+        }
+    }
+    // Every word said yes, and none of these writes can change another's
+    // answer -- see `accepts_word` -- so a refusal here is a bug in this
+    // file, asserted as `write_byte` asserts its range rather than returned
+    // as a fault that would have left the earlier words written.
+    for (size_t i = 0; i < count; ++i) {
+        const bool written = write_word(address + 4u * static_cast<uint32_t>(i), values[i]);
+        assert(written && "write_words asked every word first");
+        (void)written;
+    }
     return true;
 }
 

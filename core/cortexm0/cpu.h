@@ -427,6 +427,38 @@ public:
     bool read_byte_checked(uint32_t address, uint8_t& out) const;
     bool write_byte_checked(uint32_t address, uint8_t value);
 
+    /// Whether `write_word(address, value)` would succeed, having written
+    /// nothing. Where it would not, the fault is noted exactly as the write
+    /// would have noted it, so a store that asks first still names the word.
+    ///
+    /// **The value is a parameter because one refusal depends on it**: a
+    /// keyed AIRCR write is refused when it asks for a reset and accepted when
+    /// it sets PRIGROUP. Nothing else does. Whether a mapped word accepts is
+    /// otherwise decided by which addresses a board mapped -- a stream's gate,
+    /// a mirror's target -- and never by a value any write stores, which is
+    /// what makes asking every word of a store before writing any of them an
+    /// exact answer rather than a guess: writing the first cannot change
+    /// whether the second accepts.
+    bool accepts_word(uint32_t address, uint32_t value) const;
+
+    /// `count` words at ascending addresses from `address`, every one of them
+    /// or none (OH-292).
+    ///
+    /// Every multi-word store goes through this -- STM, PUSH, STRD, VSTM,
+    /// VPUSH and lazy FP preservation -- because each used to write a word at
+    /// a time and fault on the first that refused, leaving the words before
+    /// it written. That breaks `StepResult`'s contract in memory, and a
+    /// mapped word's write is not always one a restart overwrites: a stream's
+    /// is a byte already sent down a UART. Checking `is_mapped` or `in_range`
+    /// first was not enough, because a mapped word can still turn the write
+    /// down -- see `accepts_word`.
+    ///
+    /// The architecture would leave them written: a BusFault partway down an
+    /// STM is restartable (ARM DDI0403E B1.5.6) because rewriting the words is
+    /// harmless to memory. This core takes no BusFault; it stops, and a stop
+    /// promises the caller the state it can restart from.
+    bool write_words(uint32_t address, const uint32_t* values, size_t count);
+
     /// Byte access for bulk transfer. Unchecked on purpose: the only callers
     /// are the ABI's block functions, which range-check the whole span first
     /// so that a block overrunning a region writes none of it rather than half
@@ -974,6 +1006,13 @@ private:
     std::unordered_map<uint32_t, Mapped> mmio_;
 
     bool mmio_read(uint32_t address, uint32_t& out) const;
+
+    /// Whether `mmio_write` would take this write, noting the fault where it
+    /// would not. **Every refusal a mapped word makes is decided here and
+    /// nowhere else**: `mmio_write` asks this first and then only acts, so the
+    /// answer `accepts_word` gives a multi-word store and the one the store's
+    /// own writes meet cannot drift apart.
+    bool mmio_accepts(uint32_t address, uint32_t value, uint32_t byte_mask) const;
 
     /// `byte_mask` selects which bytes of the word the write touches, so a
     /// `STRB` reaches a mapped register without disturbing its neighbours.

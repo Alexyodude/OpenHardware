@@ -552,16 +552,16 @@ StepResult execute_rest(Cpu& cpu, uint16_t encoding, uint32_t address) {
                 return write_pc_or_return(cpu, popped_pc);
             }
         } else {
+            // Gathered and written as one, so a word that refuses leaves the
+            // ones below it unwritten and SP where it was (OH-292).
             const uint32_t base = cpu.reg(kSp) - 4u * count;
-            uint32_t addr = base;
+            uint32_t words[9] = {};
+            unsigned n = 0;
             for (unsigned i = 0; i < 8; ++i) {
-                if (((list >> i) & 1u) == 0) continue;
-                if (!cpu.write_word(addr, cpu.reg(i))) return StepResult::MemoryFault;
-                addr += 4;
+                if (((list >> i) & 1u) != 0) words[n++] = cpu.reg(i);
             }
-            if (extra && !cpu.write_word(addr, cpu.reg(kLr))) {
-                return StepResult::MemoryFault;
-            }
+            if (extra) words[n++] = cpu.reg(kLr);
+            if (!cpu.write_words(base, words, n)) return StepResult::MemoryFault;
             cpu.set_reg(kSp, base);
         }
         return StepResult::Ok;
@@ -602,15 +602,22 @@ StepResult execute_rest(Cpu& cpu, uint16_t encoding, uint32_t address) {
         const uint16_t list = encoding & 0xFFu;
         const bool load = (encoding & 0x0800u) != 0;
         uint32_t addr = cpu.reg(rn);
+        if (!load) {
+            // The store is written as one, as PUSH's is above (OH-292).
+            uint32_t words[8] = {};
+            unsigned n = 0;
+            for (unsigned i = 0; i < 8; ++i) {
+                if (((list >> i) & 1u) != 0) words[n++] = cpu.reg(i);
+            }
+            if (!cpu.write_words(addr, words, n)) return StepResult::MemoryFault;
+            cpu.set_reg(rn, addr + 4u * n);
+            return StepResult::Ok;
+        }
         for (unsigned i = 0; i < 8; ++i) {
             if (((list >> i) & 1u) == 0) continue;
-            if (load) {
-                uint32_t word = 0;
-                if (!cpu.read_word(addr, word)) return StepResult::MemoryFault;
-                cpu.set_reg(i, word);
-            } else if (!cpu.write_word(addr, cpu.reg(i))) {
-                return StepResult::MemoryFault;
-            }
+            uint32_t word = 0;
+            if (!cpu.read_word(addr, word)) return StepResult::MemoryFault;
+            cpu.set_reg(i, word);
             addr += 4;
         }
         // Writeback is suppressed on a load whose list already holds the base

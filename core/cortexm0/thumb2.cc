@@ -744,13 +744,14 @@ StepResult load_store_multiple(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
     const uint32_t after = op == 0b01 ? start + 4u * count : start - 4u * count;
 
     if (!load) {
-        uint32_t at = lowest;
+        // Every word or none, as a load sets every register or none: a word
+        // that refuses partway leaves the ones below it unwritten (OH-292).
+        uint32_t words[16] = {};
+        unsigned n = 0;
         for (unsigned i = 0; i < 16; ++i) {
-            if (list & (1u << i)) {
-                if (!cpu.write_word(at, cpu.reg(i))) return StepResult::MemoryFault;
-                at += 4;
-            }
+            if (list & (1u << i)) words[n++] = cpu.reg(i);
         }
+        if (!cpu.write_words(lowest, words, n)) return StepResult::MemoryFault;
         if (writeback) {
             cpu.set_reg(rn, after);
         }
@@ -918,7 +919,9 @@ StepResult load_store_dual(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t addres
         cpu.set_reg(rt, first);
         cpu.set_reg(rt2, second);
     } else {
-        if (!cpu.write_word(at, cpu.reg(rt)) || !cpu.write_word(at + 4, cpu.reg(rt2))) {
+        // Two words, so both or neither, as STM's are (OH-292).
+        const uint32_t words[2] = {cpu.reg(rt), cpu.reg(rt2)};
+        if (!cpu.write_words(at, words, 2)) {
             return StepResult::MemoryFault;
         }
     }

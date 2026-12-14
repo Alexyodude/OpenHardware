@@ -23,8 +23,9 @@
 // `step` promises that a result other than `Ok` leaves the processor as it
 // was, so everything that can refuse -- the decode, alignment, every address
 // the instruction or the preservation will touch -- is decided before step 2
-// writes anything. The one gap is a memory-mapped register that refuses a
-// write after an earlier one was accepted, which `STM` shares.
+// writes anything. That includes a memory-mapped register that would refuse
+// a write after an earlier one was accepted, which `STM` shared until both
+// asked every word first (`Cpu::write_words`, OH-292).
 
 #include "vfp.h"
 
@@ -61,13 +62,18 @@ bool accessible(const Cpu& cpu, uint32_t address) {
 StepResult begin(Cpu& cpu) {
     SystemControl& scs = cpu.scs();
     if (scs.fpccr & kFpccrLspact) {
-        for (uint32_t i = 0; i < kPreservedWords; ++i) {
-            if (!accessible(cpu, scs.fpcar + 4u * i)) return StepResult::MemoryFault;
-        }
+        // All seventeen or none. An `accessible` check came first here and
+        // the writes' own results were dropped, so a mapped word that refused
+        // -- a stream on no gate -- went unwritten while the step carried on
+        // as if S0-S15 and FPSCR were preserved (OH-292).
+        uint32_t words[kPreservedWords] = {};
         for (unsigned i = 0; i < 16; ++i) {
-            cpu.write_word(scs.fpcar + 4u * i, cpu.sreg(i));
+            words[i] = cpu.sreg(i);
         }
-        cpu.write_word(scs.fpcar + 0x40u, cpu.fpscr());
+        words[16] = cpu.fpscr();
+        if (!cpu.write_words(scs.fpcar, words, kPreservedWords)) {
+            return StepResult::MemoryFault;
+        }
         scs.fpccr &= ~kFpccrLspact;
     }
     if ((scs.fpccr & kFpccrAspen) && !cpu.fpca()) {
@@ -132,26 +138,32 @@ StepResult load_store(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t address) {
     // purpose: a fault after `begin` had filled the frame would leave the
     // processor changed, which `step`'s contract forbids.
     if (start & 3u) return StepResult::UsageFault;  // UNALIGNED: no FP access permits it
+    // A store asks each word whether it would take its value, not only
+    // whether it is there: a mapped word can be present and refuse (OH-292).
+    // The values are read now, and `begin` cannot change them -- it writes
+    // FPSCR and memory, never S0-S31 -- nor change any word's answer, which
+    // depends on the map and the value alone.
+    uint32_t values[Cpu::kSingleRegisters] = {};
     for (uint32_t i = 0; i < words; ++i) {
-        if (!accessible(cpu, start + 4u * i)) return StepResult::MemoryFault;
+        if (load) {
+            if (!accessible(cpu, start + 4u * i)) return StepResult::MemoryFault;
+        } else {
+            values[i] = cpu.sreg(first + i);
+            if (!cpu.accepts_word(start + 4u * i, values[i])) return StepResult::MemoryFault;
+        }
     }
     const StepResult entered = begin(cpu);
     if (entered != StepResult::Ok) return entered;
 
     if (load) {
-        uint32_t values[Cpu::kSingleRegisters] = {};
         for (uint32_t i = 0; i < words; ++i) {
             if (!cpu.read_word(start + 4u * i, values[i])) return StepResult::MemoryFault;
         }
         for (uint32_t i = 0; i < words; ++i) {
             cpu.set_sreg(first + i, values[i]);
         }
-    } else {
-        for (uint32_t i = 0; i < words; ++i) {
-            if (!cpu.write_word(start + 4u * i, cpu.sreg(first + i))) {
-                return StepResult::MemoryFault;
-            }
-        }
+    } else if (!cpu.write_words(start, values, words)) {
+        return StepResult::MemoryFault;
     }
     if (writeback) cpu.set_reg(rn, after);
     return StepResult::Ok;
