@@ -1,5 +1,5 @@
 ---
-id: OH-359
+id: OH-361
 title: test_kicad's three model-statement tests assume the five XIAO layouts and fail
   on a checkout holding only other KiCad boards
 status: open
