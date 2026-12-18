@@ -327,6 +327,16 @@ def test_a_tree_s_paths_are_read_as_utf_8_whatever_the_locale(tmp_path):
     assert tuple(json.loads(read.stdout)) == (name,)
 
 
+def test_an_empty_repository_reads_as_a_tree_with_no_commit_and_no_file(tmp_path):
+    # OH-283: a vendor whose tree is the mark has every repository read, and
+    # one nobody has pushed to (sparkfun/pxt-gator-faker) has no HEAD; that
+    # ended the whole fetch, and now it states nothing and is no board.
+    empty = tmp_path / "Empty"
+    subprocess.run(["git", "init", "-q", "--bare", str(empty) + ".git"], check=True)
+    assert discover_boards.read_tree(empty.as_uri()) == Tree("", ())
+    assert not discover_boards.has_board_file(Tree("", ()))
+
+
 def test_every_board_a_join_matched_is_named(tmp_path):
     feather = next(each for each in _result(tmp_path).joined if "feather" in each.key)
     twin = feather.boards[0]._replace(board="adafruit_feather_esp32c6_n4")
@@ -460,3 +470,104 @@ def test_a_fetch_reads_every_pcb_repository_s_tree_not_only_the_joined(tmp_path,
         "Adafruit-ESP32-C6-Feather-PCB", "Adafruit-Metro-ESP32-S3-PCB",
         "Adafruit-Ghost-Board-PCB", "Adafruit-Matrix-Portal-S3-PCB"))
     assert "Adafruit-Matrix-Portal-S3-PCB" in json.loads(path.read_bytes())["trees"]
+
+
+# --- SparkFun: a PCB repository is one whose tree holds a board file (OH-283) ---
+
+SPARKFUN = discover_boards.vendor("sparkfun")
+SF = "https://github.com/sparkfun/"
+
+
+def _sf(name, fork=False):
+    return Repository(name, SF + name, fork, False, None)
+
+
+#: SparkFun's names mark nothing: a board and a library read alike, and only
+#: the tree says which is which.
+SF_LISTING = Listing(
+    (
+        _sf("SparkFun_Thing_Plus_ESP32_C6"),
+        _sf("SparkFun_Qwiic_OLED_Arduino_Library"),
+        _sf("SparkFun-Eagle-Libraries"),
+        _sf("SparkFun_Schematic_Only"),
+        _sf("SparkFun_KiCad_Board"),
+        _sf("SparkFun_Forked_Board", fork=True),
+        _sf("SparkFun_Unread"),
+    ),
+    {
+        "SparkFun_Thing_Plus_ESP32_C6": Tree("1" * 40, (
+            "LICENSE.md", "Hardware/Thing_Plus_ESP32_C6.brd",
+            "Hardware/Thing_Plus_ESP32_C6.sch",
+        )),
+        "SparkFun_Qwiic_OLED_Arduino_Library": Tree("2" * 40, (
+            "src/SparkFun_Qwiic_OLED.h", "library.properties",
+        )),
+        # A library of footprints is not a board.
+        "SparkFun-Eagle-Libraries": Tree("3" * 40, ("SparkFun-Connectors.lbr",)),
+        "SparkFun_Schematic_Only": Tree("4" * 40, ("Hardware/Thing.sch",)),
+        "SparkFun_KiCad_Board": Tree("5" * 40, ("hw/Board.KiCad_PCB",)),
+        "SparkFun_Forked_Board": Tree("6" * 40, ("Board.brd",)),
+    },
+)
+
+
+def test_sparkfun_marks_a_pcb_repository_by_a_board_file_in_its_tree():
+    """**The rule OH-283 asks a test to hold**: for a vendor whose names mark
+    nothing, a repository is a PCB repository where its own tree holds a
+    `.brd` or `.kicad_pcb` at any depth, whatever its name. A schematic alone
+    or an EAGLE library is not one, a fork is somebody else's, and a
+    repository whose tree the listing does not hold is never one."""
+    assert SPARKFUN.marker == "tree" and SPARKFUN.cad_words == ()
+    found = discover_boards.pcb_repositories(
+        SPARKFUN, SF_LISTING.repositories, SF_LISTING.trees)
+    assert [repo.name for repo in found] == [
+        "SparkFun_Thing_Plus_ESP32_C6", "SparkFun_KiCad_Board"]
+
+
+def test_adafruit_still_marks_a_pcb_repository_by_its_name():
+    # The tree rule is SparkFun's: Adafruit's names say it, so a library
+    # whose tree holds a .brd is still not one of Adafruit's PCBs.
+    assert ROW.marker == "name"
+    named = discover_boards.pcb_repositories(ROW, LISTING.repositories, LISTING.trees)
+    assert {repo.name for repo in named} == {
+        "Adafruit-ESP32-C6-Feather-PCB", "Adafruit-Metro-ESP32-S3-PCB", "Adafruit-Ghost-Board-PCB"}
+
+
+def test_an_unknown_pcb_mark_is_refused_by_name():
+    with pytest.raises(DiscoveryError, match="no PCB mark 'topic'"):
+        discover_boards.pcb_repositories(ROW._replace(marker="topic"), LISTING.repositories)
+
+
+def test_a_sparkfun_fetch_reads_every_tree_it_owns_and_joins_on_the_board_files(
+        tmp_path, monkeypatch):
+    """The fetch cannot choose trees by name, since no name marks a board: it
+    reads the tree of every repository SparkFun owns, forks left out, and the
+    join then meets the boards on the repository's name and its board files."""
+    read: list[str] = []
+    trees = {SF + name: tree for name, tree in SF_LISTING.trees.items()}
+    monkeypatch.setattr(discover_boards, "list_repositories",
+                        lambda row: SF_LISTING.repositories)
+    monkeypatch.setattr(discover_boards, "read_tree",
+                        lambda url: read.append(url) or trees.get(url, Tree("7" * 40, ())))
+    bsp = tmp_path / "bsp"
+    texts = ("sparkfun_esp32c6_thing_plus.name=SparkFun ESP32-C6 Thing Plus\n"
+             "sparkfun_esp32c6_thing_plus.build.variant=sparkfun_esp32c6_thing_plus\n"
+             "sparkfun_esp32c6_thing_plus.build.mcu=esp32c6\n", "")
+    for package, text in zip(board_manifest.FLAT_PACKAGES, texts):
+        (bsp / package).mkdir(parents=True)
+        (bsp / package / "boards.txt").write_text(text, encoding="utf-8")
+    path, digest = discover_boards.fetch(SPARKFUN, bsp, tmp_path)
+    assert sorted(read) == sorted(SF + repo.name for repo in SF_LISTING.repositories
+                                  if not repo.fork)
+    data = json.loads(path.read_bytes())
+    assert "SparkFun_Qwiic_OLED_Arduino_Library" in data["trees"]
+    listing = Listing(
+        tuple(Repository(**repo) for repo in data["repositories"]),
+        {name: Tree(tree["commit"], tuple(tree["paths"])) for name, tree in data["trees"].items()})
+    result = join(SPARKFUN, listing, read_boards(SPARKFUN, bsp))
+    assert [(each.repositories[0].name, [b.board for b in each.boards])
+            for each in result.joined] == [
+        ("SparkFun_Thing_Plus_ESP32_C6", ["sparkfun_esp32c6_thing_plus"])]
+    # Only the board repositories reach "CAD with no variant"; the library,
+    # the schematic and the footprints never do.
+    assert [repo.name for repo in result.cad_only] == ["SparkFun_KiCad_Board"]

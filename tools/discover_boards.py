@@ -42,6 +42,18 @@ printed beside the names that made them. A README's title is not read: a
 blobless clone holds the tree and none of the files, so the listing has no
 README text to read it from.
 
+## Which repositories are PCB repositories
+
+Each vendor row says how it marks one, as the vendor does. Adafruit puts
+`PCB` in the name, so a repository whose name holds a CAD word is one, and a
+library whose tree happens to hold a board file is not. SparkFun's names
+carry no such word (OH-283): `SparkFun_Thing_Plus_ESP32_C6` is a board and
+`SparkFun_Qwiic_OLED_Arduino_Library` is not, and nothing in either name says
+which. For SparkFun a repository is a PCB repository where its own tree holds
+a board file (`.brd` or `.kicad_pcb`), so a fetch reads the tree of every
+repository the vendor owns, not only of the ones a name already marks. A
+schematic alone, or an EAGLE library (`.lbr`), is not a board file.
+
 ## The licence is the repository's
 
 Read from the files at the root of that repository's own tree, and never
@@ -67,6 +79,7 @@ down**: CLAUDE.md forbids a maintained inventory, so they are printed.
     python tools/discover_boards.py --list           # the vendors it knows
     python tools/discover_boards.py adafruit         # replay the pinned listing
     python tools/discover_boards.py adafruit --fetch # list again; prints the pin
+    python tools/discover_boards.py sparkfun         # its boards marked by the tree
 """
 
 from __future__ import annotations
@@ -123,6 +136,9 @@ class Vendor(typing.NamedTuple):
     #: sha256 of the listing file this tool replays, and the day it was read.
     sha256: str
     listed: str
+    #: How the vendor marks a PCB repository: "name", a CAD word in its name,
+    #: or "tree", a board file in its own tree (OH-283).
+    marker: str = "name"
 
 
 VENDORS: tuple[Vendor, ...] = (
@@ -137,6 +153,18 @@ VENDORS: tuple[Vendor, ...] = (
         cad_words=("pcb", "pcbs"),
         sha256="476bd8ca433dfba6857a56dc2c7951a129d98ca12ce5f8cdf6e4ef6972f19fdd",
         listed="2026-12-03",
+    ),
+    Vendor(
+        name="sparkfun",
+        org="sparkfun",
+        prefix="SparkFun",
+        vendor_words=("sparkfun",),
+        # board_sources.py's SparkFun rows: "one repository per board", and
+        # nothing in a name marks which repositories those are (OH-283).
+        cad_words=(),
+        sha256="fc72c1a0a8a95a98ff254f23ee2b80222f25dc97fafb1ea5b081676b6d074e8f",
+        listed="2026-12-18",
+        marker="tree",
     ),
 )
 
@@ -303,6 +331,12 @@ def read_tree(url: str) -> Tree:
             return subprocess.run(["git", "-C", scratch, *args], check=True,
                                   capture_output=True, text=True,
                                   encoding="utf-8").stdout
+        # A repository nobody has pushed to has no commit and so no tree:
+        # sparkfun/pxt-gator-faker is one (OH-283), and reading SparkFun means
+        # reading every repository it owns. It states no file at all.
+        if subprocess.run(["git", "-C", scratch, "rev-parse", "--verify", "--quiet",
+                           "HEAD^{commit}"], capture_output=True).returncode != 0:
+            return Tree("", ())
         # -z, so a path git would quote -- a space is fine, a non-ASCII
         # letter is not -- is read as the vendor wrote it.
         return Tree(git("rev-parse", "HEAD").strip(),
@@ -311,14 +345,38 @@ def read_tree(url: str) -> Tree:
                           if path))
 
 
-def pcb_repositories(row: Vendor,
-                     repositories: typing.Iterable[Repository]) -> tuple[Repository, ...]:
-    """The vendor's own PCB repositories: a name holding one of its CAD words.
+def has_board_file(tree: Tree | None) -> bool:
+    """Whether a tree holds a board file, at any depth."""
+    return tree is not None and any(path.lower().endswith(BOARD_FILES)
+                                    for path in tree.paths)
 
-    A fork is somebody else's copy; the vendor states its own boards.
+
+def pcb_repositories(row: Vendor, repositories: typing.Iterable[Repository],
+                     trees: typing.Mapping[str, Tree] | None = None,
+                     ) -> tuple[Repository, ...]:
+    """The vendor's own PCB repositories, by the mark its row states.
+
+    "name": a name holding one of its CAD words. "tree": a board file in the
+    repository's tree in `trees`; a repository whose tree was not read is
+    never one, since nothing then says it is. A fork is somebody else's copy;
+    the vendor states its own boards.
     """
-    return tuple(repo for repo in repositories
-                 if not repo.fork and set(words(repo.name)) & set(row.cad_words))
+    own = [repo for repo in repositories if not repo.fork]
+    if row.marker == "tree":
+        trees = trees or {}
+        return tuple(repo for repo in own if has_board_file(trees.get(repo.name)))
+    if row.marker != "name":
+        raise DiscoveryError(f"{row.name}: no PCB mark {row.marker!r}; "
+                             f"known: 'name', 'tree'")
+    return tuple(repo for repo in own if set(words(repo.name)) & set(row.cad_words))
+
+
+def candidates(row: Vendor, repositories: typing.Iterable[Repository]) -> tuple[Repository, ...]:
+    """The repositories whose trees a fetch reads: every one a name marks, or,
+    where the tree is the mark, every repository the vendor owns."""
+    if row.marker == "tree":
+        return tuple(repo for repo in repositories if not repo.fork)
+    return pcb_repositories(row, repositories)
 
 
 def fetch(row: Vendor, bsp: pathlib.Path,
@@ -335,7 +393,7 @@ def fetch(row: Vendor, bsp: pathlib.Path,
     try:
         repositories = list_repositories(row)
         trees = {repo.name: read_tree(repo.url)
-                 for repo in pcb_repositories(row, repositories)}
+                 for repo in candidates(row, repositories)}
     except (OSError, subprocess.CalledProcessError) as exc:
         said = getattr(exc, "stderr", None)
         said = said.decode(errors="replace").strip() if isinstance(said, bytes) else said
@@ -409,7 +467,7 @@ def join(row: Vendor, listing: Listing, boards: typing.Iterable[Board]) -> Resul
     else.
     """
     by_key: dict[tuple[str, ...], list[Name]] = {}
-    for repo in pcb_repositories(row, listing.repositories):
+    for repo in pcb_repositories(row, listing.repositories, listing.trees):
         for name in stated_names(row, repo, listing.trees.get(repo.name)):
             if name.key:
                 by_key.setdefault(name.key, []).append(name)
