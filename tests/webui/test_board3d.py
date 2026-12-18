@@ -3809,7 +3809,7 @@ globalThis.fetch = async (url) => {
     // What the board reports is what it reports when asked, and the answer
     // may be slow: `stateDelays` hands one delay to each request in turn.
     const asked = reported;
-    await new Promise((done) => setTimeout(done, stateDelays.shift() ?? 0));
+    await track(new Promise((done) => setTimeout(done, stateDelays.shift() ?? 0)));
     return { ok: true, json: async () => ({ devices: asked }) };
   }
   throw new Error(`unexpected ${url}`);
@@ -3817,6 +3817,12 @@ globalThis.fetch = async (url) => {
 
 const fetched = [];
 const stateDelays = [];
+// What has not answered yet: a drive in flight, or a state fetch.
+const pending = new Set();
+const track = (promise) => {
+  pending.add(promise);
+  return promise.finally(() => pending.delete(promise));
+};
 let landing = null;
 let bench = [];
 let accept = true;
@@ -3831,10 +3837,10 @@ globalThis.__scene = {
   connections: () => wires, circuit: () => circuit, parts: () => bench,
   // The drive lands after `post_delay`, and what the board then reports is
   // `landing`: a refetch made before that sees the old state.
-  whenPosted: async () => {
+  whenPosted: () => track((async () => {
     await new Promise((done) => setTimeout(done, given.post_delay ?? 0));
     if (landing) reported = landing;
-  },
+  })()),
   setCelsius(index, celsius) { calls.push([index, celsius]); return accept; },
   removePart: () => true, disconnect: () => true, clearBench() {}, addPart: async () => null,
 };
@@ -3923,6 +3929,20 @@ for (const one of given.scenarios) {
     if (step.do === "pointer") document.fire(step.value, { pointerId: step.id });
     if (step.do === "window") {
       for (const fn of windowListeners[step.value] ?? []) fn({ target: globalThis });
+    }
+    // `stall` blocks the event loop for that many ms once this step's timers
+    // are set, as a busy machine does (OH-360): every timer then falls due at
+    // once and node runs them in the order they expire.
+    if (step.stall) {
+      setImmediate(() => { const end = Date.now() + step.stall; while (Date.now() < end); });
+    }
+    // `settle` waits for each drive to land and each state fetch to answer,
+    // the ones those start included, instead of for a fixed time (OH-360).
+    if (step.settle) {
+      for (let turn = 0; turn < 10000; turn += 1) {
+        await new Promise((done) => setTimeout(done, 0));
+        if (!pending.size) break;
+      }
     }
     await new Promise((done) => setTimeout(done, step.wait ?? 5));
     out.snaps.push(snapshot());
@@ -4218,7 +4238,22 @@ def test_the_state_is_asked_for_only_after_the_drive_has_landed(tmp_path):
     got = run_panel(tmp_path, [{
         "bench": [PANEL_MCP], "devices": {"part-1": PANEL_VIEW}, "post_delay": 40,
         "landing": {"part-1": later}, "steps": [
-            {"do": "type", "value": "30", "wait": 150}]}])[0]["snaps"][0]
+            {"do": "type", "value": "30", "settle": True}]}])[0]["snaps"][0]
+    assert "0xC1E0" in got["lines"][0][1], ("the line is what the landed drive left", got)
+
+
+def test_a_stalled_event_loop_still_snapshots_the_landed_drive(tmp_path):
+    """**OH-360**: the step waited 150 ms, and a loop stalled past that ran the
+    drive's 40 ms timer and then the snapshot's 150 ms one before the refetch's
+    fresh 0 ms timer, so the line still showed the old TA. The step now waits
+    for the drive and the fetches it started to answer, and a 200 ms stall
+    after the change reads the landed state all the same."""
+    later = dict(PANEL_VIEW, celsius=30.0, ta=0xC1E0)
+    got = run_panel(tmp_path, [{
+        "bench": [PANEL_MCP], "devices": {"part-1": PANEL_VIEW}, "post_delay": 40,
+        "landing": {"part-1": later}, "steps": [
+            {"do": "type", "value": "30", "stall": 200, "settle": True}]}])[0]["snaps"][0]
+    assert got["state_fetches"] == 1, got
     assert "0xC1E0" in got["lines"][0][1], ("the line is what the landed drive left", got)
 
 
