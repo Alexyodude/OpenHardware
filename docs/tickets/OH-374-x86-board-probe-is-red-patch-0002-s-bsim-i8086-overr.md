@@ -2,7 +2,7 @@
 id: OH-374
 title: 'x86-board-probe is red: patch 0002''s bsim_i8086 overrides board.h''s pin
   methods with int, which PICSimLab 9343909 made unsigned int'
-status: open
+status: in-progress
 priority: P1
 created: '2026-12-20'
 touches:
@@ -16,3 +16,10 @@ The fix, all inside patches/0002-bsim-i8086-board-x86.patch (17 changed lines): 
 Checked from MOI-2405 against a clone of 9343909, with picsim's headers (lcgamboa/picsim 3ee7918) in $PICSIM_INCLUDE: tests/rules/test_patch_0002.py on origin/master fails test_patched_sources_compile_and_board_is_concrete with the same eight errors; with the change above, all 10 tests pass. Without $PICSIM_INCLUDE that test skips, which is why the rules job stayed green (the class fix is its own ticket).
 
 Proof it is done: PICSIM_INCLUDE=<picsim include dir> PICSIMLAB_ROOT=<a clone of upstream HEAD> pytest tests/rules/test_patch_0002.py passes, and x86-board-probe on the landing commit (it runs on any push under patches/) concludes success.
+
+## Milestones
+
+- [ ] M1: the red is reproduced here: with `PICSIM_INCLUDE` set and `PICSIMLAB_ROOT` at a clone of upstream HEAD, `tests/rules/test_patch_0002.py::test_patched_sources_compile_and_board_is_concrete` fails on origin/master's patch with the conflicting-return-type / does-not-override errors.
+- [ ] M2: with the patch changed, the same `pytest tests/rules/test_patch_0002.py` passes every test, and compiling the patched `bsim_i8086.cc` and `board_x86.cc` with `-Wall -Wextra` reports no `-Wsign-compare` warning.
+- [ ] M3: `tools/apply_patches.sh` applies both patches to a fresh upstream HEAD clone, and `python tools/checkall.py` passes in this worktree.
+- [ ] M4: the change is on origin/master and x86-board-probe on the landing commit concludes success (`gh run list --workflow x86-board-probe.yml`).
