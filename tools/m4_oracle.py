@@ -136,14 +136,6 @@ REFUSED: dict[str, str] = {
     **{m: "enters an exception this project has no handler for" for m in (
         "bkpt", "udf",
     )},
-    # `MRS` and `MSR` are keyed by what they move, not by mnemonic: `_named`
-    # reads the special register out of the disassembly (`mrs\tr0, msp`,
-    # `msr\tcontrol, r0`) through `_special_register_key`, because the
-    # mnemonic alone is `mrs` for a form the core runs as well.
-    **{f"{op} {reg}": "a special register the core does not model: it has one "
-       "stack pointer, and no execution priority but PRIMASK's (OH-288)"
-       for op in ("mrs", "msr")
-       for reg in ("msp", "psp", "basepri", "basepri_max", "faultmask", "control")},
 }
 
 #: Wide encodings the core refuses whose mnemonic is also a narrow one it runs,
@@ -176,6 +168,18 @@ UNVECTORED: dict[str, str] = {
        for m in ("wfi", "wfe", "sev", "yield", "dbg")},
     **{m: "changes PRIMASK, which neither oracle's state here compares"
        for m in ("cpsid", "cpsie")},
+    # `MRS` and `MSR` of the registers the core banks or masks since OH-288,
+    # keyed by what they move because the mnemonic alone is `mrs` for forms
+    # that are vectored: `_named` reads the register out of the disassembly
+    # through `_special_register_key`. Measured for all twelve: Unicorn runs
+    # each, icicle faults on each, so no case could be kept where both agree;
+    # and a case here carries no initial MSP, PSP, BASEPRI, FAULTMASK or
+    # CONTROL, which Unicorn would take from the case before. The core's own
+    # tests hold them, by hand, in tests/cortexm0/test_special_registers.py.
+    **{f"{op} {reg}": "icicle faults on it and the case state cannot say the "
+       "register it reads or writes (OH-288)"
+       for op in ("mrs", "msr")
+       for reg in ("msp", "psp", "basepri", "basepri_max", "faultmask", "control")},
 }
 
 #: Never inside a generated `IT` block. A branch may legally be the *last*
@@ -263,7 +267,7 @@ def initial_state(rng: random.Random) -> tuple[list[int], int]:
 
 def _special_register_key(text: str) -> str | None:
     """`mrs msp` for `mrs\tr3, msp` and `msr control` for `msr\tcontrol, r0`:
-    the key `REFUSED` lists a special-register move under, whichever general
+    the key `UNVECTORED` lists a special-register move under, whichever general
     register the other side names. None for any other text."""
     word, _, operands = text.partition("\t")
     if word not in ("mrs", "msr"):
@@ -278,7 +282,7 @@ def _named(hw1: int, hw2: int) -> tuple[str, int] | None:
     text, width = decode(hw1, CODE, hw2, Profile.V7EM)
     if text.startswith((".word", ".short")):
         return None
-    if _special_register_key(text) in REFUSED:
+    if _special_register_key(text) in UNVECTORED:
         return None
     word = _conditionless(mnemonic(text))
     for name in {word, mnemonic(text)}:

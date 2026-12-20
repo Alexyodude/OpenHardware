@@ -429,40 +429,35 @@ def refuses_untouched(cpu, abi, name: str, halfwords: list[int]) -> None:
     assert after == before, f"{name}: refused, but the processor moved"
 
 
-#: The special registers `m4_oracle.REFUSED` lists, by SYSm.
-REFUSED_SYSM = {"msp": 8, "psp": 9, "basepri": 17, "basepri_max": 18,
+#: The special registers `m4_oracle.UNVECTORED` lists, by SYSm.
+SPECIAL_SYSM = {"msp": 8, "psp": 9, "basepri": 17, "basepri_max": 18,
                 "faultmask": 19, "control": 20}
 
-#: An encoding for every entry in `m4_oracle.REFUSED`, which is keyed by name
-#: and so cannot carry one. MSR's mask is 0b10, the only one a register other
-#: than APSR takes.
+#: An encoding for every entry in `m4_oracle.REFUSED`.
 REFUSED_ENCODINGS = {
     "bkpt": [0xBE00],
     "udf": [0xDE00],
-    **{f"mrs {reg}": [0xF3EF, 0x8000 | sysm]
-       for reg, sysm in REFUSED_SYSM.items()},
-    **{f"msr {reg}": [0xF380, 0x8800 | sysm]
-       for reg, sysm in REFUSED_SYSM.items()},
 }
 
-
-#: What `REFUSED` still lists and the core now runs. Taking an entry out is
-#: `tools/m4_oracle.py`'s to do: OH-363 did it for svc, and OH-364 does it for
-#: the special registers.
-NO_LONGER_REFUSED = {
-    **{f"{op} {reg}": "moved since OH-288"
-       for op in ("mrs", "msr") for reg in REFUSED_SYSM},
+#: An encoding for every `MRS` and `MSR` `m4_oracle.UNVECTORED` lists, which
+#: is keyed by name and so cannot carry one. MSR's mask is 0b10, the only one
+#: a register other than APSR takes.
+SPECIAL_ENCODINGS = {
+    **{f"mrs {reg}": [0xF3EF, 0x8000 | sysm]
+       for reg, sysm in SPECIAL_SYSM.items()},
+    **{f"msr {reg}": [0xF380, 0x8800 | sysm]
+       for reg, sysm in SPECIAL_SYSM.items()},
 }
 
 
 def refused_name(halfwords: list[int]) -> str:
-    """What `REFUSED` calls an encoding: the oracle's own mnemonic, or for
+    """What `m4_oracle` calls an encoding: the oracle's own mnemonic, or for
     MRS and MSR the special register moved, as its keys are written."""
     text, _ = m4_oracle.decode(halfwords[0], m4_oracle.CODE,
                                halfwords[1] if len(halfwords) > 1 else None,
                                m4_oracle.Profile.V7EM)
     word = m4_oracle.mnemonic(text)
-    for reg in REFUSED_SYSM:
+    for reg in SPECIAL_SYSM:
         # r0 on the other side, so the refusal is the register's and not an
         # UNPREDICTABLE operand's.
         if text in (f"mrs\tr0, {reg}", f"msr\t{reg}, r0"):
@@ -474,29 +469,37 @@ def test_every_entry_in_refused_is_refused_untouched(m4, abi):
     """`m4_oracle.REFUSED` keeps these out of the vectors, and its comment
     says this test reads it: a refusal the core stopped making would be in
     neither the vectors nor this file otherwise (OH-287). The generator must
-    honour each key too, MRS and MSR included, which are keyed by the special
-    register and not by mnemonic (OH-363)."""
+    honour each key too (OH-363)."""
     assert set(REFUSED_ENCODINGS) == set(m4_oracle.REFUSED), (
         "REFUSED and this test's encodings name different instructions")
-    assert set(NO_LONGER_REFUSED) <= set(m4_oracle.REFUSED), (
-        "an exemption outlived its entry in REFUSED")
     for name, halfwords in REFUSED_ENCODINGS.items():
         decoded = refused_name(halfwords)
         assert decoded == name, f"{name}: the encoding decodes as {decoded}"
-        assert m4_oracle._named(halfwords[0],
-                                halfwords[1] if len(halfwords) > 1 else 0) is None, (
+        assert m4_oracle._named(halfwords[0], 0) is None, (
             f"{name}: the generator would draw it")
-        if name not in NO_LONGER_REFUSED:
-            refuses_untouched(m4, abi, name, halfwords)
-            continue
-        # Exempt because the core runs it, so it must not be refused either.
+        refuses_untouched(m4, abi, name, halfwords)
+
+
+def test_the_special_register_moves_are_unvectored_and_the_core_runs_them(m4, abi):
+    """MRS and MSR of MSP, PSP, BASEPRI, BASEPRI_MAX, FAULTMASK and CONTROL
+    run since OH-288. Both oracles cannot state them -- icicle faults on all
+    twelve, and the case state names none of the registers -- so they are in
+    `UNVECTORED` with that reason, not in `REFUSED`, and the generator never
+    draws them. `test_special_registers.py` holds what they do (OH-364)."""
+    listed = {key for key in m4_oracle.UNVECTORED if key[:4] in ("mrs ", "msr ")}
+    assert listed == set(SPECIAL_ENCODINGS), (
+        "UNVECTORED and this test's encodings name different moves")
+    assert not listed & set(m4_oracle.REFUSED)
+    for name, halfwords in SPECIAL_ENCODINGS.items():
+        decoded = refused_name(halfwords)
+        assert decoded == name, f"{name}: the encoding decodes as {decoded}"
+        assert m4_oracle._named(*halfwords) is None, (
+            f"{name}: the generator would draw it")
         run_one(m4, halfwords, apsr=0x40000000)
         try:
             m4.step()
         except abi.Unimplemented:
-            pytest.fail(f"{name}: refused again; drop it from NO_LONGER_REFUSED")
-        except abi.MemoryFault:
-            pass  # SVCall's vector is outside the memory this file maps
+            pytest.fail(f"{name}: refused, though the core has run it since OH-288")
 
 
 def test_svc_is_unvectored_not_refused_and_the_generator_never_draws_it(m4, abi):
