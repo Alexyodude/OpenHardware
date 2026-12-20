@@ -49,8 +49,9 @@ bool has_fp(const Cpu& cpu) { return cpu.profile() == Profile::V7EM; }
 /// instruction in the handler can fill the space it reserved. The core is
 /// always privileged, so USER is clear; HardFault is always ready, as nothing
 /// is entered from priority -1 -- FAULTMASK holds off every exception this
-/// core takes, so it is never set when one is stacked; the configurable faults are never
-/// enabled, as no SHCSR is modelled, so their RDY bits stay clear.
+/// core takes, so it is never set when one is stacked; the configurable
+/// faults are never enabled, as no SHCSR is modelled, so their RDY bits stay
+/// clear.
 void record_lazy_frame(Cpu& cpu, uint32_t frame) {
     SystemControl& scs = cpu.scs();
     scs.fpcar = (frame + kFrameS0) & kFpcarWritable;
