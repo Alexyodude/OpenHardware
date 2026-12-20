@@ -76,9 +76,8 @@ console.log(JSON.stringify(out));
 """
 
 
-def drawn_by_the_page(directory: pathlib.Path, cases: list[dict],
-                      static: pathlib.Path = _harness.STATIC) -> list[dict]:
-    """Run TWICE_PROBE against the page in `static`; skips without node."""
+def drawn_by_the_page(directory: pathlib.Path, cases: list[dict]) -> list[dict]:
+    """Run TWICE_PROBE against the page; skips without node."""
     node = shutil.which("node")
     if node is None:
         pytest.skip("no node on PATH; the race is in the page's own JS and "
@@ -89,7 +88,7 @@ def drawn_by_the_page(directory: pathlib.Path, cases: list[dict],
     hooks.write_text(_harness.PLACEMENT_HOOKS, encoding="utf-8")
     probe.write_text(TWICE_PROBE, encoding="utf-8")
     listing.write_text(json.dumps(cases), encoding="utf-8")
-    done = subprocess.run([node, str(probe), str(static), str(hooks), str(listing)],
+    done = subprocess.run([node, str(probe), str(_harness.STATIC), str(hooks), str(listing)],
                           capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout.strip().splitlines()[-1])
@@ -132,10 +131,9 @@ def test_one_board_drawn_twice_while_its_mesh_is_in_flight_places_one_model(tmp_
     handed `view.board` by `showBoard` and returns when `view.board !== board`.
     """
     drawn = drawn_by_the_page(tmp_path, race_cases(tmp_path))
-    assert all(case["fetched"] == (1 if case["name"] == "drawn once" else 2)
-               for case in drawn), drawn
-    assert [(case["name"], case["models"], case["current"]) for case in drawn] == [
-        ("drawn once", 1, True),
-        ("twice, meshes in order", 1, True),
-        ("twice, meshes reversed", 1, True),
+    assert [(case["name"], case["fetched"], case["models"], case["current"])
+            for case in drawn] == [
+        ("drawn once", 1, 1, True),
+        ("twice, meshes in order", 2, 1, True),
+        ("twice, meshes reversed", 2, 1, True),
     ], drawn
