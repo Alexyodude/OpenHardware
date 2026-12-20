@@ -30,11 +30,14 @@
 //     the same reason (see `_unpredictable_pc` in `tools/m4_oracle.py`).
 //   * **Groups this slice does not cover** -- `BLX`
 //     immediate (which would change to Arm state, which an M-profile part does
-//     not have), every coprocessor but the FPU (vfp.cc), and the special
-//     registers this core does not model (`MSP`, `PSP`, `BASEPRI`,
-//     `FAULTMASK`, `CONTROL`; OH-288). Each would need vectors of its own
-//     before it could be trusted, and `m4_oracle.REFUSED` lists what it never
-//     generated.
+//     not have), every coprocessor but the FPU (vfp.cc), and a SYSm no
+//     special register is allocated to. `m4_oracle.REFUSED` lists what the
+//     oracle never generated.
+//
+// `MSR`/`MRS` of `MSP`, `PSP`, `BASEPRI`, `BASEPRI_MAX`, `FAULTMASK` and
+// `CONTROL` run since OH-288 and are held by hand, in
+// `tests/cortexm0/test_special_registers.py`; no vector holds them yet
+// (OH-364), so `REFUSED` still names them.
 //
 // The PC-relative loads, ADR, the table branches, the exclusives, the
 // system group (`MSR`/`MRS` of xPSR and PRIMASK, the barriers, the wide
