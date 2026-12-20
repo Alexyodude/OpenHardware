@@ -2,7 +2,7 @@
 id: OH-303
 title: Both disassemblers swallow a host fault reading the image and show it as the
   end of a region
-status: blocked
+status: open
 priority: P2
 created: '2026-12-03'
 touches:
@@ -20,3 +20,5 @@ core/cortexm0/disasm.py (~1331, ~1335) and core/riscv32/disasm.py (~520, ~529) w
 **Note 2026-12-03:** Critic (opus) review: the first test set held only two of the four excepts (riscv32's word read and cortexm0's pair read passed half-narrowed). Added test_a_fault_on_the_host_in_a_second_read_is_not_the_end_either; in a throwaway copy, leaving any one of the four as 'except Exception' now fails at least one test, and narrowing all four gives 4 passed. M2 now: --runxfail 3 failed, plain 1 passed 3 xfailed. Docstrings say HostFault is held defensively (no read_block raises it today); body no longer offers AbiError.
 
 **Note 2026-12-03:** Landing came back: the claim check refused docs/tickets/OH-357-*.md changed while holding OH-303 (a ticket file is owned only by its own ticket). Split as the repo's precedent does: a 'file OH-357' commit checked and pushed under OH_TICKET=OH-357, then this ticket's test commit on top.
+
+**Note 2026-12-21:** Reopened by MOI's blocked sweep: it waits on a step MOI can take itself: Commit docs/tickets/OH-357-* as its own 'file OH-357' commit, check and push it with OH_TICKET=OH-357, then commit OH-303's test change on top and push it.
