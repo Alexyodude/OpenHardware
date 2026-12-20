@@ -2,7 +2,7 @@
 id: OH-368
 title: Armv6-M disassembly renders MRS, MSR, DMB, DSB and ISB as .short, two bytes
   wide
-status: in-progress
+status: done
 priority: P2
 created: '2026-12-20'
 touches:
@@ -24,3 +24,4 @@ Since OH-365 the core executes MRS, MSR, DMB, DSB and ISB under V6M, but core/co
 - 2026-12-20: `_system_v6m` in disasm.py, called from format 19 before the BL check. It reuses `_wide_system`'s spellings and narrows them to op2 000, Armv6-M's SYSm set, MSR mask 10, and Rd/Rn not SP or PC. That is exactly the set `execute_system_v6m` runs, so a barrier with a reserved option (which the core runs) is `.word`, width 4.
 - Five tests were added to test_disasm.py. Four fail against origin/master's disasm.py, and all 21 in the file pass with the fix. The core sweep steps 77,824 pairs and finds 356 that run.
 - `test_armv7_m_neighbours_stay_short_under_v6m` (milestone 2) passes on origin/master too. That is by design: master already rendered them `.short`, so the test guards against the fix claiming too much. The milestone 3 sweep fails in that direction as well.
+- 2026-12-20: landed on master as d7656f0.
