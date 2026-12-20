@@ -129,14 +129,17 @@ ATTEMPTS = 400_000
 #: encoding here must come back `Unimplemented`, so "not covered by vectors"
 #: and "refused" are one list and cannot drift apart.
 REFUSED: dict[str, str] = {
-    # The Armv6-M core already stops on SVC and BKPT and says why in exec.cc;
-    # an Armv7-M part takes them exactly as an Armv6-M one does, so nothing
-    # about the wider profile changes that answer.
+    # BKPT and UDF stop the Armv6-M core and say why in exec.cc; an Armv7-M
+    # part takes them exactly as an Armv6-M one does, so nothing about the
+    # wider profile changes that answer. SVC is not here: the core has taken
+    # SVCall since OH-310, and `UNVECTORED` says why no vector holds it.
     **{m: "enters an exception this project has no handler for" for m in (
-        "svc", "bkpt", "udf",
+        "bkpt", "udf",
     )},
-    # Neither the disassembler nor the random generator names these, so they
-    # are listed by what `MRS` and `MSR` move rather than by mnemonic.
+    # `MRS` and `MSR` are keyed by what they move, not by mnemonic: `_named`
+    # reads the special register out of the disassembly (`mrs\tr0, msp`,
+    # `msr\tcontrol, r0`) through `_special_register_key`, because the
+    # mnemonic alone is `mrs` for a form the core runs as well.
     **{f"{op} {reg}": "a special register the core does not model: it has one "
        "stack pointer, and no execution priority but PRIMASK's (OH-288)"
        for op in ("mrs", "msr")
@@ -157,6 +160,9 @@ WIDE_REFUSED: dict[str, str] = {
 #: them; the exclusives are the `exclusive` group's, and the DSP extension the
 #: `dsp` group's, in `GROUPS`.
 UNVECTORED: dict[str, str] = {
+    "svc": "enters SVCall, which ends both oracles' runs rather than a step "
+           "(each returns no state for it, measured); the core takes it since "
+           "OH-310 and its own tests hold the entry",
     # The decoder names only these four of the DSP extension, so only these
     # could reach the random generator, whose PSR has no Q or GE to start from.
     **{m: "reads or sets Q, which the random PSR never holds; the dsp group "
@@ -255,9 +261,24 @@ def initial_state(rng: random.Random) -> tuple[list[int], int]:
 # --- the encodings --------------------------------------------------------
 
 
+def _special_register_key(text: str) -> str | None:
+    """`mrs msp` for `mrs\tr3, msp` and `msr control` for `msr\tcontrol, r0`:
+    the key `REFUSED` lists a special-register move under, whichever general
+    register the other side names. None for any other text."""
+    word, _, operands = text.partition("\t")
+    if word not in ("mrs", "msr"):
+        return None
+    sides = [side.strip() for side in operands.split(",")]
+    if len(sides) != 2:
+        return None
+    return f"{word} {sides[1] if word == 'mrs' else sides[0]}"
+
+
 def _named(hw1: int, hw2: int) -> tuple[str, int] | None:
     text, width = decode(hw1, CODE, hw2, Profile.V7EM)
     if text.startswith((".word", ".short")):
+        return None
+    if _special_register_key(text) in REFUSED:
         return None
     word = _conditionless(mnemonic(text))
     for name in {word, mnemonic(text)}:
