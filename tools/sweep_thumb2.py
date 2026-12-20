@@ -190,6 +190,61 @@ def objdump_drops_writeback(hw1: int, hw2: int, mine: str, theirs: str) -> bool:
     return bool(p_bit and writeback and u_bit and (hw2 & 0xFF) == 0)
 
 
+def objdump_drops_zero_offset(hw1: int, hw2: int, mine: str, theirs: str) -> bool:
+    """Whether this divergence is objdump leaving a zero `imm8` offset unwritten.
+
+    A pre-indexed single load or store (`hw2[11]` and `hw2[10]` set) with an
+    eight-bit offset of zero: this decoder prints `[r0, #-0]` for the subtract
+    form and `[r0, #0]!` for the writeback form, keeping the sign and the
+    offset the encoding carries; objdump prints `[r0]` and `[r0]!`. The same
+    rendering the imm12 form takes for zero, and the one this decoder uses
+    there -- the difference is that here two encodings (`U` set and clear) are
+    one string on objdump's side.
+
+    A predicate over the encoding, not the mnemonic: it needs the load/store
+    single prefix, the pre-indexed bit and a zero field, and it needs the two
+    strings to be equal once exactly that text is removed.
+    """
+    if (hw1 & 0xFE00) != 0xF800 or (hw2 & 0x0C00) != 0x0C00 or hw2 & 0xFF:
+        return False
+    return mine.replace(", #-0]", "]").replace(", #0]!", "]!") == theirs
+
+
+#: What objdump calls a special register that the Arm Architecture Reference
+#: Manual calls something else. Whole-token substitutions, applied after
+#: lower-casing -- objdump prints the name in capitals, the manual in either
+#: case, and this decoder in lower.
+OBJDUMP_SPECIAL_SPELLINGS = {
+    "cpsr_fs": "apsr_nzcvqg",
+    "cpsr_f": "apsr_nzcvq",
+    "cpsr_s": "apsr_g",
+    "cpsr": "apsr",
+    "psr": "xpsr",
+}
+
+
+def objdump_spells_special_register(hw1: int, hw2: int, mine: str, theirs: str) -> bool:
+    """Whether this divergence is only how objdump spells a special register.
+
+    objdump is built for the A profile, so it prints the application status
+    register as `CPSR` -- with `_f`, `_s` or `_fs` for the flag, GE or both
+    fields -- and the program status register as `PSR`, in capitals. Armv7-M
+    names them `APSR` (with `_nzcvq`, `_g`, `_nzcvqg`) and `xPSR`. Same
+    encoding, same register, two spellings.
+
+    A predicate over the encoding and not a mnemonic: it applies only to the
+    `MRS` encoding (`hw1 == 0xF3EF`) and the `MSR` ones (`0xF380` through
+    `0xF38F`), and only when substituting those names makes the two strings
+    equal. So a wrong register number, a wrong operand or a wrong mnemonic in
+    those groups is still reported.
+    """
+    if hw1 != 0xF3EF and (hw1 & 0xFFF0) != 0xF380:
+        return False
+    words = re.split(r"([ ,])", normalise(theirs).lower())
+    respelled = "".join(OBJDUMP_SPECIAL_SPELLINGS.get(word, word) for word in words)
+    return respelled == mine
+
+
 def wide_space() -> list[tuple[int, int]]:
     """The encodings the pairwise sweep covers, as `(hw1, hw2)` pairs.
 
@@ -220,8 +275,26 @@ def wide_space() -> list[tuple[int, int]]:
         # A sweep is only as good as its spread, and that was the second time
         # in this ticket that the measuring instrument was the thing at fault.
         0xF080, 0xF090, 0xF0A0, 0xF0B0, 0xF1C8, 0xF3F3,
+        # The groups OH-285 names: the system instructions (special register
+        # in bits 7:0 and the mask in 11:10, then the hints and barriers whose
+        # option is bits 7:0 and whose `hw2[11:8]` is 0 or 0xF), the exclusive
+        # and table-branch forms (a `0xF` or `0x0` where `Rd`/`Rt2` is), and
+        # the multiplies. The latter are *generated* below, since what selects
+        # one is a 4-bit kind in `hw2[7:4]` crossed with whether the accumulator
+        # field is `pc`, and a hand-written list missed those once already.
+        0x8001, 0x8005, 0x8008, 0x8009, 0x8010, 0x8800, 0x8805, 0x8808,
+        0x8810, 0x8811, 0x8812, 0x8813, 0x8814, 0x8400, 0x8C00, 0x8F00,
+        0x8F01, 0x8F05, 0x8F0F, 0x8F2F, 0x8F4F, 0x8F5F, 0x8F6F, 0x80F0,
+        0x8000 | 0x00F4, 0x0F00, 0x1F04, 0x0F4F, 0x0F5F, 0x0F40, 0x0F51,
+        0xF001, 0xF011,
+    ) + tuple(
+        (high << 12) | (low_reg << 8) | (kind << 4) | low
+        for high in (0x0, 0x2, 0xF)
+        for low_reg in (0x0, 0x1, 0xF)
+        for kind in range(16)
+        for low in (0x2, 0xF)
     )
-    return [(hw1, hw2) for hw1 in range(0xE800, 0x10000) for hw2 in seconds]
+    return [(hw1, hw2) for hw1 in range(0xE800, 0x10000) for hw2 in dict.fromkeys(seconds)]
 
 
 #: What an `IT` sequence is followed by, as halfwords. Chosen so the sweep sees
@@ -352,7 +425,11 @@ class _Buckets:
             self.agreed += 1
         elif their and not mine:
             self.unnamed.append((hw1, hw2, their))
-        elif objdump_drops_writeback(hw1, hw2, mine, their):
+        elif (
+            objdump_drops_writeback(hw1, hw2, mine, their)
+            or objdump_drops_zero_offset(hw1, hw2, mine, their)
+            or objdump_spells_special_register(hw1, hw2, mine, their)
+        ):
             self.accounted.append(Divergence(hw1, hw2, mine, their))
         else:
             self.wrong.append(Divergence(hw1, hw2, mine, their))

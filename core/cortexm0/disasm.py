@@ -392,6 +392,11 @@ def _shift_suffix(hw2: int) -> str:
 LS_SIZES: tuple[str | None, ...] = ("b", "h", "", None)
 
 
+def _ls_mnemonic(load: int, sign: int, size: str) -> str:
+    """`ldrsb`, `strh`, `ldr`: the name a load/store single is spelled with."""
+    return ("ldr" if load else "str") + ("s" if sign else "") + size
+
+
 def _wide_load_store_single(hw1: int, hw2: int) -> str | None:
     """LDR/STR and their byte, halfword and sign-extending forms, DDI0403 A6.7.5.
 
@@ -417,9 +422,24 @@ def _wide_load_store_single(hw1: int, hw2: int) -> str | None:
         # both are undefined rather than instructions this file has not got to.
         return None
     if rn == 0xF:
-        # The literal forms, `[pc, #imm]`. Not attempted: rendering them the
-        # way objdump does means resolving the target, and a wrong target in a
-        # listing is the failure this file most wants to avoid.
+        # The literal forms, `[pc, #+/-imm12]`. **The sign is `hw1[7]` here**,
+        # where every other shape keeps "is there an imm12" -- there is only
+        # one literal shape, so the bit is free to say which way it points.
+        # The address is printed as the offset, not resolved: objdump does the
+        # same, and a resolved target is a second thing to get wrong. There is
+        # no store to a literal.
+        if not load:
+            return None
+        offset = hw2 & 0xFFF
+        where = "[pc]" if offset == 0 else f"[pc, #{'' if imm12_form else '-'}{offset}]"
+        if rt != 0xF:
+            return f"{_ls_mnemonic(load, sign, size)}.w	{_reg(rt)}, {where}"
+        if size == "":
+            return f"ldr.w	pc, {where}"
+        # A byte load into `pc` is a preload hint, `PLD` or, sign-extending,
+        # `PLI`. A halfword one is an unallocated hint and is not named.
+        if size == "b":
+            return f"{'pli' if sign else 'pld'}	{where}"
         return None
     if load and rt == 0xF:
         # **Not a load at all.** A load into `pc` in this group is the memory
@@ -430,7 +450,7 @@ def _wide_load_store_single(hw1: int, hw2: int) -> str | None:
         # does not have. The sweep reported 780 of these.
         return None
 
-    mnemonic = ("ldr" if load else "str") + ("s" if sign else "") + size
+    mnemonic = _ls_mnemonic(load, sign, size)
 
     if imm12_form:
         # A zero offset is not printed. Unambiguous here in a way it was not
@@ -525,6 +545,45 @@ def _wide_register(hw1: int, hw2: int) -> str | None:
         if kind >> 2 != 0b10:
             return None
         return f"{names[kind & 0b11]}	{_reg(rd)}, {_reg(rn)}"
+    if (hw1 >> 7) & 1:
+        return _wide_dsp_register(hw1, hw2)
+    return None
+
+
+#: The parallel add and subtract, by `hw1[6:4]`: eight- and sixteen-bit lanes,
+#: and the two that cross the halves of the second operand. 3 and 7 are
+#: unallocated.
+PARALLEL_OPS: tuple[str | None, ...] = (
+    "add8", "add16", "asx", None, "sub8", "sub16", "sax", None,
+)
+
+#: Their prefixes, by `hw2[6:4]`. Signed and unsigned modulo (writing the GE
+#: flags), saturating, and halving. 3 and 7 are unallocated.
+PARALLEL_PREFIXES: tuple[str | None, ...] = ("s", "q", "sh", None, "u", "uq", "uh", None)
+
+
+def _wide_dsp_register(hw1: int, hw2: int) -> str | None:
+    """The Armv7E-M register-operand DSP group, DDI0403 A6.7: the parallel
+    add and subtract, `QADD` and kin, and `SEL`. `hw2[15:12]` is `1111` and
+    `hw1[7]` is set, both checked by the caller.
+
+    **`QADD`'s operands run `Rd, Rm, Rn`**, the second source first, which is
+    the architecture's own order and the reverse of the parallel group beside
+    it; `thumb2.cc`'s `saturating_add` carries the same note.
+    """
+    op = (hw1 >> 4) & 0b111
+    kind = (hw2 >> 4) & 0xF
+    rn, rd, rm = hw1 & 0xF, (hw2 >> 8) & 0xF, hw2 & 0xF
+    if kind < 0b1000:
+        base, prefix = PARALLEL_OPS[op], PARALLEL_PREFIXES[kind]
+        if base is None or prefix is None:
+            return None
+        return f"{prefix}{base}	{_reg(rd)}, {_reg(rn)}, {_reg(rm)}"
+    if op == 0b000 and kind < 0b1100:
+        name = ("qadd", "qdadd", "qsub", "qdsub")[kind & 0b11]
+        return f"{name}	{_reg(rd)}, {_reg(rm)}, {_reg(rn)}"
+    if op == 0b010 and kind == 0b1000:
+        return f"sel	{_reg(rd)}, {_reg(rn)}, {_reg(rm)}"
     return None
 
 
@@ -541,8 +600,10 @@ def _wide_multiply(hw1: int, hw2: int) -> str | None:
     kind = (hw2 >> 4) & 0xF
 
     if not long_form:
-        if op != 0 or (hw2 >> 6) & 0b11:
+        if (hw2 >> 6) & 0b11:
             return None
+        if op != 0:
+            return _wide_dsp_multiply(op, kind, rn, ra, rd, rm)
         if kind == 0b0000:
             if ra == 0xF:
                 return f"mul.w	{_reg(rd)}, {_reg(rn)}, {_reg(rm)}"
@@ -555,12 +616,65 @@ def _wide_multiply(hw1: int, hw2: int) -> str | None:
     # result rather than an accumulator input -- the same field, a different
     # meaning, which is why it is renamed here.
     low, high = ra, rd
+    pair = f"{_reg(low)}, {_reg(high)}, {_reg(rn)}, {_reg(rm)}"
     if kind == 0b0000 and op in (0b000, 0b010, 0b100, 0b110):
         names = {0b000: "smull", 0b010: "umull", 0b100: "smlal", 0b110: "umlal"}
-        return f"{names[op]}	{_reg(low)}, {_reg(high)}, {_reg(rn)}, {_reg(rm)}"
+        return f"{names[op]}	{pair}"
     if kind == 0b1111 and op in (0b001, 0b011) and low == 0xF:
         return f"{'sdiv' if op == 0b001 else 'udiv'}	{_reg(high)}, {_reg(rn)}, {_reg(rm)}"
+    # The Armv7E-M long multiplies, DDI0403 A6.7.
+    if op == 0b100 and kind >> 2 == 0b10:
+        return f"smlal{HALVES[kind & 0b11]}	{pair}"
+    if op in (0b100, 0b101) and kind >> 1 == 0b110:
+        name = "smlald" if op == 0b100 else "smlsld"
+        return f"{name}{'x' if kind & 1 else ''}	{pair}"
+    if op == 0b110 and kind == 0b0110:
+        return f"umaal	{pair}"
     return None
+
+
+#: Which halves of the two operands a halfword multiply takes, by the two
+#: selector bits `hw2[5:4]` (or `hw2[5:4]` of the long form): `n` first and
+#: `m` second, `b` for bottom and `t` for top.
+HALVES = ("bb", "bt", "tb", "tt")
+
+
+def _wide_dsp_multiply(op: int, kind: int, rn: int, ra: int, rd: int, rm: int) -> str | None:
+    """The Armv7E-M halfword, dual and most-significant-word multiplies,
+    DDI0403 A6.7, `hw1[6:4]` of 1 to 7.
+
+    Every one is a multiply-accumulate that becomes a plain multiply when the
+    accumulator register is `pc`, the way `MLA` becomes `MUL` -- and the name
+    changes with it: `smlabb` is `smulbb`, not `smlabb ..., pc`. `SMMLS` is the
+    exception, with no multiply-only form, and objdump prints its `Ra == pc`
+    encoding as another instruction's name or as `pc`; neither is named here.
+    """
+    if rd == 0xF:
+        # `Rd == pc` is UNPREDICTABLE, and objdump reads the encoding as one
+        # of the Armv8.1-M pointer-authentication forms (`autg`, `bxaut`).
+        return None
+    accumulate = ra != 0xF
+    swap = "x" if kind & 1 else ""
+    if op == 0b001 and kind < 4:
+        name = ("smla" if accumulate else "smul") + HALVES[kind]
+    elif op == 0b010 and kind >> 1 == 0:
+        name = ("smlad" if accumulate else "smuad") + swap
+    elif op == 0b100 and kind >> 1 == 0:
+        name = ("smlsd" if accumulate else "smusd") + swap
+    elif op == 0b011 and kind >> 1 == 0:
+        name = ("smlaw" if accumulate else "smulw") + ("t" if kind & 1 else "b")
+    elif op == 0b101 and kind >> 1 == 0:
+        name = ("smmla" if accumulate else "smmul") + ("r" if kind & 1 else "")
+    elif op == 0b110 and kind >> 1 == 0 and accumulate:
+        name = "smmls" + ("r" if kind & 1 else "")
+    elif op == 0b111 and kind == 0:
+        name = "usada8" if accumulate else "usad8"
+    else:
+        return None
+    operands = f"{_reg(rd)}, {_reg(rn)}, {_reg(rm)}"
+    if ra != 0xF:
+        operands += f", {_reg(ra)}"
+    return f"{name}	{operands}"
 
 
 def _wide_load_store_multiple(hw1: int, hw2: int) -> str | None:
@@ -639,9 +753,7 @@ def _wide_load_store_dual(hw1: int, hw2: int) -> str | None:
     rt, rt2 = (hw2 >> 12) & 0xF, (hw2 >> 8) & 0xF
 
     if not p_bit and not writeback:
-        # The exclusive accesses and the table branches, which this file does
-        # not name. Left as `.word` rather than guessed at.
-        return None
+        return _wide_exclusive(hw1, hw2)
     if rn == 0xF:
         # The literal forms, whose operand is a pc-relative address rather
         # than a register. Not attempted.
@@ -666,6 +778,57 @@ def _wide_load_store_dual(hw1: int, hw2: int) -> str | None:
     if u_bit and offset == 0:
         return f"{mnemonic}	{registers}[{_reg(rn)}]{bang}"
     return f"{mnemonic}	{registers}[{_reg(rn)}, #{sign}{offset}]{bang}"
+
+
+def _wide_exclusive(hw1: int, hw2: int) -> str | None:
+    """LDREX, STREX, their byte and halfword forms, and TBB/TBH, DDI0403 A6.7.
+
+    They share the load/store-dual space with `hw1[8]` and `hw1[5]` both clear,
+    and have nothing to do with it otherwise: `hw1[7]` splits the word forms,
+    whose offset is an eight-bit field scaled by four, from the byte, halfword
+    and table-branch forms, which take a register or no offset at all.
+
+    Every should-be-one field is held, because objdump refuses a near miss and
+    naming it would be inventing an instruction: `ldrex`'s `hw2[11:8]`, the
+    byte and halfword forms' `hw2[11:8]` and, for a load, their `hw2[3:0]`,
+    and the table branches' whole top byte. `ldrexd` and `strexd` are
+    Armv7-M-less and the acquire/release forms Armv8-M; objdump names those and
+    this decoder does not.
+    """
+    load = (hw1 >> 4) & 1
+    rn, rt = hw1 & 0xF, (hw2 >> 12) & 0xF
+    if not (hw1 >> 7) & 1:
+        offset = (hw2 & 0xFF) * 4
+        where = f"[{_reg(rn)}]" if offset == 0 else f"[{_reg(rn)}, #{offset}]"
+        if load:
+            if (hw2 >> 8) & 0xF != 0xF:
+                return None
+            return f"ldrex	{_reg(rt)}, {where}"
+        if rt == 0xF:
+            # `Rt == pc` is UNPREDICTABLE, and with `hw2[11:0]` clear or
+            # `hw2[7]` set the encoding is the Armv8-M `TT`/`TTA` instead,
+            # which objdump names and this decoder does not.
+            return None
+        return f"strex	{_reg((hw2 >> 8) & 0xF)}, {_reg(rt)}, {where}"
+
+    kind = (hw2 >> 4) & 0xF
+    if load and kind in (0b0000, 0b0001):
+        # The table branches are loads in `hw1[4]` only: there is no store
+        # form, and the second halfword is `1111 0000 000h mmmm`.
+        if hw2 & 0xFFE0 != 0xF000:
+            return None
+        rm = hw2 & 0xF
+        if kind == 0:
+            return f"tbb	[{_reg(rn)}, {_reg(rm)}]"
+        return f"tbh	[{_reg(rn)}, {_reg(rm)}, lsl #1]"
+    if kind in (0b0100, 0b0101) and (hw2 >> 8) & 0xF == 0xF:
+        size = "b" if kind == 0b0100 else "h"
+        if load:
+            if hw2 & 0xF != 0xF:
+                return None
+            return f"ldrex{size}	{_reg(rt)}, [{_reg(rn)}]"
+        return f"strex{size}	{_reg(hw2 & 0xF)}, {_reg(rt)}, [{_reg(rn)}]"
+    return None
 
 
 def _wide_suffix(op: str) -> str:
@@ -711,13 +874,10 @@ def _wide_plain_immediate(hw1: int, hw2: int) -> str | None:
     imm12 = (((hw1 >> 10) & 1) << 11) | (((hw2 >> 12) & 0b111) << 8) | (hw2 & 0xFF)
 
     if op == 0b00000:
-        # ADDW, or ADR when the operand is the program counter.
-        if rn == 0xF:
-            return None
+        # ADDW, or ADR when the operand is the program counter, which objdump
+        # also prints as `addw rd, pc, #imm` -- the offset and not the target.
         return f"addw	{_reg(rd)}, {_reg(rn)}, #{imm12}"
     if op == 0b01010:
-        if rn == 0xF:
-            return None
         return f"subw	{_reg(rd)}, {_reg(rn)}, #{imm12}"
     if op == 0b00100:
         # MOVW: the immediate reaches sixteen bits by taking four more from
@@ -784,6 +944,26 @@ def _wide_plain_immediate(hw1: int, hw2: int) -> str | None:
     return None
 
 
+def _wide_pack_halfword(hw1: int, hw2: int) -> str | None:
+    """PKHBT and PKHTB, DDI0403 A6.7.
+
+    They sit in the shifted-register group under the opcode `DP_OPS` calls
+    `pkh`, and the shift type is not free: `hw2[5]` is the T bit and `hw2[4]`
+    must be clear. BT shifts left and TB right, arithmetically, where an
+    amount of zero means 32 -- as it does for every `asr`, which is why
+    `pkhtb r0, r1, r2` does not exist and the encoding prints `asr #32`.
+    `hw1[4]` is the flag bit and must be clear, there being no `pkhs`.
+    """
+    if (hw1 >> 4) & 1 or (hw2 >> 4) & 1 or hw2 & 0x8000:
+        return None
+    rn, rd, rm = hw1 & 0xF, (hw2 >> 8) & 0xF, hw2 & 0xF
+    amount = (((hw2 >> 12) & 0b111) << 2) | ((hw2 >> 6) & 0b11)
+    registers = f"{_reg(rd)}, {_reg(rn)}, {_reg(rm)}"
+    if (hw2 >> 5) & 1:
+        return f"pkhtb	{registers}, asr #{amount or 32}"
+    return f"pkhbt	{registers}{f', lsl #{amount}' if amount else ''}"
+
+
 def _saturate_shift(arithmetic: bool, amount: int) -> str:
     """`, lsl #3` or `, asr #3` on a saturate, or nothing.
 
@@ -806,8 +986,10 @@ def _wide_shifted_register(hw1: int, hw2: int) -> str | None:
     optional shift `_shift_suffix` renders.
     """
     op = DP_OPS[(hw1 >> 5) & 0xF]
-    if op is None or op == "pkh":
+    if op is None:
         return None
+    if op == "pkh":
+        return _wide_pack_halfword(hw1, hw2)
     # `hw2[15]` is a should-be-zero bit in this encoding, DDI0403 A6.7.1's
     # `(0)`. objdump refuses the encoding when it is set and so does this --
     # decoding it anyway would name 5,252 instructions the architecture does
@@ -846,6 +1028,70 @@ def _branch_target(address: int, offset: int, align4: bool = False) -> str:
     return f"0x{(base + offset) & 0xFFFFFFFF:x}"
 
 
+#: The special registers `MRS` and `MSR` reach, by `SYSm`, DDI0403 B5.2.2 --
+#: Armv7-M's, and not the stack-limit pair (10, 11) or the `_NS` banks, which
+#: are Armv8-M's and which objdump names regardless. 4 is not a register.
+SPECIAL_REGISTERS = {
+    0: "apsr", 1: "iapsr", 2: "eapsr", 3: "xpsr", 5: "ipsr", 6: "epsr",
+    7: "iepsr", 8: "msp", 9: "psp", 16: "primask", 17: "basepri",
+    18: "basepri_max", 19: "faultmask", 20: "control",
+}
+
+#: What `MSR APSR` writes, by `mask`: `01` the GE bits, `10` the flags and Q.
+APSR_MASKS = {0b01: "apsr_g", 0b10: "apsr_nzcvq", 0b11: "apsr_nzcvqg"}
+
+
+def _wide_system(hw1: int, hw2: int) -> str | None:
+    """Miscellaneous control, DDI0403 A5.3.4: `B<c>.W` with a condition of
+    `1110` or `1111`, which is not a branch.
+
+    `MSR`, `MRS`, the hints and `CLREX` and the barriers. **Only what the
+    architecture defines for Armv7-M is named**, and only the spelling of each
+    that has one: objdump also names `sevl`, `esb`, `bti`, `ssbb`, `dsb st`,
+    `cps` and the Armv8-M special registers, which are other profiles' and
+    which this decoder leaves as `.word` rather than claim.
+
+    The special registers are spelled as the architecture does, `apsr` for
+    `SYSm` 0 -- objdump says `CPSR`, an A-profile name, and says it in capitals.
+    `tools/sweep_thumb2.py` accounts for that one difference by predicate.
+    """
+    if (hw2 >> 13) & 1 or (hw1 >> 10) & 1:
+        return None                      # UDF.W and the undefined space
+    sysm = hw2 & 0xFF
+    if (hw1 & 0xFFF0) == 0xF380 and (hw2 & 0x0300) == 0:
+        mask = (hw2 >> 10) & 0b11
+        name = SPECIAL_REGISTERS.get(sysm)
+        if name is None or mask == 0:
+            return None
+        if sysm == 0:
+            return f"msr	{APSR_MASKS[mask]}, {_reg(hw1 & 0xF)}"
+        if mask != 0b10:
+            # Only the flags mask is defined for anything but APSR itself, and
+            # objdump prints the same string for all three -- naming it would
+            # lose the bits that differ.
+            return None
+        return f"msr	{name}, {_reg(hw1 & 0xF)}"
+    if hw1 == 0xF3EF:
+        name = SPECIAL_REGISTERS.get(sysm)
+        if name is None:
+            return None
+        return f"mrs	{_reg((hw2 >> 8) & 0xF)}, {name}"
+    if hw1 == 0xF3AF and (hw2 & 0x0F00) == 0:
+        hints = {0: "nop.w", 1: "yield.w", 2: "wfe.w", 3: "wfi.w", 4: "sev.w"}
+        if sysm in hints:
+            return hints[sysm]
+        if sysm >> 4 == 0xF:
+            return f"dbg	#{sysm & 0xF}"
+        return None
+    if hw1 == 0xF3BF and (hw2 & 0x0F00) == 0x0F00:
+        # The option is `sy` for all three and nothing else is named: the
+        # others are A-profile's, and objdump spells even the Armv7-M-reserved
+        # ones as names or as `#n`.
+        barriers = {0x2F: "clrex", 0x4F: "dsb	sy", 0x5F: "dmb	sy", 0x6F: "isb	sy"}
+        return barriers.get(sysm)
+    return None
+
+
 def _wide_branch(hw1: int, hw2: int, address: int) -> str | None:
     """Branches and miscellaneous control, DDI0403 A6.7.
 
@@ -875,11 +1121,11 @@ def _wide_branch(hw1: int, hw2: int, address: int) -> str | None:
     if not link and not wide_form:
         # B<c>.W (T3). `cond` of 0b111x is not a branch at all: it is the
         # miscellaneous-control space -- MSR, MRS, DSB, DMB, ISB and the rest --
-        # which this file does not name. Returning None there rather than
-        # rendering `b<undefined>` keeps the .word fallback honest.
+        # which `_wide_system` names. Rendering `b<undefined>` there would be
+        # naming a branch that does not exist.
         condition = (hw1 >> 6) & 0xF
         if condition >= 0b1110:
-            return None
+            return _wide_system(hw1, hw2)
         imm6 = hw1 & 0x3F
         offset = _signed(
             (sign << 20) | (j2 << 19) | (j1 << 18) | (imm6 << 12) | (imm11 << 1), 21

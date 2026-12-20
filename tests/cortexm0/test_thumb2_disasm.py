@@ -106,25 +106,39 @@ def test_the_wide_encoding_sweep_finds_no_disagreement():
     )
 
 
-def test_the_only_accounted_difference_is_the_one_objdump_loses():
+ACCOUNTING = (
+    sweep_thumb2.objdump_drops_writeback,
+    sweep_thumb2.objdump_drops_zero_offset,
+    sweep_thumb2.objdump_spells_special_register,
+)
+
+
+def test_every_accounted_difference_is_one_named_predicate_over_the_encoding():
     """The exclusion list, asserted rather than trusted.
 
-    objdump renders a pre-indexed `LDRD`/`STRD` with a positive zero offset
-    identically to the no-writeback encoding beside it, losing a bit. This
-    decoder keeps the `!`. That is the **only** accepted difference, it is
-    recognised by a predicate over the encoding rather than by mnemonic, and it
-    is asserted to be non-empty so that the accounting cannot quietly become
-    dead code describing a version of objdump nobody runs any more.
+    Three renderings are accepted and no others: objdump losing the writeback
+    bit of a pre-indexed `LDRD`/`STRD` with a positive zero offset, objdump
+    leaving a zero `imm8` offset unwritten, and objdump spelling the program
+    status registers its A-profile way (`CPSR_f` for `APSR_nzcvq`). Each is a
+    predicate over the encoding and not a mnemonic on a list, so a wrong
+    `strd` or a wrong `msr` still fails. Each is asserted to select something,
+    so the accounting cannot quietly become dead code describing a version of
+    objdump nobody runs any more, and each divergence is asserted to be
+    explained by *exactly one* predicate so that two cannot hide each other.
     """
     report = sweep_thumb2.compare(objdump())
-    assert report.accounted, (
-        "nothing matched the writeback accounting; either objdump changed or "
-        "the predicate no longer selects anything, and either way "
-        "`objdump_drops_writeback` is now a comment about the past"
-    )
-    for divergence in report.accounted:
-        assert divergence.mine == divergence.theirs + "!"
-        assert divergence.mine.split()[0] in ("ldrd", "strd")
+    assert report.accounted
+    used = {predicate: 0 for predicate in ACCOUNTING}
+    for d in report.accounted:
+        matching = [p for p in ACCOUNTING if p(d.hw1, d.hw2, d.mine, d.theirs)]
+        assert len(matching) == 1, f"{d}: explained by {len(matching)} predicates"
+        used[matching[0]] += 1
+    for predicate, count in used.items():
+        assert count, f"{predicate.__name__} selects nothing: dead accounting"
+    for d in report.accounted:
+        if sweep_thumb2.objdump_drops_writeback(d.hw1, d.hw2, d.mine, d.theirs):
+            assert d.mine == d.theirs + "!"
+            assert d.mine.split()[0] in ("ldrd", "strd")
 
 
 def test_the_it_block_sweep_finds_no_disagreement():
@@ -401,3 +415,85 @@ def _objdump_lines(image: bytes) -> dict[int, str]:
             body = match.group(3).split("@")[0].split(";")[0]
             out[int(match.group(1), 16)] = sweep_thumb2.normalise(body)
     return out
+
+
+# --- the groups that used to print `.word` (OH-285) --------------------------
+
+#: `(hw1, hw2, text)`. Each text is what objdump prints, except where the
+#: Armv7-M spelling of a special register differs (`apsr` for `CPSR`), which is
+#: the one respelling `objdump_spells_special_register` accounts for. The first
+#: four are the ticket's own examples.
+NAMED = (
+    (0xF3EF, 0x8000, "mrs\tr0, apsr"),
+    (0xE8D0, 0xF001, "tbb\t[r0, r1]"),
+    (0xFA82, 0xF081, "qadd\tr0, r1, r2"),
+    (0xFB11, 0x3002, "smlabb\tr0, r1, r2, r3"),
+    (0xE8D0, 0xF011, "tbh\t[r0, r1, lsl #1]"),
+    (0xE850, 0x0F04, "ldrex\tr0, [r0, #16]"),
+    (0xE840, 0x1100, "strex\tr1, r1, [r0]"),
+    (0xE8D0, 0x1F4F, "ldrexb\tr1, [r0]"),
+    (0xE8D0, 0x1F5F, "ldrexh\tr1, [r0]"),
+    (0xF3AF, 0x8000, "nop.w"),
+    (0xF3AF, 0x8003, "wfi.w"),
+    (0xF3BF, 0x8F4F, "dsb\tsy"),
+    (0xF3BF, 0x8F2F, "clrex"),
+    (0xF380, 0x8808, "msr\tmsp, r0"),
+    (0xEAC1, 0x0002, "pkhbt\tr0, r1, r2"),
+    (0xEAC1, 0x0022, "pkhtb\tr0, r1, r2, asr #32"),
+    (0xEAC1, 0x2022, "pkhtb\tr0, r1, r2, asr #8"),
+    (0xFA81, 0xF002, "sadd8\tr0, r1, r2"),
+    (0xFA81, 0xF082, "qadd\tr0, r2, r1"),
+    (0xFBC1, 0x23C0, "smlald\tr2, r3, r1, r0"),
+    (0xFBD1, 0x23C0, "smlsld\tr2, r3, r1, r0"),
+    (0xFB01, 0xF002, "mul.w\tr0, r1, r2"),
+    (0xFB21, 0x3000, "smlad\tr0, r1, r0, r3"),
+    (0xFB81, 0x2300, "smull\tr2, r3, r1, r0"),
+    (0xFBE1, 0x2360, "umaal\tr2, r3, r1, r0"),
+    (0xF20F, 0x0004, "addw\tr0, pc, #4"),
+    (0xF8DF, 0x0004, "ldr.w\tr0, [pc, #4]"),
+)
+
+
+def test_each_group_that_used_to_print_word_is_named():
+    """The decoder names every group, by its text and not by a `.word`.
+
+    Written as exact strings so it holds without objdump installed. The
+    sweep test below holds the same groups to objdump's text, which is the
+    oracle; this one is what says the decoder produced a name at all.
+    """
+    for hw1, hw2, text in NAMED:
+        got = disasm.decode(hw1, 0, hw2, disasm.Profile.V7EM)[0]
+        assert got == text, f"{hw1:04x} {hw2:04x}: {got!r} != {text!r}"
+
+
+def test_a_near_miss_of_each_group_is_still_refused():
+    """Naming a group does not mean naming everything near it.
+
+    Each is an encoding objdump refuses or reads as something this decoder
+    does not name; a decoder that printed a mnemonic for it would be
+    inventing an instruction.
+    """
+    refused = (
+        (0xE8D0, 0xF021),   # tbb with a should-be-zero bit set
+        (0xE850, 0x0E04),   # ldrex with hw2[11:8] != 0xF
+        (0xE8D0, 0x1F40),   # ldrexb with hw2[3:0] != 0xF
+        (0xF3EF, 0x8004),   # mrs of a register Armv7-M does not have
+        (0xF3BF, 0x8F7F),   # a barrier option that is not one
+        (0xFB01, 0xF0C2),   # a multiply with hw2[7:6] set
+        (0xFB01, 0xF0F2),   # likewise
+    )
+    for hw1, hw2 in refused:
+        got = disasm.decode(hw1, 0, hw2, disasm.Profile.V7EM)[0]
+        assert got.startswith((".word", ".short")), f"{hw1:04x} {hw2:04x}: {got!r}"
+
+
+def test_the_named_groups_agree_with_objdump():
+    """The same encodings, against the oracle, through the sweep's own
+    comparison -- so the special-register respelling is the accounted one and
+    nothing else is forgiven."""
+    binary = objdump()
+    pairs = [(hw1, hw2) for hw1, hw2, _ in NAMED]
+    report = sweep_thumb2.compare(binary, pairs)
+    assert not report.wrong, "\n".join(str(d) for d in report.wrong)
+    assert not report.unnamed, report.unnamed
+    assert report.agreed + len(report.accounted) == len(pairs)
