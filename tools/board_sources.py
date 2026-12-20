@@ -278,6 +278,37 @@ _PCBCUPID_README_CC_BY_SA_4 = Licence(
 )
 
 
+def _seeed_nrf52840_licence(covers: str, seen: str) -> Licence:
+    """The licence of a file Seeed's XIAO nRF52840 wiki page links (OH-371).
+
+    All five name none: the PDFs and the KiCad projects carry a 'CC BY-SA 4.0'
+    label in their schematic title blocks and nothing else, and the page links
+    no licence for any of them. `seen` says where the label is."""
+    return Licence(
+        name=NONE_STATED,
+        covers=covers,
+        sampled=True,
+        evidence=Evidence.OPENED,
+        cite=f"opened 2026-12-20: {seen}. Recorded as seen and not taken as a "
+        "grant; whether it is one is the owner's, OH-234, as the "
+        "seeed-xiao-stm32c5 row records it, with the wiki's /License/ page "
+        "(https://wiki.seeedstudio.com/License/, whose five sections that row "
+        "quotes as read 2026-10-14; not read again here). The wiki page, "
+        "https://wiki.seeedstudio.com/XIAO_BLE/, read 2026-12-20, links no "
+        "licence for this file",
+    )
+
+
+_XIAO_BLE_WIKI = "https://files.seeedstudio.com/wiki/XIAO-BLE/"
+_NRF52840_BOARD_SUPPORT = Artefact(
+    Published.YES,
+    Evidence.STATED,
+    "Seeed-Studio/Adafruit_nRF52_Arduino variants/Seeed_XIAO_nRF52840/ at "
+    "667f05f and Zephyr's boards/seeed/xiao_ble/ at 0a2e408, as OH-275 "
+    "records them; not fetched here",
+)
+
+
 def _pcbcupid_notice(board: str, image: str, product: str) -> str:
     """A Glyph README in full, which ends "All text above must be included
     in any redistribution": the two differ only in the board's name, its
@@ -566,6 +597,303 @@ SOURCES: tuple[Source, ...] = (
         "2026-12-03 and again 2026-12-20 at the same size and sha256; the "
         "wiki, https://wiki.seeedstudio.com/XIAO_BLE/, read 2026-12-20, no "
         "longer links it",
+    ),
+    Source(
+        name="seeed-xiao-nrf52840-sense-schematic",
+        vendor="Seeed Studio",
+        model="one schematic PDF per board revision, linked from the board's wiki page",
+        size="646,363 bytes, sha256 "
+        "1cec202595d8a1ad33ee3bfd3bed94f6c0229574ad55d29a804dd021ec605342",
+        licence=_seeed_nrf52840_licence(
+            "not stated for the PDF: its title block names no licence and the "
+            "page it is linked from states none",
+            "the PDF's three pages, rendered: each title block carries a 'CC BY-SA "
+            "4.0' label beside the Seeed Studio logo, and its metadata (KiCad "
+            "PDF, title 'XIAO nRF52840') names no licence",
+        ),
+        fetch=Fetch(
+            transport=Transport.HTTPS_FILE,
+            url=_XIAO_BLE_WIKI + "Seeed_Studio_XIAO_nRF52840_PDF.pdf",
+            wanted=(),
+            skipped=(),
+            pin=Pin(646_363, "1cec202595d8a1ad33ee3bfd3bed94f6c0229574ad55d29a804dd021ec605342"),
+        ),
+        artefacts=Artefacts(
+            schematic_source=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "not this file: the seeed-xiao-nrf52840-sense-kicad row's zip "
+                "holds the three .kicad_sch this PDF was printed from",
+            ),
+            schematic_pdf=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "this file: three pages, A4, printed by KiCad's Eeschema with a "
+                "text layer (5,171 characters); the title block reads 'XIAO "
+                "nRF52840', Rev V1.1, Date 2025-12-19, the sheets being the root "
+                "'Seeed Studio XIAO nRF52840 v1.1.kicad_sch', '01 Descriptions' "
+                "and '02 XIAO Header & nRF52840'. The wiki lists it under the "
+                "Sense. It is a newer revision than the seeed-xiao-nrf52840-"
+                "schematic row's 2022/6/24 EAGLE sheet, which the wiki no longer links",
+            ),
+            pcb_layout=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "not this file: the seeed-xiao-nrf52840-sense-kicad row's zip",
+            ),
+            footprints_symbols=Artefact(
+                Published.PARTIAL,
+                Evidence.OPENED,
+                "not this file: the seeed-xiao-nrf52840-sense-kicad row's zip "
+                "holds one .kicad_sym and no .kicad_mod",
+            ),
+            model_3d=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "not this file: the seeed-xiao-nrf52840-3d-model row",
+            ),
+            board_support=_NRF52840_BOARD_SUPPORT,
+        ),
+        cite="OH-371: the wiki's XIAO nRF52840 page, https://wiki.seeedstudio.com/XIAO_BLE/, "
+        "read 2026-12-20; the PDF fetched and opened the same day",
+    ),
+    Source(
+        name="seeed-xiao-nrf52840-sense-kicad",
+        vendor="Seeed Studio",
+        model="per-board KiCad project, a zip linked from the board's wiki page",
+        size="545,981 bytes, sha256 "
+        "6315dde8901c11f69d1ab03ea4072fbed2a2ce1232b5634d57097701883853d5",
+        licence=_seeed_nrf52840_licence(
+            "not stated for the archive: the zip holds no LICENSE file and the "
+            "wiki names none for it",
+            "a LOGO_CC_BY-SA_4.0 symbol reading 'CC BY-SA 4.0' on each of the "
+            "zip's three .kicad_sch files (six occurrences of the symbol in "
+            "each) and three in its .kicad_pcb",
+        ),
+        fetch=Fetch(
+            transport=Transport.HTTPS_ARCHIVE,
+            # Fetched by hand: the fetcher refuses an https archive and prints
+            # this URL. Put the zip in third_party/seeed-xiao-nrf52840-sense-kicad/.
+            url=_XIAO_BLE_WIKI + "Seeed-Studio-XIAO-nRF52840V1.1-KiCad-Project-260105.zip",
+            wanted=(),
+            skipped=(),
+        ),
+        artefacts=Artefacts(
+            schematic_source=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "three .kicad_sch files: '01 Descriptions', '02 XIAO Header & "
+                "nRF52840' and the root 'Seeed Studio XIAO nRF52840 v1.1.kicad_sch', "
+                "KiCad 9 (version 20250114), title 'XIAO nRF52840', Rev V1.1, "
+                "dated 2025-12-19",
+            ),
+            schematic_pdf=Artefact(
+                Published.NO,
+                Evidence.ABSENT,
+                "no .pdf in the zip's ten entries; the wiki links one separately, "
+                "the seeed-xiao-nrf52840-sense-schematic row",
+            ),
+            pcb_layout=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "Seeed Studio XIAO nRF52840 v1.1.kicad_pcb, KiCad version "
+                "20241229 (pcbnew 9.0), 1,241,738 bytes",
+            ),
+            footprints_symbols=Artefact(
+                Published.PARTIAL,
+                Evidence.OPENED,
+                "one symbol library, 'Seeed Studio XIAO nRF52840 v1.1-eagle-import."
+                "kicad_sym', 309,862 bytes, and no .kicad_mod; footprints exist "
+                "only embedded in the board and schematic files, with a "
+                "57,214-byte fp-info-cache",
+            ),
+            model_3d=Artefact(
+                Published.NO,
+                Evidence.ABSENT,
+                "no .step, .stp, .wrl or .stl in the zip's ten entries; the wiki "
+                "links one separately, the seeed-xiao-nrf52840-3d-model row",
+            ),
+            board_support=_NRF52840_BOARD_SUPPORT,
+        ),
+        cite="OH-371: the wiki's XIAO nRF52840 page, https://wiki.seeedstudio.com/XIAO_BLE/, "
+        "read 2026-12-20, which lists the zip under the Sense's PCB design files; "
+        "the zip fetched and opened the same day",
+    ),
+    Source(
+        name="seeed-xiao-nrf52840-3d-model",
+        vendor="Seeed Studio",
+        model="one 3D model zip for the board, linked from the board's wiki page",
+        size="8,849,412 bytes, sha256 "
+        "0ee799787103e54f382a784abd425e841401934356d4e083308cb0f083bf63a8",
+        licence=_seeed_nrf52840_licence(
+            "not stated for the archive: it holds a STEP file and two PNG "
+            "renders, no licence file, and the STEP's header names no author, "
+            "organization or licence",
+            "the zip's three entries listed and the STEP's header read: no "
+            "licence anywhere in them (the CC BY-SA 4.0 label is in the "
+            "schematics, not here)",
+        ),
+        fetch=Fetch(
+            transport=Transport.HTTPS_ARCHIVE,
+            # Fetched by hand: the fetcher refuses an https archive and prints
+            # this URL. Put the zip in third_party/seeed-xiao-nrf52840-3d-model/.
+            url=_XIAO_BLE_WIKI + "seeed-studio-xiao-nrf52840-3d-model.zip",
+            wanted=(),
+            skipped=(),
+        ),
+        artefacts=Artefacts(
+            schematic_source=Artefact(
+                Published.NO,
+                Evidence.ABSENT,
+                "no .kicad_sch, .sch or .brd in the zip's three entries",
+            ),
+            schematic_pdf=Artefact(
+                Published.NO,
+                Evidence.ABSENT,
+                "no .pdf in the zip's three entries",
+            ),
+            pcb_layout=Artefact(
+                Published.NO,
+                Evidence.ABSENT,
+                "no .kicad_pcb or .brd in the zip's three entries",
+            ),
+            footprints_symbols=Artefact(
+                Published.NO,
+                Evidence.ABSENT,
+                "no .kicad_mod, .kicad_sym or library in the zip's three entries",
+            ),
+            model_3d=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "'XIAO-nRF52840 v15.step', 2,629,097 bytes, AP214 from "
+                "Autodesk Translation Framework v12.6.0.85 by ST-Developer, "
+                "stamped 2023-06-02, and two PNG renders (2,487,345 and "
+                "3,730,996 bytes). The wiki lists it as the 3D model for the Sense",
+            ),
+            board_support=_NRF52840_BOARD_SUPPORT,
+        ),
+        cite="OH-371: the wiki's XIAO nRF52840 page, https://wiki.seeedstudio.com/XIAO_BLE/, "
+        "read 2026-12-20; the zip fetched and opened the same day",
+    ),
+    Source(
+        name="seeed-xiao-nrf52840-schematic-v1-2",
+        vendor="Seeed Studio",
+        model="one schematic PDF per board revision, linked from the board's wiki page",
+        size="236,331 bytes, sha256 "
+        "b2a1921c2a67e94996662a3348046ae6c35cb7e36f434d4e5036d018fc4d1cd7",
+        licence=_seeed_nrf52840_licence(
+            "not stated for the PDF: its title block names no licence and the "
+            "page it is linked from states none",
+            "the PDF's three pages, rendered: each title block carries a 'CC BY-SA "
+            "4.0' label beside the Seeed Studio logo, and its metadata (Microsoft "
+            "Print To PDF, author 'EDY') names no licence",
+        ),
+        fetch=Fetch(
+            transport=Transport.HTTPS_FILE,
+            url=_XIAO_BLE_WIKI + "Res/260828_XIAO_nRF52840.pdf",
+            wanted=(),
+            skipped=(),
+            pin=Pin(236_331, "b2a1921c2a67e94996662a3348046ae6c35cb7e36f434d4e5036d018fc4d1cd7"),
+        ),
+        artefacts=Artefacts(
+            schematic_source=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "not this file: the seeed-xiao-nrf52840-kicad-v1-2 row's zip "
+                "holds the .kicad_sch files, and this PDF is also inside it",
+            ),
+            schematic_pdf=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "this file: three A4 pages, each a 845- or 598-pixel-wide JPEG "
+                "image and no text layer (the file was made by Microsoft Print "
+                "To PDF), so its nets cannot be read from text. The title block "
+                "reads 'XIAO nRF52840', Rev V1.2, Date 2026-08-28, for the plain "
+                "board",
+            ),
+            pcb_layout=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "not this file: the seeed-xiao-nrf52840-kicad-v1-2 row's zip",
+            ),
+            footprints_symbols=Artefact(
+                Published.PARTIAL,
+                Evidence.OPENED,
+                "not this file: the seeed-xiao-nrf52840-kicad-v1-2 row's zip "
+                "holds one .kicad_sym and no .kicad_mod",
+            ),
+            model_3d=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "not this file: the seeed-xiao-nrf52840-3d-model row",
+            ),
+            board_support=_NRF52840_BOARD_SUPPORT,
+        ),
+        cite="OH-371: the wiki's XIAO nRF52840 page, https://wiki.seeedstudio.com/XIAO_BLE/, "
+        "read 2026-12-20; the PDF fetched and opened the same day",
+    ),
+    Source(
+        name="seeed-xiao-nrf52840-kicad-v1-2",
+        vendor="Seeed Studio",
+        model="per-board KiCad project, a zip linked from the board's wiki page",
+        size="6,259,390 bytes, sha256 "
+        "973a5543514b2a6799fdb658666a803c0694a784f21ef8633debbccd1511ea95",
+        licence=_seeed_nrf52840_licence(
+            "not stated for the archive: the zip holds no LICENSE file and the "
+            "wiki names none for it",
+            "a LOGO_CC_BY-SA_4.0 symbol reading 'CC BY-SA 4.0' on each of the "
+            "zip's three top-level .kicad_sch files and three in its .kicad_pcb",
+        ),
+        fetch=Fetch(
+            transport=Transport.HTTPS_ARCHIVE,
+            # Fetched by hand: the fetcher refuses an https archive and prints
+            # this URL. Put the zip in third_party/seeed-xiao-nrf52840-kicad-v1-2/.
+            url=_XIAO_BLE_WIKI + "Res/260828_Seeed_Studio_XIAO_nRF52840_v1.2.zip",
+            wanted=(),
+            skipped=(),
+        ),
+        artefacts=Artefacts(
+            schematic_source=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "three top-level .kicad_sch files: '01 Descriptions', '02 XIAO "
+                "Header & nRF52840' and the root 'Seeed Studio XIAO nRF52840 "
+                "v1.2.kicad_sch', KiCad 10 (version 20260306), title 'XIAO "
+                "nRF52840', Rev V1.2, dated 2026-08-28. A .history/ directory "
+                "repeats them as KiCad's local snapshots",
+            ),
+            schematic_pdf=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "260828_XIAO_nRF52840.pdf, 236,331 bytes, the file the "
+                "seeed-xiao-nrf52840-schematic-v1-2 row pins; image only",
+            ),
+            pcb_layout=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "Seeed Studio XIAO nRF52840 v1.2.kicad_pcb, KiCad version "
+                "20260206 (pcbnew 10.0), 1,515,300 bytes",
+            ),
+            footprints_symbols=Artefact(
+                Published.PARTIAL,
+                Evidence.OPENED,
+                "one symbol library, 'Seeed Studio XIAO nRF52840 v1.1-eagle-import."
+                "kicad_sym', 309,862 bytes, the v1.1 zip's own file, and no "
+                ".kicad_mod; footprints exist only embedded in the board and "
+                "schematic files",
+            ),
+            model_3d=Artefact(
+                Published.NO,
+                Evidence.ABSENT,
+                "no .step, .stp, .wrl or .stl among the zip's 212 entries; the "
+                "wiki links one separately, the seeed-xiao-nrf52840-3d-model row",
+            ),
+            board_support=_NRF52840_BOARD_SUPPORT,
+        ),
+        cite="OH-371: the wiki's XIAO nRF52840 page, https://wiki.seeedstudio.com/XIAO_BLE/, "
+        "read 2026-12-20, which lists the zip under the plain board's PCB design "
+        "files; the zip fetched and opened the same day. It also holds KiCad's "
+        "own backup zips, .git directories and agent logs, which the row does not read",
     ),
     Source(
         name="adafruit-huzzah32",

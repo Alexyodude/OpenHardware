@@ -953,3 +953,88 @@ def test_the_xiao_nrf52840_schematic_is_a_pinned_source_the_fetcher_fetches():
         pytest.skip(f"SKIPPED: {landed} absent; python tools/get_board_sources.py {row.name}")
     data = landed.read_bytes()
     assert (len(data), hashlib.sha256(data).hexdigest()) == pin
+
+
+_XIAO_BLE_WIKI = "https://files.seeedstudio.com/wiki/XIAO-BLE/"
+
+# OH-371's five files, as measured 2026-12-20: row name -> (file the fetch
+# lands or the zip is downloaded as, url tail, size, sha256).
+_NRF52840_WIKI_FILES = {
+    "seeed-xiao-nrf52840-sense-schematic": (
+        "Seeed_Studio_XIAO_nRF52840_PDF.pdf", "Seeed_Studio_XIAO_nRF52840_PDF.pdf",
+        646_363, "1cec202595d8a1ad33ee3bfd3bed94f6c0229574ad55d29a804dd021ec605342"),
+    "seeed-xiao-nrf52840-sense-kicad": (
+        "Seeed-Studio-XIAO-nRF52840V1.1-KiCad-Project-260105.zip",
+        "Seeed-Studio-XIAO-nRF52840V1.1-KiCad-Project-260105.zip",
+        545_981, "6315dde8901c11f69d1ab03ea4072fbed2a2ce1232b5634d57097701883853d5"),
+    "seeed-xiao-nrf52840-3d-model": (
+        "seeed-studio-xiao-nrf52840-3d-model.zip", "seeed-studio-xiao-nrf52840-3d-model.zip",
+        8_849_412, "0ee799787103e54f382a784abd425e841401934356d4e083308cb0f083bf63a8"),
+    "seeed-xiao-nrf52840-schematic-v1-2": (
+        "260828_XIAO_nRF52840.pdf", "Res/260828_XIAO_nRF52840.pdf",
+        236_331, "b2a1921c2a67e94996662a3348046ae6c35cb7e36f434d4e5036d018fc4d1cd7"),
+    "seeed-xiao-nrf52840-kicad-v1-2": (
+        "260828_Seeed_Studio_XIAO_nRF52840_v1.2.zip",
+        "Res/260828_Seeed_Studio_XIAO_nRF52840_v1.2.zip",
+        6_259_390, "973a5543514b2a6799fdb658666a803c0694a784f21ef8633debbccd1511ea95"),
+}
+
+
+def test_the_xiao_nrf52840_wiki_files_are_registered_with_their_measured_pins():
+    """OH-371: the KiCad project, the STEP and the newer schematics the wiki
+    links are in the registry at the URL it links, each stating no licence,
+    each citing the ticket. The two PDFs are fetched against a pin; the three
+    zips are downloaded by hand and carry their size and sha256 in the row."""
+    for name, (_landed, tail, size, digest) in _NRF52840_WIKI_FILES.items():
+        row = source(name)
+        assert row.fetch.url == _XIAO_BLE_WIKI + tail, name
+        assert row.licence.name == NONE_STATED, name
+        assert row.licence.evidence is Evidence.OPENED, name
+        assert "OH-234" in row.licence.cite, name
+        assert row.cite.startswith("OH-371: "), name
+        if row.fetch.transport is Transport.HTTPS_FILE:
+            assert row.fetch.pin == Pin(size, digest), name
+            assert row in fetchable(), name
+        else:
+            assert row.fetch.transport is Transport.HTTPS_ARCHIVE, name
+            assert f"{size:,} bytes" in row.size, name
+            assert digest in row.size, name
+
+
+def test_the_xiao_nrf52840_wiki_rows_answer_what_each_file_holds():
+    """OH-371: the two KiCad zips are the only rows that publish a board file,
+    the STEP zip is the only one that publishes a model, and neither zip
+    claims the other's artefact."""
+    kicad = source("seeed-xiao-nrf52840-sense-kicad").artefacts
+    v12 = source("seeed-xiao-nrf52840-kicad-v1-2").artefacts
+    model = source("seeed-xiao-nrf52840-3d-model").artefacts
+    for a in (kicad, v12):
+        assert a.schematic_source.published is Published.YES
+        assert a.pcb_layout.published is Published.YES
+        assert a.model_3d.published is Published.NO
+        assert a.model_3d.evidence is Evidence.ABSENT
+    assert model.model_3d.published is Published.YES
+    assert model.model_3d.evidence is Evidence.OPENED
+    assert model.pcb_layout.published is Published.NO
+    assert model.schematic_source.published is Published.NO
+    # The v1.2 PDF pinned as its own row is the one the v1.2 zip says it holds.
+    assert "260828_XIAO_nRF52840.pdf" in v12.schematic_pdf.note
+    assert "seeed-xiao-nrf52840-schematic-v1-2" in v12.schematic_pdf.note
+
+
+def test_the_xiao_nrf52840_wiki_files_match_their_pins_where_present():
+    """OH-371: where a file has been fetched or downloaded, it is the one the
+    row pins. Skips for each that is absent, saying how to get it."""
+    checked = 0
+    for name, (landed, _tail, size, digest) in _NRF52840_WIKI_FILES.items():
+        row = source(name)
+        path = row.dest(REPO) / landed
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        assert (len(data), hashlib.sha256(data).hexdigest()) == (size, digest), name
+        checked += 1
+    if not checked:
+        pytest.skip("SKIPPED: none of the five files is present under third_party/; "
+                    "python tools/get_board_sources.py <name> for the two PDFs, "
+                    "the zips by hand")
