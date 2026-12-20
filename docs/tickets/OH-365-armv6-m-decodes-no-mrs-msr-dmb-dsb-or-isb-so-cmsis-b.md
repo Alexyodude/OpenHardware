@@ -2,7 +2,7 @@
 id: OH-365
 title: Armv6-M decodes no MRS, MSR, DMB, DSB or ISB, so CMSIS barriers and FreeRTOS
   ARM_CM0 stop
-status: in-progress
+status: done
 priority: P2
 owner: session/oh-365
 created: '2026-12-20'
@@ -40,3 +40,5 @@ Found 2026-12-20 under OH-288. Armv6-M (ARM DDI0419, A6.7) has six 32-bit instru
 - Found and filed rather than fixed:
   - `core/cortexm0/disasm.py` renders all five of these as `.short` with width 2 under V6M.
   - `exec.cc`'s BL test accepts op2 = 1x0 (BLX immediate), which Armv6-M leaves undefined.
+
+**Note 2026-12-20:** Landed on master as 3b648e29485c1f021de6b64e86e554b37e38998a.
