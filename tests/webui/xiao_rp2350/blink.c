@@ -31,7 +31,7 @@
  *     addressmap.h:50   PADS_BANK0_BASE    0x40038000
  *     addressmap.h:105  SIO_BASE           0xd0000000
  *     resets.h:17       RESETS_RESET_OFFSET        0x0
- *     resets.h:156     RESETS_RESET_PADS_BANK0_BITS 0x200
+ *     resets.h:156      RESETS_RESET_PADS_BANK0_BITS 0x200
  *     resets.h:177      RESETS_RESET_IO_BANK0_BITS   0x40
  *     resets.h:433      RESETS_RESET_DONE_OFFSET   0x8
  *     io_bank0.h:55     IO_BANK0_GPIO0_CTRL_OFFSET 0x004, eight apart (:193)
