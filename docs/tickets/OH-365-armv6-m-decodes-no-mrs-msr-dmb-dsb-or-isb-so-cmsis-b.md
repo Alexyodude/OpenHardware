@@ -42,3 +42,12 @@ Found 2026-12-20 under OH-288. Armv6-M (ARM DDI0419, A6.7) has six 32-bit instru
   - `exec.cc`'s BL test accepts op2 = 1x0 (BLX immediate), which Armv6-M leaves undefined.
 
 **Note 2026-12-20:** Landed on master as 3b648e29485c1f021de6b64e86e554b37e38998a.
+
+**Note 2026-12-20:** MOI's spec review: passed; no item is unmet in what landed (1 commit; 4 met, 0 unmet, 2 unverified).
+
+- MET: MRS/MSR of every Armv6-M SYSm executes under V6M; BASEPRI, BASEPRI_MAX, FAULTMASK and unallocated SYSm are refused, with tests (`thumb2.cc` adds `execute_system_v6m` and the profile-aware `allocated()` check, `exec.cc` routes to it, and `test_special_registers_v6m.py` tests execution and refusal (test runs are not shown by the)
+- MET: DMB, DSB and ISB retire under V6M while NOP.W, the hints and CLREX stay refused, with tests (`execute_system_v6m` admits only barrier options 4–6 besides MRS/MSR, and the new test file runs the barriers and checks that NOP.W and CLREX are refused)
+- MET: A V6M exception from the process stack stacks on PSP and returns through EXC_RETURN 0xFFFFFFFD, with a test (`exception.cc` removes the refusal of process-stack returns without FP, and the `psp_svc` case and `test_an_exception_from_the_process_stack_stacks_there` cover it)
+- MET: Each form is held against rp2040js where it runs them and by hand where it does not (`test_special_registers_v6m.py` has `ORACLE` comparisons and separate DDI0419 hand-checked tests, and `tools/gen_armv6m_system.mjs` supplies the oracle cases)
+- UNVERIFIED: rp2040js answers are recorded and re-derived by the tool, and the re-derive test passes with `RP2040JS_ROOT` set (The recorded answers, the tool and the re-derive test are in the diff, but showing that it passes needs a run against a built rp2040js)
+- UNVERIFIED: `python tools/checkall.py` and bare `pytest` pass in the worktree (Needs the output of both commands run on commit 3b648e2)
