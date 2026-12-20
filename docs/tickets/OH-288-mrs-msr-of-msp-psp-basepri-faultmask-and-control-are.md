@@ -2,7 +2,7 @@
 id: OH-288
 title: 'MRS/MSR of MSP, PSP, BASEPRI, FAULTMASK and CONTROL are refused: one stack
   pointer and no execution priority'
-status: in-progress
+status: done
 priority: P2
 created: '2026-12-03'
 touches:
@@ -45,3 +45,5 @@ They differ in two places, both chosen:
 **Note 2026-12-20:** Reviewed by an architect agent (opus): approved, no defects in banking, EXC_RETURN or priority. It found that clear_registers reset the bank while R13 still held PSP, so the process stack's value survived as the main one. clear_registers now swaps R13 back to MSP first, and test_clear_registers_puts_thread_mode_back_on_the_main_stack fails without that change. Two tests were added: test_msr_writes_a_stack_pointer_whole and test_a_lazy_fp_frame_on_the_process_stack_is_filled_there. The comments in cpu.h and exception.h now give the execution priority with FAULTMASK and grouped BASEPRI. The stale CONTROL comments in core/abi.cc and abi.h are OH-366's.
 
 **Note 2026-12-20:** A second architect pass (opus) found the core correct and rejected on one gap: the return through 0xFFFFFFFD was not followed by an MRS MSP in Thread mode. test_an_exception_from_the_process_stack_stacks_there_and_returns_to_it now reads it and expects the handler's MSP. test_basepri_holds_off_what_it_does_not_outrank also runs SysTick at 0x40 under BASEPRI 0x40 and 0x80, to_process_stack lost two parameters it ignored, and NO_LONGER_REFUSED's comment names OH-364 beside OH-363. The test and pass counts in the earlier notes are as they were then; run pytest for today's.
+
+**Note 2026-12-20:** Landing came back once: the code landed at 0e932b7, then the push of OH-364's ticket file was refused because the landing agent chained it behind a piped pytest, whose exit status the pipe hid. A second agent pushed it, and the three ticket files after it, each as its own command after its claims check and tests had passed.
