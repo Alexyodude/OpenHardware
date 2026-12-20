@@ -153,9 +153,10 @@ def reg(cpu, number: int) -> int:
     return cpu.get_regs().r[number]
 
 
-def to_process_stack(psp: int = PSP0, control: int = SPSEL) -> list[int]:
+def to_process_stack() -> list[int]:
     """`MSR PSP` from r0 and `MSR CONTROL` from r1: two instructions, which
-    leave Thread mode running on `psp` when r0 and r1 are set to match."""
+    leave Thread mode running on the process stack r0 names when r1 sets
+    SPSEL."""
     return msr(PSP, 0) + msr(CONTROL, 1)
 
 
@@ -204,12 +205,13 @@ def test_control_spsel_moves_thread_mode_onto_the_process_stack(m4):
 def test_an_exception_from_the_process_stack_stacks_there_and_returns_to_it(m4):
     """B1.5.6: the frame goes on the stack in use, Handler mode runs on MSP
     with SPSEL clear, and LR is 0xFFFFFFFD. Its return unstacks from PSP,
-    gives PSP back the four bytes alignment took, and sets SPSEL again. Both
-    an aligned and a misaligned PSP, since only the second realigns."""
+    gives PSP back the four bytes alignment took, and sets SPSEL again, with
+    MSP still the handler's. Both an aligned and a misaligned PSP, since only
+    the second realigns."""
     for psp in (PSP0, PSP0 - 4):
         where = handlers(m4, {SYSTICK: [mov_from(4, 14)] + mrs(5, CONTROL)
                               + mrs(6, PSP) + [mov_from(7, 13), BX_LR]})
-        start(m4, to_process_stack() + [NOP] + mrs(2, CONTROL),
+        start(m4, to_process_stack() + [NOP] + mrs(2, CONTROL) + mrs(3, MSP),
               {0: psp, 1: SPSEL, 3: 0x33333333, 12: 0xCCCCCCCC})
         steps(m4, 2)
         m4.write_word(SCB_ICSR, ICSR_PENDSTSET)
@@ -229,6 +231,8 @@ def test_an_exception_from_the_process_stack_stacks_there_and_returns_to_it(m4):
         assert reg(m4, 13) == psp, f"{psp:#x}: PSP not restored"
         steps(m4, 2)
         assert reg(m4, 2) == SPSEL, "SPSEL not set back by the return"
+        steps(m4, 1)
+        assert reg(m4, 3) == MSP0, f"{psp:#x}: MSP is not the handler's"
 
 
 def test_an_fp_context_on_the_process_stack_returns_through_0xffffffed(m4):
@@ -368,19 +372,20 @@ def pend_systick_at(cpu, priority: int) -> int:
 
 
 def test_basepri_holds_off_what_it_does_not_outrank(m4):
-    """BASEPRI raises the execution priority to its own value, so SysTick at
-    0x80 waits under BASEPRI 0x80 -- equal is not higher -- and is taken as
-    soon as BASEPRI drops to 0xA0. BASEPRI 0 masks nothing."""
-    start(m4, msr(BASEPRI, 0) + [NOP, NOP] + msr(BASEPRI, 1) + [NOP],
-          {0: 0x80, 1: 0xA0})
-    m4.step()
-    handler = pend_systick_at(m4, 0x80)
-    steps(m4, 2)
-    assert reg(m4, 15) == CODE + 8, "taken under BASEPRI"
-    steps(m4, 2)
-    assert reg(m4, 15) == handler, "not taken once BASEPRI fell below it"
+    """BASEPRI raises the execution priority to its own value, so SysTick
+    waits under a BASEPRI equal to its priority -- equal is not higher -- and
+    is taken as soon as BASEPRI drops below it. BASEPRI 0 masks nothing."""
+    for priority, lower in ((0x80, 0xA0), (0x40, 0x80)):
+        start(m4, msr(BASEPRI, 0) + [NOP, NOP] + msr(BASEPRI, 1) + [NOP],
+              {0: priority, 1: lower})
+        m4.step()
+        handler = pend_systick_at(m4, priority)
+        steps(m4, 2)
+        assert reg(m4, 15) == CODE + 8, f"{priority:#x}: taken under BASEPRI"
+        steps(m4, 2)
+        assert reg(m4, 15) == handler, f"{priority:#x}: not taken once BASEPRI fell"
+        m4.clear_registers()                          # out of the handler
 
-    m4.clear_registers()                              # out of the handler
     start(m4, msr(BASEPRI, 0) + [NOP], {0: 0})
     m4.step()
     handler = pend_systick_at(m4, 0xE0)

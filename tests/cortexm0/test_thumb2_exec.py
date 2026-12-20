@@ -431,7 +431,7 @@ def refuses_untouched(cpu, abi, name: str, halfwords: list[int]) -> None:
 
 #: The special registers `m4_oracle.REFUSED` lists, by SYSm.
 REFUSED_SYSM = {"msp": 8, "psp": 9, "basepri": 17, "basepri_max": 18,
-                   "faultmask": 19, "control": 20}
+                "faultmask": 19, "control": 20}
 
 #: An encoding for every entry in `m4_oracle.REFUSED`, which is keyed by name
 #: and so cannot carry one. MSR's mask is 0b10, the only one a register other
@@ -448,7 +448,8 @@ REFUSED_ENCODINGS = {
 
 
 #: What `REFUSED` still lists and the core now runs. Taking an entry out is
-#: `tools/m4_oracle.py`'s to do, which OH-297 holds; OH-363 does it.
+#: `tools/m4_oracle.py`'s to do, which OH-297 holds; OH-363 does it for svc
+#: and OH-364 for the special registers.
 NO_LONGER_REFUSED = {
     "svc": "taken as SVCall since OH-310",
     **{f"{op} {reg}": "moved since OH-288"
