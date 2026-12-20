@@ -111,13 +111,11 @@ def abi():
 def m4(cpu, abi):
     """The session core under Armv7E-M, and back to Armv6-M afterwards.
 
-    FPCA is cleared on the way in and out, as `test_vfp.py`'s fixture does:
-    `clear_registers` does not reset it, and an exception return here sets
-    it, which would hand every later test an extended frame."""
+    FPCA needs no clearing here: `clear_registers` resets it, as the
+    architecture's TakeReset does (OH-367), and the autouse fixture in
+    `conftest.py` runs it before every test."""
     cpu.set_profile(abi.PROFILE_V7EM)
-    cpu.set_fp([0] * 32, 0)
     yield cpu
-    cpu.set_fp([0] * 32, 0)
     cpu.set_profile(abi.PROFILE_V6M)
 
 

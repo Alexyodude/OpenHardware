@@ -46,11 +46,8 @@ void Cpu::reset() {
     // otherwise. ITSTATE goes with it: a reset core is outside any IT block.
     profile_ = Profile::V6M;
     itstate_ = 0;
-    // The FPU's registers go with the core's. CPACR, FPCCR and the rest are
-    // in the System Control Space, which `clear_registers` resets below.
-    sregs_.fill(0);
-    fpscr_ = 0;
-    fpca_ = false;
+    // The FPU's registers go with the core's: `clear_registers` below resets
+    // them, and CPACR, FPCCR and the rest of the System Control Space.
     exclusive_ = {};
     clear_memory();
     // Power-on, so the whole board goes: both the peripherals and the memory
@@ -84,6 +81,14 @@ void Cpu::clear_registers() {
     // the process stack's value would survive as the main one.
     set_spsel(false);
     scs_ = SystemControl{};
+    // TakeReset (ARM DDI0403E B1.5.5) clears CONTROL.FPCA, and the FP state an
+    // image left is not the next image's. S0-S31 are UNKNOWN after a reset, so
+    // zero is one of the values the part may show; FPSCR is zeroed with them.
+    // Without this, an FPCA set by one run made the next run's first exception
+    // stack an extended frame (EXC_RETURN 0xFFFFFFED, not 0xFFFFFFFD).
+    sregs_.fill(0);
+    fpscr_ = 0;
+    fpca_ = false;
 }
 
 void Cpu::tick_systick() {
