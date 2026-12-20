@@ -2255,6 +2255,16 @@ _RP2350 = (
     zephyr_connector("xiao_rp2350", flat_gpio),
     arduino_pico("seeed_xiao_rp2350"),
 )
+#: The SMD's `EN`, pad 25, lands by position on the underside test point
+#: TP4, whose net in Seeed's own board file is '/04 RP2350/RUN' (OH-290);
+#: `LANDED_BY_POSITION` in the tests holds that join. The one RP2350 pad on it
+#: is `RUN`, outside the GPIO numbering, so it is a caption and no row of
+#: rp2350.py's `HEADER`. The SMD's alone: the DIP has no `EN` pad, and would
+#: list a source that answered nothing.
+_RP2350_SMD = _RP2350 + (
+    seeed_pcb_traced("RP2350.kicad_pcb", "RP2350-A", (),
+                     nets={"EN": "/04 RP2350/RUN"}),
+)
 _ESP32C3 = (
     zephyr_connector("xiao_esp32c3", flat_gpio),
     arduino_flat("arduino-esp32", "XIAO_ESP32C3"),
@@ -2290,10 +2300,15 @@ _ESP32_JTAG = ("MTMS", "MTDI", "MTDO", "MTCK")
 #: `ESP32-C5.kicad_pcb` names all five beside their pin -- `MTMS_GPIO2_ADC1_CH1`,
 #: `MTDI_GPIO3_...`, `MTDO_GPIO5_...`, `MTCK_GPIO4_...` and
 #: `Boot{slash}GPIO28` -- so one reader of its net names answers them.
+#:
+#: **EN is traced** (OH-290): the net Seeed names `EN` reaches one pad of the
+#: ESP32-C5, which its footprint names `CHIP_PU`, so the SMD's `EN` is
+#: captioned with it as the C6's is. Not a GPIO, so no row of the `HEADER`.
 _ESP32C5 = (
     zephyr_connector("xiao_esp32c5", flat_gpio),
     arduino_flat("arduino-esp32", "XIAO_ESP32C5", extras=("LED",)),
     seeed_pcb("ESP32-C5.kicad_pcb", _ESP32_JTAG + ("BOOT",)),
+    seeed_pcb_traced("ESP32-C5.kicad_pcb", "ESP32-C5", ("EN",)),
 )
 #: `ESP32-C6.kicad_pcb` names the JTAG four beside their pin --
 #: `GPIO4{slash}MTMS` and so on -- and calls the strap's net simply `BOOT`.
@@ -2306,11 +2321,14 @@ _ESP32C5 = (
 #: label. Each is asked only for what it answers: the net names leave `BOOT`
 #: silently, and the tracer reaches the JTAG four on pads named `MTMS` and
 #: the like, which are not pin names and so resolve nothing.
+#:
+#: `EN` reaches the C6's pad its footprint names `CHIP_PU` (OH-290), a
+#: caption as the C5's is.
 _ESP32C6 = (
     zephyr_connector("xiao_esp32c6", flat_gpio),
     arduino_flat("arduino-esp32", "XIAO_ESP32C6", extras=("LED",)),
     seeed_pcb("ESP32-C6.kicad_pcb", _ESP32_JTAG),
-    seeed_pcb_traced("ESP32-C6.kicad_pcb", "ESP32-C6", ("BOOT",)),
+    seeed_pcb_traced("ESP32-C6.kicad_pcb", "ESP32-C6", ("BOOT", "EN")),
 )
 #: The ESP32-S3's JTAG and USB pads, which are the part's and not the board's
 #: (OH-170 US-1). Seeed's own variant names none of them -- it defines
@@ -2585,6 +2603,24 @@ _RP2350_BOOT = (
      "after reset and enter BOOTSEL if it is driven low, so this pad is that "
      "strap and there is no GPIO number for it to have"),
 )
+#: **The C3's EN is the one XIAO SMD EN pad not captioned** (OH-290), and
+#: not because its copper is unread: Seeed's `ESP32-C3.kicad_pcb` puts the
+#: net `EN` on the ESP32-C3FH4's pad 7, as the C5's and C6's files put theirs
+#: on a pad they name `CHIP_PU`. Its footprint names a pin function on none of
+#: its pads, so what the file joins the label to is a pad number, and this
+#: tool reads no pin from a pad number. No source the C3 boards resolve from
+#: reads this file; the digest says which copy the sentence was read from,
+#: and `test_the_xiao_esp32_smd_en_pads_say_what_seeeds_own_board_files_join_them_to`
+#: reads every clause of it back.
+_ESP32C3_EN = (
+    ("EN",
+     "Seeed's own ESP32-C3.kicad_pcb (sha256:fe4d97040b09) puts the net named "
+     "for this label, 'EN', on pad 7 of the ESP32-C3FH4, and names a pin "
+     "function on none of that footprint's pads, so the file joins this pad "
+     "to a pad number and not to a pin; no pin is read here from a pad "
+     "number, where the C5's and C6's own board files name the pad their EN "
+     "reaches 'CHIP_PU'"),
+)
 # The nRF54L15's own debug pads carry no reason since OH-172 slice 2's
 # review: `_NRF54L15` traces them, and the board file names each pad.
 
@@ -2779,8 +2815,8 @@ _NRF54LM20A_OTHER = (("SHPHLD", _POWER_IC),)
 
 BOARDS = {
     "XIAO-ESP32-C3-DIP": Board("ESP32-C3", _ESP32C3),
-    "XIAO-ESP32-C3-DIP-SMD": Board("ESP32-C3", _ESP32C3),
-    "XIAO-ESP32-C3-SMD": Board("ESP32-C3", _ESP32C3),
+    "XIAO-ESP32-C3-DIP-SMD": Board("ESP32-C3", _ESP32C3, reasons=_ESP32C3_EN),
+    "XIAO-ESP32-C3-SMD": Board("ESP32-C3", _ESP32C3, reasons=_ESP32C3_EN),
     "XIAO-ESP32-C5-DIP": Board("ESP32-C5", _ESP32C5, on_board=("LED",)),
     "XIAO-ESP32-C5-SMD": Board("ESP32-C5", _ESP32C5, on_board=("LED",)),
     "XIAO-ESP32-C6-DIP": Board("ESP32-C6", _ESP32C6, on_board=("LED",)),
@@ -2796,7 +2832,7 @@ BOARDS = {
     ),
     "XIAO-RP2350-DIP": Board("RP2350", _RP2350),
     "XIAO-RP2350-SMD": Board(
-        "RP2350", _RP2350, reasons=_RP2350_DEBUG + _RP2350_BOOT
+        "RP2350", _RP2350_SMD, reasons=_RP2350_DEBUG + _RP2350_BOOT
     ),
     "XIAO-SAMD21-DIP": Board("SAMD21", _SAMD21),
     "XIAO-SAMD21-SMD": Board("SAMD21", _SAMD21, reasons=_SAMD21_SWD),
@@ -4018,8 +4054,10 @@ def assumption_for(chip: str, described: bool, covered: bool,
     elif described:
         body = (
             f"webui/boards/{chip.lower().replace('-', '')}.py reads a level through "
-            f"the same table, so a pad with a `chip_pin` answers for itself in the "
-            f"pin view; a pad without one is drawn and reported as not modelled."
+            f"the same table, for the pads it keys and no others, and the pin "
+            f"view's `modelled` flag says which those are: a `chip_pin` is a "
+            f"caption and does not by itself make a pad answer, and a pad "
+            f"without one is drawn and reported as not modelled."
         )
     else:
         body = (

@@ -1207,7 +1207,19 @@ def test_the_two_artefacts_cite_the_same_revisions_as_each_other():
     agree about provenance: for every board whose chip carries a block, each
     package the file names at a revision is cited at that same revision in
     the module, and every revision is a short hash rather than a word.
+
+    **Except a source that answered only captions** (OH-290). `header_table`
+    neither keys nor cites a `chip_pin` `_CHIP_PIN_NAME` does not take, so a
+    vendor's board file that named no row of a chip's table is in the board
+    file's `packages` and not in the block. That is said only of a source
+    that is not firmware, only where the board file's own derivation names
+    the labels it answered and every one of them is such a caption, and the
+    pairs it is said of are pinned by board: a new one fails here by name
+    until somebody has looked at it.
+    `test_the_committed_modules_match_the_generator` is what holds, with
+    the sources fetched, that the block cites what its rows came from.
     """
+    uncited = set()
     for name in sorted(BOARDS):
         document = json.loads(pindefs.board_path(name).read_text(encoding="utf-8"))
         recorded = {
@@ -1234,6 +1246,18 @@ def test_the_two_artefacts_cite_the_same_revisions_as_each_other():
             # its chip's table, which is keyed by other boards (OH-178).
             if name in pindefs.MANIFEST and package == board_manifest.row(name).source:
                 continue
+            if f"{package} " not in block and not PACKAGES[package].firmware:
+                answered = re.search(rf"`{re.escape(package)}`, answered (.*?); ",
+                                     document["pindefs"]["derivation"])
+                assert answered, (name, package, document["pindefs"]["derivation"])
+                labels = set(re.findall(r"`([^`]+)`", answered.group(1)))
+                captions = {pad["label"]: pad["chip_pin"] for pad in document["pads"]
+                            if pad["label"] in labels}
+                assert labels and set(captions) == labels and not [
+                    pin for pin in captions.values()
+                    if pin is None or pindefs._CHIP_PIN_NAME.match(pin)], (name, captions)
+                uncited.add((name, package))
+                continue
             assert f"{package} " in block, f"{name} names {package}, {module.name} does not"
             # A source that is not a `--fetch` clone is cited by the digest of
             # the bytes read, `@ sha256:...`, and its board file records the
@@ -1244,6 +1268,9 @@ def test_the_two_artefacts_cite_the_same_revisions_as_each_other():
                 f"{name} records {package} at {stamp} and {module.name} cites "
                 f"another revision for it"
             )
+    # The RP2350's board file answers only the SMD's `EN`, a caption on its
+    # `RUN` pad, so rp2350.py's block, all GPIO rows, cites no CAD at all.
+    assert uncited == {("XIAO-RP2350-SMD", "seeed-pcb")}, sorted(uncited)
 
 
 def test_the_committed_modules_match_the_generator():
@@ -1315,10 +1342,18 @@ def test_the_board_file_and_the_module_agree_on_every_labelled_pad():
     board whose chip has a module, the file's `chip_pin` is what the module's
     `PIN_NAMES` says under the key `webui.api.header_key` joins the label to,
     and the flat index is the module's `HEADER` entry. Both directions: a pad
-    the packages leave null is a label the module does not claim either."""
+    the packages leave null is a label the module does not claim either.
+
+    **A caption is not a row** (OH-290). Since OH-172 a `chip_pin` that
+    `_CHIP_PIN_NAME` does not take -- `CHIP_PU`, `RUN` -- is the name of the
+    one MCU pad the vendor's copper reaches, and `header_table` keeps it out
+    of the module, so it is held to the other side: the module claims no
+    level under that label. Which pads are captions is pinned below, so a
+    caption is something this test has seen and not something it skipped."""
     from webui import api
 
     checked = set()
+    captioned = set()
     for name in sorted(BOARDS):
         module = api.description_for(name)
         names = getattr(module, "PIN_NAMES", None)
@@ -1337,6 +1372,13 @@ def test_the_board_file_and_the_module_agree_on_every_labelled_pad():
                     f"and the packages nothing"
                 )
                 continue
+            if not pindefs._CHIP_PIN_NAME.match(pad["chip_pin"]):
+                assert key not in names and pad["chip_index"] is None, (
+                    f"{name} {pad['label']}: {pad['chip_pin']} is a caption and "
+                    f"the module reads a level under it as {names.get(key)}"
+                )
+                captioned.add((name, pad["label"], pad["chip_pin"]))
+                continue
             assert names[key] == pad["chip_pin"], f"{name} {pad['label']}"
             if isinstance(header[key], int):
                 assert header[key] == pad["chip_index"], f"{name} {pad['label']}"
@@ -1346,6 +1388,14 @@ def test_the_board_file_and_the_module_agree_on_every_labelled_pad():
     # on purpose: the RP2350's moved it from 11 (OH-157), and the nRF52840's
     # from 13 (OH-64).
     assert len(checked) == 15, sorted(checked)
+    # The SMD EN pads Seeed's own board files join to the chip (OH-290): the
+    # C5's and C6's on a net Seeed names `EN`, the RP2350's by position on
+    # '/04 RP2350/RUN'. The C3's is not here and says why in its `why_null`.
+    assert captioned == {
+        ("XIAO-ESP32-C5-SMD", "EN", "CHIP_PU"),
+        ("XIAO-ESP32-C6-SMD", "EN", "CHIP_PU"),
+        ("XIAO-RP2350-SMD", "EN", "RUN"),
+    }, sorted(captioned)
 
 
 # --- the board nothing publishes, and the sentence it must not borrow --------
@@ -1667,9 +1717,16 @@ def test_the_uno_states_in_its_file_the_chip_pins_its_module_states():
 
     stated = {}
     for pad in uno_pads():
-        if pad.get("chip_pin") is not None:
-            key = api.header_key(pad["label"], atmega328p.PIN_NAMES)
-            stated[key] = pad["chip_pin"]
+        if pad.get("chip_pin") is None:
+            continue
+        key = api.header_key(pad["label"], atmega328p.PIN_NAMES)
+        # **A caption is not a row** (OH-290), as on the XIAOs: a `chip_pin`
+        # `_CHIP_PIN_NAME` does not take names a pad, and the module reads
+        # no level under it.
+        if not pindefs._CHIP_PIN_NAME.match(pad["chip_pin"]):
+            assert key not in atmega328p.PIN_NAMES, (pad["label"], pad["chip_pin"])
+            continue
+        stated[key] = pad["chip_pin"]
     assert stated == atmega328p.PIN_NAMES, {
         "in the file only": {k: v for k, v in stated.items()
                              if atmega328p.PIN_NAMES.get(k) != v},
@@ -2000,8 +2057,8 @@ def test_a_dedicated_debug_pad_says_so_rather_than_that_nobody_named_it():
     slice 2's review, LOW-6). Its board file puts `nRF54_SWDIO` and
     `nRF54_SWCLK` on nets of their own names, each on one pad of the part,
     so the tracer names those pads as captions, as it does the nRF54LM20A's.
-    The RP2350's pair is not traced -- its board's entry reads no seeed-pcb
-    source -- so it keeps the reason.
+    The RP2350's pair is not traced -- its board's entry traces only `EN`
+    out of its board file (OH-290) -- so it keeps the reason.
     """
     pads = {pad["label"]: pad for pad in json.loads(
         pindefs.board_path("XIAO-RP2350-SMD").read_text(encoding="utf-8"))["pads"]}
@@ -2253,14 +2310,17 @@ def test_every_pad_either_names_its_pin_or_says_why_it_has_none():
     # through-hole ones: the nRF54LM20A DIP's 20 castellated port pins and
     # the ESP32-C3 DIP-SMD's underside D2-D5. 648 with the Adafruit HUZZAH32
     # ESP32 Feather (OH-248), whose file names 21, and the Olimex ESP32-POE,
-    # whose file names 16.
-    assert naming == 648, naming
+    # whose file names 16. 651 once OH-290 captioned three XIAO SMD `EN`
+    # pads from Seeed's own board files: the C5's and C6's `CHIP_PU` and
+    # the RP2350's `RUN`, three out of `supplies` below.
+    assert naming == 651, naming
     # 211 once OH-231 counted the XIAO STM32C5's two VOUT_3V3 pads. 218 once
     # OH-218 kept the ESP32-C3 DIP-SMD's underside VBAT, EN and two GND, and
     # the nRF54LM20A DIP's castellated 3V3_OUT, GND and VBUS. 227 with the
     # HUZZAH32's six (VBAT, EN, VBUS, RESET, 3.3V, GND) and the POE's three
-    # (+5V, +3.3V, GND).
-    assert supplies == 227, supplies
+    # (+5V, +3.3V, GND). 224 once OH-290 captioned the XIAO ESP32-C5, C6 and
+    # RP2350 SMD's `EN`, which counted here while its `chip_pin` was null.
+    assert supplies == 224, supplies
     # 41 before `nRF54_RST` was given the reason its two neighbours in the
     # same debug cluster already carried; 42 until the six SWD pads on the
     # RP2040, SAMD21 and nRF52840 stopped saying nobody had published them.
@@ -2421,6 +2481,10 @@ def test_the_c5_and_c6_smd_jtag_and_boot_pads_are_read_from_each_boards_own_file
 
     The DIP footprint shares the sources and carries none of these pads, so
     nothing on it resolves from them.
+
+    **Besides the five, each file answers `EN` with a caption** (OH-290): the
+    pad its footprint names `CHIP_PU`, which has no GPIO number and so no
+    index, and is no row of the module's `HEADER`.
     """
     from webui.boards import esp32c5, esp32c6
 
@@ -2438,11 +2502,18 @@ def test_the_c5_and_c6_smd_jtag_and_boot_pads_are_read_from_each_boards_own_file
         # label may be answered by both, or one would be a second opinion
         # nobody compares.
         found: dict[str, int | None] = {}
+        captions: dict[str, str] = {}
         for source in cad:
             for label, pin in source.read((text,)).items():
-                assert label not in found, (board, label, "answered by two readers")
-                found[label] = pin.index
+                assert label not in found and label not in captions, (
+                    board, label, "answered by two readers")
+                if pin.index is None:
+                    captions[label] = pin.name
+                else:
+                    found[label] = pin.index
         assert found == expect, (board, found)
+        assert captions == {"EN": "CHIP_PU"}, (board, captions)
+        assert "EN" not in modules[board].HEADER, modules[board].__name__
 
         pads = {pad["label"]: pad for pad in json.loads(
             pindefs.board_path(board).read_text(encoding="utf-8"))["pads"]}
@@ -2478,6 +2549,9 @@ def test_each_of_those_pads_rests_on_its_own_boards_file_and_on_nothing_else():
     And the file's `revision` is the digest each citation carries. The C6 has
     two readers over its one file, and the revision used to hash the file
     once per reader -- bytes nobody downloads, and a digest no citation names.
+
+    The SMD's `EN` rests on the same file and on nothing else too, as a
+    caption (OH-290); the DIP has no `EN` pad.
     """
     _needs_the_fetched_packages("zephyr", "arduino-esp32")
     for board, (name, expect) in SEEED_JTAG_AND_BOOT.items():
@@ -2492,7 +2566,7 @@ def test_each_of_those_pads_rests_on_its_own_boards_file_and_on_nothing_else():
             assert "seeed-pcb" in recorded, (one, "Seeed's board file is not a source", recorded)
             assert f"seeed-pcb {name} @ sha256:{recorded['seeed-pcb']}" == own, (one, recorded)
             for pad in report["pads"]:
-                if pad["label"] in expect:
+                if pad["label"] in expect or (one == board and pad["label"] == "EN"):
                     assert pad["sources"] == [own], (one, pad)
                 else:
                     assert own not in pad["sources"], (one, pad["label"], pad["sources"])
@@ -2757,9 +2831,12 @@ def test_a_board_file_whose_null_reasons_cite_the_cad_does_not_say_nothing_came_
     **Which reasons cite the CAD is computed here from the reasons the
     report gives**, by `_CITES_CAD`. A covered non-manifest board with such a
     pad must not say "Nothing was inferred from the CAD", in its file or in
-    the report printed for it, and must name each such pad in both. The
-    RP2350 SMD keeps the packages sentence for its `chip_pin` values, which
-    is the half that was true.
+    the report printed for it, and must name each such pad in both.
+
+    The RP2350 SMD kept the packages sentence for its `chip_pin` values until
+    OH-290 captioned its `EN` from that same board file, `RUN`: its
+    derivation now says the CAD answered `EN` and the packages the rest, and
+    still names the three reasons that cite it.
     """
     _needs_the_fetched_packages()
     absent = sorted({str(source.root / path) for board in BOARDS.values()
@@ -2785,8 +2862,10 @@ def test_a_board_file_whose_null_reasons_cite_the_cad_does_not_say_nothing_came_
             assert nothing not in derivation and not unnamed, (name, unnamed, derivation)
     assert "XIAO-RP2350-SMD" in cited, cited
     rp2350 = json.loads(pindefs.board_path("XIAO-RP2350-SMD").read_text(encoding="utf-8"))
-    assert ("from the board-support packages in `packages`" in rp2350["pindefs"]["derivation"]
-            and "No `chip_pin` was inferred from the CAD" in rp2350["pindefs"]["derivation"]), (
+    assert ("`seeed-pcb`, answered `EN`; the board-support packages" in
+            rp2350["pindefs"]["derivation"]
+            and "`BOOT`, `SWDIO`, `SWDCLK` having no `chip_pin` cites the vendor's own "
+                "board CAD" in rp2350["pindefs"]["derivation"]), (
         rp2350["pindefs"]["derivation"])
 
 
@@ -3435,10 +3514,13 @@ def test_the_rp2350_smd_boot_pad_is_the_flash_chip_select_in_seeeds_own_board_fi
 #: RP2350's BOOT, and the registry names that net in `seeed_pcb_traced`.
 #: `USER_LED` is here since OH-224's review: its net says `USR_LED`, and the
 #: position join this ticket made is the file that says they are one pad.
+#: The RP2350's `EN` is here since OH-290: pad 25 lands on TP4, whose net is
+#: '/04 RP2350/RUN', the frame OH-209 already fitted for its BOOT.
 LANDED_BY_POSITION = {
     "XIAO-MG24-SMD": ("MG24.kicad_pcb", "EFR32MG24", ("MG24_EN",)),
     "XIAO-nRF54l15-SMD": ("nRF54L15.kicad_pcb", "nRF54L15",
                           ("54L15_TX20", "54L15_RX20", "nRF54_EN", "USER_LED")),
+    "XIAO-RP2350-SMD": ("RP2350.kicad_pcb", "RP2350-A", ("EN",)),
 }
 
 
@@ -3614,14 +3696,16 @@ def test_the_mg24_and_nrf54l15_underside_pads_answer_from_seeeds_own_board_file(
             # text saying the opposite of the board file.
             assert label not in reasons, (board, label, reasons.get(label))
             if not pin:
-                assert "RESET" in function.upper(), function
+                # The RP2350's reset pad is named `RUN` (OH-290), the others'
+                # for what they are.
+                assert "RESET" in function.upper() or function == "RUN", function
     # Both branches are taken: these name a pin in the part's numbering, and
     # the rest are the parts' resets, each a caption.
     assert {label for label, pin in answered.items()
             if pindefs._CHIP_PIN_NAME.match(pin)} == {
         "54L15_TX20", "54L15_RX20", "USER_LED"}, answered
     assert {label for label, pin in answered.items()
-            if not pindefs._CHIP_PIN_NAME.match(pin)} == {"MG24_EN", "nRF54_EN"}, answered
+            if not pindefs._CHIP_PIN_NAME.match(pin)} == {"MG24_EN", "nRF54_EN", "EN"}, answered
 
 
 def test_a_traced_pad_on_one_pad_of_the_part_outside_its_numbering_is_a_caption():
@@ -4967,7 +5051,7 @@ def test_every_seeed_pcb_zip_states_no_licence_and_says_so_in_its_board_files():
     assert traced == dict.fromkeys(
         ["XIAO-ESP32-C5-DIP", "XIAO-ESP32-C5-SMD", "XIAO-ESP32-C6-DIP", "XIAO-ESP32-C6-SMD",
          "XIAO-MG24-DIP", "XIAO-MG24-SMD", "XIAO-nRF54LM20A-DIP", "XIAO-nRF54LM20A-SMD",
-         "XIAO-nRF54l15-DIP", "XIAO-nRF54l15-SMD"],
+         "XIAO-nRF54l15-DIP", "XIAO-nRF54l15-SMD", "XIAO-RP2350-SMD"],
         "none stated",
     )
 
@@ -5261,3 +5345,108 @@ def test_the_no_pin_side_of_a_variant_and_copper_dispute_names_the_traced_file(
     assert named["sources"] and all(s.startswith("fake-variant ") for s in named["sources"]), pad
     assert unnamed == {"chip_pin": None,
                        "sources": [f"fake-cad fake.kicad_pcb @ {revision}"]}, pad
+
+
+def _pads_on_net(text: str, net: str) -> list[tuple[str, str, str | None, int]]:
+    """Every pad of `text` on `net`, as `(footprint value, pad number, pad
+    function or None, how many pads of that footprint name a function)`.
+
+    Read here rather than through `_footprints`, which keeps only pads that
+    name a function -- the C3's MCU names none, and that is the clause under
+    test.
+    """
+    out = []
+    for block in re.split(r"\n\t\(footprint ", text)[1:]:
+        value = re.search(r'\(property "Value" "([^"]*)"', block)
+        functions = len(re.findall(r"\(pinfunction ", block))
+        for pad in re.finditer(r'\(pad "([^"]*)"[^\n]*(?:\n(?!\t\t\(pad ).*)*', block):
+            on = pindefs._NET_NAME.search(pad.group(0))
+            if on and on.group(1) == net:
+                function = re.search(r'\(pinfunction "([^"]*)"', pad.group(0))
+                out.append((value.group(1) if value else "", pad.group(1),
+                            function and function.group(1), functions))
+    return out
+
+
+def test_the_xiao_esp32_smd_en_pads_say_what_seeeds_own_board_files_join_them_to():
+    """**Each XIAO ESP32 SMD's `EN` says what its own board file joins it to**
+    (OH-290).
+
+    The C5's and C6's files put the net `EN` on one pad of the MCU and name
+    that pad `CHIP_PU`, so the board JSON captions `EN` with it and no index.
+    The C3's file puts `EN` on the ESP32-C3FH4's pad 7 and names a function on
+    none of that footprint's pads, so `EN` stays null and its `why_null` is
+    `_ESP32C3_EN`, every clause of which is read back here: the digest, the
+    part, the pad, and that no pad of the part is named.
+
+    The JSON half runs everywhere; the file half skips without the hand
+    download, as every `third_party/seeed-pcb` reader here does.
+    """
+    def en(board):
+        (pad,) = [pad for pad in json.loads(pindefs.board_path(board).read_text(
+            encoding="utf-8"))["pads"] if pad["label"] == "EN"]
+        return pad
+
+    for board in ("XIAO-ESP32-C5-SMD", "XIAO-ESP32-C6-SMD"):
+        pad = en(board)
+        assert (pad["chip_pin"], pad["chip_index"]) == ("CHIP_PU", None), pad
+    (reason,) = [why for label, why in pindefs._ESP32C3_EN if label == "EN"]
+    for board in ("XIAO-ESP32-C3-SMD", "XIAO-ESP32-C3-DIP-SMD"):
+        assert dict(BOARDS[board].reasons)["EN"] == reason
+        pad = en(board)
+        assert pad["chip_pin"] is None and pad["why_null"] == reason, pad
+
+    for name, part in (("ESP32-C5", "ESP32-C5"), ("ESP32-C6", "ESP32-C6FH4")):
+        path = SEEED_PCB / f"{name}.kicad_pcb"
+        if not path.is_file():
+            continue
+        mcu = [one for one in _pads_on_net(path.read_text(encoding="utf-8", errors="replace"),
+                                           "EN") if one[0] == part]
+        assert [function for _, _, function, _ in mcu] == ["CHIP_PU"], (name, mcu)
+
+    path = SEEED_PCB / "ESP32-C3.kicad_pcb"
+    if not path.is_file():
+        pytest.skip(f"{path} is a hand download (seeed-pcb) and is absent")
+    text = path.read_text(encoding="utf-8", errors="replace")
+    assert f"sha256:{pindefs._digest((text,))}" in reason, reason
+    mcu = [one for one in _pads_on_net(text, "EN") if one[0].startswith("ESP32-C3")]
+    assert mcu == [("ESP32-C3FH4", "7", None, 0)], mcu
+    assert "pad 7 of the ESP32-C3FH4" in reason and "none of that footprint's pads" in reason
+
+
+def test_what_the_described_assumption_says_of_the_pin_view_is_what_it_shows():
+    """**The sentence every described XIAO file carries, held to `pad_view`**
+    (OH-290).
+
+    It used to say "a pad with a `chip_pin` answers for itself in the pin
+    view", which a caption made false: `chip_pin` is the module's or the
+    file's caption, and `modelled` is asked of the reader's keys (OH-172).
+    It now says the module reads only the pads it keys, that `modelled` says
+    which, that a caption does not by itself make a pad answer, and that a
+    pad without a `chip_pin` is reported as not modelled. The last two are
+    measured here, on every board file that says them, rather than left
+    true by accident: no null pad is modelled, and the three captions are
+    not either.
+    """
+    from webui import api
+
+    said = "a `chip_pin` is a caption and does not by itself make a pad answer"
+    boards = captions = 0
+    for name in sorted(BOARDS):
+        path = pindefs.board_path(name)
+        document = json.loads(path.read_text(encoding="utf-8"))
+        if said not in document["assumption"]:
+            continue
+        boards += 1
+        on_file = {pad["label"]: pad for pad in document["pads"]}
+        for pad in api.pad_view(name, api.description_for(name), None)["pads"]:
+            if pad["label"] not in on_file:
+                continue
+            chip_pin = on_file[pad["label"]]["chip_pin"]
+            if chip_pin is None:
+                assert not pad["modelled"], (name, pad)
+            elif not pindefs._CHIP_PIN_NAME.match(chip_pin):
+                captions += 1
+                assert not pad["modelled"], (name, pad)
+    assert boards == 15, boards
+    assert captions == 3, captions
