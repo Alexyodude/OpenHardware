@@ -169,7 +169,7 @@ index 0000000..b8bed35
 +// Event on the board
 +
 +void cboard_x86::EvMouseButtonPress(unsigned int button, unsigned int x, unsigned int y, unsigned int state) {
-+    int i;
++    unsigned int i;
 +
 +    // search for the input area which owner the event
 +    for (i = 0; i < inputc; i++) {
@@ -197,7 +197,7 @@ index 0000000..b8bed35
 +// This is the critical code for simulator running speed
 +
 +void cboard_x86::Draw(void) {
-+    int i;
++    unsigned int i;
 +    Rect_t rec;
 +    unsigned int w, h;
 +    int update = 0;  // verifiy if updated is needed
@@ -648,11 +648,11 @@ index 0000000..fb05709
 +    return 0;  // no debugger is offered
 +}
 +
-+int bsim_i8086::MGetPinCount(void) {
++unsigned int bsim_i8086::MGetPinCount(void) {
 +    return I8086_PIN_COUNT;
 +}
 +
-+std::string bsim_i8086::MGetPinName(int pin) {
++std::string bsim_i8086::MGetPinName(unsigned int pin) {
 +    std::string pinname = "error";
 +
 +    if ((pin > 0) && (pin <= MGetPinCount()))
@@ -663,7 +663,7 @@ index 0000000..fb05709
 +
 +// No bus is driven: every pin is a static input, VCC high and GND low.
 +void bsim_i8086::pins_reset(void) {
-+    for (int p = 0; p < MGetPinCount(); p++) {
++    for (unsigned int p = 0; p < MGetPinCount(); p++) {
 +        pins[p].port = &I8086_NOPORT;
 +        pins[p].pord = -1;
 +        pins[p].avalue = 0;
@@ -677,27 +677,27 @@ index 0000000..fb05709
 +    pins[40 - 1].value = 1;  // VCC
 +}
 +
-+void bsim_i8086::MSetPin(int pin, unsigned char value) {
++void bsim_i8086::MSetPin(unsigned int pin, unsigned char value) {
 +    if ((pin > 0) && (pin <= MGetPinCount()))
 +        pins[pin - 1].value = value;
 +}
 +
-+void bsim_i8086::MSetPinDOV(int pin, unsigned char ovalue) {
++void bsim_i8086::MSetPinDOV(unsigned int pin, unsigned char ovalue) {
 +    if ((pin > 0) && (pin <= MGetPinCount()))
 +        pins[pin - 1].ovalue = ovalue;
 +}
 +
-+void bsim_i8086::MSetPinOAV(int pin, float value) {
++void bsim_i8086::MSetPinOAV(unsigned int pin, float value) {
 +    if ((pin > 0) && (pin <= MGetPinCount()))
 +        pins[pin - 1].oavalue = value;
 +}
 +
-+void bsim_i8086::MSetAPin(int pin, float value) {
++void bsim_i8086::MSetAPin(unsigned int pin, float value) {
 +    if ((pin > 0) && (pin <= MGetPinCount()))
 +        pins[pin - 1].avalue = value;
 +}
 +
-+unsigned char bsim_i8086::MGetPin(int pin) {
++unsigned char bsim_i8086::MGetPin(unsigned int pin) {
 +    if ((pin > 0) && (pin <= MGetPinCount()))
 +        return pins[pin - 1].value;
 +    return 0;
@@ -707,7 +707,7 @@ index 0000000..fb05709
 +    return pins;
 +}
 +
-+float* bsim_i8086::MGetPinOAVPtr(int pin) {
++float* bsim_i8086::MGetPinOAVPtr(unsigned int pin) {
 +    return &pins[pin - 1].oavalue;
 +}
 +
@@ -1004,15 +1004,15 @@ index 0000000..82b14b4
 +    void MSetVCC(float vcc) override;
 +    float MGetVCC(void) override;
 +    float MGetInstClockFreq(void) override;
-+    int MGetPinCount(void) override;
-+    std::string MGetPinName(int pin) override;
-+    void MSetPin(int pin, unsigned char value) override;
-+    void MSetPinDOV(int pin, unsigned char ovalue) override;
-+    void MSetPinOAV(int pin, float value) override;
-+    void MSetAPin(int pin, float value) override;
-+    unsigned char MGetPin(int pin) override;
++    unsigned int MGetPinCount(void) override;
++    std::string MGetPinName(unsigned int pin) override;
++    void MSetPin(unsigned int pin, unsigned char value) override;
++    void MSetPinDOV(unsigned int pin, unsigned char ovalue) override;
++    void MSetPinOAV(unsigned int pin, float value) override;
++    void MSetAPin(unsigned int pin, float value) override;
++    unsigned char MGetPin(unsigned int pin) override;
 +    const picpin* MGetPinsValues(void) override;
-+    float* MGetPinOAVPtr(int pin) override;
++    float* MGetPinOAVPtr(unsigned int pin) override;
 +    void MStep(void) override;
 +    void MStepResume(void) override;
 +    int MReset(int flags) override;

@@ -19,7 +19,9 @@ Proof it is done: PICSIM_INCLUDE=<picsim include dir> PICSIMLAB_ROOT=<a clone of
 
 ## Milestones
 
-- [ ] M1: the red is reproduced here: with `PICSIM_INCLUDE` set and `PICSIMLAB_ROOT` at a clone of upstream HEAD, `tests/rules/test_patch_0002.py::test_patched_sources_compile_and_board_is_concrete` fails on origin/master's patch with the conflicting-return-type / does-not-override errors.
-- [ ] M2: with the patch changed, the same `pytest tests/rules/test_patch_0002.py` passes every test, and compiling the patched `bsim_i8086.cc` and `board_x86.cc` with `-Wall -Wextra` reports no `-Wsign-compare` warning.
+- [x] M1: the red is reproduced here: with `PICSIM_INCLUDE` set and `PICSIMLAB_ROOT` at a clone of upstream HEAD, `tests/rules/test_patch_0002.py::test_patched_sources_compile_and_board_is_concrete` fails on origin/master's patch with the conflicting-return-type / does-not-override errors.
+- [x] M2: with the patch changed, the same `pytest tests/rules/test_patch_0002.py` passes every test, and compiling the patched `bsim_i8086.cc` and `board_x86.cc` with `-Wall -Wextra` reports no `-Wsign-compare` warning.
 - [ ] M3: `tools/apply_patches.sh` applies both patches to a fresh upstream HEAD clone, and `python tools/checkall.py` passes in this worktree.
 - [ ] M4: the change is on origin/master and x86-board-probe on the landing commit concludes success (`gh run list --workflow x86-board-probe.yml`).
+
+**Note 2026-12-20:** Reproduced against upstream 93439091 with picsim 3ee7918: test_patched_sources_compile_and_board_is_concrete failed with the eight errors. Changed 19 lines of the patch: the 17 the ticket named in bsim_i8086.h/.cc, plus board_x86.cc's two 'int i;' before the inputc/outputc loops, now 'unsigned int i;'. All 10 tests in tests/rules/test_patch_0002.py now pass. With g++ -std=c++17 -Wall -Wextra, the patched bsim_i8086.cc and board_x86.cc compile with 0 errors and 0 -Wsign-compare warnings. Origin/master's patch gave 8 and 9 errors and 2 sign-compare warnings. The -Wunused-parameter and -Wmissing-field-initializers warnings that are left were there before and are out of scope.
