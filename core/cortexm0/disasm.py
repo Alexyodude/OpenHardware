@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
-"""Disassemble Thumb-16 (plus the 32-bit `BL` pair) for `core/cortexm0`.
+"""Disassemble Thumb-16 (plus Armv6-M's six 32-bit instructions) for `core/cortexm0`.
 
 ## This IS a second decoder, and that is the thing to worry about
 
@@ -52,8 +52,9 @@ Thumb-16 encoding below means the same thing on both, which is why this is one
 file with a gate rather than two files that drift.
 
 **What is not shared is how long an instruction is**, and that is upstream of
-everything else. On Armv6-M exactly one encoding is 32 bits wide (`BL`), so the
-rule is `(hw & 0xF800) == 0xF000`. On Armv7-M three prefixes are wide, and the
+everything else. On Armv6-M six instructions are 32 bits wide -- `BL`, `MRS`,
+`MSR`, `DSB`, `DMB` and `ISB` -- and all six start `0b11110`, so the rule is
+`(hw & 0xF800) == 0xF000`. On Armv7-M three prefixes are wide, and the
 same halfword `0xE8B0` that is an undefined 16-bit encoding on one part is the
 first half of `ldmia.w` on the other. Get that wrong and every line after it is
 garbage -- which is exactly the failure the objdump comparison is best at
@@ -117,9 +118,9 @@ def is_wide(halfword: int, profile: Profile) -> bool:
     its top five bits are `0b11101`, `0b11110` or `0b11111` -- so bits 15:13
     are all set *and* bits 12:11 are not both clear.
 
-    Armv6-M, DDI0419 A5.1: only `0b11110`. `BL` is the sole 32-bit encoding on
-    the part, which is why `0xE8B0` is undefined there and `ldmia.w r0!, {..}`
-    here.
+    Armv6-M, DDI0419 A5.1: only `0b11110`. Its six 32-bit instructions, `BL`
+    and the five of A5.3.1, all begin there, which is why `0xE8B0` is undefined
+    on the part and `ldmia.w r0!, {..}` here.
     """
     if profile is Profile.V7EM:
         return (halfword & 0xE000) == 0xE000 and (halfword & 0x1800) != 0
@@ -131,7 +132,7 @@ class Line:
     """One disassembled instruction."""
 
     address: int
-    #: 2, or 4 for the `BL` pair. The field the objdump comparison protects.
+    #: 2, or 4 for a 32-bit pair. The field the objdump comparison protects.
     width: int
     #: The raw halfword, or the two of them packed first-then-second.
     encoding: int
@@ -1092,6 +1093,41 @@ def _wide_system(hw1: int, hw2: int) -> str | None:
     return None
 
 
+#: The `SYSm` values Armv6-M allocates, DDI0419 B5.1.1: `SPECIAL_REGISTERS`
+#: without Armv7-M's BASEPRI, BASEPRI_MAX and FAULTMASK.
+V6M_SPECIAL_REGISTERS = frozenset({0, 1, 2, 3, 5, 6, 7, 8, 9, 16, 20})
+
+
+def _system_v6m(hw1: int, hw2: int) -> str | None:
+    """`MRS`, `MSR`, `DSB`, `DMB` and `ISB`: Armv6-M's 32-bit instructions
+    other than `BL`, DDI0419 A5.3.1 -- and exactly the pairs the V6M core's
+    `execute_system_v6m` runs, which a test holds by stepping it on each.
+
+    Spelled as `_wide_system` spells them. What narrows them to Armv6-M: `op2`
+    is `000`; the special register is one Armv6-M has; `MSR`'s mask is fixed at
+    `10`; SP and PC are UNPREDICTABLE as either register. The hints and `CLREX`
+    are Armv7-M's and stay `None`, which keeps them `.short`.
+
+    The core runs a barrier with any option, so a reserved one is still four
+    bytes long: `.word`, unnamed, as on Armv7-M.
+    """
+    if hw2 & 0xF000 != 0x8000:
+        return None
+    if hw1 == 0xF3BF and hw2 & 0xFFF0 in (0x8F40, 0x8F50, 0x8F60):
+        return _wide_system(hw1, hw2) or f".word\t0x{hw1:04x}{hw2:04x}"
+    if hw2 & 0xFF not in V6M_SPECIAL_REGISTERS:
+        return None
+    if hw1 == 0xF3EF:
+        register = (hw2 >> 8) & 0xF
+    elif hw1 & 0xFFF0 == 0xF380 and hw2 & 0x0F00 == 0x0800:
+        register = hw1 & 0xF
+    else:
+        return None
+    if register in (13, 15):
+        return None
+    return _wide_system(hw1, hw2)
+
+
 def _wide_branch(hw1: int, hw2: int, address: int) -> str | None:
     """Branches and miscellaneous control, DDI0403 A6.7.
 
@@ -1202,8 +1238,8 @@ def decode(
     # **Width first, and before any 16-bit decoding**, because on Armv7E-M the
     # prefixes 0xE8-0xEF and 0xF8-0xFF are wide and the Thumb-16 table below
     # would otherwise happily name them as something 16 bits long. Armv6-M
-    # keeps its old path: only the `BL` pair is wide there, and format 19 at
-    # the bottom of this function is where it is decoded.
+    # keeps its old path: its six 32-bit instructions all share format 19's
+    # prefix, and the bottom of this function is where they are decoded.
     if profile is Profile.V7EM and is_wide(encoding, profile):
         if second is None:
             # Half a wide instruction at the end of a buffer. Rendered as the
@@ -1435,8 +1471,11 @@ def decode(
         offset = _signed(encoding & 0x7FF, 11) * 2
         return f"b.n\t{_target(address, offset)}", 2
 
-    # --- format 19: the long branch with link ------------------------------------
+    # --- format 19: the long branch with link, and Armv6-M's other five -------
     if (encoding >> 11) & 0b11111 == 0b11110:
+        system = None if second is None else _system_v6m(encoding, second)
+        if system is not None:
+            return system, 4
         if second is None or (second >> 11) & 0b11111 not in (0b11111, 0b11101):
             return f".short\t0x{encoding:04x}", 2
         high = _signed(encoding & 0x7FF, 11)

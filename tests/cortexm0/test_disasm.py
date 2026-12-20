@@ -51,6 +51,7 @@ import tempfile
 import pytest
 
 from core.cortexm0 import disasm
+from tools import sweep_thumb2
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -184,7 +185,8 @@ def test_every_encoding_it_claims_matches_objdump():
 
     Concatenating the claimed encodings into one binary is safe because every
     one of them is below 0xE800: the 32-bit prefixes are `11101`, `11110` and
-    `11111`, and all three are either `BL` — which is width 4 and excluded — or
+    `11111`, and all three are either a 32-bit pair — `BL`, or since OH-368
+    one of `MRS`, `MSR`, `DSB`, `DMB`, `ISB`, each width 4 and excluded — or
     `.short`. So no pair of adjacent test encodings can be read as one 32-bit
     instruction by either side. The assertion below pins that, since it is the
     thing that would silently invalidate the whole comparison.
@@ -279,8 +281,8 @@ def test_only_the_two_defined_processor_state_changes_are_claimed():
 
 
 def test_the_branch_with_link_pair_is_four_bytes_wide():
-    """The one 32-bit instruction Armv6-M has, and the only place a width can
-    be 4."""
+    """`BL`, the 32-bit instruction every Armv6-M program has. The other five
+    are below, with the Armv6-M system instructions."""
     text, width = disasm.decode(0xF000, 0, 0xF800)
     assert width == 4
     assert text.startswith("bl\t")
@@ -347,3 +349,136 @@ def test_reading_past_the_end_of_memory_stops_rather_than_raises(cpu):
     rp2040.install(cpu)
     top = rp2040.SRAM + rp2040.SRAM_SIZE - 4
     assert len(disasm.disassemble_range(cpu, top, 8)) < 8
+
+
+# --- Armv6-M's five other 32-bit instructions (OH-368) ------------------------
+#
+# `MRS`, `MSR`, `DSB`, `DMB` and `ISB` share BL's `0b11110` prefix, and since
+# OH-365 the core runs them under V6M. A listing that rendered them `.short`
+# then read their second halfword as an instruction of its own, so it parted
+# from what executes at the first `__DSB()` or `__get_PRIMASK()`.
+
+#: The SYSm values Armv6-M allocates, DDI0419 B5.1.1. Written out rather than
+#: read from `disasm`, so the test is not checking the table against itself.
+V6M_SYSM = (0, 1, 2, 3, 5, 6, 7, 8, 9, 16, 20)
+
+#: Every general register but SP and PC, which are UNPREDICTABLE in either.
+GENERAL = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14)
+
+
+def test_the_system_instructions_are_four_bytes_wide():
+    """One of each, spelled out, so a failure names the instruction."""
+    assert disasm.decode(0xF3EF, 0, 0x8305) == ("mrs\tr3, ipsr", 4)
+    assert disasm.decode(0xF3EF, 0, 0x8C14) == ("mrs\tip, control", 4)
+    assert disasm.decode(0xF381, 0, 0x8808) == ("msr\tmsp, r1", 4)
+    assert disasm.decode(0xF380, 0, 0x8800) == ("msr\tapsr_nzcvq, r0", 4)
+    assert disasm.decode(0xF3BF, 0, 0x8F4F) == ("dsb\tsy", 4)
+    assert disasm.decode(0xF3BF, 0, 0x8F5F) == ("dmb\tsy", 4)
+    assert disasm.decode(0xF3BF, 0, 0x8F6F) == ("isb\tsy", 4)
+    # A reserved option, which the core runs as `sy`: named as Armv7-M's path
+    # names it, not at all, and still four bytes long.
+    assert disasm.decode(0xF3BF, 0, 0x8F5B) == (".word\t0xf3bf8f5b", 4)
+
+
+def test_a_listing_stays_in_step_across_them():
+    """`__get_PRIMASK(); __DSB(); bx lr`, laid out: each line starts where the
+    last ended, and the `bx` is found at the address it is at."""
+    program = [0xF3EF, 0x8010, 0xF3BF, 0x8F4F, 0x4770]
+    blob = b"".join(h.to_bytes(2, "little") for h in program)
+    lines = disasm.disassemble(blob)
+    assert [(line.address, line.width, line.text) for line in lines] == [
+        (0, 4, "mrs\tr0, primask"),
+        (4, 4, "dsb\tsy"),
+        (8, 2, "bx\tlr"),
+    ]
+
+
+def test_armv7_m_neighbours_stay_short_under_v6m():
+    """Only the five, and only Armv6-M's forms of them. Each of these is
+    named under V7EM, and under V6M is what the core refuses."""
+    refused = {
+        "mrs basepri": (0xF3EF, 0x8011),
+        "mrs basepri_max": (0xF3EF, 0x8012),
+        "mrs faultmask": (0xF3EF, 0x8013),
+        "msr basepri": (0xF380, 0x8811),
+        "msr faultmask": (0xF380, 0x8813),
+        "msr apsr_g": (0xF380, 0x8400),
+        "msr apsr_nzcvqg": (0xF380, 0x8C00),
+        "mrs from an unallocated sysm": (0xF3EF, 0x8004),
+        "mrs into sp": (0xF3EF, 0x8D10),
+        "msr from pc": (0xF38F, 0x8808),
+        "nop.w": (0xF3AF, 0x8000),
+        "wfi.w": (0xF3AF, 0x8003),
+        "clrex": (0xF3BF, 0x8F2F),
+        "mrs with op2 010": (0xF3EF, 0xA000),
+        "dmb with op2 001": (0xF3BF, 0x9F5F),
+    }
+    for name, (hw1, hw2) in refused.items():
+        assert disasm.decode(hw1, 0, hw2, disasm.Profile.V7EM)[1] == 4, name
+        assert disasm.decode(hw1, 0, hw2) == (f".short\t0x{hw1:04x}", 2), name
+
+
+def test_the_system_instructions_match_objdump():
+    """Every form named above, against objdump told `-m armv6-m`.
+
+    objdump spells the status registers as the A profile does -- `CPSR_f`,
+    `PSR` -- and `tools/sweep_thumb2.py` holds the one table that respells
+    them, which is what the Armv7-M sweep uses too. A wrong register number
+    or a wrong operand is still a difference."""
+    objdump()
+    pairs = [(0xF3EF, 0x8000 | rd << 8 | sysm) for rd in GENERAL for sysm in V6M_SYSM]
+    pairs += [(0xF380 | rn, 0x8800 | sysm) for rn in GENERAL for sysm in V6M_SYSM]
+    pairs += [(0xF3BF, 0x8F4F), (0xF3BF, 0x8F5F), (0xF3BF, 0x8F6F)]
+    blob = b"".join(
+        hw1.to_bytes(2, "little") + hw2.to_bytes(2, "little") for hw1, hw2 in pairs
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "system.bin"
+        path.write_bytes(blob)
+        theirs = objdump_text(path)
+
+    for index, (hw1, hw2) in enumerate(pairs):
+        mine, width = disasm.decode(hw1, index * 4, hw2)
+        assert width == 4, f"0x{hw1:04x} 0x{hw2:04x}: {mine!r}"
+        their = theirs.get(index * 4, "")
+        assert mine == their or sweep_thumb2.objdump_spells_special_register(
+            hw1, hw2, sweep_thumb2.normalise(mine), their
+        ), f"0x{hw1:04x} 0x{hw2:04x}: objdump says {their!r}, this says {mine!r}"
+
+
+def test_the_listing_is_four_bytes_wide_exactly_where_the_core_runs_one(cpu):
+    """The property the ticket is about, against the thing it is about.
+
+    Every second halfword with op2 000 under each first halfword the five
+    use, and the wide hints beside them: 77,824 pairs. The V6M core is
+    stepped on each, and the listing must say width 4 for exactly the ones it
+    runs. Runs it and the listing says 2 is a desynchronised listing; the
+    listing says 4 where the core refuses is a name for something this part
+    does not do.
+    """
+    abi = pytest.importorskip("core.cortexm0.abi")
+    cpu.set_profile(abi.PROFILE_V6M)
+    code = 0x20001000
+    ran = 0
+    for hw1 in [*range(0xF380, 0xF390), 0xF3AF, 0xF3BF, 0xF3EF]:
+        for hw2 in range(0x8000, 0x9000):
+            cpu.clear_registers()
+            cpu.write_block(code, hw1.to_bytes(2, "little") + hw2.to_bytes(2, "little"))
+            registers = [0] * 16
+            registers[13] = 0x2000C000
+            registers[15] = code
+            cpu.set_regs(registers, 0)
+            try:
+                cpu.step()
+                runs = cpu.get_regs().r[15] == code + 4
+            except abi.Unimplemented:
+                runs = False
+            ran += runs
+            width = disasm.decode(hw1, code, hw2)[1]
+            assert width == (4 if runs else 2), (
+                f"0x{hw1:04x} 0x{hw2:04x}: the core "
+                f"{'runs' if runs else 'refuses'} it and the listing says width {width}"
+            )
+    # 11 special registers by 14 registers, each way, and three barriers by 16
+    # options: if this moves, the core's set of five changed under the test.
+    assert ran == 11 * 14 * 2 + 3 * 16
