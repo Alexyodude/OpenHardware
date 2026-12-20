@@ -118,7 +118,11 @@ class Evidence(enum.Enum):
 class Transport(enum.Enum):
     """How a source is retrieved.
 
-    `GIT_SPARSE` is the only one `tools/get_board_sources.py` performs.
+    `tools/get_board_sources.py` performs two. `GIT_SPARSE` is a repository,
+    narrowed before anything is transferred. `HTTPS_FILE` is one published
+    file -- a schematic PDF, say -- fetched only against the `Pin` its row
+    recorded when the file was opened (OH-331).
+
     `HTTPS_ARCHIVE` is in the table because six of the surveyed vendors publish
     a per-board zip behind a product page and leaving them out would
     misrepresent the market as uniformly git-shaped. The fetcher refuses it by
@@ -128,6 +132,19 @@ class Transport(enum.Enum):
 
     GIT_SPARSE = "git-sparse"
     HTTPS_ARCHIVE = "https-archive"
+    HTTPS_FILE = "https-file"
+
+
+class Pin(typing.NamedTuple):
+    """One file, by the size and sha256 it had when its row was written.
+
+    A URL names a place and not a file: the server can put a new revision
+    there under the old name. The pin is what says which file the row's
+    cells were read from, so a file that does not match it is not that file.
+    """
+
+    size: int
+    sha256: str
 
 
 class Artefact(typing.NamedTuple):
@@ -158,9 +175,9 @@ class Licence(typing.NamedTuple):
     #: What the grant covers in its own words: design files, documentation
     #: only, or something the vendor left to inference.
     covers: str
-    #: True when this was read from **one sampled repository** out of many that
-    #: the vendor ships, so a sibling repository may say something else. See
-    #: the module docstring: this is not hypothetical.
+    #: True when this was read from **one sampled repository** -- or one
+    #: published file -- out of many that the vendor ships, so a sibling may
+    #: say something else. See the module docstring: this is not hypothetical.
     sampled: bool
     evidence: Evidence
     cite: str
@@ -187,6 +204,9 @@ class Fetch(typing.NamedTuple):
     #: only thing that stops a skip list becoming folklore is the sentence
     #: next to each entry.
     skipped: tuple[tuple[str, str], ...]
+    #: The file an `HTTPS_FILE` row fetches, as it was when it was opened.
+    #: Required there and meaningless elsewhere.
+    pin: Pin | None = None
 
 
 class Source(typing.NamedTuple):
@@ -464,6 +484,88 @@ SOURCES: tuple[Source, ...] = (
         cite="OH-231: the wiki's getting-started page, "
         "https://wiki.seeedstudio.com/xiao_stm32c5_getting_started/, read "
         "2026-10-13; the zip fetched and opened the same day",
+    ),
+    Source(
+        name="seeed-xiao-nrf52840-schematic",
+        vendor="Seeed Studio",
+        model="one schematic PDF per board revision, linked from the board's wiki page",
+        size="126,968 bytes, sha256 "
+        "b109fe7f55e8adf9847760d7a5e23614e6aa10d10d10b189843419c036f19572",
+        licence=Licence(
+            name=NONE_STATED,
+            covers="not stated for the PDF: its title block, its metadata and "
+            "its one page name no licence, and it has no text layer",
+            sampled=True,
+            evidence=Evidence.OPENED,
+            cite="the PDF, opened 2026-12-20 and rendered: no licence in the "
+            "title block or anywhere on the page, and none in its metadata "
+            "(EAGLE 6.4.0, 'Seeed Studio XIAO nRF52840 v1.1.sch'). The KiCad "
+            "project the wiki now links for the Sense carries a "
+            "LOGO_CC_BY-SA_4.0 symbol reading 'CC BY-SA 4.0' on each of its "
+            "three .kicad_sch files, recorded as seen and not taken as a grant "
+            "over this PDF; whether that logo is one is the owner's, OH-234, as "
+            "the seeed-xiao-stm32c5 row records it, with the wiki's /License/ page",
+        ),
+        fetch=Fetch(
+            transport=Transport.HTTPS_FILE,
+            url="https://files.seeedstudio.com/wiki/XIAO-BLE/"
+            "Seeed-Studio-XIAO-nRF52840-Sense-v1.1.pdf",
+            wanted=(),
+            skipped=(),
+            pin=Pin(126_968, "b109fe7f55e8adf9847760d7a5e23614e6aa10d10d10b189843419c036f19572"),
+        ),
+        artefacts=Artefacts(
+            schematic_source=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "not this file: the wiki links "
+                "Seeed-Studio-XIAO-nRF52840V1.1-KiCad-Project-260105.zip, "
+                "545,981 bytes, opened 2026-12-20, holding three .kicad_sch "
+                "files; not fetched here",
+            ),
+            schematic_pdf=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "this file: one page of three sheets, the title block 'Seeed "
+                "Studio XIAO nRF52840 v1.1' dated 2022/6/24, so the plain board's "
+                "sheet whatever the filename says. On sheet 2 RGB6 is a "
+                "common-anode RGB LED on 3V3, its cathodes through R7, R4 and R3 "
+                "to P0.26_USER_RED, P0.30_USER_GREEN and P0.06_USER_BLUE, so a "
+                "pin driven low lights its colour (OH-275)",
+            ),
+            pcb_layout=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "not this file: the same KiCad zip holds 'Seeed Studio XIAO "
+                "nRF52840 v1.1.kicad_pcb', 1,241,738 bytes; not fetched here",
+            ),
+            footprints_symbols=Artefact(
+                Published.PARTIAL,
+                Evidence.OPENED,
+                "not this file: the same KiCad zip holds one symbol library, "
+                "'Seeed Studio XIAO nRF52840 v1.1-eagle-import.kicad_sym', and no "
+                ".kicad_mod; footprints exist only embedded in the board file",
+            ),
+            model_3d=Artefact(
+                Published.YES,
+                Evidence.OPENED,
+                "not this file: the wiki links "
+                "seeed-studio-xiao-nrf52840-3d-model.zip, 8,849,412 bytes, "
+                "holding 'XIAO-nRF52840 v15.step' and two PNG renders; not "
+                "fetched here",
+            ),
+            board_support=Artefact(
+                Published.YES,
+                Evidence.STATED,
+                "Seeed-Studio/Adafruit_nRF52_Arduino variants/Seeed_XIAO_nRF52840/ "
+                "at 667f05f and Zephyr's boards/seeed/xiao_ble/ at 0a2e408, as "
+                "OH-275 records them; not fetched here",
+            ),
+        ),
+        cite="OH-331: the URL OH-275 settled the LED polarity from, fetched "
+        "2026-12-03 and again 2026-12-20 at the same size and sha256; the "
+        "wiki, https://wiki.seeedstudio.com/XIAO_BLE/, read 2026-12-20, no "
+        "longer links it",
     ),
     Source(
         name="adafruit-huzzah32",
@@ -1553,5 +1655,5 @@ def fetchable() -> tuple[Source, ...]:
     return tuple(
         candidate
         for candidate in SOURCES
-        if candidate.fetch.transport is Transport.GIT_SPARSE
+        if candidate.fetch.transport in (Transport.GIT_SPARSE, Transport.HTTPS_FILE)
     )

@@ -29,6 +29,14 @@ with a reason required next to every skip. **No vendor is named in this file**,
 and `tests/rules/test_board_sources.py::test_the_fetcher_names_no_vendor` reads
 this source and fails if one ever is.
 
+## A single published file is fetched against its pin
+
+Some vendors publish a board's schematic as one PDF and nothing else worth
+cloning. A row of that kind carries a `Pin`, the size and sha256 the file had
+when its cells were read, and the file is fetched only if it still matches:
+a server that now serves something else under the same URL is refused, and
+nothing is written. A copy already on disk is checked, not fetched again.
+
 ## A fetch that lands nothing is an error
 
 The retiring script counted `.kicad_mod` and `.kicad_sym` after checkout and
@@ -49,19 +57,23 @@ file and the test above would rightly object.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import http.client
 import pathlib
 import re
 import subprocess
 import sys
+import urllib.parse
+import urllib.request
 
 try:
-    from tools.board_sources import Source, SourceError, Transport, source, sources
+    from tools.board_sources import Pin, Source, SourceError, Transport, source, sources
 except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     # Same reason `tools/inventory.py` does this: running the file directly
     # puts `tools/` on sys.path rather than the repository root, so the
     # package is not importable. Both invocations work after this.
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-    from tools.board_sources import Source, SourceError, Transport, source, sources
+    from tools.board_sources import Pin, Source, SourceError, Transport, source, sources
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 
@@ -212,13 +224,84 @@ def _verify(src: Source, dest: pathlib.Path, kinds: dict[str, str]) -> None:
         )
 
 
+def _file_name(url: str) -> str:
+    """The name a pinned file lands under: the last segment of its URL's
+    path, percent-decoded, so that it is the name the server published."""
+    name = urllib.parse.unquote(urllib.parse.urlsplit(url).path).rsplit("/", 1)[-1]
+    if not name or name in {".", ".."}:
+        raise SourceError(f"{url} names no file to land")
+    return name
+
+
+def _measure(data: bytes) -> Pin:
+    return Pin(len(data), hashlib.sha256(data).hexdigest())
+
+
+def _download(src: Source, dest: pathlib.Path) -> None:
+    """Fetch one pinned file into `dest`, or raise and leave nothing new.
+
+    The pin is the row's own record of the file it opened, so a server that
+    now serves something else -- a new revision under the old name, an error
+    page with a 200, a truncated body -- is refused rather than landed. At
+    most one byte past the pinned size is read: that is enough to know the
+    file is longer than the one the row describes.
+
+    A file already in `dest` is checked and kept, not fetched again; one
+    that does not match is refused and left alone, as the clone above is,
+    because somebody else's tool may be reading it.
+    """
+    pin = src.fetch.pin
+    if pin is None:
+        raise SourceError(
+            f"{src.name} is a {src.fetch.transport.value} row with no pin. A "
+            f"single file is fetched only against the size and sha256 the row "
+            f"recorded when it was opened."
+        )
+    target = dest / _file_name(src.fetch.url)
+    if target.is_file():
+        found = _measure(target.read_bytes())
+        if found == pin:
+            return
+        raise SourceError(
+            f"{src.name}: {target} is already there and is {found.size:,} bytes, "
+            f"sha256 {found.sha256}; the table pins {pin.size:,} bytes, sha256 "
+            f"{pin.sha256}. Refusing to overwrite it or to report success over it."
+        )
+    try:
+        with urllib.request.urlopen(src.fetch.url, timeout=60) as response:
+            data = response.read(pin.size + 1)
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        raise SourceError(f"{src.name}: fetching {src.fetch.url}: {exc}") from exc
+    got = _measure(data)
+    if got != pin:
+        raise SourceError(
+            f"{src.name}: {src.fetch.url} served {got.size:,}"
+            f"{'+' if got.size > pin.size else ''} bytes, sha256 {got.sha256}; the "
+            f"table pins {pin.size:,} bytes, sha256 {pin.sha256}. Nothing was "
+            f"written. Either the file has changed or the row is wrong."
+        )
+    part = target.with_name(target.name + ".part")
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+        part.write_bytes(data)
+        part.replace(target)
+    except OSError as exc:
+        part.unlink(missing_ok=True)
+        raise SourceError(f"{src.name}: writing {target}: {exc}") from exc
+
+
 def fetch(src: Source, root: pathlib.Path, everything: bool = False) -> pathlib.Path:
     """Fetch `src` under `root`, and return where it landed.
 
     Re-running is safe and is how a source is re-narrowed: an existing clone
     is kept and only its working tree is changed. Nothing here deletes a tree
-    somebody else's tool is already reading out of.
+    somebody else's tool is already reading out of. A pinned single file has
+    nothing to narrow, so `everything` changes nothing for one.
     """
+    if src.fetch.transport is Transport.HTTPS_FILE:
+        dest = src.dest(root)
+        _download(src, dest)
+        return dest
     if src.fetch.transport is not Transport.GIT_SPARSE:
         raise SourceError(
             f"{src.name} is published as {src.fetch.transport.value}, which this "
@@ -237,7 +320,7 @@ def fetch(src: Source, root: pathlib.Path, everything: bool = False) -> pathlib.
 
 def _describe(src: Source) -> list[str]:
     """One source, as the lines `--list` prints for it."""
-    sampled = "  [read from one sampled repository]" if src.licence.sampled else ""
+    sampled = "  [read from one of many]" if src.licence.sampled else ""
     lines = [
         f"{src.name}",
         f"    vendor     {src.vendor}",
@@ -247,9 +330,11 @@ def _describe(src: Source) -> list[str]:
         f"    transport  {src.fetch.transport.value}",
         f"    url        {src.fetch.url}",
     ]
-    lines.append(
-        f"    fetches    {', '.join(src.fetch.wanted) if src.fetch.wanted else 'everything'}"
-    )
+    if src.fetch.transport is Transport.HTTPS_FILE:
+        fetches = _file_name(src.fetch.url)
+    else:
+        fetches = ", ".join(src.fetch.wanted) if src.fetch.wanted else "everything"
+    lines.append(f"    fetches    {fetches}")
     for path, why in src.fetch.skipped:
         lines.append(f"    skips      {path}: {why}")
     absent = src.absent()
@@ -299,8 +384,8 @@ def main() -> int:
     print(f"Licence: {src.licence.name}, {src.licence.covers}.")
     if src.licence.sampled:
         print(
-            "  That licence was read from one sampled repository. This vendor "
-            "ships one repository per board; re-read it for any other board."
+            f"  That licence was read from one of many: this vendor publishes "
+            f"{src.model}. Re-read it for any other board."
         )
     return 0
 

@@ -4,6 +4,7 @@
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
 
 import collections
+import hashlib
 import json
 import pathlib
 import re
@@ -21,6 +22,7 @@ from tools.board_sources import (
     Fetch,
     Licence,
     NONE_STATED,
+    Pin,
     Published,
     Source,
     SourceError,
@@ -429,13 +431,17 @@ def test_a_licence_read_from_one_of_many_repositories_says_so():
 
 
 def test_three_vendors_fetch_through_one_transport():
-    """OH-24's done-criterion, as a check rather than a claim."""
+    """OH-24's done-criterion, as a check rather than a claim. A pinned
+    single file (OH-331) is the one other transport the fetcher performs;
+    an archive is still not let through."""
+    performed = {Transport.GIT_SPARSE, Transport.HTTPS_FILE}
+    assert {candidate.fetch.transport for candidate in fetchable()} <= performed, (
+        "fetchable() let a transport through")
     git_backed = [
         candidate
         for candidate in fetchable()
         if candidate.fetch.transport is Transport.GIT_SPARSE
     ]
-    assert len(git_backed) == len(fetchable()), "fetchable() let a transport through"
     vendors = {candidate.vendor for candidate in git_backed}
     assert len(vendors) >= 3, f"only {sorted(vendors)} fetch through the one path"
 
@@ -627,6 +633,122 @@ def test_re_fetching_keeps_the_clone_and_only_renarrows(tmp_path):
     assert _tree(dest) == ["Hardware/board.sch"]
 
 
+# --- a single pinned file (OH-331) -----------------------------------------
+
+
+_SERVED = b"%PDF-1.4 one page of three sheets\n"
+
+
+def _pinned(tmp_path, data=_SERVED, pin=None, name="board v1.1.pdf"):
+    """A file served over `file://`, and a row pinning it -- to the bytes
+    served unless `pin` says otherwise."""
+    served = tmp_path / "served" / name
+    served.parent.mkdir(parents=True, exist_ok=True)
+    served.write_bytes(data)
+    if pin is None:
+        pin = Pin(len(data), hashlib.sha256(data).hexdigest())
+    return Source(
+        name="probe",
+        vendor="Probe Instruments",
+        model="one file",
+        size="tiny",
+        licence=Licence(NONE_STATED, "nothing", False, Evidence.OPENED, "fixture"),
+        fetch=Fetch(Transport.HTTPS_FILE, served.as_uri(), (), (), pin),
+        artefacts=_nothing(),
+        cite="fixture",
+    )
+
+
+def test_a_pinned_file_lands_under_the_name_it_was_published_as(tmp_path):
+    """`board%20v1.1.pdf` on the wire is `board v1.1.pdf` on disk."""
+    row = _pinned(tmp_path)
+    assert "%20" in row.fetch.url
+
+    dest = fetch(row, tmp_path / "root")
+    assert dest == row.dest(tmp_path / "root")
+    assert _tree(dest) == ["board v1.1.pdf"]
+    assert (dest / "board v1.1.pdf").read_bytes() == _SERVED
+
+
+def test_a_pinned_file_of_another_size_is_refused_and_lands_nothing(tmp_path):
+    """A server answering with a longer file -- a new revision under the old
+    name -- is the case the pin is for. Nothing is left behind, not even a
+    partial download."""
+    row = _pinned(tmp_path, pin=Pin(len(_SERVED) - 1, hashlib.sha256(_SERVED).hexdigest()))
+    with pytest.raises(SourceError) as caught:
+        fetch(row, tmp_path / "root")
+    assert f"{len(_SERVED) - 1:,} bytes" in str(caught.value)
+    assert "Nothing was written" in str(caught.value)
+    assert not row.dest(tmp_path / "root").exists()
+
+
+def test_a_pinned_file_of_the_right_size_and_another_digest_lands_nothing(tmp_path):
+    row = _pinned(tmp_path, pin=Pin(len(_SERVED), "0" * 64))
+    with pytest.raises(SourceError) as caught:
+        fetch(row, tmp_path / "root")
+    assert "0" * 64 in str(caught.value)
+    assert not row.dest(tmp_path / "root").exists()
+
+
+def test_a_pinned_file_already_there_is_kept_and_not_fetched_again(tmp_path):
+    row = _pinned(tmp_path)
+    root = tmp_path / "root"
+    fetch(row, root)
+    (tmp_path / "served" / "board v1.1.pdf").unlink()
+
+    assert _tree(fetch(row, root)) == ["board v1.1.pdf"]
+
+
+def test_a_pinned_file_already_there_and_different_is_refused_and_left_alone(tmp_path):
+    """As a clone is kept: somebody else's tool may be reading it."""
+    row = _pinned(tmp_path)
+    target = row.dest(tmp_path / "root") / "board v1.1.pdf"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"a file somebody put here by hand")
+
+    with pytest.raises(SourceError) as caught:
+        fetch(row, tmp_path / "root")
+    assert "Refusing to overwrite it" in str(caught.value)
+    assert target.read_bytes() == b"a file somebody put here by hand"
+
+
+def test_a_pinned_file_that_cannot_be_written_leaves_no_part_file(tmp_path):
+    """The bytes matched and the write failed -- here because a directory
+    has the file's name -- so the fetcher says which file, and the half
+    written `.part` beside it is gone."""
+    row = _pinned(tmp_path)
+    dest = row.dest(tmp_path / "root")
+    (dest / "board v1.1.pdf").mkdir(parents=True)
+
+    with pytest.raises(SourceError) as caught:
+        fetch(row, tmp_path / "root")
+    assert "writing" in str(caught.value)
+    assert _tree(dest) == []
+
+
+def test_a_single_file_row_with_no_pin_is_refused(tmp_path):
+    row = _pinned(tmp_path)
+    row = row._replace(fetch=row.fetch._replace(pin=None))
+    with pytest.raises(SourceError) as caught:
+        fetch(row, tmp_path / "root")
+    assert "no pin" in str(caught.value)
+    assert not row.dest(tmp_path / "root").exists()
+
+
+def test_every_single_file_row_is_pinned_and_its_size_says_the_same():
+    """The size column is what `--list` prints, the pin what the fetcher
+    checks; one row saying two things would make one of them wrong."""
+    rows = [c for c in SOURCES if c.fetch.transport is Transport.HTTPS_FILE]
+    assert rows, "if no row is a single file, this test has expired"
+    for candidate in rows:
+        pin = candidate.fetch.pin
+        assert pin is not None, f"{candidate.name} is a single file with no pin"
+        assert re.fullmatch(r"[0-9a-f]{64}", pin.sha256), candidate.name
+        assert candidate.size == f"{pin.size:,} bytes, sha256 {pin.sha256}", (
+            f"{candidate.name}: size {candidate.size!r} and pin {pin} disagree")
+        assert candidate.fetch.wanted == candidate.fetch.skipped == (), (
+            f"{candidate.name}: a single file has nothing to narrow")
+
 # --- the table cannot drift from the survey it cites -----------------------
 
 
@@ -752,13 +874,26 @@ def test_the_list_says_what_a_source_does_not_publish():
     )
 
 
+def test_the_list_names_the_one_file_a_pinned_row_fetches():
+    """A single-file row fetches that file, not "everything"."""
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "tools/get_board_sources.py", "--list"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    block = result.stdout.split("seeed-xiao-nrf52840-schematic\n", 1)[1].split("\n\n", 1)[0]
+    assert "    fetches    Seeed-Studio-XIAO-nRF52840-Sense-v1.1.pdf\n" in block + "\n"
+
+
 def test_the_xiao_stm32c5_row_states_no_licence_and_pins_its_archive():
     """OH-231. The archive holds no LICENSE file and its wiki names none, so
     the row says "none stated" -- not "CC BY-SA 4.0", not "OSHW" -- and records
     the logo it saw as seen. The same row pins the archive by size and sha256,
     checked against the zip where it has been downloaded by hand."""
-    import hashlib
-
     row = source("seeed-xiao-stm32c5")
     assert row.licence.name == NONE_STATED == "none stated"
     assert (row.licence.file, row.licence.quote, row.licence.notice) == ("", "", "")
@@ -792,3 +927,29 @@ def test_the_xiao_stm32c5_row_states_no_licence_and_pins_its_archive():
     assert len(data) == 1_559_346
     assert hashlib.sha256(data).hexdigest() == (
         "676070c1e35935869c39a52a624dec7cb937850e6d6e12401b061786aab35b1b")
+
+
+def test_the_xiao_nrf52840_schematic_is_a_pinned_source_the_fetcher_fetches():
+    """OH-331's first done-when: the schematic OH-275 settled the RGB LED's
+    polarity from is in the registry, pinned by the size and sha256 OH-275
+    recorded, and fetched by the tool rather than by hand. Its licence is
+    none stated, because the PDF states none."""
+    row = source("seeed-xiao-nrf52840-schematic")
+    assert row.fetch.transport is Transport.HTTPS_FILE
+    assert row in fetchable()
+    assert row.fetch.url == (
+        "https://files.seeedstudio.com/wiki/XIAO-BLE/"
+        "Seeed-Studio-XIAO-nRF52840-Sense-v1.1.pdf")
+    pin = Pin(126_968, "b109fe7f55e8adf9847760d7a5e23614e6aa10d10d10b189843419c036f19572")
+    assert row.fetch.pin == pin
+    assert row.licence.name == NONE_STATED
+    assert row.artefacts.schematic_pdf.published is Published.YES
+    assert row.artefacts.schematic_pdf.evidence is Evidence.OPENED
+    assert "OH-234" in row.licence.cite
+    assert row.cite.startswith("OH-331: ")
+
+    landed = row.dest(REPO) / "Seeed-Studio-XIAO-nRF52840-Sense-v1.1.pdf"
+    if not landed.is_file():
+        pytest.skip(f"SKIPPED: {landed} absent; python tools/get_board_sources.py {row.name}")
+    data = landed.read_bytes()
+    assert (len(data), hashlib.sha256(data).hexdigest()) == pin
