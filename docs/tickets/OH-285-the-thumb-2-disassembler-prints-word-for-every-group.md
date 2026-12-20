@@ -2,7 +2,7 @@
 id: OH-285
 title: The Thumb-2 disassembler prints .word for every group OH-272 made the core
   run
-status: open
+status: in-progress
 priority: P3
 created: '2026-12-03'
 touches:
