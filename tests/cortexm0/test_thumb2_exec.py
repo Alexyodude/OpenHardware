@@ -368,8 +368,10 @@ def test_what_the_interpreter_refuses_it_refuses_untouched(m4, abi):
     UNPREDICTABLE, and the contract is `step`'s: refused, nothing moved.
 
     There is no store to a literal, and ADR into SP is UNPREDICTABLE. Of the
-    system group: Armv7-M has no wide CPS, the special registers but xPSR and
-    PRIMASK are not modelled, and an MSR mask is fixed by what it writes.
+    system group: Armv7-M has no wide CPS, a SYSm no register is allocated to
+    moves nothing either way, and an MSR mask is fixed by what it writes. The
+    special registers themselves run since OH-288, and
+    `test_special_registers.py` holds them.
     Of the DSP extension: SP or PC as any operand, the holes in its tables,
     and a long multiply into one register twice.
     """
@@ -378,10 +380,8 @@ def test_what_the_interpreter_refuses_it_refuses_untouched(m4, abi):
         "strd r0, r1, [pc, #4] (nor a pair)": [0xE9CF, 0x0101],
         "adr.w sp, #4": [0xF20F, 0x0D04],
         "cpsid.w i (no wide CPS in Armv7-M)": [0xF3AF, 0x8620],
-        "mrs r0, msp": [0xF3EF, 0x8008],
-        "mrs r0, basepri": [0xF3EF, 0x8011],
-        "msr control, r0": [0xF380, 0x8814],
         "mrs r0, SYSm 4 (unallocated)": [0xF3EF, 0x8004],
+        "msr SYSm 4, r0 (unallocated)": [0xF380, 0x8804],
         "mrs sp, apsr": [0xF3EF, 0x8D00],
         "msr apsr, r0 with an empty mask": [0xF380, 0x8000],
         "msr ipsr_g, r0 (only _nzcvq without APSR)": [0xF380, 0x8405],
@@ -430,7 +430,7 @@ def refuses_untouched(cpu, abi, name: str, halfwords: list[int]) -> None:
 
 
 #: The special registers `m4_oracle.REFUSED` lists, by SYSm.
-UNMODELLED_SYSM = {"msp": 8, "psp": 9, "basepri": 17, "basepri_max": 18,
+REFUSED_SYSM = {"msp": 8, "psp": 9, "basepri": 17, "basepri_max": 18,
                    "faultmask": 19, "control": 20}
 
 #: An encoding for every entry in `m4_oracle.REFUSED`, which is keyed by name
@@ -441,15 +441,19 @@ REFUSED_ENCODINGS = {
     "bkpt": [0xBE00],
     "udf": [0xDE00],
     **{f"mrs {reg}": [0xF3EF, 0x8000 | sysm]
-       for reg, sysm in UNMODELLED_SYSM.items()},
+       for reg, sysm in REFUSED_SYSM.items()},
     **{f"msr {reg}": [0xF380, 0x8800 | sysm]
-       for reg, sysm in UNMODELLED_SYSM.items()},
+       for reg, sysm in REFUSED_SYSM.items()},
 }
 
 
 #: What `REFUSED` still lists and the core now runs. Taking an entry out is
 #: `tools/m4_oracle.py`'s to do, which OH-297 holds; OH-363 does it.
-NO_LONGER_REFUSED = {"svc": "taken as SVCall since OH-310"}
+NO_LONGER_REFUSED = {
+    "svc": "taken as SVCall since OH-310",
+    **{f"{op} {reg}": "moved since OH-288"
+       for op in ("mrs", "msr") for reg in REFUSED_SYSM},
+}
 
 
 def refused_name(halfwords: list[int]) -> str:
@@ -459,7 +463,7 @@ def refused_name(halfwords: list[int]) -> str:
                                halfwords[1] if len(halfwords) > 1 else None,
                                m4_oracle.Profile.V7EM)
     word = m4_oracle.mnemonic(text)
-    for reg in UNMODELLED_SYSM:
+    for reg in REFUSED_SYSM:
         # r0 on the other side, so the refusal is the register's and not an
         # UNPREDICTABLE operand's.
         if text in (f"mrs\tr0, {reg}", f"msr\t{reg}, r0"):
