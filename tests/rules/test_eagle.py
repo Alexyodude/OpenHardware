@@ -319,7 +319,8 @@ def _step_corner_centres(path: pathlib.Path) -> list[tuple[float, float]]:
     from OCP.STEPControl import STEPControl_Reader
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+
+    from tools.import_3d_model import topo_cast
 
     reader = STEPControl_Reader()
     status = reader.ReadFile(str(path))
@@ -328,7 +329,7 @@ def _step_corner_centres(path: pathlib.Path) -> list[tuple[float, float]]:
     explorer = TopExp_Explorer(reader.OneShape(), TopAbs_FACE)
     centres: set[tuple[float, float]] = set()
     while explorer.More():
-        surface = BRepAdaptor_Surface(TopoDS.Face_s(explorer.Current()), True)
+        surface = BRepAdaptor_Surface(topo_cast("Face", explorer.Current()), True)
         if surface.GetType() == GeomAbs_Cylinder:
             cylinder = surface.Cylinder()
             axis = cylinder.Axis().Direction()

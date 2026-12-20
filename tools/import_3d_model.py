@@ -360,6 +360,29 @@ def extract_step(archive: pathlib.Path) -> pathlib.Path:
         return step
 
 
+def ocp_collections():
+    """`(TDF_LabelSequence, XCAFPrs_IndexedDataMapOfShapeStyle)`, on OCP 7 or 8.
+
+    OCP 7 exports each as a typedef from the module of the class it is named
+    for. OCP 8 does not, and keeps the instantiation under its template
+    spelling in `OCP.collections`: `Sequence_TDF_Label`, and
+    `IndexedDataMap_TopoDS_Shape_XCAFPrs_Style_TopTools_ShapeMapHasher`.
+    Raises ImportError, as an import would, when neither spelling is there.
+    """
+    from OCP import collections
+
+    try:
+        from OCP.TDF import TDF_LabelSequence
+    except ImportError:
+        TDF_LabelSequence = collections.Sequence_TDF_Label
+    try:
+        from OCP.XCAFPrs import XCAFPrs_IndexedDataMapOfShapeStyle as styles
+    except ImportError:
+        styles = (collections
+                  .IndexedDataMap_TopoDS_Shape_XCAFPrs_Style_TopTools_ShapeMapHasher)
+    return TDF_LabelSequence, styles
+
+
 def read(step: pathlib.Path):
     """Load the STEP with colours, and return `(shape, styles)`.
 
@@ -370,11 +393,11 @@ def read(step: pathlib.Path):
     try:
         from OCP.STEPCAFControl import STEPCAFControl_Reader
         from OCP.TCollection import TCollection_ExtendedString
-        from OCP.TDF import TDF_LabelSequence
         from OCP.TDocStd import TDocStd_Document
         from OCP.TopLoc import TopLoc_Location
         from OCP.XCAFDoc import XCAFDoc_DocumentTool
-        from OCP.XCAFPrs import XCAFPrs, XCAFPrs_IndexedDataMapOfShapeStyle
+        from OCP.XCAFPrs import XCAFPrs
+        TDF_LabelSequence, XCAFPrs_IndexedDataMapOfShapeStyle = ocp_collections()
     except ImportError as exc:
         raise Unavailable(str(exc)) from exc
 
@@ -421,11 +444,11 @@ def read_product(step: pathlib.Path, name: str):
         from OCP.STEPCAFControl import STEPCAFControl_Reader
         from OCP.TCollection import TCollection_ExtendedString
         from OCP.TDataStd import TDataStd_Name
-        from OCP.TDF import TDF_LabelSequence
         from OCP.TDocStd import TDocStd_Document
         from OCP.TopLoc import TopLoc_Location
         from OCP.XCAFDoc import XCAFDoc_DocumentTool
-        from OCP.XCAFPrs import XCAFPrs, XCAFPrs_IndexedDataMapOfShapeStyle
+        from OCP.XCAFPrs import XCAFPrs
+        TDF_LabelSequence, XCAFPrs_IndexedDataMapOfShapeStyle = ocp_collections()
     except ImportError as exc:
         raise Unavailable(str(exc)) from exc
 
@@ -465,8 +488,23 @@ def box_of(shape) -> Extent:
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box)
-    xmin, ymin, zmin, xmax, ymax, zmax = box.Get()
-    return Extent(xmin, xmax, ymin, ymax, zmin, zmax)
+    low, high = box.CornerMin(), box.CornerMax()
+    return Extent(low.X(), high.X(), low.Y(), high.Y(), low.Z(), high.Z())
+
+
+def topo_cast(kind: str, shape, topods=None):
+    """`shape` downcast to its `kind` ("Face", "Solid"), on OCP 7 or 8.
+
+    OCP 7 spells the casts as static methods, `TopoDS.Face_s`; OCP 8 dropped
+    the suffix, `TopoDS.Face`, and the suffixed name is gone. Which one is
+    read off the module rather than off a version string, so a build that
+    has only one of them is the one used. `topods` is the `TopoDS` namespace,
+    passed only by a test that has no OCP to import it from.
+    """
+    if topods is None:
+        from OCP.TopoDS import TopoDS as topods
+    cast = getattr(topods, kind + "_s", None) or getattr(topods, kind)
+    return cast(shape)
 
 
 def spans(extent: Extent) -> tuple[float, float, float]:
@@ -512,13 +550,12 @@ def pcb_solid(shape, up: int):
     """
     from OCP.TopAbs import TopAbs_SOLID
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
 
     plane = [axis for axis in range(3) if axis != up]
     best, best_area = None, -1.0
     walk = TopExp_Explorer(shape, TopAbs_SOLID)
     while walk.More():
-        solid = TopoDS.Solid_s(walk.Current())
+        solid = topo_cast("Solid", walk.Current())
         size = spans(box_of(solid))
         area = size[plane[0]] * size[plane[1]]
         if area > best_area:
@@ -1429,12 +1466,11 @@ def board_faces_of(shape) -> frozenset:
     """
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
 
     faces = set()
     walk = TopExp_Explorer(pcb_solid(shape, up_axis(shape)), TopAbs_FACE)
     while walk.More():
-        faces.add(TopoDS.Face_s(walk.Current()).TShape())
+        faces.add(topo_cast("Face", walk.Current()).TShape())
         walk.Next()
     return frozenset(faces)
 
@@ -1487,7 +1523,6 @@ def mask_film_faces_of(shape, board_faces: frozenset) -> frozenset:
     """
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
 
     up = up_axis(shape)
     board = box_of(pcb_solid(shape, up))
@@ -1497,7 +1532,7 @@ def mask_film_faces_of(shape, board_faces: frozenset) -> frozenset:
     faces = set()
     walk = TopExp_Explorer(shape, TopAbs_FACE)
     while walk.More():
-        face = TopoDS.Face_s(walk.Current())
+        face = topo_cast("Face", walk.Current())
         walk.Next()
         if face.TShape() in board_faces:
             continue
@@ -1557,14 +1592,13 @@ def tessellate(shape, styles, deflection: float, frame: Frame,
     from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
 
     BRepMesh_IncrementalMesh(shape, deflection, False, ANGULAR, True)
 
     groups: dict[str, tuple[list[float], list[float], list[int]]] = {}
     walk = TopExp_Explorer(shape, TopAbs_FACE)
     while walk.More():
-        face = TopoDS.Face_s(walk.Current())
+        face = topo_cast("Face", walk.Current())
         walk.Next()
         location = TopLoc_Location()
         triangulation = BRep_Tool.Triangulation_s(face, location)
@@ -1985,7 +2019,6 @@ def board_top(solid, up: int) -> float:
     from OCP.GProp import GProp_GProps
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
 
     box = box_of(solid)
     low = (box.xmin, box.ymin, box.zmin)[up]
@@ -1993,7 +2026,7 @@ def board_top(solid, up: int) -> float:
     areas: dict[float, float] = {}
     walk = TopExp_Explorer(solid, TopAbs_FACE)
     while walk.More():
-        face = TopoDS.Face_s(walk.Current())
+        face = topo_cast("Face", walk.Current())
         walk.Next()
         surface = BRepAdaptor_Surface(face)
         if surface.GetType() != GeomAbs_Plane:

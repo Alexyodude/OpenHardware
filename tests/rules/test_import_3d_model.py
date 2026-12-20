@@ -1407,9 +1407,8 @@ def test_a_step_colour_reaches_the_written_factor_converted_exactly_once(tmp_pat
 
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
 
-    from tools.import_3d_model import CACHE, Mesh, colour_of, read, write_glb
+    from tools.import_3d_model import CACHE, Mesh, colour_of, read, topo_cast, write_glb
 
     step = CACHE / "component-Resistor_SMD-R_0402_1005Metric.step"
     if not step.is_file():
@@ -1426,7 +1425,7 @@ def test_a_step_colour_reaches_the_written_factor_converted_exactly_once(tmp_pat
     keys = set()
     walk = TopExp_Explorer(shape, TopAbs_FACE)
     while walk.More():
-        keys.add(colour_of(styles, TopoDS.Face_s(walk.Current())))
+        keys.add(colour_of(styles, topo_cast("Face", walk.Current())))
         walk.Next()
     assert key in keys, (
         f"the file states PIN-01 as {stated}, which is {key}; colour_of read "
