@@ -446,6 +446,74 @@ def test_the_system_instructions_match_objdump():
         ), f"0x{hw1:04x} 0x{hw2:04x}: objdump says {their!r}, this says {mine!r}"
 
 
+#: BL's second halfword, DDI0419 A6.7.13: 11 J1 1 J2 imm11. That is op2 = 1x1.
+BL_SECONDS = [*range(0xD000, 0xE000), *range(0xF000, 0x10000)]
+
+#: op2 = 1x0, which Armv7-M and Armv7-A decode as BLX (immediate) and Armv6-M
+#: leaves UNDEFINED. `tests/cortexm0/test_bl_v6m.py` holds the core to that.
+BLX_SECONDS = [*range(0xC000, 0xD000), *range(0xE000, 0xF000)]
+
+#: Spread over S and imm10. A BL's target is the thing J1 and J2 change, so
+#: every second halfword is tried under each of these: S clear and set, and
+#: imm10 all-zero, all-one and in between.
+BL_FIRSTS = (0xF000, 0xF3FF, 0xF400, 0xF7FF, 0xF155, 0xF6AA, 0xF2C3, 0xF53C)
+
+
+def test_every_branch_with_link_matches_objdump_whatever_its_j1_and_j2_are():
+    """OH-373. BL's target is `SignExtend(S:I1:I2:imm10:imm11:0)` with
+    `I1 = NOT(J1 EOR S)` and `I2 = NOT(J2 EOR S)` -- 25 bits, +-16 MB. The
+    decoder built it from imm10 and imm11 alone, a 22-bit +-4 MB reach, and
+    refused any second halfword whose bits [15:11] were not 11111 or 11101:
+    so a BL with J1 or J2 clear rendered as `.short`, two bytes, and every
+    line after it was out of step. objdump is the oracle; every BL second
+    halfword under each of eight first halfwords is 65,536 pairs."""
+    objdump()
+    pairs = [(hw1, hw2) for hw1 in BL_FIRSTS for hw2 in BL_SECONDS]
+    blob = b"".join(
+        hw1.to_bytes(2, "little") + hw2.to_bytes(2, "little") for hw1, hw2 in pairs
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "bl.bin"
+        path.write_bytes(blob)
+        theirs = objdump_text(path)
+
+    wrong = []
+    for index, (hw1, hw2) in enumerate(pairs):
+        mine, width = disasm.decode(hw1, index * 4, hw2)
+        their = theirs.get(index * 4, "")
+        if width != 4 or mine != their:
+            wrong.append(
+                f"0x{hw1:04x} 0x{hw2:04x}: objdump says {their!r}, "
+                f"this says {mine!r} width {width}"
+            )
+    assert not wrong, f"{len(wrong)} of {len(pairs)}; first: {wrong[:3]}"
+
+
+def test_a_branch_with_link_beyond_four_megabytes_is_not_half_an_instruction():
+    """The ticket's own example, by hand, so it does not depend on objdump:
+    hw1 0xF000, hw2 0xD000 is S=0, J1=0, J2=0 -> I1=1, I2=1, imm10=imm11=0, an
+    offset of (1 << 23) + (1 << 22) = 0xC00000, and PC reads as address + 4.
+    objdump prints `bl 0xc00004` for it."""
+    assert disasm.decode(0xF000, 0, 0xD000) == ("bl\t0xc00004", 4)
+    # S=1 with J1=J2=1: I1=I2=1, so the offset is -(1 << 24) + (3 << 22) = -4 MB.
+    assert disasm.decode(0xF400, 0x1000, 0xF800) == ("bl\t0xffc01004", 4)
+
+
+def test_blx_immediate_is_not_named_under_armv6_m():
+    """op2 = 1x0 is BLX (immediate) on A- and R-profile parts and objdump
+    prints `blx` for it. Armv6-M has no such instruction, the V6M core refuses
+    it (OH-369), and this module's convention for what the core refuses is
+    `.short` of the first halfword, width 2 -- which `test_armv7_m_neighbours
+    _stay_short_under_v6m` holds for the system group. Before OH-373 the
+    range 0xE800-0xEFFF alone rendered as `blx`, width 4, naming a branch into
+    Arm state that no instruction here performs."""
+    for hw1 in BL_FIRSTS:
+        for hw2 in BLX_SECONDS:
+            assert disasm.decode(hw1, 0, hw2) == (f".short\t0x{hw1:04x}", 2), (
+                f"0x{hw1:04x} 0x{hw2:04x}"
+            )
+
+
 def test_the_listing_is_four_bytes_wide_exactly_where_the_core_runs_one(cpu):
     """The property the ticket is about, against the thing it is about.
 

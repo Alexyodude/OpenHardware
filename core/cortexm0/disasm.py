@@ -1476,13 +1476,32 @@ def decode(
         system = None if second is None else _system_v6m(encoding, second)
         if system is not None:
             return system, 4
-        if second is None or (second >> 11) & 0b11111 not in (0b11111, 0b11101):
+        # **BL is op2 = 1x1, which is hw2[15:14] = 11 and hw2[12] = 1** --
+        # 0xD000-0xDFFF and 0xF000-0xFFFF. This tested hw2[15:11] against
+        # 11111 and 11101, the Armv4T pair, which is J1 and J2 both set and so
+        # refused three quarters of BL's space: a call more than about 4 MB away rendered as `.short`, two
+        # bytes, and the listing was out of step from there on (OH-373).
+        #
+        # op2 = 1x0 is BLX (immediate) on Armv7-A and -R and objdump names it,
+        # but Armv6-M has no such instruction and the core refuses it (OH-369).
+        # What the core refuses renders as the first halfword, `.short`, as the
+        # system group's neighbours do -- not as a branch into Arm state that
+        # nothing here performs.
+        if second is None or (second >> 14) & 0b11 != 0b11 or not (second >> 12) & 1:
             return f".short\t0x{encoding:04x}", 2
-        high = _signed(encoding & 0x7FF, 11)
-        low = second & 0x7FF
-        offset = (high << 12) | (low << 1)
-        blx = (second >> 11) & 0b11111 == 0b11101
-        return f"{'blx' if blx else 'bl'}\t{_target(address, offset)}", 4
+        # DDI0419 A6.7.13, T1: I1 = NOT(J1 EOR S), I2 = NOT(J2 EOR S), the
+        # offset SignExtend(S:I1:I2:imm10:imm11:'0', 25). J1 and J2 are not
+        # address bits -- reading them as I1 and I2 is right for a forward call
+        # and wrong for every backward one.
+        sign = (encoding >> 10) & 1
+        i1 = 1 - (((second >> 13) & 1) ^ sign)
+        i2 = 1 - (((second >> 11) & 1) ^ sign)
+        offset = _signed(
+            (sign << 24) | (i1 << 23) | (i2 << 22)
+            | ((encoding & 0x3FF) << 12) | ((second & 0x7FF) << 1),
+            25,
+        )
+        return f"bl\t{_target(address, offset)}", 4
 
     return f".short\t0x{encoding:04x}", 2
 
