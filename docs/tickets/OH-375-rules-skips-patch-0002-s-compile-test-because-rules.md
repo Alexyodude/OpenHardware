@@ -2,7 +2,7 @@
 id: OH-375
 title: rules skips patch 0002's compile test, because rules.yml never sets $PICSIM_INCLUDE,
   so an upstream PICSimLab change breaks the x86 build unseen
-status: open
+status: in-progress
 priority: P2
 created: '2026-12-20'
 touches:
@@ -17,3 +17,11 @@ The change, in .github/workflows/rules.yml: after 'Clone the PICSimLab reference
 Land it after OH-374, which fixes the patch; before that, the compile test fails every rules run. The commit edits .github/workflows/, so its push needs a credential with GitHub's workflow scope. MOI's Linux workers' gh token has none (OH-346's landing was refused for it), so a worker without it hands the push to the owner.
 
 Proof it is done: a rules run on the landing commit shows test_patched_sources_compile_and_board_is_concrete passed, not skipped (pytest -rs prints no PICSIM_INCLUDE skip), and the new test fails on a rules.yml without PICSIM_INCLUDE.
+
+## Milestones
+
+- [ ] 1. Locally, with lcgamboa/picsim HEAD shallow-cloned and `$PICSIM_INCLUDE` set to its `include/`, `pytest -rs tests/rules/test_patch_0002.py` passes against PICSimLab HEAD with no PICSIM_INCLUDE skip.
+- [ ] 2. A new test in tests/rules/test_patch_0002.py fails on the current rules.yml (no PICSIM_INCLUDE in the check job) and passes on the edited one.
+- [ ] 3. rules.yml shallow-clones lcgamboa/picsim at HEAD after the PICSimLab clone, exports PICSIM_INCLUDE through $GITHUB_ENV with no self-symlink, and has a daily `schedule:` trigger; the step's script run locally leaves a PICSIM_INCLUDE holding picsim.h.
+- [ ] 4. `python tools/checkall.py` passes in the worktree with the change.
+- [ ] 5. The change is on origin/master (a push with `workflow` scope) and a rules run on it shows test_patched_sources_compile_and_board_is_concrete passed, not skipped.
