@@ -40,7 +40,7 @@ def v6m(cpu, abi):
 
 def place(cpu, hw1: int, hw2: int) -> None:
     cpu.write_block(CODE, hw1.to_bytes(2, "little") + hw2.to_bytes(2, "little"))
-    cpu.set_regs([0x11111111 * (r % 15 + 1) & 0xFFFFFFFF for r in range(15)] + [CODE],
+    cpu.set_regs([0x11111111 * (r + 1) for r in range(15)] + [CODE],
                  apsr=0x60000000)
 
 
