@@ -37,17 +37,18 @@
 // HardFault on the part; this core takes none, so it refuses the SVC
 // untouched. So does one inside an IT block, whose frame would need ITSTATE.
 //
-// Not modelled: BASEPRI and FAULTMASK, STIR, IABR, ICSR.VECTPENDING, and the
+// Not modelled: STIR, IABR, ICSR.VECTPENDING, and the
 // faults. Each is a write that faults here rather than one that is quietly
 // ignored.
 //
-// **One stack: the main one.** Armv6-M has a banked process stack selected by
-// `CONTROL.SPSEL`, and nothing here selects it: an image comes out of reset on
-// MSP, and only an RTOS switches. So `EXC_RETURN` is always 0xFFFFFFF9 from
-// Thread mode, and the 0xFFFFFFFD case has no caller. Adding the bank for a
-// caller that does not exist is what rule 6 forbids; `ReturnFromException`
-// refuses the value rather than silently treating it as the main stack, so the
-// day an RTOS arrives it stops loudly instead of running on the wrong stack.
+// **Two stacks under Armv7-M** (OH-288). An image comes out of reset on MSP,
+// and an RTOS moves its tasks onto the process stack with `MSR PSP` and
+// `CONTROL.SPSEL`. An exception taken from there stacks on PSP, runs on MSP,
+// and hands the handler 0xFFFFFFFD -- 0xFFFFFFED with an FP frame -- which
+// returns to PSP. R13 is always the stack in use and the other is banked in
+// `SystemControl`; see `Cpu::set_spsel`. This core's Armv6-M decodes no MSR,
+// so nothing there can reach the process stack, and a return to it is
+// refused rather than unstacked from wherever PSP was left.
 //
 // ## The frame, and where its shape comes from
 //
@@ -104,8 +105,7 @@ bool EnterException(Cpu& cpu, unsigned number);
 ///
 /// False when the frame could not be read, when `exc_return` has a clear bit
 /// in 27:5 and so is not an EXC_RETURN at all (OH-293), when it names the
-/// process stack -- see the header note on why that is refused rather than
-/// approximated -- when it names the extended frame under Armv6-M, or when it
+/// process stack or the extended frame under Armv6-M, or when it
 /// returns to Thread mode with another handler still active, or to Handler
 /// mode with none.
 bool ReturnFromException(Cpu& cpu, uint32_t exc_return);

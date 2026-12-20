@@ -43,6 +43,7 @@
 #include <array>
 #include <cstddef>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace cortexm0 {
@@ -197,9 +198,11 @@ constexpr unsigned kExceptionCount = kExceptionIrq0 + kNvicLines;
 /// here". Armv6-M reserves 0xF0000000 upwards for it, and every EXC_RETURN
 /// this core produces is in the top sixteen bytes of the space.
 constexpr uint32_t kExcReturnBase = 0xF0000000u;
-/// Return to Thread mode on the main stack. The only frame this core stacks,
-/// because it models no process stack -- see `exception.h`.
+/// Return to Thread mode on the main stack.
 constexpr uint32_t kExcReturnThread = 0xFFFFFFF9u;
+/// Return to Thread mode on the process stack: the frame was stacked on PSP,
+/// is unstacked from it, and CONTROL.SPSEL is set again (OH-288).
+constexpr uint32_t kExcReturnThreadProcess = 0xFFFFFFFDu;
 /// Return to Handler mode on the main stack: an exception taken while another
 /// was already running, which priority arbitration makes reachable (OH-310).
 constexpr uint32_t kExcReturnHandler = 0xFFFFFFF1u;
@@ -250,6 +253,30 @@ struct SystemControl {
     bool systick_pending = false;
     /// PRIMASK: `CPSID i` sets it and `CPSIE i` clears it.
     bool primask = false;
+    /// BASEPRI (Armv7-M only): a nonzero value raises the execution priority
+    /// to its own group, as an active exception does. Holds only the bits a
+    /// priority field implements.
+    uint8_t basepri = 0;
+    /// FAULTMASK (Armv7-M only): raises the execution priority to -1, above
+    /// every configurable priority. `CPSID f` sets it and any exception
+    /// return clears it.
+    bool faultmask = false;
+    /// CONTROL.SPSEL: Thread mode runs on the process stack. Always clear in
+    /// Handler mode, which runs on the main one.
+    ///
+    /// Here and not on `Cpu` with the other core registers, and with the
+    /// stack pointer that is not in use beside it, because the tests share
+    /// one core and reset it between them with `clear_registers` -- which
+    /// resets this struct and nothing else. A selection that outlived it
+    /// would stack every later test's exceptions on a process stack it never
+    /// asked for, so the selection and the exception state reset together.
+    /// Afterwards R13 is the main stack, as it is out of reset.
+    bool spsel = false;
+    /// The stack pointer that is not R13: PSP while SPSEL is clear, MSP
+    /// while it is set. R13 is always the one in use, so every SP path in
+    /// the core -- push, pop, the ABI's set_regs -- reaches the right one
+    /// without asking which it is.
+    uint32_t banked_sp = 0;
     /// IPSR: 0 in Thread mode, the exception number in Handler mode.
     uint32_t ipsr = 0;
     /// CPACR. **Zero at reset, so the FPU is off** -- the architecture's
@@ -378,6 +405,12 @@ public:
         // go on splitting priorities there (OH-312).
         if (value != Profile::V7EM) {
             scs_.prigroup = 0;
+            // So are BASEPRI and FAULTMASK, which Armv6-M cannot write and so
+            // could never lower again, and the process stack, which this
+            // core's Armv6-M decodes no MSR to select or leave.
+            scs_.basepri = 0;
+            scs_.faultmask = false;
+            set_spsel(false);
         }
     }
 
@@ -405,11 +438,24 @@ public:
     uint32_t fpscr() const { return fpscr_; }
     void set_fpscr(uint32_t value);
     /// CONTROL.FPCA: the current context has used the FPU since it began, so
-    /// exception entry has its registers to preserve. Held alone rather than
-    /// as a CONTROL word because it is the only bit of CONTROL this core
-    /// models; nPRIV and SPSEL wait on a privilege model and a process stack.
+    /// exception entry has its registers to preserve. Not in a CONTROL word
+    /// with SPSEL, which lives in the System Control Space for the reason
+    /// given there; nPRIV waits on a privilege model.
     bool fpca() const { return fpca_; }
     void set_fpca(bool on) { fpca_ = on; }
+    /// The two stack pointers (B1.4.1). R13 is whichever one SPSEL selects,
+    /// and the other is kept aside; selecting the other swaps them.
+    bool spsel() const { return scs_.spsel; }
+    void set_spsel(bool on) {
+        if (on != scs_.spsel) {
+            std::swap(regs_[kSp], scs_.banked_sp);
+            scs_.spsel = on;
+        }
+    }
+    uint32_t msp() const { return scs_.spsel ? scs_.banked_sp : regs_[kSp]; }
+    uint32_t psp() const { return scs_.spsel ? regs_[kSp] : scs_.banked_sp; }
+    void set_msp(uint32_t value) { (scs_.spsel ? scs_.banked_sp : regs_[kSp]) = value; }
+    void set_psp(uint32_t value) { (scs_.spsel ? regs_[kSp] : scs_.banked_sp) = value; }
     /// The local exclusive monitor (Armv7-M A3.4): open from an `LDREX` until
     /// the `STREX` or `CLREX` that closes it, or an exception entry or return,
     /// holding the address and size the `LDREX` marked. Armv6-M has no

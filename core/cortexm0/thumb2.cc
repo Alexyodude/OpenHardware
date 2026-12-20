@@ -566,13 +566,24 @@ StepResult plain_immediate(Cpu& cpu, uint16_t hw1, uint16_t hw2, uint32_t addres
 /// IAPSR, EAPSR, XPSR, IPSR, EPSR and IEPSR. 4 is not one of them.
 bool is_xpsr(unsigned sysm) { return sysm < 8 && sysm != 4; }
 
+constexpr unsigned kSysmMsp = 8;
+constexpr unsigned kSysmPsp = 9;
 constexpr unsigned kSysmPrimask = 16;
+constexpr unsigned kSysmBasepri = 17;
+constexpr unsigned kSysmBasepriMax = 18;
+constexpr unsigned kSysmFaultmask = 19;
+constexpr unsigned kSysmControl = 20;
+
+/// CONTROL's bits (B1.4.4).
+constexpr uint32_t kControlNpriv = 1u << 0;
+constexpr uint32_t kControlSpsel = 1u << 1;
+constexpr uint32_t kControlFpca = 1u << 2;
 
 /// `MRS Rd, <spec_reg>` (B5.2.2). From xPSR: IPSR where SYSm[0] is set, and
-/// the flags where SYSm[2] is clear; EPSR always reads as zero. PRIMASK is
-/// its one bit. The other special registers -- MSP, PSP, BASEPRI, BASEPRI_MAX,
-/// FAULTMASK and CONTROL -- are refused: there is one stack pointer here and
-/// no execution priority but PRIMASK's.
+/// the flags where SYSm[2] is clear; EPSR always reads as zero. MSP and PSP
+/// read whichever is not R13 from its bank; PRIMASK and FAULTMASK are one bit
+/// each; BASEPRI_MAX reads BASEPRI; CONTROL is SPSEL and FPCA, nPRIV being
+/// always clear. Any other SYSm is unallocated and refused (OH-288).
 StepResult move_from_special(Cpu& cpu, uint16_t hw2) {
     const unsigned rd = bits(hw2, 11, 8);
     const unsigned sysm = bits(hw2, 7, 0);
@@ -583,8 +594,18 @@ StepResult move_from_special(Cpu& cpu, uint16_t hw2) {
     if (is_xpsr(sysm)) {
         if (bit(sysm, 0)) value |= cpu.scs().ipsr & kIcsrVectActive;
         if (!bit(sysm, 2)) value |= cpu.apsr();
+    } else if (sysm == kSysmMsp) {
+        value = cpu.msp();
+    } else if (sysm == kSysmPsp) {
+        value = cpu.psp();
     } else if (sysm == kSysmPrimask) {
         value = cpu.scs().primask ? 1u : 0u;
+    } else if (sysm == kSysmBasepri || sysm == kSysmBasepriMax) {
+        value = cpu.scs().basepri;
+    } else if (sysm == kSysmFaultmask) {
+        value = cpu.scs().faultmask ? 1u : 0u;
+    } else if (sysm == kSysmControl) {
+        value = (cpu.spsel() ? kControlSpsel : 0u) | (cpu.fpca() ? kControlFpca : 0u);
     } else {
         return StepResult::Unimplemented;
     }
@@ -595,8 +616,26 @@ StepResult move_from_special(Cpu& cpu, uint16_t hw2) {
 /// `MSR <spec_reg>, Rn` (B5.2.3). Into xPSR, mask[1] writes N Z C V Q and
 /// mask[0] writes GE[3:0], and only where SYSm[2] is clear: IPSR and EPSR
 /// ignore the write. A mask of 00, or of anything but 10 for a SYSm without
-/// APSR in it, is UNPREDICTABLE. PRIMASK takes bit 0 -- this core runs
-/// privileged throughout. The rest are refused, as for `MRS`.
+/// APSR in it, is UNPREDICTABLE. This core runs privileged throughout, so
+/// every write below is a privileged one:
+///
+/// - MSP and PSP are written whole, wherever SPSEL has put each. The low two
+///   bits are kept, as every other write to SP here keeps them and as Unicorn
+///   does; firmware writes an aligned stack.
+/// - PRIMASK and FAULTMASK take bit 0. The architecture keeps a handler at
+///   priority -1 or below -- NMI, HardFault -- from setting FAULTMASK; this
+///   core takes neither, so the write is the bit, and clearing it is a write
+///   of zero from anywhere, as `__set_FAULTMASK(0)` expects.
+/// - BASEPRI keeps the bits a priority field implements. BASEPRI_MAX writes
+///   it only to raise the priority: nonzero, and below BASEPRI or with
+///   BASEPRI zero, compared on the implemented bits, so a write whose
+///   implemented bits are all clear cannot turn masking off.
+/// - CONTROL: SPSEL only in Thread mode, since Handler mode always runs on
+///   MSP; FPCA always. **Setting nPRIV is refused**, with nothing written:
+///   it would make Thread mode unprivileged, and a core with no unprivileged
+///   model would carry on as if it held.
+///
+/// Any other SYSm is refused, as for `MRS`.
 StepResult move_to_special(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
     const unsigned rn = bits(hw1, 3, 0);
     const unsigned mask = bits(hw2, 11, 10);
@@ -612,8 +651,30 @@ StepResult move_to_special(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
             if (bit(mask, 0)) written |= kApsrGe;
             cpu.set_apsr((cpu.apsr() & ~written) | (value & written));
         }
+    } else if (sysm == kSysmMsp) {
+        cpu.set_msp(value);
+    } else if (sysm == kSysmPsp) {
+        cpu.set_psp(value);
     } else if (sysm == kSysmPrimask) {
         cpu.scs().primask = (value & 1u) != 0;
+    } else if (sysm == kSysmBasepri) {
+        cpu.scs().basepri = static_cast<uint8_t>(value & cpu.priority_mask());
+    } else if (sysm == kSysmBasepriMax) {
+        const uint8_t raised = static_cast<uint8_t>(value & cpu.priority_mask());
+        uint8_t& basepri = cpu.scs().basepri;
+        if (raised != 0 && (basepri == 0 || raised < basepri)) {
+            basepri = raised;
+        }
+    } else if (sysm == kSysmFaultmask) {
+        cpu.scs().faultmask = (value & 1u) != 0;
+    } else if (sysm == kSysmControl) {
+        if ((value & kControlNpriv) != 0) {
+            return StepResult::Unimplemented;
+        }
+        if (cpu.scs().ipsr == 0) {
+            cpu.set_spsel((value & kControlSpsel) != 0);
+        }
+        cpu.set_fpca((value & kControlFpca) != 0);
     } else {
         return StepResult::Unimplemented;
     }
@@ -630,7 +691,7 @@ StepResult move_to_special(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
 /// one. The barriers are no-ops on a core that retires every access before
 /// the next instruction and has no cache. What is refused: the wide `CPS`,
 /// which Armv7-M does not have; `UDF.W` and the rest of the undefined space;
-/// and the special registers named at `move_from_special`.
+/// and what `move_from_special` and `move_to_special` refuse.
 StepResult system(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
     if (bit(hw2, 13) || bit(hw1, 10)) {
         return StepResult::Unimplemented;   // UDF.W, and undefined

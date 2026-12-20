@@ -582,6 +582,16 @@ StepResult execute_rest(Cpu& cpu, uint16_t encoding, uint32_t address) {
         cpu.scs().primask = (encoding & 0x0010u) != 0;
         return StepResult::Ok;
     }
+    // Armv7-M adds FAULTMASK, as `f` (OH-288): `CPSID f` and `CPSIE f`, alone
+    // or with `i`. `a` is still not an Armv7-M mask, and neither mask named
+    // is UNPREDICTABLE, so both stay refused.
+    if (cpu.profile() == Profile::V7EM && (encoding & 0xFFECu) == 0xB660u &&
+        (encoding & 0x0003u) != 0) {
+        const bool disable = (encoding & 0x0010u) != 0;
+        if ((encoding & 0x0002u) != 0) cpu.scs().primask = disable;
+        if ((encoding & 0x0001u) != 0) cpu.scs().faultmask = disable;
+        return StepResult::Ok;
+    }
 
     // The hint space: NOP, YIELD, WFE, WFI, SEV. All behave as NOP here.
     //

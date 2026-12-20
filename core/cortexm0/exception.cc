@@ -48,7 +48,8 @@ bool has_fp(const Cpu& cpu) { return cpu.profile() == Profile::V7EM; }
 /// UpdateFPCCR (B1.5.7): what lazy stacking records so the first FP
 /// instruction in the handler can fill the space it reserved. The core is
 /// always privileged, so USER is clear; HardFault is always ready, as nothing
-/// here runs at priority -1 or below; the configurable faults are never
+/// is entered from priority -1 -- FAULTMASK holds off every exception this
+/// core takes, so it is never set when one is stacked; the configurable faults are never
 /// enabled, as no SHCSR is modelled, so their RDY bits stay clear.
 void record_lazy_frame(Cpu& cpu, uint32_t frame) {
     SystemControl& scs = cpu.scs();
@@ -74,27 +75,35 @@ unsigned priority_of(const Cpu& cpu, unsigned number) {
     }
 }
 
-/// The execution priority, B1.5.4: PRIMASK raises it to 0; otherwise it is
-/// the highest -- numerically lowest -- priority of any active exception, and
-/// in Thread mode with nothing active it is 256, below everything. Each active
-/// priority counts only as its group, the bits above `PRIGROUP` (OH-312).
+/// The execution priority, B1.5.4: FAULTMASK raises it to -1 and PRIMASK to
+/// 0; otherwise it is the highest -- numerically lowest -- of a nonzero
+/// BASEPRI and the priority of any active exception, and in Thread mode with
+/// neither it is 256, below everything. BASEPRI and each active priority count
+/// only as their group, the bits above `PRIGROUP` (OH-312, OH-288).
 ///
 /// That is the whole of grouping. The result is a multiple of the group's
 /// size, so a pending exception's group is above it exactly when its full
 /// priority is, and the comparison against the full value stays right; and
 /// the subpriority still orders the pending exceptions among themselves.
-unsigned execution_priority(const Cpu& cpu) {
+///
+/// Signed, because -1 is a priority: every comparison against it has to be
+/// one in which nothing configurable is higher.
+int execution_priority(const Cpu& cpu) {
     const SystemControl& scs = cpu.scs();
+    if (scs.faultmask) {
+        return -1;
+    }
     if (scs.primask) {
         return 0;
     }
-    unsigned priority = 256;
+    const unsigned group = ~((2u << scs.prigroup) - 1u);
+    unsigned priority = scs.basepri != 0 ? scs.basepri & group : 256u;
     for (unsigned number = 0; number < kExceptionCount; ++number) {
         if (scs.active[number]) {
-            priority = std::min(priority, priority_of(cpu, number) & ~((2u << scs.prigroup) - 1u));
+            priority = std::min(priority, priority_of(cpu, number) & group);
         }
     }
-    return priority;
+    return static_cast<int>(priority);
 }
 
 bool any_active_but(const Cpu& cpu, unsigned number) {
@@ -115,6 +124,10 @@ bool irq_due(const SystemControl& scs, unsigned line) {
 }  // namespace
 
 bool EnterException(Cpu& cpu, unsigned number) {
+    // R13 is the stack in use, so the frame goes on the process stack when
+    // Thread mode was running on it (B1.5.6 PushStack) with no question asked
+    // here; only EXC_RETURN and the switch to MSP below need to know.
+    const bool from_process = cpu.spsel();
     const uint32_t sp = cpu.reg(kSp);
     // A context that has used the FPU has its caller-saved FP registers
     // stacked too, or reserved for later under FPCCR.LSPEN.
@@ -186,10 +199,15 @@ bool EnterException(Cpu& cpu, unsigned number) {
 
     cpu.set_reg(kSp, frame);
     // Handler mode always runs on the main stack, so the EXC_RETURN a handler
-    // sees says which mode it came *from*: Handler when it pre-empted another
-    // handler. Bit 4 says which frame is under it.
+    // sees says which mode and stack it came *from*: Handler when it
+    // pre-empted another handler, Thread on PSP when SPSEL was set. Bit 4
+    // says which frame is under it. Clearing SPSEL puts the frame's address
+    // in PSP and MSP in R13.
     const uint32_t exc_return =
-        cpu.scs().ipsr == 0 ? kExcReturnThread : kExcReturnHandler;
+        cpu.scs().ipsr != 0 ? kExcReturnHandler
+        : from_process      ? kExcReturnThreadProcess
+                            : kExcReturnThread;
+    cpu.set_spsel(false);
     cpu.set_reg(kLr, extended ? exc_return & ~kExcReturnStandardFrame : exc_return);
     if (lazy) {
         record_lazy_frame(cpu, frame);
@@ -225,10 +243,16 @@ bool ReturnFromException(Cpu& cpu, uint32_t exc_return) {
         return false;
     }
     const uint32_t kind = exc_return & 0xFu;
-    if (kind != (kExcReturnThread & 0xFu) && kind != (kExcReturnHandler & 0xFu)) {
-        // 0b1101 is "return to Thread mode on the process stack", and this core
-        // banks no process stack. Refusing is the loud answer; treating it as
-        // the main stack would unstack a frame from somewhere nothing put one.
+    const bool to_process = kind == (kExcReturnThreadProcess & 0xFu);
+    if (kind != (kExcReturnThread & 0xFu) && kind != (kExcReturnHandler & 0xFu) &&
+        !to_process) {
+        return false;
+    }
+    if (to_process && !has_fp(cpu)) {
+        // Armv6-M has a process stack too, but this core's Armv6-M decodes no
+        // MSR to point it anywhere or CONTROL write to select it, so no frame
+        // can be on it. Refusing is the loud answer; unstacking one from
+        // wherever PSP was left would carry on from somewhere nothing put it.
         return false;
     }
     // The return has to agree with what is still active once this exception
@@ -245,7 +269,9 @@ bool ReturnFromException(Cpu& cpu, uint32_t exc_return) {
         return false;
     }
 
-    const uint32_t frame = cpu.reg(kSp);
+    // ExceptionReturn (B1.5.8): the frame is on the stack EXC_RETURN names.
+    // Handler mode runs on MSP, so that is R13 unless it names PSP.
+    const uint32_t frame = to_process ? cpu.psp() : cpu.msp();
     uint32_t r0 = 0, r1 = 0, r2 = 0, r3 = 0, r12 = 0, lr = 0, pc = 0, xpsr = 0;
     const bool unstacked =
         cpu.read_word(frame + kFrameR0, r0) &&
@@ -308,9 +334,20 @@ bool ReturnFromException(Cpu& cpu, uint32_t exc_return) {
     cpu.set_reg(kLr, lr);
     cpu.set_reg(kPc, pc & ~1u);
     cpu.set_apsr(xpsr);
-    // Put back the four bytes entry took to align the frame, if it took them.
-    cpu.set_reg(kSp, (frame + (extended ? kExtendedFrameBytes : kFrameBytes)) |
-                         ((xpsr & kXpsrFrameAlign) ? kFrameAlignBit : 0u));
+    // Put back the four bytes entry took to align the frame, if it took them,
+    // on the stack the frame came from, and select that stack again.
+    const uint32_t popped = (frame + (extended ? kExtendedFrameBytes : kFrameBytes)) |
+                            ((xpsr & kXpsrFrameAlign) ? kFrameAlignBit : 0u);
+    if (to_process) {
+        cpu.set_psp(popped);
+    } else {
+        cpu.set_msp(popped);
+    }
+    cpu.set_spsel(to_process);
+    // DeActivate clears FAULTMASK on the return from anything but NMI, which
+    // this core does not take: it is how a handler that raised itself to -1
+    // gives that up.
+    cpu.scs().faultmask = false;
     // DeActivate the exception that is returning -- the one IPSR still names
     // -- before IPSR is replaced by the one it interrupted.
     cpu.scs().active[cpu.scs().ipsr & kIcsrVectActive] = false;
@@ -359,7 +396,7 @@ Service ServicePending(Cpu& cpu) {
     // waits, still pending, and is taken when the handler returns --
     // tail-chaining, which is what the part does. Dropping it instead would
     // lose a SysTick every time one landed inside its own handler.
-    if (chosen == 0 || best >= execution_priority(cpu)) {
+    if (chosen == 0 || static_cast<int>(best) >= execution_priority(cpu)) {
         return Service::None;
     }
     if (!EnterException(cpu, chosen)) {
@@ -388,11 +425,12 @@ StepResult CallSupervisor(Cpu& cpu) {
     if (cpu.itstate() != 0) {
         return StepResult::Unimplemented;
     }
-    // An SVC that cannot pre-empt -- under PRIMASK, or from a handler at
-    // SVCall's priority or higher -- escalates to HardFault, which this core
+    // An SVC that cannot pre-empt -- under PRIMASK or FAULTMASK, under a
+    // BASEPRI at or above it, or from a handler at SVCall's priority or
+    // higher -- escalates to HardFault, which this core
     // does not take. Stopping is the honest answer; carrying on would run
     // past a call that never happened.
-    if (priority_of(cpu, kExceptionSvcall) >= execution_priority(cpu)) {
+    if (static_cast<int>(priority_of(cpu, kExceptionSvcall)) >= execution_priority(cpu)) {
         return StepResult::Unimplemented;
     }
     return EnterException(cpu, kExceptionSvcall) ? StepResult::Ok
