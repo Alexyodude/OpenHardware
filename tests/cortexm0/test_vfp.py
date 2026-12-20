@@ -823,7 +823,10 @@ def test_every_fp_vector_matches_both_oracles(m4, abi):
 
         m4.set_itstate(0)
         m4.write_block(m4_oracle.SANDBOX, sandbox)
-        m4.write_block(m4_oracle.CODE, bytes.fromhex(case["code"]))
+        code = bytes.fromhex(case["code"])
+        if "at" in case:  # a PC-relative load: the page it reads from (OH-297)
+            code = m4_oracle.code_page(code, case["at"])
+        m4.write_block(m4_oracle.CODE, code)
         m4.write_word(CPACR, CP10_CP11_FULL)
         m4.set_regs(case["regs"], case["apsr"])
         m4.set_fp(singles, case["fpscr"], abi.CONTROL_FPCA)

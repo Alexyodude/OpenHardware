@@ -720,9 +720,11 @@ def generate(attempts: int = ATTEMPTS, per_mnemonic: int = PER_MNEMONIC,
 # case is kept only where the oracles agree: it writes only the low halfword
 # of Rt in `VMOV Dd[x], Rt`, and it stores a VSTMDB's registers in reverse,
 # where the ARM puts the lowest-numbered at the lowest address. It also
-# faults on a VLDM of 28 singles or more, and on every PC-relative VLDR,
-# because `IcicleM4` maps the code page execute-only; the literal form is
-# held by `test_vldr_literal_reads_from_the_aligned_pc`.
+# faults on a VLDM of 28 singles or more, and on every PC-relative VLDR run in
+# the one-instruction page, because `IcicleM4` maps a page with no `page=`
+# execute-only. `generate_fp_literal` gives that form the readable code page
+# the groups use (OH-297), so it is in the vectors; the hand-written case
+# `test_vldr_literal_reads_from_the_aligned_pc` still pins one value.
 #
 # And one they agree on and the ARM does not: **neither faults an unaligned
 # VLDR, VSTR, VLDM or VSTM**. Each reads and writes through MemA, and ARM
@@ -961,6 +963,97 @@ def generate_fp(attempts: int = 60_000, per_form: int = FP_PER_FORM,
             # Only what differs from `fp_fill`, as `[index, value]`, so a case
             # carries its operands and not thirty-two numbers.
             "s": [[i, v] for i, v in enumerate(singles) if v != fill[i]],
+            "fpscr": fpscr,
+            "expect": {
+                "regs": theirs["regs"],
+                "apsr": theirs["apsr"],
+                "writes": writes(sandbox, theirs["sandbox"]),
+                "s": [[i, v] for i, v in enumerate(theirs["s"]) if v != singles[i]],
+                "fpscr": theirs["fpscr"] & FP_COMPARED,
+            },
+        })
+    stats = {"kept": dict(per), "tried": dict(tried), "dropped": dict(why),
+             "dropped_by": {k: dict(v) for k, v in why_by.items()}}
+    return kept, stats
+
+
+# The PC-relative VLDR has a draw of its own and a seed of its own, because
+# the one above gives it no chance of agreement: `generate_fp`'s cases are as
+# they were with or without it.
+
+
+def draw_fp_literal(rng: random.Random) -> tuple:
+    """`VLDR Sd|Dd, [PC, #+/-imm8*4]` at a halfword-aligned start in the page.
+
+    Halfword-aligned, because `Align(PC, 4)` differs from `PC` only at a start
+    two bytes past a word, and that is the half of the arithmetic the one
+    hand-written case (`test_vldr_literal_reads_from_the_aligned_pc`, at a
+    word-aligned PC) cannot reach. Both signs, since U picks add or subtract
+    from the aligned PC. The target is whatever `code_page` holds there; one
+    that falls off the page faults in both oracles and the case is dropped.
+    """
+    up, double = rng.getrandbits(1), rng.getrandbits(1)
+    d_bit, vd, imm8 = rng.getrandbits(1), rng.randrange(16), rng.randrange(256)
+    word = (0xED1F0A00 | up << 23 | d_bit << 22 | vd << 12 | imm8
+            | (0x100 if double else 0))
+    name = f"vldr.{64 if double else 32} pc{'+' if up else '-'}"
+    regs, apsr = initial_state(rng)
+    singles = [fp_fill(i) for i in range(32)]
+    fpscr = (rng.getrandbits(4) << 28) | (rng.getrandbits(8) & 0x9F)
+    code = struct.pack("<HH", word >> 16, word & 0xFFFF)
+    return name, code, regs, apsr, singles, fpscr, _anywhere(rng, len(code))
+
+
+def generate_fp_literal(attempts: int = 4_000, per_form: int = FP_PER_FORM,
+                        seed: int = SEED) -> tuple[list[dict], dict]:
+    """The PC-relative VLDR cases both oracles agree on, with their `at`.
+
+    Each runs with the readable code page of `code_page`, as the groups do
+    (OH-272); a case carries `at` so the test rebuilds that page and not the
+    one-instruction page the other FP cases run in. They are appended after
+    `generate_fp`'s, which are not moved.
+    """
+    rng = random.Random(f"{seed}:fp_literal")
+    uni, ice = UnicornM4(), IcicleM4()
+    sandbox = sandbox_image()
+    kept: list[dict] = []
+    per: collections.Counter[str] = collections.Counter()
+    why: collections.Counter[str] = collections.Counter()
+    why_by: dict[str, collections.Counter[str]] = collections.defaultdict(
+        collections.Counter)
+    tried: collections.Counter[str] = collections.Counter()
+    for _ in range(attempts):
+        name, code, regs, apsr, singles, fpscr, at = draw_fp_literal(rng)
+        if per[name] >= per_form:
+            continue
+        tried[name] += 1
+        regs[15] = at
+        page = code_page(code, at)
+        theirs = uni.run(code, regs, apsr, 1, sandbox, to_end=False,
+                         page=page, fp=(singles, fpscr))
+        ours = ice.run(code, regs, apsr, 1, sandbox, page=page,
+                       fp=(singles, fpscr))
+        reason = None
+        if theirs is None or ours is None:
+            reason = "faulted in " + ("both" if theirs is ours else
+                                      "unicorn" if theirs is None else "icicle")
+        elif (theirs["regs"], theirs["apsr"], theirs["sandbox"], theirs["s"],
+              theirs["fpscr"] & FP_COMPARED) != (
+                ours["regs"], ours["apsr"], ours["sandbox"], ours["s"],
+                ours["fpscr"] & FP_COMPARED):
+            reason = "disagreed"
+        if reason is not None:
+            why[reason] += 1
+            why_by[name][reason] += 1
+            continue
+        per[name] += 1
+        kept.append({
+            "text": name,
+            "code": code.hex(),
+            "at": at,
+            "regs": regs,
+            "apsr": apsr,
+            "s": [],
             "fpscr": fpscr,
             "expect": {
                 "regs": theirs["regs"],
@@ -1606,6 +1699,9 @@ def main(argv: list[str] | None = None) -> int:
     if "fp_vectors" in only:
         cases, stats = generate_fp()
         _report(stats, args.survey)
+        literal, literal_stats = generate_fp_literal()
+        _report(literal_stats, args.survey)
+        cases += literal
         if not args.survey:
             _dump(OUT / "fp_vectors.json.gz", {**header, "cases": cases})
             print(f"wrote {OUT / 'fp_vectors.json.gz'}")
