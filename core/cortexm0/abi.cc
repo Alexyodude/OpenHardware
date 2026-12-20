@@ -38,6 +38,10 @@ uint32_t cortexm0_fp_regs_size(void) {
     return static_cast<uint32_t>(sizeof(CortexM0FpRegisters));
 }
 
+uint32_t cortexm0_system_regs_size(void) {
+    return static_cast<uint32_t>(sizeof(CortexM0SystemRegisters));
+}
+
 CortexM0Cpu* cortexm0_new(void) {
     return reinterpret_cast<CortexM0Cpu*>(new Handle());
 }
@@ -64,7 +68,8 @@ void cortexm0_set_regs(CortexM0Cpu* cpu, const CortexM0Registers* in) {
     core.set_apsr(in->apsr);
 }
 
-/// CONTROL's FPCA, the one bit of it this core models.
+/// CONTROL's bits as MRS reads them. nPRIV (bit 0) is not modelled.
+constexpr uint32_t kControlSpsel = 1u << 1;
 constexpr uint32_t kControlFpca = 1u << 2;
 
 void cortexm0_get_fp(const CortexM0Cpu* cpu, CortexM0FpRegisters* out) {
@@ -83,6 +88,34 @@ void cortexm0_set_fp(CortexM0Cpu* cpu, const CortexM0FpRegisters* in) {
     }
     core.set_fpscr(in->fpscr);
     core.set_fpca((in->control & kControlFpca) != 0);
+}
+
+void cortexm0_get_system(const CortexM0Cpu* cpu, CortexM0SystemRegisters* out) {
+    const cortexm0::Cpu& core = as_handle(cpu)->cpu;
+    out->msp = core.msp();
+    out->psp = core.psp();
+    out->basepri = core.scs().basepri;
+    out->faultmask = core.scs().faultmask ? 1u : 0u;
+    // FPCA reads as zero outside Armv7E-M, as MRS CONTROL reads it.
+    const bool fpca = core.profile() == cortexm0::Profile::V7EM && core.fpca();
+    out->control = (core.spsel() ? kControlSpsel : 0u) | (fpca ? kControlFpca : 0u);
+}
+
+void cortexm0_set_system(CortexM0Cpu* cpu, const CortexM0SystemRegisters* in) {
+    cortexm0::Cpu& core = as_handle(cpu)->cpu;
+    // SPSEL first: it swaps R13 with the other stack, and the two writes
+    // below name stacks, not R13. Not in Handler mode, where MSR CONTROL
+    // leaves it alone.
+    if (core.scs().ipsr == 0) {
+        core.set_spsel((in->control & kControlSpsel) != 0);
+    }
+    core.set_msp(in->msp);
+    core.set_psp(in->psp);
+    core.scs().basepri = static_cast<uint8_t>(in->basepri & core.priority_mask());
+    core.scs().faultmask = (in->faultmask & 1u) != 0;
+    if (core.profile() == cortexm0::Profile::V7EM) {
+        core.set_fpca((in->control & kControlFpca) != 0);
+    }
 }
 
 int cortexm0_read_word(const CortexM0Cpu* cpu, uint32_t address, uint32_t* out) {

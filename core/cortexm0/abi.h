@@ -28,7 +28,7 @@ extern "C" {
 /// Bumped whenever this header's shape changes. Python refuses to run against
 /// a library that disagrees, which turns a silent struct mismatch into a clear
 /// failure at import.
-#define CORTEXM0_ABI_VERSION 22
+#define CORTEXM0_ABI_VERSION 23
 
 /// r0-r15, then the flags.
 ///
@@ -46,15 +46,35 @@ typedef struct {
     uint32_t apsr;
 } CortexM0Registers;
 
-/// The floating-point extension's registers (OH-271): S0-S31, FPSCR, and
-/// CONTROL with only FPCA (bit 2) modelled. A struct of its own rather than
-/// fields on CortexM0Registers, whose shape every board and test agrees on.
+/// The floating-point extension's registers (OH-271): S0-S31, FPSCR, and the
+/// extension's own CONTROL bit, FPCA (bit 2) -- the only bit of `control` this
+/// struct reads or writes. The whole of CONTROL, with SPSEL, is
+/// `CortexM0SystemRegisters`'s. A struct of its own rather than fields on
+/// CortexM0Registers, whose shape every board and test agrees on.
 /// `fpscr` keeps only the bits FPv4-SP has, as `apsr` keeps only NZCV.
 typedef struct {
     uint32_t s[32];
     uint32_t fpscr;
     uint32_t control;
 } CortexM0FpRegisters;
+
+/// The special registers an RTOS port reads and writes with MRS and MSR
+/// (OH-288, OH-366): both stack pointers, BASEPRI, FAULTMASK, and CONTROL.
+///
+/// `msp` and `psp` are the two stacks by name, whichever one R13 is. `control`
+/// is CONTROL as MRS reads it: SPSEL in bit 1 and FPCA in bit 2 (FPCA only
+/// under Armv7E-M), nPRIV (bit 0) not modelled and always zero. `basepri` is
+/// held to the bits a priority field implements. On write the order is
+/// SPSEL, then the stacks, so `msp` and `psp` land on the right registers
+/// whichever stack the new SPSEL selects; SPSEL is not changed in Handler
+/// mode, as MSR CONTROL does not.
+typedef struct {
+    uint32_t msp;
+    uint32_t psp;
+    uint32_t basepri;
+    uint32_t faultmask;
+    uint32_t control;
+} CortexM0SystemRegisters;
 
 typedef struct CortexM0Cpu CortexM0Cpu;
 
@@ -63,6 +83,8 @@ CORTEXM0_API int cortexm0_abi_version(void);
 CORTEXM0_API uint32_t cortexm0_regs_size(void);
 /// sizeof(CortexM0FpRegisters), checked the same way.
 CORTEXM0_API uint32_t cortexm0_fp_regs_size(void);
+/// sizeof(CortexM0SystemRegisters), checked the same way.
+CORTEXM0_API uint32_t cortexm0_system_regs_size(void);
 
 CORTEXM0_API CortexM0Cpu* cortexm0_new(void);
 CORTEXM0_API void cortexm0_free(CortexM0Cpu* cpu);
@@ -72,6 +94,8 @@ CORTEXM0_API void cortexm0_get_regs(const CortexM0Cpu* cpu, CortexM0Registers* o
 CORTEXM0_API void cortexm0_set_regs(CortexM0Cpu* cpu, const CortexM0Registers* in);
 CORTEXM0_API void cortexm0_get_fp(const CortexM0Cpu* cpu, CortexM0FpRegisters* out);
 CORTEXM0_API void cortexm0_set_fp(CortexM0Cpu* cpu, const CortexM0FpRegisters* in);
+CORTEXM0_API void cortexm0_get_system(const CortexM0Cpu* cpu, CortexM0SystemRegisters* out);
+CORTEXM0_API void cortexm0_set_system(CortexM0Cpu* cpu, const CortexM0SystemRegisters* in);
 
 /// 0 on a fault, having read or written nothing. Not a zero-filled read: an
 /// address this core does not model is not the same as an address holding

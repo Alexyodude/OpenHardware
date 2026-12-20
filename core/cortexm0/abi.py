@@ -79,7 +79,12 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #: (OH-328): a counter's wrap sets an event word and pends an NVIC line;
 #: and `cortexm0_map_masked` (OH-316): a word with a reset value that keeps
 #: only its field.
-ABI_VERSION = 22
+#:
+#: 23 adds the system registers (OH-366): `CortexM0SystemRegisters`,
+#: `cortexm0_system_regs_size`, `cortexm0_get_system` and `cortexm0_set_system`
+#: -- MSP, PSP, BASEPRI, FAULTMASK and CONTROL with SPSEL, which the FP
+#: struct's FPCA-only `control` could not carry.
+ABI_VERSION = 23
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
 PROFILE_V6M = 0
@@ -95,7 +100,8 @@ MEMORY_FAULT = 2
 USAGE_FAULT = 3
 RESET_REQUESTED = 4
 
-#: CONTROL.FPCA, the one bit of CONTROL the core models.
+#: CONTROL's bits as MRS reads them; nPRIV (bit 0) is not modelled.
+CONTROL_SPSEL = 1 << 1
 CONTROL_FPCA = 1 << 2
 #: The Coprocessor Access Control Register; CP10 and CP11 are bits 23:20.
 SCB_CPACR = 0xE000ED88
@@ -199,12 +205,25 @@ class Registers(ctypes.Structure):
 
 
 class FpRegisters(ctypes.Structure):
-    """Mirrors `CortexM0FpRegisters`: S0-S31, FPSCR, and CONTROL with only
-    FPCA modelled."""
+    """Mirrors `CortexM0FpRegisters`: S0-S31, FPSCR, and the FP extension's
+    CONTROL bit, FPCA. The whole of CONTROL is `SystemRegisters`'s."""
 
     _fields_ = [
         ("s", ctypes.c_uint32 * 32),
         ("fpscr", ctypes.c_uint32),
+        ("control", ctypes.c_uint32),
+    ]
+
+
+class SystemRegisters(ctypes.Structure):
+    """Mirrors `CortexM0SystemRegisters`: both stack pointers, BASEPRI,
+    FAULTMASK and CONTROL (SPSEL and FPCA)."""
+
+    _fields_ = [
+        ("msp", ctypes.c_uint32),
+        ("psp", ctypes.c_uint32),
+        ("basepri", ctypes.c_uint32),
+        ("faultmask", ctypes.c_uint32),
         ("control", ctypes.c_uint32),
     ]
 
@@ -305,6 +324,9 @@ _SIGNATURES = {
     "cortexm0_fp_regs_size": ([], ctypes.c_uint32),
     "cortexm0_get_fp": ([ctypes.c_void_p, ctypes.POINTER(FpRegisters)], None),
     "cortexm0_set_fp": ([ctypes.c_void_p, ctypes.POINTER(FpRegisters)], None),
+    "cortexm0_system_regs_size": ([], ctypes.c_uint32),
+    "cortexm0_get_system": ([ctypes.c_void_p, ctypes.POINTER(SystemRegisters)], None),
+    "cortexm0_set_system": ([ctypes.c_void_p, ctypes.POINTER(SystemRegisters)], None),
     "cortexm0_step": ([ctypes.c_void_p], ctypes.c_int),
     "cortexm0_step_entry": ([ctypes.c_void_p], ctypes.c_uint32),
     "cortexm0_set_profile": ([ctypes.c_void_p, ctypes.c_int], None),
@@ -368,6 +390,13 @@ def load(build_if_missing: bool = True) -> ctypes.CDLL:
             f"this binding mirrors {ctypes.sizeof(FpRegisters)}"
         )
 
+    reported_size = library.cortexm0_system_regs_size()
+    if reported_size != ctypes.sizeof(SystemRegisters):
+        raise AbiError(
+            f"library says sizeof(CortexM0SystemRegisters) is {reported_size}, "
+            f"this binding mirrors {ctypes.sizeof(SystemRegisters)}"
+        )
+
     _library = library
     return library
 
@@ -422,6 +451,18 @@ class Cpu:
         value.fpscr = fpscr & 0xFFFFFFFF
         value.control = control & 0xFFFFFFFF
         self._lib.cortexm0_set_fp(self._handle, ctypes.byref(value))
+
+    def get_system(self) -> SystemRegisters:
+        out = SystemRegisters()
+        self._lib.cortexm0_get_system(self._handle, ctypes.byref(out))
+        return out
+
+    def set_system(self, msp: int, psp: int, basepri: int = 0,
+                   faultmask: int = 0, control: int = 0) -> None:
+        value = SystemRegisters(
+            msp & 0xFFFFFFFF, psp & 0xFFFFFFFF, basepri & 0xFFFFFFFF,
+            faultmask & 0xFFFFFFFF, control & 0xFFFFFFFF)
+        self._lib.cortexm0_set_system(self._handle, ctypes.byref(value))
 
     def reset(self) -> None:
         self._lib.cortexm0_reset(self._handle)
