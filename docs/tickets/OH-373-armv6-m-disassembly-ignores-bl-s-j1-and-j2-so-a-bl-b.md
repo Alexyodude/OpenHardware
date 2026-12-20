@@ -2,7 +2,7 @@
 id: OH-373
 title: Armv6-M disassembly ignores BL's J1 and J2, so a BL beyond +-4 MB renders as
   .short
-status: open
+status: done
 priority: P3
 created: '2026-12-20'
 touches:
