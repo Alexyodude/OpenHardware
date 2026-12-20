@@ -477,8 +477,8 @@ def test_every_entry_in_refused_is_refused_untouched(m4, abi):
     assert set(NO_LONGER_REFUSED) <= set(m4_oracle.REFUSED), (
         "an exemption outlived its entry in REFUSED")
     for name, halfwords in REFUSED_ENCODINGS.items():
-        assert refused_name(halfwords) == name, (
-            f"{name}: the encoding decodes as {refused_name(halfwords)}")
+        decoded = refused_name(halfwords)
+        assert decoded == name, f"{name}: the encoding decodes as {decoded}"
         if name not in NO_LONGER_REFUSED:
             refuses_untouched(m4, abi, name, halfwords)
             continue
