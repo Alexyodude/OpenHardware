@@ -2,7 +2,7 @@
 id: OH-286
 title: m4_oracle's fixtures are not byte-stable across zlib builds, though _dump says
   they are
-status: blocked
+status: open
 priority: P2
 created: '2026-12-03'
 touches:
@@ -21,3 +21,5 @@ Found 2026-12-03 under OH-272 (it needs tools/m4_oracle.py, which OH-272 holds u
 **Note 2026-12-20:** Landing came back: checkall failed on tests/rules/test_tickets.py::test_this_repositorys_tickets_parse_and_do_not_collide. The cause is claims overlap [('OH-287', 'OH-288', 'tests/cortexm0/test_thumb2_exec.py')], which origin/master 2857faa (OH-288 taken) brought in. A clean origin/master worktree fails the same test with none of OH-286's commits. OH-286 does not touch either ticket or that file, so it is not fixed here. The landing waits for master to be green again.
 
 **Note 2026-12-20:** Landed: the overlap was fixed on master at 950683e, and the second landing pushed a890a70, 59a22be and a536f59 to origin/master. An architect re-checked on 2026-12-20: checkall all 12 pass, check_ticket_claims OK, the xfail tripwire XPASSes(strict) with _dump patched to fixture_gz.dump. Still blocked on OH-297 for milestone 4, as above.
+
+**Note 2026-12-20:** Reopened by MOI's blocked sweep: what it waited on holds: OH-297 is done.
