@@ -1,7 +1,7 @@
 ---
 id: OH-348
 title: i8086 register-inspect and step have no rcontrol oracle to bind to
-status: in-progress
+status: done
 priority: P3
 created: '2026-12-03'
 touches:
