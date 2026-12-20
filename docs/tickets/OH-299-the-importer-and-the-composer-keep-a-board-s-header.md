@@ -3,7 +3,7 @@ id: OH-299
 title: The importer and the composer keep a board's header pads by one rule (OH-218's
   item 5)
 status: open
-priority: P3
+priority: P2
 created: '2026-12-03'
 ---
 
@@ -16,3 +16,5 @@ Note that OH-218 changed the importer's FOOTPRINT reader (a .kicad_mod): it now 
 Done when one function decides which pads are a board's header pads for both tools, and a test fails if either tool keeps a pad the other does not.
 
 **Claims nothing yet.** Its fix needs `tools/compose_board_3d.py` (held by OH-199), `tools/import_board.py` (held by OH-218); two open tickets may not claim one file (rules/ticket-claims.md §2), so whoever takes this adds them with `tickets set --touch` once their holders are done.
+
+**Note 2026-12-20:** Skipped by the OH-297 batch 2026-12-20: its fix needs tools/compose_board_3d.py, claimed by in-progress OH-199 (rules/ticket-claims.md section 2). Take it once OH-199 is done.
