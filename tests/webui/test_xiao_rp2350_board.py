@@ -591,8 +591,9 @@ def test_the_images_instruction_stream_runs_in_lockstep_with_rvcpp():
         lockstep.install(cpu, image, rp2350.EXTENSIONS)
         for _ in range(BUDGET):
             cpu.step()
-        assert cpu.read_word(io_bank0 + 4 + 8 * gpio) == 0x05
-        assert cpu.read_word(sio + 0x028) == 1 << gpio
+        ctrl = io_bank0 + rp2350.IO_BANK0_GPIO_CTRL + rp2350.IO_BANK0_GPIO_STRIDE * gpio
+        assert cpu.read_word(ctrl) == rp2350.FUNCSEL_SIO
+        assert cpu.read_word(sio + rp2350.SIO_GPIO_OUT_XOR) == 1 << gpio
 
 
 # --- a Zbb image, built for the chip's whole ISA, runs (OH-208) --------------
@@ -899,7 +900,8 @@ def test_the_committed_image_waits_on_reset_done_before_touching_io_bank0():
         cpu.write_word(done, banks)
         for _ in range(100):
             cpu.step()
-        assert cpu.read_word(ctrl) == 0x05, f"GPIO_CTRL is {cpu.read_word(ctrl):#x}"
+        assert cpu.read_word(ctrl) == rp2350.FUNCSEL_SIO, (
+            f"GPIO_CTRL is {cpu.read_word(ctrl):#x}")
 
 
 def test_the_board_configures_every_bitmanip_group_of_the_hazard3():
