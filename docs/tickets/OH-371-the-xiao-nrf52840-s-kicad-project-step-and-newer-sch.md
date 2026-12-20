@@ -5,6 +5,9 @@ title: The XIAO nRF52840's KiCad project, STEP and newer schematics on Seeed's w
 status: open
 priority: P3
 created: '2026-12-20'
+touches:
+- tools/board_sources.py
+- tests/rules/test_board_sources.py
 ---
 
 Found under OH-331, 2026-12-20. Seeed's XIAO nRF52840 wiki page (https://wiki.seeedstudio.com/XIAO_BLE/, read 2026-12-20) no longer links the v1.1 schematic PDF that OH-331 registered as seeed-xiao-nrf52840-schematic. It now links more than that, and tools/board_sources.py has no row for any of it. Each was downloaded and opened in a scratch directory on 2026-12-20:
