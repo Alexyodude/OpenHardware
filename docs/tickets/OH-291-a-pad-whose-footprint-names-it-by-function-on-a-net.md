@@ -2,8 +2,9 @@
 id: OH-291
 title: A pad whose footprint names it by function, on a net whose name carries no
   pin, is traced to the chip pad it reaches
-status: open
+status: in-progress
 priority: P2
+owner: oh-291
 created: '2026-12-03'
 ---
 
