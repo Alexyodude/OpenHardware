@@ -2,7 +2,7 @@
 id: OH-286
 title: m4_oracle's fixtures are not byte-stable across zlib builds, though _dump says
   they are
-status: in-progress
+status: blocked
 priority: P2
 created: '2026-12-03'
 touches:
@@ -15,3 +15,5 @@ Found 2026-12-03 under OH-272 (it needs tools/m4_oracle.py, which OH-272 holds u
 **Note 2026-12-20:** Skipped in a batch run: needs tools/m4_oracle.py, which OH-297 (open) claims; a second claim on it fails check_ticket_claims. Take it once OH-297 lands, or after reconsidering whether the two should merge.
 
 **Note 2026-12-20:** Taken. tools/m4_oracle.py is still claimed by OH-297 (open), so this run does the part that does not need it. Milestones (this repo's tickets.py has no milestone command, so they live in this note and get ticked in later notes): 1. tools/fixture_gz.py writes gzipped JSON and leaves a file alone when its decompressed JSON is unchanged, whatever compressed bytes it has. Checked by tests/rules/test_fixture_gz.py, which fails against a plain gzip.compress writer. 2. A strict-xfail test in that file says m4_oracle._dump does not yet leave an unchanged fixture alone, so it starts failing once _dump is switched over. 3. python tools/checkall.py and bare pytest pass. 4. (blocked on OH-297) _dump calls fixture_gz and its comment says which fix it uses. Regenerating with nothing changed then gives no git diff.
+
+**Note 2026-12-20:** Milestones 1-3 done: tools/fixture_gz.py and tests/rules/test_fixture_gz.py. The test fails against a plain gzip writer (checked by stubbing out the compare). The strict xfail (raises=AssertionError) fails as soon as _dump is monkeypatched to fixture_gz.dump. tools/checkall.py: all 12 checks pass under zlib 1.4. An opus critic approved the shape: leave-alone over uncompressed JSON (about 5.2 MB of single-line JSON, and the loaders in OH-297's test_vfp.py would have to change too) and over pinning the compressor (not deterministic across zlib). All four committed m4 fixtures are already canonical under fixture_gz.encode, so after the switch the first no-change regeneration leaves them alone. Milestone 4 stays BLOCKED: tools/m4_oracle.py is claimed by OH-297 (open, unheld). When it is free: add tools/m4_oracle.py to touches; make _dump call fixture_gz.dump and rewrite its comment to say the file is left alone when its decompressed JSON is unchanged; reword lines 987-988 ('byte for byte as it was'); have main() print 'unchanged' when dump returns False; delete the xfail marker in tests/rules/test_fixture_gz.py; regenerate and check that git shows no diff.
