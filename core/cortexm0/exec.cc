@@ -685,9 +685,11 @@ StepResult execute_wide(Cpu& cpu, uint16_t first, uint32_t address) {
     if (!cpu.read_halfword(address + 2, second)) {
         return StepResult::MemoryFault;
     }
-    if ((second & 0xC000u) != 0xC000u) {
-        // Not BL: one of the system group's five, or an Armv7-M encoding,
-        // which `execute_system_v6m` reports rather than guesses at.
+    if ((second & 0xD000u) != 0xD000u) {
+        // Not BL, which is op2 = 1x1 (DDI0419 A5.3): one of the system
+        // group's five, or an encoding Armv6-M does not have, which
+        // `execute_system_v6m` reports rather than guesses at. That includes
+        // op2 = 1x0, BLX (immediate) elsewhere and UNDEFINED here (OH-369).
         return execute_system_v6m(cpu, first, second);
     }
 

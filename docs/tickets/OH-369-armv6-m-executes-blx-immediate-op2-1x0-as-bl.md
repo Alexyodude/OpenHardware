@@ -14,6 +14,8 @@ execute_wide in core/cortexm0/exec.cc takes any second halfword with bits [15:14
 
 ## Milestones
 
-1. [ ] Under V6M, every BLX (immediate) second halfword (0xC000-0xC7FF and 0xE000-0xE7FF) is refused as Unimplemented with r0-r15 and APSR unchanged -- a test in tests/cortexm0/test_bl_v6m.py that fails on origin/master's core and passes on this one.
-2. [ ] Under V6M every BL second halfword (0xD000-0xD7FF, 0xF000-0xF7FF) with every first halfword (0xF000-0xF7FF) covered at least once still branches to the DDI0419 A6.7.13 target and writes LR = next | 1 -- a test in the same file, passing before and after the fix.
-3. [ ] python tools/checkall.py and bare pytest pass in this worktree.
+1. [x] Under V6M, every BLX (immediate) second halfword (0xC000-0xCFFF and 0xE000-0xEFFF; J2 is hw2[11], so all 8192) is refused as Unimplemented with r0-r15 and APSR unchanged -- a test in tests/cortexm0/test_bl_v6m.py that fails on origin/master's core and passes on this one.
+2. [x] Under V6M every BL second halfword (0xD000-0xDFFF, 0xF000-0xFFFF, all 8192) with every first halfword (0xF000-0xF7FF) covered at least once still branches to the DDI0419 A6.7.13 target and writes LR = next | 1 -- a test in the same file, passing before and after the fix.
+3. [x] python tools/checkall.py and bare pytest pass in this worktree.
+
+**Note 2026-12-20:** Fixed: execute_wide takes BL only at (second & 0xD000) == 0xD000, op2 1x1; the rest goes to execute_system_v6m, which refuses it, and step_once puts PC back. tests/cortexm0/test_bl_v6m.py runs all 8192 BLX-immediate hw2 (refused, r0-r15 and APSR unchanged; fails on origin/master's core) and all 8192 BL hw2 across all 2048 hw1 against DDI0419 A6.7.13's target. An opus critic caught that the first cut's ranges (0xC000-0xC7FF etc.) held J2 = 0 and so covered half; widened. checkall and bare pytest pass. V7EM was already right (thumb2.cc branch() refuses link && !wide_form).
