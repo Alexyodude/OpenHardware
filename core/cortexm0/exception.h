@@ -15,8 +15,10 @@
 //
 // **Four exception sources, arbitrated by priority** (OH-310): SysTick,
 // PendSV, SVCall and the NVIC's external interrupts, against ARM DDI0403E
-// B1.5.4. The execution priority is 0 under PRIMASK, otherwise the highest
-// priority of any active exception, otherwise 256. A pending exception is
+// B1.5.4. The execution priority is -1 under FAULTMASK; 0 under PRIMASK;
+// otherwise the highest of a nonzero BASEPRI and every active exception's
+// priority, each reduced to its PRIGROUP group (BASEPRI and FAULTMASK are
+// OH-288's); otherwise 256. A pending exception is
 // taken only when its own priority is strictly higher; ties between pending
 // ones go to the lower exception number; an equal one waits and is taken the
 // moment the handler returns, which is tail-chaining. Entry marks an exception
@@ -33,7 +35,8 @@
 // return address the instruction after it. Pending it for the next step
 // instead would need state nothing else reads, and a failed entry would then
 // be discovered one step late. An SVC that could not pre-empt -- under
-// PRIMASK, or from a handler at SVCall's priority or above -- escalates to
+// PRIMASK or FAULTMASK, under a BASEPRI that outranks it, or from a handler at
+// SVCall's priority or above -- escalates to
 // HardFault on the part; this core takes none, so it refuses the SVC
 // untouched. So does one inside an IT block, whose frame would need ITSTATE.
 //

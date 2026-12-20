@@ -196,7 +196,7 @@ constexpr unsigned kExceptionCount = kExceptionIrq0 + kNvicLines;
 
 /// The lowest value that means "return from an exception" rather than "branch
 /// here". Armv6-M reserves 0xF0000000 upwards for it, and every EXC_RETURN
-/// this core produces is in the top sixteen bytes of the space.
+/// this core produces is at or above 0xFFFFFFE0.
 constexpr uint32_t kExcReturnBase = 0xF0000000u;
 /// Return to Thread mode on the main stack.
 constexpr uint32_t kExcReturnThread = 0xFFFFFFF9u;
@@ -270,7 +270,8 @@ struct SystemControl {
     /// resets this struct and nothing else. A selection that outlived it
     /// would stack every later test's exceptions on a process stack it never
     /// asked for, so the selection and the exception state reset together.
-    /// Afterwards R13 is the main stack, as it is out of reset.
+    /// Afterwards R13 is the main stack, as it is out of reset, and the main
+    /// stack keeps the value it had: `clear_registers` swaps it back first.
     bool spsel = false;
     /// The stack pointer that is not R13: PSP while SPSEL is clear, MSP
     /// while it is set. R13 is always the one in use, so every SP path in

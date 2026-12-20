@@ -47,6 +47,12 @@ SCB_SHPR3 = 0xE000ED20
 ICSR_PENDSVSET = 1 << 28
 ICSR_PENDSTSET = 1 << 26
 
+FPCCR = 0xE000EF34
+FPCAR = 0xE000EF38
+FPCCR_LSPACT = 1
+CPACR = 0xE000ED88
+CP10_CP11_FULL = 0xF << 20
+
 SVCALL = 11
 PENDSV = 14
 SYSTICK = 15
@@ -248,10 +254,14 @@ def test_clear_registers_puts_thread_mode_back_on_the_main_stack(m4):
     between them. A process stack selected by one test and kept would stack
     every later test's exceptions on it, so the selection resets with the
     rest of the exception state, and the next exception is 0xFFFFFFF9."""
-    start(m4, to_process_stack(), {0: PSP0, 1: SPSEL})
+    start(m4, to_process_stack() + mrs(3, MSP), {0: PSP0, 1: SPSEL})
     steps(m4, 2)
     assert reg(m4, 13) == PSP0
+    steps(m4, 1)
+    msp_before = reg(m4, 3)
     m4.clear_registers()
+    # R13 is MSP again, and still holds what MSP held: not the process stack's.
+    assert reg(m4, 13) == msp_before
     where = handlers(m4, {SYSTICK: [mov_from(4, 14), B_SELF]})
     start(m4, [NOP])
     m4.write_word(SCB_ICSR, ICSR_PENDSTSET)
@@ -259,6 +269,45 @@ def test_clear_registers_puts_thread_mode_back_on_the_main_stack(m4):
     assert reg(m4, 15) == where[SYSTICK]
     m4.step()
     assert reg(m4, 4) == 0xFFFFFFF9
+
+
+def test_msr_writes_a_stack_pointer_whole(m4):
+    """B5.2.3 makes a stack pointer with its low bits set UNPREDICTABLE, not
+    masked, and Unicorn 2.1.4 keeps the value whole; so does this core."""
+    odd_psp, odd_msp = PSP0 - 0x100 + 3, MSP0 - 0x100 + 3
+    start(m4, msr(PSP, 0) + mrs(2, PSP) + msr(MSP, 1) + mrs(3, MSP),
+          {0: odd_psp, 1: odd_msp})
+    steps(m4, 4)
+    assert (reg(m4, 2), reg(m4, 3)) == (odd_psp, odd_msp)
+
+
+def test_a_lazy_fp_frame_on_the_process_stack_is_filled_there(m4):
+    """With lazy stacking the extended frame's FP half is reserved on PSP and
+    FPCAR says where; the handler's first FP instruction fills it and clears
+    LSPACT, and the return puts S0, FPCA, SPSEL and PSP back."""
+    old, new = 0x3F800000, 0x40000000
+    slot = PSP0 - 0x68 + 0x20
+    where = handlers(m4, {SYSTICK: [mov_from(4, 14), 0xEE00, 0x2A10, BX_LR]})
+    m4.write_word(CPACR, CP10_CP11_FULL)
+    start(m4, to_process_stack() + [NOP] + mrs(2, CONTROL),
+          {0: PSP0, 1: SPSEL | FPCA, 2: new})
+    m4.set_fp([old] + [0] * 31, 0, 1)
+    steps(m4, 2)
+    m4.write_word(SCB_ICSR, ICSR_PENDSTSET)
+    m4.step()
+    assert reg(m4, 15) == where[SYSTICK]
+    assert m4.read_word(FPCAR) == slot
+    assert m4.read_word(FPCCR) & FPCCR_LSPACT
+    m4.step()
+    assert reg(m4, 4) == 0xFFFFFFED
+    m4.step()  # VMOV S0, R2 is the first FP instruction: S0-S15 are filled now
+    assert m4.read_word(FPCCR) & FPCCR_LSPACT == 0
+    assert m4.read_word(slot) == old
+    m4.step()
+    assert reg(m4, 13) == PSP0
+    assert m4.get_fp().s[0] == old
+    steps(m4, 2)
+    assert reg(m4, 2) == SPSEL | FPCA
 
 
 def test_spsel_is_ignored_in_handler_mode(m4):

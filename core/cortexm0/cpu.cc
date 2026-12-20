@@ -80,6 +80,9 @@ void Cpu::clear_registers() {
     // architecture's, not a board's, so no board can be installed without it
     // and none can take it away. See cpu.h -- an enabled SysTick surviving
     // into the next test is the same leak the two lines above prevent.
+    // R13 has to hold MSP before the bank holding PSP is thrown away; otherwise
+    // the process stack's value would survive as the main one.
+    set_spsel(false);
     scs_ = SystemControl{};
 }
 
