@@ -2,8 +2,9 @@
 id: OH-36
 title: A Cortex-M33 core for the eight Armv8-M boards, and the oracle it does not
   have
-status: open
+status: in-progress
 priority: P2
+owner: oh-36-worktree
 created: '2026-08-25'
 touches:
 - core/cortexm33/**
