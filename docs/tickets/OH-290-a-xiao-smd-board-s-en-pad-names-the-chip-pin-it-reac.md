@@ -2,9 +2,13 @@
 id: OH-290
 title: A XIAO SMD board's EN pad names the chip pin it reaches where the vendor's
   CAD joins it, and the tests that say a chip_pin answers for itself are restated
-status: open
+status: in-progress
 priority: P2
+owner: oh-290
 created: '2026-12-03'
+touches:
+- tools/import_pindefs.py
+- tests/rules/test_import_pindefs.py
 ---
 
 Split out of OH-172, its slice 2 LEFT (2) and (3), when OH-172 closed on 2026-12-03.
