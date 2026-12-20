@@ -577,6 +577,17 @@ constexpr unsigned kSysmBasepriMax = 18;
 constexpr unsigned kSysmFaultmask = 19;
 constexpr unsigned kSysmControl = 20;
 
+/// Is `sysm` a special register this profile has? Armv6-M allocates the
+/// xPSR group, MSP, PSP, PRIMASK and CONTROL (DDI0419 B5.2.2); Armv7-M adds
+/// BASEPRI, BASEPRI_MAX and FAULTMASK between the last two (OH-365).
+bool allocated(const Cpu& cpu, unsigned sysm) {
+    if (is_xpsr(sysm) || sysm == kSysmMsp || sysm == kSysmPsp ||
+        sysm == kSysmPrimask || sysm == kSysmControl) {
+        return true;
+    }
+    return cpu.profile() == Profile::V7EM && sysm >= kSysmBasepri && sysm <= kSysmFaultmask;
+}
+
 /// CONTROL's bits (B1.4.4).
 constexpr uint32_t kControlNpriv = 1u << 0;
 constexpr uint32_t kControlSpsel = 1u << 1;
@@ -586,11 +597,13 @@ constexpr uint32_t kControlFpca = 1u << 2;
 /// the flags where SYSm[2] is clear; EPSR always reads as zero. MSP and PSP
 /// read whichever is not R13 from its bank; PRIMASK and FAULTMASK are one bit
 /// each; BASEPRI_MAX reads BASEPRI; CONTROL is SPSEL and FPCA, nPRIV being
-/// always clear. Any other SYSm is unallocated and refused (OH-288).
+/// always clear. Any other SYSm is unallocated and refused (OH-288), and so
+/// is one this profile does not have. Armv6-M's CONTROL has no FPCA, and its
+/// IPSR is six bits wide, which every exception number it takes fits in.
 StepResult move_from_special(Cpu& cpu, uint16_t hw2) {
     const unsigned rd = bits(hw2, 11, 8);
     const unsigned sysm = bits(hw2, 7, 0);
-    if (bad_reg(rd)) {
+    if (bad_reg(rd) || !allocated(cpu, sysm)) {
         return StepResult::Unimplemented;   // UNPREDICTABLE
     }
     uint32_t value = 0;
@@ -608,7 +621,8 @@ StepResult move_from_special(Cpu& cpu, uint16_t hw2) {
     } else if (sysm == kSysmFaultmask) {
         value = cpu.scs().faultmask ? 1u : 0u;
     } else if (sysm == kSysmControl) {
-        value = (cpu.spsel() ? kControlSpsel : 0u) | (cpu.fpca() ? kControlFpca : 0u);
+        value = (cpu.spsel() ? kControlSpsel : 0u) |
+                (cpu.profile() == Profile::V7EM && cpu.fpca() ? kControlFpca : 0u);
     } else {
         return StepResult::Unimplemented;
     }
@@ -638,12 +652,16 @@ StepResult move_from_special(Cpu& cpu, uint16_t hw2) {
 ///   it would make Thread mode unprivileged, and a core with no unprivileged
 ///   model would carry on as if it held.
 ///
-/// Any other SYSm is refused, as for `MRS`.
+/// Any other SYSm is refused, as for `MRS`. Armv6-M's encoding has no mask:
+/// the field is fixed at 10, and anything else there is UNPREDICTABLE. Nor
+/// has its CONTROL an FPCA to write (DDI0419 B5.2.3).
 StepResult move_to_special(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
     const unsigned rn = bits(hw1, 3, 0);
     const unsigned mask = bits(hw2, 11, 10);
     const unsigned sysm = bits(hw2, 7, 0);
-    if (bad_reg(rn) || mask == 0 || (mask != 2 && (sysm > 3))) {
+    const bool v7em = cpu.profile() == Profile::V7EM;
+    if (bad_reg(rn) || mask == 0 || (mask != 2 && (sysm > 3 || !v7em)) ||
+        !allocated(cpu, sysm)) {
         return StepResult::Unimplemented;   // UNPREDICTABLE
     }
     const uint32_t value = cpu.reg(rn);
@@ -677,7 +695,9 @@ StepResult move_to_special(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
         if (cpu.scs().ipsr == 0) {
             cpu.set_spsel((value & kControlSpsel) != 0);
         }
-        cpu.set_fpca((value & kControlFpca) != 0);
+        if (v7em) {
+            cpu.set_fpca((value & kControlFpca) != 0);
+        }
     } else {
         return StepResult::Unimplemented;
     }
@@ -1281,6 +1301,22 @@ StepResult multiply(Cpu& cpu, uint16_t hw1, uint16_t hw2) {
 }
 
 }  // namespace
+
+StepResult execute_system_v6m(Cpu& cpu, uint16_t first, uint16_t second) {
+    // op2 = hw2[14:12] is 000 for all five (DDI0419 A5.3.1), and hw2[15] is
+    // set in every 32-bit encoding.
+    if ((second & 0xF000u) != 0x8000u) {
+        return StepResult::Unimplemented;
+    }
+    const bool msr = (first & 0xFFF0u) == 0xF380u;
+    const bool mrs = first == 0xF3EFu;
+    const unsigned barrier = bits(second, 7, 4);
+    const bool barriers = first == 0xF3BFu && barrier >= 0x4 && barrier <= 0x6;
+    if (!msr && !mrs && !barriers) {
+        return StepResult::Unimplemented;   // the wide hints, CLREX: Armv7-M's
+    }
+    return system(cpu, first, second);
+}
 
 StepResult execute_thumb2(Cpu& cpu, uint16_t first, uint16_t second,
                           uint32_t address, bool in_it, bool last_in_it) {

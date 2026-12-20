@@ -407,8 +407,9 @@ public:
         if (value != Profile::V7EM) {
             scs_.prigroup = 0;
             // So are BASEPRI and FAULTMASK, which Armv6-M cannot write and so
-            // could never lower again, and the process stack, which this
-            // core's Armv6-M decodes no MSR to select or leave.
+            // could never lower again. SPSEL is cleared as reset clears it:
+            // no part changes profile, so whatever selected the process stack
+            // was code written for the other one.
             scs_.basepri = 0;
             scs_.faultmask = false;
             set_spsel(false);

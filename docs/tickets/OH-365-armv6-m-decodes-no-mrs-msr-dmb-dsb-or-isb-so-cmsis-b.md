@@ -21,8 +21,22 @@ Found 2026-12-20 under OH-288. Armv6-M (ARM DDI0419, A6.7) has six 32-bit instru
 
 ## Milestones
 
-1. [ ] Under V6M, MRS and MSR of every SYSm Armv6-M allocates (APSR group 0-3 and 5-7, MSP, PSP, PRIMASK, CONTROL) execute, and BASEPRI, BASEPRI_MAX, FAULTMASK and an unallocated SYSm are refused -- tests in tests/cortexm0/test_special_registers_v6m.py that fail on origin/master's core and pass on this one.
-2. [ ] DMB, DSB and ISB retire under V6M, and the Armv7-M-only wide forms beside them (NOP.W and the hints, CLREX) stay refused there -- tests as in (1).
-3. [ ] Under V6M an exception taken from the process stack stacks on PSP and returns through EXC_RETURN 0xFFFFFFFD, as under V7EM -- a test as in (1).
-4. [ ] rp2040js's answers for the same forms are recorded in the test file and re-derived by tools/gen_armv6m_system.mjs wherever a built rp2040js exists; the re-derive test passes with RP2040JS_ROOT set.
-5. [ ] python tools/checkall.py and bare pytest pass in this worktree.
+1. [x] Under V6M, MRS and MSR of every SYSm Armv6-M allocates (APSR group 0-3 and 5-7, MSP, PSP, PRIMASK, CONTROL) execute, and BASEPRI, BASEPRI_MAX, FAULTMASK and an unallocated SYSm are refused -- tests in tests/cortexm0/test_special_registers_v6m.py that fail on origin/master's core and pass on this one.
+2. [x] DMB, DSB and ISB retire under V6M, and the Armv7-M-only wide forms beside them (NOP.W and the hints, CLREX) stay refused there -- tests as in (1).
+3. [x] Under V6M an exception taken from the process stack stacks on PSP and returns through EXC_RETURN 0xFFFFFFFD, as under V7EM -- a test as in (1).
+4. [x] rp2040js's answers for the same forms are recorded in the test file and re-derived by tools/gen_armv6m_system.mjs wherever a built rp2040js exists; the re-derive test passes with RP2040JS_ROOT set.
+5. [x] python tools/checkall.py and bare pytest pass in this worktree.
+
+## Notes
+
+- 2026-12-20: Milestones 1-4 checked. Milestone 5: `tools/checkall.py` passed with all 12 checks (3 skipped for lack of a PICSimLab source tree), bare pytest included. `tests/cortexm0/test_special_registers_v6m.py` was copied into a scratch worktree at origin/master: 6 of its 7 tests fail there, and the seventh is the re-derive test, which checks the oracle only. All 7 pass here. With every core change except `exception.cc`'s, the two process-stack tests still fail, so each part of the fix is held by a test. The re-derive test passed against rp2040js (`RP2040JS_ROOT` pointed at a built clone), and `tools/gen_armv6m_system.mjs` exits 3 with SKIPPED when no rp2040js is found.
+- Held by hand because rp2040js disagrees with DDI0419 here:
+  - It reads the T bit into xPSR and EPSR. It does not implement IAPSR, EAPSR or IEPSR.
+  - Its `MSR xPSR` writes IPSR.
+  - It models nPRIV, which this core refuses, as it does under V7EM.
+  - It accepts SYSm values Armv6-M does not allocate.
+  The harness's header lists all four.
+- `MSR APSR` under V6M drops Q with no code change: `Cpu::set_apsr` already masks to the profile's bits (`apsr_bits`).
+- Found and filed rather than fixed:
+  - `core/cortexm0/disasm.py` renders all five of these as `.short` with width 2 under V6M.
+  - `exec.cc`'s BL test accepts op2 = 1x0 (BLX immediate), which Armv6-M leaves undefined.

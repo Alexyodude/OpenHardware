@@ -672,7 +672,9 @@ StepResult execute_rest(Cpu& cpu, uint16_t encoding, uint32_t address) {
     return StepResult::Unimplemented;
 }
 
-/// Format 19: BL, the one 32-bit instruction Armv6-M has.
+/// Format 19: BL, and the five other 32-bit instructions Armv6-M has --
+/// `MRS`, `MSR`, `DSB`, `DMB` and `ISB`, which `execute_system_v6m` runs
+/// (OH-365).
 ///
 /// Its two halfwords are fetched and decoded together. The second is not a
 /// valid instruction on its own, so a core that stepped over the first would
@@ -684,9 +686,9 @@ StepResult execute_wide(Cpu& cpu, uint16_t first, uint32_t address) {
         return StepResult::MemoryFault;
     }
     if ((second & 0xC000u) != 0xC000u) {
-        // 0xF000-prefixed encodings that are not BL belong to Armv7-M, not to
-        // this part. Reported rather than guessed at.
-        return StepResult::Unimplemented;
+        // Not BL: one of the system group's five, or an Armv7-M encoding,
+        // which `execute_system_v6m` reports rather than guesses at.
+        return execute_system_v6m(cpu, first, second);
     }
 
     // The offset is assembled from five fields across both halfwords, and the
@@ -876,8 +878,9 @@ StepResult step_once(Cpu& cpu) {
         return StepResult::MemoryFault;
     }
 
-    // Under Armv6-M BL is the only 32-bit encoding, and it is recognised
-    // before anything else so its second halfword is never decoded on its own.
+    // Under Armv6-M the 32-bit encodings are BL and the system group, all
+    // 0xF000-prefixed, and are recognised before anything else so a second
+    // halfword is never decoded on its own.
     // Under Armv7E-M every 32-bit encoding is, and its second halfword is
     // fetched here under the same executability check as the first: an
     // instruction straddling the end of flash faults on the half that is not

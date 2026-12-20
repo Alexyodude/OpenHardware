@@ -44,14 +44,13 @@
 // faults. Each is a write that faults here rather than one that is quietly
 // ignored.
 //
-// **Two stacks under Armv7-M** (OH-288). An image comes out of reset on MSP,
+// **Two stacks** (OH-288, and under Armv6-M OH-365). An image comes out of reset on MSP,
 // and an RTOS moves its tasks onto the process stack with `MSR PSP` and
 // `CONTROL.SPSEL`. An exception taken from there stacks on PSP, runs on MSP,
 // and hands the handler 0xFFFFFFFD -- 0xFFFFFFED with an FP frame -- which
 // returns to PSP. R13 is always the stack in use and the other is banked in
-// `SystemControl`; see `Cpu::set_spsel`. This core's Armv6-M decodes no MSR,
-// so nothing there can reach the process stack, and a return to it is
-// refused rather than unstacked from wherever PSP was left.
+// `SystemControl`; see `Cpu::set_spsel`. Armv6-M does the same, with no FP
+// frame.
 //
 // ## The frame, and where its shape comes from
 //
@@ -108,9 +107,9 @@ bool EnterException(Cpu& cpu, unsigned number);
 ///
 /// False when the frame could not be read, when `exc_return` has a clear bit
 /// in 27:5 and so is not an EXC_RETURN at all (OH-293), when it names the
-/// process stack or the extended frame under Armv6-M, or when it
-/// returns to Thread mode with another handler still active, or to Handler
-/// mode with none.
+/// extended frame under Armv6-M, or when it returns to Thread mode with
+/// another handler still active, or to Handler mode with none. The process
+/// stack is a return under both profiles (OH-365).
 bool ReturnFromException(Cpu& cpu, uint32_t exc_return);
 
 /// What `ServicePending` did.

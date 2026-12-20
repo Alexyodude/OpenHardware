@@ -27,6 +27,14 @@ namespace cortexm0 {
 StepResult execute_thumb2(Cpu& cpu, uint16_t first, uint16_t second,
                           uint32_t address, bool in_it, bool last_in_it);
 
+/// Execute `first:second` under `Profile::V6M` if it is one of the five
+/// 32-bit encodings Armv6-M has besides `BL` (DDI0419 A6.7): `MRS`, `MSR`,
+/// `DSB`, `DMB` and `ISB` (OH-365). They are the same encodings as Armv7-M's
+/// and run through the same code, which asks the profile which special
+/// registers there are. Anything else -- the wide hints and `CLREX` beside
+/// them included -- is `Unimplemented`. Same contract as `execute_thumb2`.
+StepResult execute_system_v6m(Cpu& cpu, uint16_t first, uint16_t second);
+
 }  // namespace cortexm0
 
 #endif

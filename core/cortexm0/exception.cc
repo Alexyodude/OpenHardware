@@ -249,13 +249,6 @@ bool ReturnFromException(Cpu& cpu, uint32_t exc_return) {
         !to_process) {
         return false;
     }
-    if (to_process && !has_fp(cpu)) {
-        // Armv6-M has a process stack too, but this core's Armv6-M decodes no
-        // MSR to point it anywhere or CONTROL write to select it, so no frame
-        // can be on it. Refusing is the loud answer; unstacking one from
-        // wherever PSP was left would carry on from somewhere nothing put it.
-        return false;
-    }
     // The return has to agree with what is still active once this exception
     // is done (B1.5.8): to Thread mode with another handler still running, or
     // to Handler mode with none, is an unpaired return, which the part faults
