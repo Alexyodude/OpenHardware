@@ -31,8 +31,9 @@
  *     addressmap.h:50   PADS_BANK0_BASE    0x40038000
  *     addressmap.h:105  SIO_BASE           0xd0000000
  *     resets.h:17       RESETS_RESET_OFFSET        0x0
- *     resets.h:156      RESETS_RESET_PADS_BANK0_BITS 0x200
+ *     resets.h:156     RESETS_RESET_PADS_BANK0_BITS 0x200
  *     resets.h:177      RESETS_RESET_IO_BANK0_BITS   0x40
+ *     resets.h:433      RESETS_RESET_DONE_OFFSET   0x8
  *     io_bank0.h:55     IO_BANK0_GPIO0_CTRL_OFFSET 0x004, eight apart (:193)
  *     io_bank0.h:146    ..._FUNCSEL_VALUE_SIO_0    0x05
  *     pads_bank0.h:30   PADS_BANK0_GPIO0_OFFSET    0x004, four apart (:109)
@@ -44,16 +45,18 @@
  * moves every base into rvcpp's testbench RAM, because rvcpp maps nothing
  * at these addresses. The image committed beside this file overrides none.
  *
- * ## What it does not do, and why
+ * ## It waits for the banks to come out of reset
  *
- * It does not wait on RESETS.RESET_DONE after releasing the two banks, as
- * the RP2040's blink does, because the committed image was built before
- * RESET_DONE was mapped (OH-210). The board now answers RESET_DONE as the
- * inverse of RESET within RESET's 29 bits, so an image that waits on it gets
- * past the wait; this one was not rebuilt to do so. The datasheet frames the
- * wait as for "a component that requires initialisation before use" (RP2350
- * Datasheet 80d627281ed5, section 7.5.2, PDF p.459); this image's next store
- * to either bank is several instructions after the release.
+ * After releasing the two banks it spins until RESETS.RESET_DONE reports
+ * both, as pico-sdk's `unreset_block_wait` does and as the RP2040's blink
+ * does: the datasheet frames the wait as for "a component that requires
+ * initialisation before use" (RP2350 Datasheet 80d627281ed5, section
+ * 7.5.2, PDF p.459). The board answers RESET_DONE as the inverse of RESET
+ * within RESET's 29 bits (OH-210), so here the wait ends at once. It was
+ * added by OH-317; the image before it went straight on.
+ *
+ * The lockstep test moves RESETS into rvcpp's testbench RAM, where
+ * RESET_DONE is a plain word, and puts the banks' bits there itself.
  *
  * Compiled -march=rv32imac: no Zbb and no Zbkb. `core/riscv32` models both
  * (OH-208); the program needs neither, and the same compiler gives the same
@@ -89,6 +92,7 @@
 #define REG(a) (*(volatile unsigned int *)(a))
 
 #define RESETS_RESET_CLR  (RESETS_BASE + 0x0u + ALIAS_CLR)
+#define RESETS_RESET_DONE (RESETS_BASE + 0x8u)
 #define GPIO_CTRL         (IO_BANK0_BASE + 0x004u + 8u * (BLINK_GPIO))
 #define PAD               (PADS_BANK0_BASE + 0x004u + 4u * (BLINK_GPIO))
 #define GPIO_OUT_XOR      (SIO_BASE + 0x028u)
@@ -126,8 +130,12 @@ __attribute__((naked, section(".text.start"))) void _start(void) {
 }
 
 int main(void) {
-    /* Release IO_BANK0 and PADS_BANK0 through RESETS' atomic clear alias. */
+    /* Release IO_BANK0 and PADS_BANK0 through RESETS' atomic clear alias,
+     * then wait until RESET_DONE says both are out of reset. */
     REG(RESETS_RESET_CLR) = RESET_IO_BANK0 | RESET_PADS_BANK0;
+    while ((REG(RESETS_RESET_DONE) & (RESET_IO_BANK0 | RESET_PADS_BANK0))
+           != (RESET_IO_BANK0 | RESET_PADS_BANK0)) {
+    }
 
     /* Give the pad to the processors: FUNCSEL is NULL out of reset, and SIO
      * drives a GPIO only where it is selected. */

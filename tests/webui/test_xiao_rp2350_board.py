@@ -549,6 +549,13 @@ def test_the_images_instruction_stream_runs_in_lockstep_with_rvcpp():
     in the same order, at the same offsets. Then both models run it and agree
     on all 32 registers and the PC after every instruction.
 
+    In the testbench RESET_DONE is a plain word of RAM, which reads 0, so
+    the image would spin in its wait (OH-317) for the whole run and never
+    reach the blink. The image loaded into both models therefore carries the
+    two banks' bits at RESET_DONE's moved address, and this core is run over
+    the same image afterwards to show the run got past the wait: the pc is
+    compared at every step, so where this core went, rvcpp went too.
+
     Skips where the compiler or the built oracle is absent. rvcpp has no
     extension gating, so agreement says this core runs the image as Hazard3's
     author's model does, and nothing about what the part refuses.
@@ -558,10 +565,13 @@ def test_the_images_instruction_stream_runs_in_lockstep_with_rvcpp():
 
     if lockstep.executable() is None:
         pytest.skip(f"no rvcpp under {lockstep.ORACLE}")
+    resets, io_bank0, sio = 0x80004000, 0x80008000, 0x8000A000
+    banks = rp2350.RESET_IO_BANK0 | rp2350.RESET_PADS_BANK0
+    gpio = rp2350.HEADER[LABEL]
     with tempfile.TemporaryDirectory() as work:
-        moved = build(pathlib.Path(work), "-DRESETS_BASE=0x80004000u",
-                      "-DIO_BANK0_BASE=0x80008000u", "-DPADS_BANK0_BASE=0x80009000u",
-                      "-DSIO_BASE=0x8000a000u", "-DSTACK_TOP=0x80010000u")
+        moved = build(pathlib.Path(work), f"-DRESETS_BASE={resets:#x}u",
+                      f"-DIO_BANK0_BASE={io_bank0:#x}u", "-DPADS_BANK0_BASE=0x80009000u",
+                      f"-DSIO_BASE={sio:#x}u", "-DSTACK_TOP=0x80010000u")
         ours = disasm.disassemble(code_of(IMAGE.read_bytes()), rp2350.XIP)
         theirs = disasm.disassemble(code_of(moved), rp2350.XIP)
         assert [line.width for line in ours] == [line.width for line in theirs]
@@ -569,11 +579,20 @@ def test_the_images_instruction_stream_runs_in_lockstep_with_rvcpp():
         assert changed and all(
             a.split(",")[0] == b.split(",")[0] and a.startswith("lui")
             for a, b in changed), changed
-        padding = bytes(lockstep.ENTRY_OFFSET)
-        report = lockstep.run(padding + moved, pathlib.Path(work),
+        done = resets + rp2350.RESETS_RESET_DONE - lockstep.RAM_BASE
+        image = bytes(lockstep.ENTRY_OFFSET) + moved
+        assert len(image) <= done, f"the image reaches RESET_DONE at {done:#x}"
+        image = image.ljust(done, b"\0") + banks.to_bytes(4, "little")
+        report = lockstep.run(image, pathlib.Path(work),
                               extensions=rp2350.EXTENSIONS, cycles=BUDGET)
     assert report.matched_the_oracle, (report.divergence, report.stopped)
     assert report.traced == BUDGET
+    with abi.Cpu() as cpu:
+        lockstep.install(cpu, image, rp2350.EXTENSIONS)
+        for _ in range(BUDGET):
+            cpu.step()
+        assert cpu.read_word(io_bank0 + 4 + 8 * gpio) == 0x05
+        assert cpu.read_word(sio + 0x028) == 1 << gpio
 
 
 # --- a Zbb image, built for the chip's whole ISA, runs (OH-208) --------------
@@ -852,6 +871,35 @@ def test_a_program_that_waits_on_reset_done_gets_past_the_wait():
         for _ in range(4 * len(program)):
             cpu.step()
         assert cpu.read_word(marker) == 0x5A
+
+
+def test_the_committed_image_waits_on_reset_done_before_touching_io_bank0():
+    """`blink.bin` itself waits, as pico-sdk's `unreset_block_wait` does
+    (OH-317). RESET_DONE is held at 0 here, so the two banks never finish
+    their reset: the image must not touch D3's GPIO_CTRL however long it
+    runs. Once RESET_DONE reports both banks it gets past the wait and
+    selects SIO. An image that clears RESET and goes straight on, as this
+    one did until OH-317, writes GPIO_CTRL with RESET_DONE still at 0."""
+    from core.riscv32 import abi
+
+    banks = rp2350.RESET_IO_BANK0 | rp2350.RESET_PADS_BANK0
+    done = rp2350.RESETS + rp2350.RESETS_RESET_DONE
+    ctrl = rp2350.gpio_ctrl(rp2350.HEADER[LABEL])
+    with abi.Cpu() as cpu:
+        rp2350.install(cpu)
+        cpu.map_register(done, 0)
+        cpu.write_block(rp2350.XIP, IMAGE.read_bytes())
+        cpu.set_regs([0] * 32, pc=rp2350.XIP)
+        for _ in range(BUDGET):
+            cpu.step()
+        reset = cpu.read_word(rp2350.RESETS + rp2350.RESETS_RESET)
+        assert not reset & banks, f"RESETS.RESET is {reset:#010x}"
+        assert cpu.read_word(ctrl) == rp2350.GPIO_CTRL_AT_RESET, (
+            f"GPIO_CTRL is {cpu.read_word(ctrl):#x} with RESET_DONE at 0")
+        cpu.write_word(done, banks)
+        for _ in range(100):
+            cpu.step()
+        assert cpu.read_word(ctrl) == 0x05, f"GPIO_CTRL is {cpu.read_word(ctrl):#x}"
 
 
 def test_the_board_configures_every_bitmanip_group_of_the_hazard3():
