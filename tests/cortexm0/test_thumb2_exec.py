@@ -412,17 +412,84 @@ def test_what_the_interpreter_refuses_it_refuses_untouched(m4, abi):
         "b.w not last in an IT": [0xBF04, 0xF000, 0xB800, 0x2000],
     }
     for name, halfwords in refused.items():
-        run_one(m4, halfwords, apsr=0x40000000)  # Z set: every eq holds
-        # An IT is a step of its own; only what follows it is under test.
-        if halfwords[0] & 0xFF00 == 0xBF00 and halfwords[0] & 0xF:
+        refuses_untouched(m4, abi, name, halfwords)
+
+
+def refuses_untouched(cpu, abi, name: str, halfwords: list[int]) -> None:
+    run_one(cpu, halfwords, apsr=0x40000000)  # Z set: every eq holds
+    # An IT is a step of its own; only what follows it is under test.
+    if halfwords[0] & 0xFF00 == 0xBF00 and halfwords[0] & 0xF:
+        cpu.step()
+    before = list(cpu.get_regs().as_list()) + [cpu.get_regs().apsr,
+                                               cpu.itstate()]
+    with pytest.raises(abi.Unimplemented):
+        cpu.step()
+    after = list(cpu.get_regs().as_list()) + [cpu.get_regs().apsr,
+                                              cpu.itstate()]
+    assert after == before, f"{name}: refused, but the processor moved"
+
+
+#: The special registers `m4_oracle.REFUSED` lists, by SYSm.
+UNMODELLED_SYSM = {"msp": 8, "psp": 9, "basepri": 17, "basepri_max": 18,
+                   "faultmask": 19, "control": 20}
+
+#: An encoding for every entry in `m4_oracle.REFUSED`, which is keyed by name
+#: and so cannot carry one. MSR's mask is 0b10, the only one a register other
+#: than APSR takes.
+REFUSED_ENCODINGS = {
+    "svc": [0xDF00],
+    "bkpt": [0xBE00],
+    "udf": [0xDE00],
+    **{f"mrs {reg}": [0xF3EF, 0x8000 | sysm]
+       for reg, sysm in UNMODELLED_SYSM.items()},
+    **{f"msr {reg}": [0xF380, 0x8800 | sysm]
+       for reg, sysm in UNMODELLED_SYSM.items()},
+}
+
+
+#: What `REFUSED` still lists and the core now runs. Taking an entry out is
+#: `tools/m4_oracle.py`'s to do, which OH-297 holds; OH-363 does it.
+NO_LONGER_REFUSED = {"svc": "taken as SVCall since OH-310"}
+
+
+def refused_name(halfwords: list[int]) -> str:
+    """What `REFUSED` calls an encoding: the oracle's own mnemonic, or for
+    MRS and MSR the special register moved, as its keys are written."""
+    text, _ = m4_oracle.decode(halfwords[0], m4_oracle.CODE,
+                               halfwords[1] if len(halfwords) > 1 else None,
+                               m4_oracle.Profile.V7EM)
+    word = m4_oracle.mnemonic(text)
+    for reg in UNMODELLED_SYSM:
+        # r0 on the other side, so the refusal is the register's and not an
+        # UNPREDICTABLE operand's.
+        if text in (f"mrs\tr0, {reg}", f"msr\t{reg}, r0"):
+            return f"{word} {reg}"
+    return word
+
+
+def test_every_entry_in_refused_is_refused_untouched(m4, abi):
+    """`m4_oracle.REFUSED` keeps these out of the vectors, and its comment
+    says this test reads it: a refusal the core stopped making would be in
+    neither the vectors nor this file otherwise (OH-287). That the generator
+    honours each key is not held here -- for MRS and MSR it does not (OH-363)."""
+    assert set(REFUSED_ENCODINGS) == set(m4_oracle.REFUSED), (
+        "REFUSED and this test's encodings name different instructions")
+    assert set(NO_LONGER_REFUSED) <= set(m4_oracle.REFUSED), (
+        "an exemption outlived its entry in REFUSED")
+    for name, halfwords in REFUSED_ENCODINGS.items():
+        assert refused_name(halfwords) == name, (
+            f"{name}: the encoding decodes as {refused_name(halfwords)}")
+        if name not in NO_LONGER_REFUSED:
+            refuses_untouched(m4, abi, name, halfwords)
+            continue
+        # Exempt because the core runs it, so it must not be refused either.
+        run_one(m4, halfwords, apsr=0x40000000)
+        try:
             m4.step()
-        before = list(m4.get_regs().as_list()) + [m4.get_regs().apsr,
-                                                  m4.itstate()]
-        with pytest.raises(abi.Unimplemented):
-            m4.step()
-        after = list(m4.get_regs().as_list()) + [m4.get_regs().apsr,
-                                                 m4.itstate()]
-        assert after == before, f"{name}: refused, but the processor moved"
+        except abi.Unimplemented:
+            pytest.fail(f"{name}: refused again; drop it from NO_LONGER_REFUSED")
+        except abi.MemoryFault:
+            pass  # SVCall's vector is outside the memory this file maps
 
 
 #: The System Control Space words the deferral test needs, at the addresses

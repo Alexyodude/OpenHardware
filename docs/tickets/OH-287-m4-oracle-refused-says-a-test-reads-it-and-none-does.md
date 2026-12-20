@@ -14,9 +14,11 @@ Found 2026-12-03 under OH-272 (it needs tools/m4_oracle.py and tests/cortexm0/te
 
 ## Milestones
 
-- [ ] 1. A test in tests/cortexm0/test_thumb2_exec.py imports m4_oracle.REFUSED and fails if any REFUSED key lacks an encoding there, or if an encoding there names a key REFUSED does not have (checked by deleting one entry from each side).
-- [ ] 2. Each encoding is checked against the oracle's own naming: the disassembler that `_named` uses calls it by its REFUSED key, so the encoding cannot quietly drift to a different instruction.
-- [ ] 3. Each REFUSED encoding raises Unimplemented on `step` with registers, APSR and ITSTATE untouched (the new test passes against the built core).
+- [x] 1. A test in tests/cortexm0/test_thumb2_exec.py imports m4_oracle.REFUSED and fails if any REFUSED key lacks an encoding there, or if an encoding there names a key REFUSED does not have (checked by deleting one entry from each side).
+- [x] 2. Each encoding is checked against the oracle's own naming: the disassembler that `_named` uses calls it by its REFUSED key, so the encoding cannot quietly drift to a different instruction.
+- [x] 3. Each REFUSED encoding raises Unimplemented on `step` with registers, APSR and ITSTATE untouched (the new test passes against the built core).
 - [ ] 4. The full cortexm0 test file and `python tools/checkall.py` pass in this worktree, and tools/m4_oracle.py is unchanged, so OH-297's claim is never crossed.
 
 **Note 2026-12-20:** Taken 2026-12-20 while OH-297 still claims tools/m4_oracle.py. The fix needs no edit there: the test reads REFUSED and holds an encoding per key itself, so the comment's claim becomes true without touching the oracle.
+
+**Note 2026-12-20:** Milestone 3 holds for 14 of REFUSED's 15 entries. svc is not refused: since OH-310 the core takes SVCall. The test holds it in NO_LONGER_REFUSED, asserts it is not refused, and fails once REFUSED drops it. Filed OH-363 for that and for _named never matching the mrs/msr keys; both fixes need tools/m4_oracle.py (OH-297's). Each failure mode was checked by breaking it: a key missing from either side, an encoding naming another register or Rd=SP, a stale exemption, and no exemption. The opus critic's one major finding, OH-363 claiming this ticket's test file, is fixed: the file is now named in its body instead.
