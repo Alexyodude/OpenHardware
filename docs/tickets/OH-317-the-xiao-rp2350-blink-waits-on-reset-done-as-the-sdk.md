@@ -2,7 +2,7 @@
 id: OH-317
 title: The XIAO RP2350 blink waits on RESET_DONE as the SDK does, rebuilt where GCC
   14.2 is
-status: in-progress
+status: done
 priority: P2
 created: '2026-12-03'
 touches:
