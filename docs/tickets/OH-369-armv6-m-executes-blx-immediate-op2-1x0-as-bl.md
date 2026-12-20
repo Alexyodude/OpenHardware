@@ -1,7 +1,7 @@
 ---
 id: OH-369
 title: Armv6-M executes BLX immediate (op2 1x0) as BL
-status: in-progress
+status: done
 priority: P2
 owner: session/oh-369
 created: '2026-12-20'
