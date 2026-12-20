@@ -575,6 +575,15 @@ def _reply(data: bytes) -> tuple[str, dict[str, str], bytes]:
     return lines[0], headers, body
 
 
+def _code(status_line: str) -> str:
+    """`HTTP/1.1 413`, the version and the code of a status line without its
+    reason phrase. The phrase is the standard library's to word and it has been
+    reworded between Python releases (413 is `Request Entity Too Large` on 3.12
+    and `Content Too Large` later), so a test holds the code, which RFC 9110
+    fixes, and not the words, which it only suggests."""
+    return " ".join(status_line.split(" ", 2)[:2])
+
+
 CLOSED = ("eof", "ConnectionResetError", "ConnectionAbortedError")
 
 
@@ -595,7 +604,7 @@ def test_an_oversized_body_is_refused_from_its_header_and_the_connection_closes(
         live_server, _post_head("/api/board/load",
                                 emulator_server.MAX_BODY_BYTES + 1))
     status, headers, _ = _reply(data)
-    assert status == "HTTP/1.1 413 Content Too Large", (data[:80], ended)
+    assert _code(status) == "HTTP/1.1 413", (data[:80], ended)
     assert headers.get("connection") == "close", headers
     assert ended == "eof", f"the server did not close after the 413: {ended}"
 
@@ -619,7 +628,7 @@ def test_a_413_reaches_a_client_that_has_already_sent_some_of_the_body(live_serv
         except AssertionError as exc:
             bad.append((ended, str(exc)[:100]))
             continue
-        if status != "HTTP/1.1 413 Content Too Large":
+        if _code(status) != "HTTP/1.1 413":
             bad.append((ended, status))
     assert not bad, f"{len(bad)}/{attempts} did not read one 413: {bad[:3]}"
 
@@ -729,7 +738,7 @@ def test_a_100_continue_is_not_offered_for_a_body_that_will_be_refused(live_serv
         (_post_head("/api/board/load", 1000, f"Origin: {FOREIGN}",
                     "Expect: 100-continue"), "HTTP/1.1 403 Forbidden"),
         (_post_head("/api/board/load", emulator_server.MAX_BODY_BYTES + 1,
-                    "Expect: 100-continue"), "HTTP/1.1 413 Content Too Large"),
+                    "Expect: 100-continue"), "HTTP/1.1 413"),
         # A length that is not a count: inviting the body would send the
         # client's bytes to a server that then answers 400 and closes unread.
         (_post_head("/api/board/load", "abc", "Expect: 100-continue"),
@@ -740,7 +749,7 @@ def test_a_100_continue_is_not_offered_for_a_body_that_will_be_refused(live_serv
     for lines, expected in cases:
         data, ended = _converse(live_server, lines, shut_wr=True)
         status, headers, _ = _reply(data)
-        assert status == expected, (lines[2:], data[:80], ended)
+        assert _code(status) == _code(expected), (lines[2:], data[:80], ended)
         assert headers.get("connection") == "close", (expected, headers)
     # And an acceptable request is still invited to continue.
     data, _ = _converse(live_server,
