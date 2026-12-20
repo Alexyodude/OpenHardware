@@ -46,6 +46,10 @@ import sys
 
 PATCH_DIR = pathlib.Path("patches")
 LEDGER_NAME = "README.md"
+#: Diffs offered to another project PICSimLab builds against, never applied
+#: here (tools/apply_patches.sh takes only the top level). They answer to the
+#: same ledger, named `upstream/<file>`.
+OFFERED_DIR = "upstream"
 
 _HEADING_NAME = re.compile(r"^###\s+`([^`]+)`", re.MULTILINE)
 
@@ -63,10 +67,15 @@ def documented_patches(ledger: pathlib.Path) -> set[str]:
 
 
 def patch_files(directory: pathlib.Path = PATCH_DIR) -> set[str]:
-    """Every `*.patch` in the directory, by filename."""
+    """Every `*.patch` in the directory by filename, offered ones as `upstream/<file>`."""
     if not directory.is_dir():
         return set()
-    return {path.name for path in directory.glob("*.patch")}
+    applied = {path.name for path in directory.glob("*.patch")}
+    offered = {
+        f"{OFFERED_DIR}/{path.name}"
+        for path in (directory / OFFERED_DIR).glob("*.patch")
+    }
+    return applied | offered
 
 
 def undocumented(present: set[str], documented: set[str]) -> list[str]:
@@ -96,7 +105,7 @@ def main() -> int:
 
     for name in missing:
         print(
-            f"patches/{name}: applied to upstream but absent from {ledger}. "
+            f"patches/{name}: absent from {ledger}. "
             f"Add a '### `{name}`' section saying what it changes and why.",
             file=sys.stderr,
         )

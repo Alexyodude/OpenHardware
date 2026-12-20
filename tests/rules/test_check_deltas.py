@@ -66,6 +66,14 @@ def test_patch_files_are_found(tmp_path):
     assert patch_files(tmp_path) == {"0001-real.patch"}
 
 
+def test_an_offered_patch_is_found_under_upstream(tmp_path):
+    """patches/upstream/ is never applied, but nothing there goes undocumented."""
+    (tmp_path / "upstream").mkdir()
+    (tmp_path / "upstream" / "fix.patch").write_text("--- a/x\n", encoding="utf-8")
+    (tmp_path / "upstream" / "notes.txt").write_text("not a patch\n", encoding="utf-8")
+    assert patch_files(tmp_path) == {"upstream/fix.patch"}
+
+
 def test_a_missing_patch_directory_is_not_an_error(tmp_path):
     """Zero patches is the goal state, not a failure."""
     assert patch_files(tmp_path / "nope") == set()
@@ -107,3 +115,11 @@ def test_this_repositorys_patches_are_all_documented():
 def test_the_one_known_patch_is_present():
     """Pins the ARCH_X86 patch. If it is retired upstream, delete this too."""
     assert "0001-board-arch-x86.patch" in patch_files(REPO / "patches")
+
+
+def test_the_lxrad_nogui_offer_is_present_and_not_applied():
+    """OH-346. If lxrad_nogui merges it, delete the patch, this, and the
+    /home/.picsimlab step in x86-board-probe.yml."""
+    present = patch_files(REPO / "patches")
+    assert "upstream/lxrad_nogui-home-without-login.patch" in present
+    assert "lxrad_nogui-home-without-login.patch" not in present

@@ -109,3 +109,36 @@ it an address and a length.
 **This patch should go upstream with 0001.** It needs 0001's enum member and
 nothing else, and the two together are a new board in upstream's own shape.
 Offered as a pair, they would retire both files.
+
+## Offered upstream, not applied
+
+`patches/upstream/` holds diffs to the **other** projects PICSimLab builds
+against. Each is written to be sent to that project's maintainer, and none is
+ever applied here: `tools/apply_patches.sh` takes only the `*.patch` files at
+the top of this directory. `tools/check_deltas.py` still holds each one to
+this ledger, under a heading that names it as `upstream/<file>`.
+
+### `upstream/lxrad_nogui-home-without-login.patch`
+
+For `lcgamboa/lxrad_nogui`, the library PICSimLab's NOGUI build links. It is
+cut against f109786.
+
+`lxGetHomeDir`, `lxGetDocumentsDir` and `lxGetUserDataDir` in
+`lib/lxutils.cc` build every path from `"/home/" + getlogin()`. A process
+with no login session gets NULL from `getlogin()`, and that includes a CI
+runner, a systemd service and a container. So every path is `/home//...`, and
+PICSimLab_NOGUI aborts creating `/home//.picsimlab` before rcontrol is up
+(x86-board-probe run 46991338271). The patch keeps the login name first, so a
+desktop session sees no change. Only when `getlogin()` gives NULL or `""` does
+the home directory come from `$HOME`, and failing that from
+`getpwuid(getuid())`.
+
+It was checked against upstream's own library, built from f109786 and linked
+into a probe that prints the three paths. Run under `setsid` with no login
+session, the unpatched library printed `/home//.picsimlab`. Patched, it
+printed `$HOME/.picsimlab`, and the password database's home when `HOME` was
+unset or empty.
+
+**Until lxrad_nogui carries it, x86-board-probe.yml creates
+`/home/.picsimlab` for the runner.** That step and this file go together once
+upstream has the fix. Sending the patch is the owner's job.

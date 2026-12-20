@@ -1,0 +1,70 @@
+lxutils: fall back to $HOME, then the password database, when getlogin() fails
+
+Offered to lcgamboa/lxrad_nogui by OpenHardware; not applied by
+tools/apply_patches.sh. See patches/README.md. Cut against lxrad_nogui
+f1097866c17d24558b92f8a732a858128d5f96db. GPL-2-or-later, as the file it
+changes is.
+
+lxGetHomeDir, lxGetDocumentsDir and lxGetUserDataDir build their paths as
+"/home/" + getlogin(). A process with no login session -- a CI runner, a
+systemd service, a container -- gets NULL from getlogin(), so every path is
+"/home//...". PICSimLab_NOGUI then aborts creating its config directory
+/home//.picsimlab before rcontrol starts.
+
+The login name stays first, so nothing changes for a desktop session. Only
+when getlogin() returns NULL or "" does the home directory come from $HOME,
+and failing that from getpwuid(getuid()). The documents and user-data paths
+now derive from lxGetHomeDir rather than repeating its expression.
+
+diff --git a/lib/lxutils.cc b/lib/lxutils.cc
+index 961fbbd..a4d68e4 100644
+--- a/lib/lxutils.cc
++++ b/lib/lxutils.cc
+@@ -29,6 +29,8 @@
+ #include"../include/capplication.h"
+ #include<stdio.h>
+ #include<unistd.h>
++#include<stdlib.h>
++#include<pwd.h>
+ #include<dirent.h>
+ #include<sys/stat.h>
+ #include <minizip/zip.h>
+@@ -765,20 +767,35 @@ lxListDirRec(const lxString & dirname)
+ lxString
+ lxGetDocumentsDir(lxString appname)
+ {
+- return lxString ("/home/") + getlogin () + "/Documents/";
++ return lxGetHomeDir () + "Documents/";
+ }
+ 
++// getlogin() is NULL for a process with no login session (a CI runner, a
++// systemd service, a container), which made every path here "/home//...".
++// Then use $HOME, and failing that the password database.
+ lxString
+ lxGetHomeDir(void)
+ {
+- return lxString ("/home/") + getlogin () + "/";
++ const char * login = getlogin ();
++ if (login && login[0])
++  return lxString ("/home/") + login + "/";
++
++ const char * home = getenv ("HOME");
++ if (home && home[0])
++  return lxString (home) + "/";
++
++ struct passwd * pw = getpwuid (getuid ());
++ if (pw && pw->pw_dir && pw->pw_dir[0])
++  return lxString (pw->pw_dir) + "/";
++
++ return "/home/";
+ }
+ 
+ 
+ lxString
+ lxGetUserDataDir(lxString appname)
+ {
+- return lxString ("/home/") + getlogin () + "/." + appname;
++ return lxGetHomeDir () + "." + appname;
+ }
+ 
+ lxString

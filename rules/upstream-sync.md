@@ -27,6 +27,11 @@ Both directions are checked. An undocumented patch is the obvious failure; an
 orphaned heading describing a patch that no longer exists is the quieter one,
 and worse in the way stale documentation is always worse than none.
 
+A diff offered to another project PICSimLab builds against goes in
+`patches/upstream/` (2026-12-20, OH-346). It is never applied here, since
+`tools/apply_patches.sh` takes only the top level. It answers to the same
+ledger, under a heading naming it `upstream/<file>`.
+
 ### What this replaces, and the bug it retires
 
 Until 2026-08-23 this rule intersected `git diff --name-only fork-point HEAD`
