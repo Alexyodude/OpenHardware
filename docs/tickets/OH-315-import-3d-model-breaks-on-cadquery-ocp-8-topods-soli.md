@@ -2,7 +2,7 @@
 id: OH-315
 title: 'import_3d_model breaks on cadquery-ocp 8: TopoDS.Solid_s is gone and Bnd_Box.Get
   no longer converts'
-status: open
+status: done
 priority: P3
 created: '2026-12-03'
 touches:
