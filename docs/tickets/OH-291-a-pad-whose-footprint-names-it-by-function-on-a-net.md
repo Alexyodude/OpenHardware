@@ -3,7 +3,7 @@ id: OH-291
 title: A pad whose footprint names it by function, on a net whose name carries no
   pin, is traced to the chip pad it reaches
 status: open
-priority: P3
+priority: P2
 created: '2026-12-03'
 ---
 
@@ -16,3 +16,5 @@ A test restates the C6's labelled-pad table with D7/RX captioned and fails until
 Needs Seeed's board files on disk (python tools/get_board_sources.py) to regenerate.
 
 **Note 2026-12-03:** Claims nothing until taken: two open tickets may not claim one file (rules/ticket-claims.md §2), and OH-290, OH-291 and OH-289 each need tools/import_pindefs.py, so one takes it at a time. When taken, it claims: tools/import_pindefs.py; tests/rules/test_import_pindefs.py.
+
+**Note 2026-12-20:** Skipped in a batch run: needs tools/import_pindefs.py and tests/rules/test_import_pindefs.py, which OH-290 (in-progress) claims. Take it once OH-290 is done.
