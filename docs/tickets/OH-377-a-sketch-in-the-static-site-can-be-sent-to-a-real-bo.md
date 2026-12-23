@@ -1,0 +1,16 @@
+---
+id: OH-377
+title: A sketch in the static site can be sent to a real board on haas-lab, and ?board=
+  opens the page on that board
+status: open
+priority: P1
+created: '2026-12-23'
+touches:
+- webui/static/inpage/handoff.js
+- tests/webui/test_handoff.py
+- webui/static/inpage/inpage.css
+---
+
+The owner, 2026-12-23: 'I want openhardware used to funnel into haas-lab'. haas-lab's receiving page is live at https://haas-lab.com/ide/openhardware (HAAS-1515) and its contract is docs/integrations/openhardware-handoff.md in that repo. This side is not built: no button hands a sketch over, and nothing reads ?board=.
+
+Done when: on a board haas-lab maps, 'Run on a real board' opens the v1 link with the board, the language and the code in the fragment; on a board it does not map the button is not offered; ?board=<id> opens the page on that board; a browser test holds each. The button is in the static site only.
