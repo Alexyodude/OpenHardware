@@ -384,6 +384,14 @@ def test_a_missing_page_answers_with_no_file_of_its_own():
     assert re.findall(r'(?:src|href)="([^"]*)"', build_site.NOT_FOUND) == ["/"]
 
 
+def test_every_answer_refuses_framing_and_type_guessing():
+    path, *rules = build_site.HEADERS.splitlines()
+    assert path == "/*"
+    sent = dict(rule.strip().split(": ", 1) for rule in rules)
+    assert sent["X-Content-Type-Options"] == "nosniff"
+    assert "frame-ancestors 'none'" in sent["Content-Security-Policy"]
+
+
 # --- the release the page says it is (OH-243) ---------------------------------
 
 

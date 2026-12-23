@@ -74,3 +74,8 @@ Thumbs.db
 # the same degradation a board with no published model gets. Run
 # `python tools/import_3d_model.py --all` to have them.
 webui/static/models/
+
+# Wrangler's local state, and a release's site fetched for its deploy
+# (docs/releases/publishing.md).
+.wrangler/
+/site-v*/

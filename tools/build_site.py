@@ -24,6 +24,7 @@ folder this writes.
 | `openhardware.zip`    | `BUNDLE`, plus every core compiled by `wasm_cores()`   |
 | `compiler/`           | `tools/build_compiler.py` (OH-244): GCC as WebAssembly, what a build reads, its NOTICE.txt and source/; and `webui/static/compiler/` |
 | `404.html`            | `NOT_FOUND`                                            |
+| `_headers`            | `HEADERS`                                              |
 
 Beside it, `build/site-sources/` gets each archive of `compiler/source/` that
 is over the host's limit on one file. The site's NOTICE.txt says each is on
@@ -432,6 +433,15 @@ NOTICE = """<aside class="inpage" aria-label="About this copy">
   <p id="inpage-board" role="status"></p>
 </aside>"""
 
+#: What the host adds to every answer, in Cloudflare's `_headers` format. The
+#: page is on a subdomain of a site people sign in to, so no other page may
+#: frame it, and a file is only ever the type it was served as.
+HEADERS = """/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'
+"""
+
 #: What a path that is not there answers. tools/site.wrangler.jsonc names it
 #: to the host. Its link is from the root, because it is served at any depth.
 NOT_FOUND = """<!doctype html>
@@ -723,6 +733,7 @@ def _write_site(site: pathlib.Path, sources: pathlib.Path) -> dict[str, int]:
     (site / "index.html").write_text(stamp(page(html), release, built_from),
                                      encoding="utf-8")
     (site / "404.html").write_text(NOT_FOUND, encoding="utf-8")
+    (site / "_headers").write_text(HEADERS, encoding="utf-8")
 
     runtime = pyodide_runtime(site / "pyodide")
     notice = runtime_notice(site)

@@ -13,6 +13,7 @@ touches:
 - .github/workflows/pages.yml
 - tools/build_site.py
 - tools/site.wrangler.jsonc
+- .gitignore
 - tests/webui/test_site_build.py
 - tests/webui/test_site_browser.py
 ---
@@ -24,3 +25,5 @@ Done when: the site build leaves compiler/source out and its NOTICE names the Gi
 **Note 2026-12-23:** Settled with an Opus critic: compiler/source stays on the site but for the archives over Cloudflare's 25 MiB a file, which the workflow puts on the GitHub release before the deploy. The AVR core's archive holds GPL-2/LGPL-2.1 files and stays beside the program.
 
 **Note 2026-12-23:** The host is a Cloudflare Worker with static files only, not Pages: its config declares sim.haas-lab.com as a custom domain, so the first deploy makes the DNS record with no dashboard step. Same 25 MiB a file. The workflow no longer deploys: a token that may deploy Workers may replace haas-lab's, so none is kept here, and docs/releases/publishing.md has the one command.
+
+**Note 2026-12-23:** An Opus reviewer approved the Worker with changes, all made: the first deploy checks the name is free, since wrangler without a terminal replaces a record unasked; undoing a first deploy is a delete, there being no version to roll back to; the site sends _headers; the account is named at the deploy. For later: a script-src policy, which needs testing with Pyodide.

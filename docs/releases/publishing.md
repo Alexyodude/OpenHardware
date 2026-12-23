@@ -16,7 +16,11 @@ release is public before the site is.
 The site is a Cloudflare Worker with no script, `openhardware-sim`, described
 by `tools/site.wrangler.jsonc`. The first deploy makes the DNS record of
 `sim.haas-lab.com` and its certificate; no other record of the haas-lab.com
-zone changes. It uses the login `npx wrangler whoami` shows. No Cloudflare
+zone changes. Run without a terminal, as a session runs it, wrangler replaces
+a record already at that name and does not ask, so the first deploy checks
+that there is none. It uses the login `npx wrangler whoami` shows. That
+login may hold several accounts, so the deploy names haas-lab.com's: the
+`cloudflareAccountId` in haas-lab's own `deploy/environments.json`. No Cloudflare
 token is kept in this repository: one that may deploy this Worker may replace
 haas-lab's too.
 
@@ -57,6 +61,11 @@ gh release view v0.1.0 -R Alexyodude/OpenHardware --json isDraft,assets \
 # The site, into a new folder, and what it says it is.
 gh run download "$RUN" -R Alexyodude/OpenHardware -n site -D site-v0.1.0
 grep -A1 'id="inpage-release"' site-v0.1.0/index.html  # -> 0.1.0 and that commit's 12 digits
+# The first deploy only: the name is free. -> "Status":3, which is no such name;
+# with anything else, stop.
+curl -s -H 'accept: application/dns-json' \
+  'https://cloudflare-dns.com/dns-query?name=sim.haas-lab.com&type=A'
+export CLOUDFLARE_ACCOUNT_ID=<haas-lab.com's account>
 npx wrangler@4.128.0 deploy --config tools/site.wrangler.jsonc \
   --assets "$PWD/site-v0.1.0" --message "v0.1.0"
 ```
@@ -74,6 +83,9 @@ Nothing is replaced: each job runs only after the one before it passes.
 
 ## Undoing a deploy
 
+With the same `CLOUDFLARE_ACCOUNT_ID`,
 `npx wrangler@4.128.0 rollback --name openhardware-sim` puts the version before
-it back. The GitHub release stays up, since the sources on it are those of a
+it back. The first deploy has none before it: take the site down with
+`npx wrangler@4.128.0 delete --name openhardware-sim`, then check that its
+custom domain and DNS record are gone. The GitHub release stays up, since the sources on it are those of a
 program that was given out.
