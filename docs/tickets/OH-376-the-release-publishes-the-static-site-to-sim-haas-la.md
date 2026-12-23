@@ -2,7 +2,7 @@
 id: OH-376
 title: The release publishes the static site to sim.haas-lab.com on Cloudflare Pages,
   compiler sources on the GitHub release
-status: in-review
+status: done
 priority: P1
 owner: owner
 created: '2026-12-23'
@@ -29,7 +29,7 @@ Done when: the site build leaves compiler/source out and its NOTICE names the Gi
 - [x] The site has a 404.html, which Cloudflare Pages' own local server gives a missing path with status 404, and a file over 25 MiB stops the build and leaves the last good site.
 - [x] A v* tag builds, tests, puts the source on the release, checks it can be downloaded, and only then deploys; a branch run publishes nothing (tests on pages.yml, actionlint).
 - [x] README, PROVENANCE, 0.1.0.md and publishing.md say where the site and its source are, and checkall passes.
-- [ ] sim.haas-lab.com serves 0.1.0 (the owner's: Cloudflare token, project and domain, the workflow push and the tag).
+- [x] sim.haas-lab.com serves 0.1.0.
 
 **Note 2026-12-23:** The remote branch `sim-haas-lab` (tip a910cfe, pushed 2026-12-23, not on master) is a second implementation of this ticket and of OH-377 by a session nobody here could name; nothing from it is used here, and it is left as it is. It differs in three ways. It serves the site from a Cloudflare Worker with static files, where this ticket says Pages; it keeps no Cloudflare token in the repository, so a person deploys by one command; and it leaves the source archives under 25 MiB on the site. Pages or Worker is the owner's to settle; this one follows the ticket.
 
@@ -50,3 +50,5 @@ Done when: the site build leaves compiler/source out and its NOTICE names the Gi
 **Note 2026-12-24:** Steps 1 and 3 of publishing.md are done. The empty Pages project `openhardware` (production branch master, address openhardware-amr.pages.dev) is in the Cloudflare account that runs haas-lab.com's Worker, and the GitHub environment `cloudflare-pages` accepts only `v*` tags. `wrangler pages project create` needed `--force`: without it, wrangler run by an agent makes a Worker instead; the workflow's deploy to the existing project is not redirected. The Worker's route is haas-lab.com/* only, so it does not cover sim. Left for the owner: step 2, the domain, and step 4, the two secrets.
 
 **Note 2026-12-24:** The v0.1.0 tag also waits for OH-382: Pages run 51378007260 on master (2026-12-23) built the site and then failed on that test and on OH-380's. (From MOI-2551.)
+
+**Note 2026-12-24:** 0.1.0 is live: Pages run 51412199538 on tag v0.1.0 (2e4d01f). The first deploy's check of the domain failed on eight 522 answers seconds after the first upload; the failed job's re-run passed, and all 2315 files checked match the tested build. In Chromium on the live site: ?board= picks the board, a sketch builds, and the button opens haas-lab with the sketch intact.
