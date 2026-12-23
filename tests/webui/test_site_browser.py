@@ -27,6 +27,7 @@ import http.server
 import pathlib
 import threading
 import tomllib
+import urllib.parse
 
 import pytest
 
@@ -47,6 +48,9 @@ BOOT_MS = 120_000
 #: row of tools/board_manifest.py, whose recipe is its own -- its chip's
 #: with the board's own pin table -- and not the one the copy carries.
 NOT_BUILT_HERE = "Adafruit QT Py ESP32-C3"
+
+#: A board haas-lab has on a bench, and not the one the page opens on.
+ON_A_BENCH = "XIAO-ESP32-S3-SMD"
 
 
 class _Quiet(http.server.SimpleHTTPRequestHandler):
@@ -168,6 +172,18 @@ def test_a_board_this_copy_cannot_build_has_build_off_and_says_to_use_the_local_
         "document.getElementById('sketch-report').textContent.includes('local server')",
         timeout=BOOT_MS)
     assert tab.is_disabled("#sketch-build")
+
+
+def test_board_in_the_address_opens_the_built_site_on_it_with_the_hand_off(tab, served):
+    """haas-lab's link here (OH-377). test_handoff.py holds what the button
+    sends; this holds that the built site carries the script."""
+    assert tab.input_value("#board-pick") != ON_A_BENCH
+    tab.goto(served + "?" + urllib.parse.urlencode({"board": ON_A_BENCH}))
+    tab.wait_for_function(
+        "document.getElementById('board-pins-note').textContent.endsWith("
+        f"' · {ON_A_BENCH}')", timeout=BOOT_MS)
+    assert tab.input_value("#board-pick") == ON_A_BENCH
+    assert tab.is_visible("#handoff-open")
 
 
 def test_no_request_leaves_the_site(tab, served):

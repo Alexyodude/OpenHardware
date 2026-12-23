@@ -32,10 +32,10 @@ from tools import build_compiler, build_core, build_site
 EMULATOR_HTML = (build_site.STATIC / "emulator.html").read_text(encoding="utf-8")
 
 
-def test_the_transport_then_the_compiler_are_loaded_immediately_before_emulator_js():
+def test_the_transport_the_compiler_and_the_hand_off_are_loaded_just_before_emulator_js():
     built = build_site.page(EMULATOR_HTML)
     assert (f"{build_site.TRANSPORT_SCRIPT}\n{build_site.COMPILE_SCRIPT}\n"
-            f"{build_site.EMULATOR_SCRIPT_HERE}" in built)
+            f"{build_site.HANDOFF_SCRIPT}\n{build_site.EMULATOR_SCRIPT_HERE}" in built)
     assert built.count(build_site.TRANSPORT_SCRIPT) == 1
 
 
@@ -94,8 +94,8 @@ def test_every_file_the_adaptations_load_is_shipped():
     written = "".join(new for _, new in build_site.ADAPTATIONS)
     added = (re.findall(r'(?:href|src)="([^"/][^"]*)"', written)
              + re.findall(r'"\./([^"]+)"', written))
-    assert {"inpage/inpage.css", "inpage/transport.js", "inpage/compile.js", "board3d.js",
-            "vendor/three.module.js", "clock.js", "NOTICE.txt",
+    assert {"inpage/inpage.css", "inpage/transport.js", "inpage/compile.js",
+            "inpage/handoff.js", "board3d.js", "vendor/three.module.js", "clock.js", "NOTICE.txt",
             "compiler/NOTICE.txt"} <= set(added)
     # The two NOTICE.txt files are the ones the build writes rather than copies.
     assert sorted(set(added) - {*build_site.PAGE_FILES, "NOTICE.txt",
@@ -519,7 +519,7 @@ def test_a_swap_cut_short_leaves_no_site_without_its_source(tmp_path, monkeypatc
         assert not (tmp_path / "site").exists()
 
 
-def test_the_site_has_a_404_page_at_its_root(tmp_path, monkeypatch):
+def test_the_site_has_a_404_page_and_its_headers_at_its_root(tmp_path, monkeypatch):
     """The real writer, without the parts that need a compiler or a download."""
     for part in ("pyodide_runtime", "wasm_cores"):
         monkeypatch.setattr(build_site, part, lambda _: [])
@@ -533,3 +533,4 @@ def test_the_site_has_a_404_page_at_its_root(tmp_path, monkeypatch):
     build_site.build(site=tmp_path / "site", lock=tmp_path / "site.lock",
                      release_dir=tmp_path / "release")
     assert (tmp_path / "site" / "404.html").read_text(encoding="utf-8") == build_site.NOT_FOUND
+    assert (tmp_path / "site" / "_headers").read_text(encoding="utf-8") == build_site.HEADERS

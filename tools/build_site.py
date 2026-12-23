@@ -18,12 +18,13 @@ folder this writes.
 
 | in `build/site/`      | from                                                   |
 |---|---|
-| `index.html`, page JS | `webui/static/`; `page()` adds the transport, the compiler and the notice |
+| `index.html`, page JS | `webui/static/`; `page()` adds the transport, the compiler, the hand-off and the notice |
 | `inpage/`             | `webui/static/inpage/`                                 |
 | `pyodide/`            | the pinned Pyodide release, fetched and sha256-checked |
 | `openhardware.zip`    | `BUNDLE`, plus every core compiled by `wasm_cores()`   |
 | `compiler/`           | `tools/build_compiler.py` (OH-244): GCC as WebAssembly, what a build reads and its NOTICE.txt; and `webui/static/compiler/` |
 | `404.html`            | `NOT_FOUND`                                            |
+| `_headers`            | `HEADERS`                                              |
 
 The compiler's source is not in the site: it goes to `build/release/` as one
 archive, which belongs on the GitHub release that `compiler/NOTICE.txt` names
@@ -118,6 +119,17 @@ NOT_FOUND = """<!doctype html>
 """
 
 
+#: What Cloudflare Pages adds to every answer, in its `_headers` format, which it
+#: reads and does not serve. The page is on a subdomain of a site people sign in
+#: to, so no other page may frame it, and a file is only the type it was served
+#: as. https://developers.cloudflare.com/pages/configuration/headers/
+HEADERS = """/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'
+"""
+
+
 class Pinned(typing.NamedTuple):
     """A file fetched at build time, and the only bytes it may be."""
 
@@ -194,6 +206,7 @@ PAGE_FILES = (
     "inpage/worker.js",
     "inpage/inpage.css",
     "inpage/compile.js",
+    "inpage/handoff.js",
     "compiler/build.js",
     "compiler/worker.js",
 )
@@ -420,6 +433,9 @@ EMULATOR_SCRIPT = '<script src="/emulator.js"></script>'
 TRANSPORT_SCRIPT = '<script src="inpage/transport.js"></script>'
 #: The compiler goes between them: it wraps the transport's fetch (OH-244).
 COMPILE_SCRIPT = '<script src="inpage/compile.js"></script>'
+#: Then "Run on a real board" and `?board=`, before emulator.js so that it is
+#: watching the board picker when emulator.js fills it (OH-377).
+HANDOFF_SCRIPT = '<script src="inpage/handoff.js"></script>'
 
 #: The page's stylesheet, and the notice's, which follows it (OH-239).
 EMULATOR_STYLE = '<link rel="stylesheet" href="/emulator.css" />'
@@ -483,7 +499,8 @@ ADAPTATIONS = (
     (IMPORT_MAP, IMPORT_MAP_HERE),
     (TOOLBAR, f"{NOTICE}\n\n{TOOLBAR}"),
     (BUILD_BUTTON, BUILD_BUTTON_HERE),
-    (EMULATOR_SCRIPT, f"{TRANSPORT_SCRIPT}\n{COMPILE_SCRIPT}\n{EMULATOR_SCRIPT_HERE}"),
+    (EMULATOR_SCRIPT, f"{TRANSPORT_SCRIPT}\n{COMPILE_SCRIPT}\n{HANDOFF_SCRIPT}\n"
+                      f"{EMULATOR_SCRIPT_HERE}"),
     (PANEL_SCRIPT, PANEL_SCRIPT_HERE),
     (CLOCK_IMPORT, CLOCK_IMPORT_HERE),
 )
@@ -697,6 +714,7 @@ def _write_site(site: pathlib.Path, release_dir: pathlib.Path) -> dict[str, int]
     (site / "index.html").write_text(stamp(page(html), release, built_from),
                                      encoding="utf-8")
     (site / "404.html").write_text(NOT_FOUND, encoding="utf-8")
+    (site / "_headers").write_text(HEADERS, encoding="utf-8", newline="\n")
 
     runtime = pyodide_runtime(site / "pyodide")
     notice = runtime_notice(site)

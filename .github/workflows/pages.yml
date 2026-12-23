@@ -175,6 +175,7 @@ jobs:
             tests/webui/test_site_build.py \
             tests/webui/test_site_pyodide.py \
             tests/webui/test_site_browser.py \
+            tests/webui/test_handoff.py \
             tests/webui/test_compiler_page.py | tee site-tests.log
           if grep -q SKIPPED site-tests.log; then
             echo "::error::a site test skipped; see the reasons above"
@@ -270,8 +271,10 @@ jobs:
             sleep 10
           done
           curl -fsS "$at/" | release | grep -xF "$(release index.html)"
-          # Every file, compared with the one that was tested.
-          find . -type f ! -name '*.html' -printf '%P\0' \
+          # `_headers` is read by Cloudflare and not served: check its effect.
+          curl -fsSI "$at/" | grep -i "^content-security-policy:.*frame-ancestors 'none'"
+          # Every other file, compared with the one that was tested.
+          find . -type f ! -name '*.html' ! -path ./_headers -printf '%P\0' \
             | xargs -0 -P 8 -I {} bash -o pipefail -c \
                 'curl -fsS --retry 3 "$0/$1" | cmp - "$1"' "$at" {}
           status=$(curl -s -o /dev/null -w '%{http_code}' "$at/compiler/not-there")
