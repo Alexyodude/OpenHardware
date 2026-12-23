@@ -19,3 +19,12 @@ touches:
 The owner, 2026-12-23: 'Openhardware should be published haas-lab domain no?', then 'Yes approved' to creating sim.haas-lab.com and publishing 0.1.0 there. The release path today is GitHub Pages at alexyodude.com/OpenHardware/ and has never run. Cloudflare Pages takes the same folder, with two differences: no file over 25 MiB (seven of the compiler source archives are over it, up to 98 MiB), and a missing path answers index.html with 200 unless the site has a 404.html.
 
 Done when: the site build leaves compiler/source out and its NOTICE names the GitHub release that holds those sources; the site has a 404.html and no file over 25 MiB, held by tests; a v* tag builds, tests, puts the sources on the release and gives the site to Cloudflare Pages; sim.haas-lab.com serves 0.1.0 and the README, PROVENANCE and release docs say so.
+
+## Milestones
+
+- [ ] The built site has no compiler/source, and its compiler/NOTICE.txt gives the release archive's address and sha256 (tests/webui/test_site_build.py, and test_site_browser.py on a real build).
+- [ ] The archive holds every file of build/compiler/source/ and is the same bytes when built twice (unit test; `diff -r` on the real one).
+- [ ] The site has a 404.html, which Cloudflare Pages' own local server gives a missing path with status 404, and a file over 25 MiB stops the build and leaves the last good site.
+- [ ] A v* tag builds, tests, puts the source on the release, checks it can be downloaded, and only then deploys; a branch run publishes nothing (tests on pages.yml, actionlint).
+- [ ] README, PROVENANCE, 0.1.0.md and publishing.md say where the site and its source are, and checkall passes.
+- [ ] sim.haas-lab.com serves 0.1.0 (the owner's: Cloudflare token, project and domain, the workflow push and the tag).
