@@ -642,3 +642,7 @@ def test_a_page_served_over_plain_http_from_another_host_has_build_off_and_says_
               f"and this one is {elsewhere}")
     assert (fresh.is_disabled("#sketch-build"), fresh.get_attribute("#sketch-build", "title"),
             fresh.text_content("#sketch-report")) == (True, reason, reason)
+    # An answer still on its way as the browser closes is an error (OH-380).
+    # Not "wait": Playwright stops intercepting when the first of several
+    # answers lands, and the rest then fail as "already handled".
+    fresh.context.unroute_all(behavior="ignoreErrors")
