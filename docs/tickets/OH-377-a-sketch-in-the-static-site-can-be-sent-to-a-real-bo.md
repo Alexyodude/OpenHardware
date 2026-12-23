@@ -2,7 +2,7 @@
 id: OH-377
 title: A sketch in the static site can be sent to a real board on haas-lab, and ?board=
   opens the page on that board
-status: in-progress
+status: blocked
 priority: P1
 created: '2026-12-23'
 touches:
@@ -34,3 +34,5 @@ Done when: on a board haas-lab maps, 'Run on a real board' opens the v1 link wit
 - To finish, once OH-376's code is on master and OH-376 is done: `python tools/tickets.py set OH-377 --touch tools/build_site.py tests/webui/test_site_build.py tests/webui/test_site_browser.py`, cherry-pick that commit, build the site, run those three test files, tick milestone 5 and land. If the owner picks the Worker on `sim-haas-lab` instead, that branch loads its own `handoff.js` from the same path: keep this one, for the `esp-idf-c` links, load it before `emulator.js`, and change that branch's `test_site_browser.py` (it looks for `#sketch-real`; the button here is `#handoff-open`) and `test_site_build.py` (it expects the tag after `emulator.js`).
 
 **Note 2026-12-23:** The remote branch sim-haas-lab (tip a910cfe, pushed 2026-12-23 16:11, author session unknown) holds a second handoff.js, made separately from this one. Same boards, link format and ?board=; it sends lang=arduino for every sketch, where this one sends esp-idf-c for C that defines app_main(), the language haas-lab builds. It also holds a second OH-376, a Cloudflare Worker in place of Pages: which host lands is for the owner, and this ticket works with either.
+
+**Note 2026-12-23:** Milestones 1 to 4 are on master with this note. Milestone 5 waits for the owner to land OH-376's code, so this ticket is blocked, with its finish written above. The branch `oh-377-wiring` was built into a whole site and its three test files passed there, none skipped. `test_handoff.py` runs in no CI job yet: OH-381.
