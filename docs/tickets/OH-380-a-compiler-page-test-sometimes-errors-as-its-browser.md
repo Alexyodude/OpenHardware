@@ -22,3 +22,5 @@ Why it matters now: `.github/workflows/pages.yml` runs this file before it publi
 This waits on OH-244, which is open and claims `tests/webui/test_compiler_page.py`. The file is named here and not in `touches`, because two open tickets may not claim one file: add it once OH-244 is done, or OH-244 takes the line itself.
 
 Done when: the test alone runs 20 times with no error, and what it checks about the page is unchanged.
+
+**Note 2026-12-24:** Seen in CI: Pages run 51378007260 (master 471804a, 2026-12-23) errored on this test with these words, beside a second and different fault in the same file, OH-382. Seen again on 2026-12-24 on a Linux desktop, in one run of the whole file. (From MOI-2551.)
