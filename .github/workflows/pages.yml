@@ -1,31 +1,33 @@
-# OpenHardware - the emulator page as a static site on GitHub Pages (OH-242).
+# OpenHardware - the emulator page as a static site on Cloudflare Pages
+# (OH-242, OH-376).
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
 #
-# Builds build/site with tools/build_site.py, holds it to the tests that
-# check a built site, and deploys that folder. The page then runs entirely in
-# the visitor's tab: there is no server behind it, so nothing here has a
-# secret to hold and the deploy job's only rights are Pages'.
+# Three jobs, each only once the one before has passed:
 #
-# Served at https://alexyodude.com/OpenHardware/ -- the owner's user site
-# (Alexyodude.github.io) carries the custom domain, and a project site sits
-# under it at the repository's name. No DNS record changes for this.
+#   build    builds build/site with tools/build_site.py and holds it to the
+#            tests that check a built site.
+#   release  puts the source of the compiler in that site on the tag's GitHub
+#            release, and downloads it as anyone would. The site carries GCC's
+#            object code and its compiler/NOTICE.txt says the source is there,
+#            so the site is not published until it is.
+#   deploy   gives the site to Cloudflare Pages, and checks what
+#            https://sim.haas-lab.com/ then answers.
+#
+# The page runs entirely in the visitor's tab: there is no server behind it.
 #
 # ## When it runs
 #
 # On a v* tag, and by hand. Not on every push: what is on the page is a
-# release, and the tag must name the version pyproject.toml states.
+# release, and the tag must name the version pyproject.toml states. Run by
+# hand from a branch it builds and tests, and publishes nothing.
 #
-# ## Before the first run, the operator's two steps
+# ## Before the first run
 #
-#   1. Settings > Pages > Source: "GitHub Actions".
-#   2. Settings > Environments > github-pages > Deployment branches and tags:
-#      add the tag rule `v*`. The environment GitHub creates allows only the
-#      default branch, and refuses a deploy from a tag until it is told.
-#
-# docs/releases/publishing.md gives both as `gh api` commands, and the rest
-# of publishing a release.
+# The Cloudflare project, its domain, and the `cloudflare-pages` environment
+# with its two secrets: docs/releases/publishing.md has the steps, and the
+# rest of publishing a release.
 
 name: Pages
 
@@ -100,6 +102,30 @@ jobs:
       - name: Build the cores
         run: python tools/build_core.py
 
+      # PlatformIO's registry answers a plain download with 403 and says to
+      # use PlatformIO Core, so that client fetches the one pinned file kept
+      # only there. tools/build_compiler.py then finds it in its cache and
+      # checks it like every other. In an environment of its own, so the
+      # tests below run without PlatformIO.
+      - name: The pinned file PlatformIO's registry gives only its own client
+        env:
+          PLATFORMIO_CORE_DIR: ${{ runner.temp }}/platformio
+          PLATFORMIO_SETTING_ENABLE_TELEMETRY: "no"
+        run: |
+          python -m venv "$RUNNER_TEMP/pio"
+          "$RUNNER_TEMP/pio/bin/pip" install platformio==6.2.0
+          "$RUNNER_TEMP/pio/bin/pio" pkg install --global --tool platformio/framework-cmsis-atmel@1.2.2
+          python - <<'EOF'
+          import os, pathlib, shutil
+          from tools import build_compiler
+          pin = build_compiler.CMSIS_ATMEL
+          downloads = pathlib.Path(os.environ["PLATFORMIO_CORE_DIR"], ".cache", "downloads")
+          [found] = [path for path in downloads.iterdir()
+                     if build_compiler.sha256_of(path) == pin.sha256]
+          build_compiler.CACHE.mkdir(parents=True, exist_ok=True)
+          shutil.copyfile(found, build_compiler.CACHE / pin.name)
+          EOF
+
       # And the compiler the page builds sketches with (OH-244): GCC built
       # for WebAssembly in the runner's Docker, from the sources
       # tools/build_compiler.py pins, and the Arduino core compiled with it
@@ -119,10 +145,20 @@ jobs:
 
       # Uploaded before the tests run, so what deploys is what was built:
       # nothing the tests' tools run can change it. A failed test still
-      # fails this job, and the deploy job needs it.
-      - uses: actions/upload-pages-artifact@v5
+      # fails this job, and the jobs after it need it.
+      #
+      # Anyone signed in can download a run's artifact, so the compiler never
+      # goes into one without its source.
+      - name: Hand on the site and its source
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
         with:
-          path: build/site
+          name: site-and-source
+          path: |
+            build/site
+            build/release
+          if-no-files-found: error
+          compression-level: 0
 
       # A skip here is a failure: each of these skips by name when node,
       # Chromium, a core or the build is missing, and every one of them is
@@ -145,15 +181,101 @@ jobs:
             exit 1
           fi
 
-  deploy:
+  release:
     needs: build
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      contents: write
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+      # For the release's notes.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: site-and-source
+          path: build
+
+      # A draft until the source is on it. Source already there is left alone,
+      # because a site may be pointing at it: if it is not this build's, the
+      # step fails before a draft is made public, and nothing deploys. The
+      # last line has no token, so it sees what a visitor would.
+      - name: Put the source on the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          archive=$(ls build/release/*-compiler-source.tar)
+          if ! gh release view "$TAG" > /dev/null; then
+            gh release create "$TAG" --draft --verify-tag \
+              --title "OpenHardware ${TAG#v}" --notes-file "docs/releases/${TAG#v}.md"
+          fi
+          if ! gh release view "$TAG" --json assets --jq '.assets[].name' \
+              | grep -xF "$(basename "$archive")"; then
+            gh release upload "$TAG" "$archive"
+          else
+            gh release download "$TAG" --pattern "$(basename "$archive")" --output - \
+              | cmp - "$archive"
+          fi
+          gh release edit "$TAG" --draft=false
+          notice=build/site/compiler/NOTICE.txt
+          url=$(grep -o 'https://.*-compiler-source\.tar$' "$notice")
+          sha256=$(sed -n 's/^ *sha256 //p' "$notice")
+          curl -fsSL --retry 5 "$url" | sha256sum --check <(echo "$sha256  -")
+
+  deploy:
+    needs: release
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    environment:
+      name: cloudflare-pages
+      url: https://sim.haas-lab.com/
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: site-and-source
+          path: build
+
+      # `master` is the project's production branch, which is what its domain
+      # serves; any other name would make a preview.
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          npx --yes wrangler@4.177.0 pages deploy build/site
+          --project-name openhardware --branch master
+
+      # The domain can keep the last release for a while after a deploy, so the
+      # first check waits up to five minutes. The page itself is held to the
+      # line that names its release; Cloudflare may add to a page's HTML.
+      - name: The domain answers with this site
+        shell: bash
+        run: |
+          at=https://sim.haas-lab.com
+          cd build/site
+          release() { grep -o 'This is OpenHardware [^<]*' "$@"; }
+          for _ in {1..30}; do
+            if curl -fsS "$at/" | release | grep -xF "$(release index.html)"; then
+              break
+            fi
+            sleep 10
+          done
+          curl -fsS "$at/" | release | grep -xF "$(release index.html)"
+          # Every file, compared with the one that was tested.
+          find . -type f ! -name '*.html' -printf '%P\0' \
+            | xargs -0 -P 8 -I {} bash -o pipefail -c \
+                'curl -fsS --retry 3 "$0/$1" | cmp - "$1"' "$at" {}
+          status=$(curl -s -o /dev/null -w '%{http_code}' "$at/compiler/not-there")
+          if [ "$status" != 404 ]; then
+            echo "::error::a path that is not there answers $status, not 404"
+            exit 1
+          fi
