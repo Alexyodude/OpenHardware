@@ -15,16 +15,19 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import tarfile
 import tomllib
+import types
 import zipfile
 
 import pytest
 
-from tools import build_core, build_site
+from tools import build_compiler, build_core, build_site
 
 EMULATOR_HTML = (build_site.STATIC / "emulator.html").read_text(encoding="utf-8")
 
@@ -37,7 +40,7 @@ def test_the_transport_then_the_compiler_are_loaded_immediately_before_emulator_
 
 
 def test_the_built_page_loads_nothing_from_the_servers_root():
-    """Pages serves the site from a folder, whose root is another site."""
+    """A static host may serve the site from a folder whose root is another site."""
     built = build_site.page(EMULATOR_HTML)
     assert re.findall(r'(?:src|href)="/[^/"][^"]*"|from "/[^"]*"', built) == []
 
@@ -174,19 +177,19 @@ def test_a_second_build_is_refused_while_one_holds_the_lock(tmp_path):
     lock = tmp_path / "site.lock"
     lock.write_text("pid 1234 since then\n", encoding="utf-8")
     with pytest.raises(build_site.SiteError, match="pid 1234.*one build at a time"):
-        build_site.build(site=tmp_path / "site", lock=lock)
+        build_site.build(site=tmp_path / "site", lock=lock, release_dir=tmp_path / "release")
     assert not (tmp_path / "site").exists()
     assert not (tmp_path / "site.partial").exists()
 
 
 def test_the_lock_is_released_when_a_build_fails(tmp_path, monkeypatch):
-    def fail(site: pathlib.Path) -> dict[str, int]:
+    def fail(site: pathlib.Path, release_dir: pathlib.Path) -> dict[str, int]:
         raise build_site.SiteError("deliberately")
 
     monkeypatch.setattr(build_site, "_write_site", fail)
     lock = tmp_path / "site.lock"
     with pytest.raises(build_site.SiteError, match="deliberately"):
-        build_site.build(site=tmp_path / "site", lock=lock)
+        build_site.build(site=tmp_path / "site", lock=lock, release_dir=tmp_path / "release")
     assert not lock.exists()
 
 
@@ -389,3 +392,144 @@ def test_a_folder_that_is_no_repository_is_refused_by_name(tmp_path, monkeypatch
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
     with pytest.raises(build_site.SiteError, match="built from a clone"):
         build_site.commit(tmp_path)
+
+
+# --- what Cloudflare Pages takes, and where the source goes (OH-376) ----------
+
+
+@pytest.fixture
+def toy_compiler(tmp_path, monkeypatch) -> pathlib.Path:
+    """A stand-in for build/compiler/, with the real NOTICE.txt. One folder
+    called `source` is not the compiler's source and has to ship."""
+    folder = tmp_path / "built"
+    for name, text in {"manifest.json": "{}", "NOTICE.txt": build_compiler.NOTICE,
+                       "licenses/GPL.txt": "GPL", "avr/fs/source/kept.h": "kept",
+                       "source/gcc.tar.xz": "gcc", "source/openhardware/Dockerfile": "FROM"
+                       }.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text, encoding="utf-8")
+    monkeypatch.setattr(build_compiler, "COMPILER", folder)
+    monkeypatch.setattr(build_compiler, "build", lambda: {"total": 1})
+    return folder
+
+
+def test_the_compilers_source_goes_to_the_release_and_not_the_site(toy_compiler, tmp_path):
+    archive = tmp_path / "source.tar"
+    build_site.compiler(tmp_path / "site", archive)
+    shipped = {path.relative_to(tmp_path / "site").as_posix()
+               for path in (tmp_path / "site").rglob("*") if path.is_file()}
+    assert shipped == {"manifest.json", "NOTICE.txt", "licenses/GPL.txt", "avr/fs/source/kept.h"}
+    with tarfile.open(archive) as tar:
+        held = {member.name: tar.extractfile(member).read() for member in tar.getmembers()}
+    assert held == {"source/gcc.tar.xz": b"gcc", "source/openhardware/Dockerfile": b"FROM"}
+
+
+def test_the_sites_notice_gives_the_archives_address_and_its_sha256(toy_compiler, tmp_path):
+    archive = tmp_path / "source.tar"
+    build_site.compiler(tmp_path / "site", archive)
+    notice = (tmp_path / "site" / "NOTICE.txt").read_text(encoding="utf-8")
+    assert (f"https://github.com/Alexyodude/OpenHardware/releases/download/"
+            f"v{build_site.version()}/source.tar\n") in notice
+    assert f"sha256 {hashlib.sha256(archive.read_bytes()).hexdigest()}\n" in notice
+    assert "beside this file" not in notice
+    # The rest of it is the compiler's own.
+    assert notice.endswith(build_compiler.NOTICE.split(build_site.SOURCE_BESIDE)[1])
+
+
+def test_a_compiler_notice_with_another_opening_is_refused(toy_compiler, tmp_path):
+    """Also when the words the site replaces are still in it, further down."""
+    for text in ("source/ is elsewhere\n", "source/ is elsewhere\n" + build_compiler.NOTICE,
+                 build_compiler.NOTICE + build_site.SOURCE_BESIDE):
+        (toy_compiler / "NOTICE.txt").write_text(text, encoding="utf-8")
+        with pytest.raises(build_site.SiteError, match="SOURCE_BESIDE"):
+            build_site.compiler(tmp_path / "site", tmp_path / "source.tar")
+
+
+def test_a_compiler_built_without_its_source_is_refused(toy_compiler, tmp_path):
+    shutil.rmtree(toy_compiler / "source")
+    with pytest.raises(build_site.SiteError, match="may not be published without it"):
+        build_site.compiler(tmp_path / "site", tmp_path / "source.tar")
+
+
+def test_the_source_archive_is_the_same_bytes_for_the_same_files(tmp_path):
+    """Made in another order, at another time, with other modes."""
+    files = {"b": b"2", "a/c": b"1", "a.txt": b"3"}
+    digests = set()
+    for turn, names in enumerate((sorted(files), sorted(files, reverse=True))):
+        folder = tmp_path / str(turn)
+        for name in names:
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(files[name])
+            path.chmod(0o600 + turn * 0o155)
+            os.utime(path, (1000 * turn, 1000 * turn))
+        build_site.source_archive(folder, tmp_path / "out.tar")
+        digests.add(hashlib.sha256((tmp_path / "out.tar").read_bytes()).hexdigest())
+    assert len(digests) == 1
+
+
+def _build_with_a_file_of(size: int, tmp_path: pathlib.Path, monkeypatch) -> None:
+    def write(site: pathlib.Path, release_dir: pathlib.Path) -> dict[str, int]:
+        (site / "compiler").mkdir()
+        with (site / "compiler" / "big.wasm").open("wb") as handle:
+            handle.truncate(size)
+        (release_dir / "new.tar").write_bytes(b"")
+        return {}
+
+    monkeypatch.setattr(build_site, "_write_site", write)
+    build_site.build(site=tmp_path / "site", lock=tmp_path / "site.lock",
+                     release_dir=tmp_path / "release")
+
+
+def test_a_file_at_cloudflares_limit_is_built(tmp_path, monkeypatch):
+    _build_with_a_file_of(26_214_400, tmp_path, monkeypatch)
+    assert (tmp_path / "site" / "compiler" / "big.wasm").is_file()
+    assert (tmp_path / "release" / "new.tar").is_file()
+
+
+def test_a_file_over_cloudflares_limit_is_refused_and_the_last_site_and_source_stay(
+        tmp_path, monkeypatch):
+    for name in ("site", "release"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "last").write_text("good", encoding="utf-8")
+    with pytest.raises(build_site.SiteError, match=r"compiler/big\.wasm \(26,214,401 bytes\)"):
+        _build_with_a_file_of(26_214_401, tmp_path, monkeypatch)
+    for name in ("site", "release"):
+        assert [path.name for path in (tmp_path / name).iterdir()] == ["last"]
+
+
+def test_a_swap_cut_short_leaves_no_site_without_its_source(tmp_path, monkeypatch):
+    """Cut at each of its two renames in turn."""
+    for name in ("site", "release"):
+        (tmp_path / name).mkdir()
+    rename = pathlib.Path.rename
+    for lasts in (0, 1):
+        done: list[pathlib.Path] = []
+
+        def cut(self, target, done=done, lasts=lasts):
+            if len(done) == lasts:
+                raise KeyboardInterrupt
+            done.append(target)
+            return rename(self, target)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(pathlib.Path, "rename", cut)
+            with pytest.raises(KeyboardInterrupt):
+                _build_with_a_file_of(1, tmp_path, monkeypatch)
+        assert not (tmp_path / "site").exists()
+
+
+def test_the_site_has_a_404_page_at_its_root(tmp_path, monkeypatch):
+    """The real writer, without the parts that need a compiler or a download."""
+    for part in ("pyodide_runtime", "wasm_cores"):
+        monkeypatch.setattr(build_site, part, lambda _: [])
+    monkeypatch.setattr(build_site, "bundle", lambda _, site: site / "index.html")
+    monkeypatch.setattr(build_site, "runtime_notice", lambda site: site / "index.html")
+    monkeypatch.setattr(build_site, "models",
+                        lambda _: types.SimpleNamespace(shipped={}, withheld={}))
+    monkeypatch.setattr(build_site, "compiler", lambda _, archive:
+                        {"total": archive.write_bytes(b"")})
+    monkeypatch.setattr(build_site, "commit", lambda *_: "0" * 12)
+    build_site.build(site=tmp_path / "site", lock=tmp_path / "site.lock",
+                     release_dir=tmp_path / "release")
+    assert (tmp_path / "site" / "404.html").read_text(encoding="utf-8") == build_site.NOT_FOUND

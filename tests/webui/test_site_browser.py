@@ -22,12 +22,15 @@ build: `python tools/build_site.py`.
 from __future__ import annotations
 
 import functools
+import hashlib
 import http.server
 import pathlib
 import threading
 import tomllib
 
 import pytest
+
+from tools import build_site
 
 sync_api = pytest.importorskip("playwright.sync_api",
                                reason="Playwright drives the browser here")
@@ -54,9 +57,9 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
 @pytest.fixture(scope="module")
 def served() -> str:
     """`build/site/` on a loopback port, as files and nothing else, and from
-    a folder -- `/site/` -- as GitHub Pages serves it from /OpenHardware/
-    (OH-240): a file the page asks for from the root is then a request outside
-    the site, which `test_no_request_leaves_the_site` sees."""
+    a folder -- `/site/` -- as a host that gives it one would (OH-240): a file
+    the page asks for from the root is then a request outside the site, which
+    `test_no_request_leaves_the_site` sees."""
     if not (SITE / "index.html").is_file():
         pytest.skip(f"no build at {SITE}: python tools/build_site.py")
     handler = functools.partial(_Quiet, directory=str(SITE.parent))
@@ -198,3 +201,23 @@ def test_the_notice_links_the_licences_the_site_is_under(tab):
     with tab.expect_navigation():
         tab.click(".inpage a[href='NOTICE.txt']")
     assert "Mozilla Public License" in tab.text_content("body")
+
+
+def test_the_compilers_notice_gives_the_address_and_sha256_of_the_source_built_with_it(tab):
+    """The archive is the one this build left for the release (OH-376)."""
+    with tab.expect_navigation():
+        tab.click(".inpage a[href='compiler/NOTICE.txt']")
+    [archive] = build_site.RELEASE_DIR.iterdir()
+    with archive.open("rb") as handle:
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    said = tab.text_content("body")
+    assert f"{build_site.RELEASES}/download/v{build_site.version()}/{archive.name}\n" in said
+    assert f"sha256 {digest}\n" in said
+
+
+def test_the_built_site_is_one_cloudflare_pages_takes(served):
+    """A page for a missing path, no compiler source, and no file over its
+    25 MiB limit (OH-376)."""
+    assert (SITE / "404.html").is_file()
+    assert not (SITE / "compiler" / "source").exists()
+    build_site.refuse_large_files(SITE)

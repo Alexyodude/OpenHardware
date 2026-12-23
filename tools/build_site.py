@@ -22,7 +22,12 @@ folder this writes.
 | `inpage/`             | `webui/static/inpage/`                                 |
 | `pyodide/`            | the pinned Pyodide release, fetched and sha256-checked |
 | `openhardware.zip`    | `BUNDLE`, plus every core compiled by `wasm_cores()`   |
-| `compiler/`           | `tools/build_compiler.py` (OH-244): GCC as WebAssembly, what a build reads, its NOTICE.txt and source/; and `webui/static/compiler/` |
+| `compiler/`           | `tools/build_compiler.py` (OH-244): GCC as WebAssembly, what a build reads and its NOTICE.txt; and `webui/static/compiler/` |
+| `404.html`            | `NOT_FOUND`                                            |
+
+The compiler's source is not in the site: it goes to `build/release/` as one
+archive, which belongs on the GitHub release that `compiler/NOTICE.txt` names
+(OH-376). Publish the site only once the archive is there.
 
 ## Why the cores are compiled here and not by CMake
 
@@ -71,6 +76,46 @@ SITE = REPO / "build" / "site"
 LOCK = REPO / "build" / "site.lock"
 CACHE = REPO / "third_party" / "site-cache"
 PYPROJECT = REPO / "pyproject.toml"
+
+#: What goes on the GitHub release and not in the site, and the page of
+#: releases it goes on.
+RELEASE_DIR = REPO / "build" / "release"
+RELEASES = "https://github.com/Alexyodude/OpenHardware/releases"
+
+#: Cloudflare Pages' limit on one file, 25 MiB:
+#: https://developers.cloudflare.com/pages/platform/limits/
+FILE_LIMIT = 25 * 1024 * 1024
+
+#: Where build_compiler.NOTICE says the source is, and what the site's copy
+#: says instead. Every `source/` path further down it holds in either.
+NOTICE_OPENING = """The compiler in this copy of OpenHardware
+=======================================
+
+The page fetches what is listed below the first time Build is pressed, and
+compiles sketches with it in your browser tab. It is free software; these are
+"""
+SOURCE_BESIDE = """its terms, and source/ beside this file is its source. The page never fetches
+anything in source/.
+"""
+SOURCE_ON_RELEASE = """its terms. Its source is one archive on this release's page at GitHub, and each
+source/ path below is a path inside that archive:
+
+    {url}
+    sha256 {sha256}
+"""
+
+#: Cloudflare Pages answers a path that is not there with this file and a
+#: 404. With no 404.html at the root it answers index.html and a 200, so a
+#: file missing from the site would load as a page.
+#: https://developers.cloudflare.com/pages/configuration/serving-pages/
+NOT_FOUND = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<title>Not found - OpenHardware</title>
+<h1>There is no page here</h1>
+<p><a href="/">Open OpenHardware</a></p>
+</html>
+"""
 
 
 class Pinned(typing.NamedTuple):
@@ -381,11 +426,11 @@ EMULATOR_STYLE = '<link rel="stylesheet" href="/emulator.css" />'
 INPAGE_STYLE = '<link rel="stylesheet" href="inpage/inpage.css" />'
 
 # emulator.html loads its own files from the server's root, which is where the
-# local server puts them. GitHub Pages serves this site from a folder --
-# alexyodude.com/OpenHardware/, whose root is another site -- so each of
-# those references becomes relative to the page (OH-240). A fetch the page's
-# scripts make from the root, as board3d.js makes for /models/, is moved into
-# the folder by inpage/transport.js instead, since those files are not adapted.
+# local server puts them. A static host may serve this site from a folder whose
+# root is another site, so each of those references becomes relative to the
+# page (OH-240). A fetch the page's scripts make from the root, as board3d.js
+# makes for /models/, is moved into the folder by inpage/transport.js instead,
+# since those files are not adapted.
 EMULATOR_SCRIPT_HERE = '<script src="emulator.js"></script>'
 EMULATOR_STYLE_HERE = '<link rel="stylesheet" href="emulator.css" />'
 PANEL_SCRIPT = '<script type="module" src="/board3d-panel.js"></script>'
@@ -580,27 +625,61 @@ def runtime_notice(dest: pathlib.Path) -> pathlib.Path:
 # --- the compiler -------------------------------------------------------------
 
 
-def compiler(dest: pathlib.Path) -> dict[str, object]:
+def compiler(dest: pathlib.Path, archive: pathlib.Path) -> dict[str, object]:
     """`compiler/`: tools/build_compiler.py's bundle, built now, beside the
-    two scripts PAGE_FILES puts there. Returns its manifest.
+    two scripts PAGE_FILES puts there. Its source/ goes to `archive` instead,
+    and the site's NOTICE.txt says where that is. Returns the manifest.
 
-    Built with its source/, which `build_compiler.build` leaves out only when
-    told the bundle is for tests: the site distributes GCC's object code, and
-    the GPL asks that its source go with it.
+    The site distributes GCC's object code, and GPL-3.0 section 6(d) lets the
+    source be on another server when clear directions to it are beside the
+    object code. Most of its size is archives over FILE_LIMIT.
     """
     try:
         manifest = build_compiler.build()
     except build_compiler.CompilerError as exc:
         raise SiteError(f"the compiler: {exc}") from exc
-    shutil.copytree(build_compiler.COMPILER, dest, dirs_exist_ok=True)
+    source = build_compiler.COMPILER / "source"
+    if not source.is_dir():
+        raise SiteError(f"{source} is not there, and the site may not be published without it")
+    source_archive(source, archive)
+    shutil.copytree(build_compiler.COMPILER, dest, dirs_exist_ok=True,
+                    ignore=lambda folder, _: {"source"}
+                    if pathlib.Path(folder) == build_compiler.COMPILER else set())
+    notice = dest / "NOTICE.txt"
+    text = notice.read_text(encoding="utf-8")
+    if not text.startswith(NOTICE_OPENING + SOURCE_BESIDE) or text.count(SOURCE_BESIDE) != 1:
+        raise SiteError("the compiler's NOTICE.txt no longer opens with NOTICE_OPENING and "
+                        "SOURCE_BESIDE, so it cannot be pointed at the release")
+    with archive.open("rb") as handle:
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    notice.write_text(text.replace(SOURCE_BESIDE, SOURCE_ON_RELEASE.format(
+        url=f"{RELEASES}/download/v{version()}/{archive.name}", sha256=digest)),
+        encoding="utf-8")
     return manifest
+
+
+def source_archive(source: pathlib.Path, archive: pathlib.Path) -> None:
+    """`source` as the tar `archive`, the same bytes for the same files: a
+    release job that runs again finds the archive it put there the first time.
+    Not compressed, since nearly all of it is compressed archives."""
+    def plain(member: tarfile.TarInfo) -> tarfile.TarInfo:
+        member.mtime = member.uid = member.gid = 0
+        member.uname = member.gname = ""
+        member.mode = 0o644
+        return member
+
+    with tarfile.open(archive, "w") as tar:
+        for path in sorted(source.rglob("*")):
+            if path.is_file():
+                tar.add(path, f"source/{path.relative_to(source).as_posix()}", filter=plain)
 
 
 # --- the whole thing ----------------------------------------------------------
 
 
-def _write_site(site: pathlib.Path) -> dict[str, int]:
-    """Everything into `site`, which is empty. Returns bytes per part."""
+def _write_site(site: pathlib.Path, release_dir: pathlib.Path) -> dict[str, int]:
+    """Everything into `site`, and the compiler's source into `release_dir`;
+    both are empty. Returns bytes per part."""
     for name in PAGE_FILES:
         source = STATIC / name
         if not source.is_file():
@@ -617,6 +696,7 @@ def _write_site(site: pathlib.Path) -> dict[str, int]:
     print(f"  release   OpenHardware {release}, built from {built_from}")
     (site / "index.html").write_text(stamp(page(html), release, built_from),
                                      encoding="utf-8")
+    (site / "404.html").write_text(NOT_FOUND, encoding="utf-8")
 
     runtime = pyodide_runtime(site / "pyodide")
     notice = runtime_notice(site)
@@ -629,7 +709,8 @@ def _write_site(site: pathlib.Path) -> dict[str, int]:
         cores = wasm_cores(pathlib.Path(scratch))
         zipped = bundle(cores, site)
         cores_size = sum(core.stat().st_size for core in cores)
-    compiled = compiler(site / "compiler")
+    archive = release_dir / f"openhardware-{release}-compiler-source.tar"
+    compiled = compiler(site / "compiler", archive)
     return {
         "page": sum((site / name).stat().st_size for name in PAGE_FILES)
         + (site / "index.html").stat().st_size,
@@ -640,28 +721,45 @@ def _write_site(site: pathlib.Path) -> dict[str, int]:
                       if path.is_file()),
         "notices": notice.stat().st_size,
         "compiler (fetched on Build)": compiled["total"],  # type: ignore[dict-item]
-        "compiler source": sum(path.stat().st_size
-                               for path in (site / "compiler" / "source").rglob("*")
-                               if path.is_file()),
+        "its source, not in site": archive.stat().st_size,
     }
 
 
-def build(site: pathlib.Path = SITE, lock: pathlib.Path = LOCK) -> dict[str, int]:
-    """Build the site into `site`, replacing it whole, under `lock`.
+def refuse_large_files(site: pathlib.Path) -> None:
+    """Cloudflare Pages refuses a deploy with a file over FILE_LIMIT."""
+    over = [f"{path.relative_to(site).as_posix()} ({path.stat().st_size:,} bytes)"
+            for path in sorted(site.rglob("*"))
+            if path.is_file() and path.stat().st_size > FILE_LIMIT]
+    if over:
+        raise SiteError(f"Cloudflare Pages takes no file over {FILE_LIMIT:,} bytes, and "
+                        f"the site has {', '.join(over)}")
 
-    Written into a sibling folder first and swapped in at the end, so a
-    build that fails leaves the last good site where it was.
+
+def build(site: pathlib.Path = SITE, lock: pathlib.Path = LOCK,
+          release_dir: pathlib.Path = RELEASE_DIR) -> dict[str, int]:
+    """Build the site into `site` and what goes on its release into
+    `release_dir`, replacing both whole, under `lock`.
+
+    Written into sibling folders first and swapped in at the end, so a build
+    that fails leaves the last good site, and its source, where they were. The
+    swap takes the old site away first and puts the new one in last, so one
+    cut short leaves no site rather than a site without its own source.
     """
     take_lock(lock)
     try:
-        staging = site.with_name(site.name + ".partial")
-        if staging.exists():
-            shutil.rmtree(staging)
-        staging.mkdir(parents=True)
-        sizes = _write_site(staging)
-        if site.exists():
-            shutil.rmtree(site)
-        staging.rename(site)
+        folders = (site, release_dir)
+        staging = [folder.with_name(folder.name + ".partial") for folder in folders]
+        for partial in staging:
+            if partial.exists():
+                shutil.rmtree(partial)
+            partial.mkdir(parents=True)
+        sizes = _write_site(*staging)
+        refuse_large_files(staging[0])
+        for folder in folders:
+            if folder.exists():
+                shutil.rmtree(folder)
+        for partial, folder in reversed([*zip(staging, folders)]):
+            partial.rename(folder)
         return sizes
     finally:
         lock.unlink()

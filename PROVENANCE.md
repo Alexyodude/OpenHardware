@@ -543,7 +543,7 @@ it already requires. Checked 2026-10-16.
   `python tools/site_licences.py` prints the decision for every model on the
   machine.
 - **The models are built on the machine that runs the build**, and the
-  GitHub Pages workflow (`.github/workflows/pages.yml`) builds none. So the
+  release workflow (`.github/workflows/pages.yml`) builds none. So the
   hosted site carries no 3D model at all, and draws every board as its
   extruded footprint. Only a local build carries the shipped ones.
 - **The compiler** a static site builds sketches with is GPL and LGPL code,
@@ -565,9 +565,16 @@ is gitignored, and every input is fetched pinned by size and sha256
 `RISCV_NEWLIB`, `CROSSTOOL_ESP` and `ESP_PIN_TABLES` in that file). Checked
 2026-10-16; the ESP32 rows 2026-10-17.
 
-**Where it is published:** wherever `build/site/` is. `tools/build_site.py`
-builds the bundle, with its `source/`, and copies it into the site as
-`compiler/`, so the Pages workflow publishes it with the rest of the page.
+**Where a release puts it:** the bundle under `compiler/` at
+https://sim.haas-lab.com/, whose `compiler/NOTICE.txt` lists it, and its source
+on the GitHub release the site was built for (OH-376).
+`tools/build_site.py` builds the bundle, copies all of it but `source/` into
+the site as `compiler/`, and writes `source/` to `build/release/` as one
+archive, `openhardware-<version>-compiler-source.tar`. The release workflow
+puts that archive on the release, and gives the site to Cloudflare Pages only
+once it has downloaded the archive from there and checked it. The two are
+apart because Cloudflare Pages takes no file over 25 MiB, and several of the
+source archives are larger.
 
 What it carries, and under what:
 
@@ -630,9 +637,21 @@ board whose compiler the bundle does not carry does.
 
 How each licence's conditions are met:
 
-- **GPL-3.0 §6(d), source from the same place.** `compiler/source/` sits beside
-  the object code on the same site, and is the Corresponding Source: every
-  pinned archive and patch the tools are compiled from; Arduino's
+- **GPL-3.0 §6(d), source from another server.** The section lets the source
+  be on a different server that offers equivalent copying, when clear
+  directions next to the object code say where it is. `compiler/NOTICE.txt` is
+  those directions: it gives the archive's address, under
+  https://github.com/Alexyodude/OpenHardware/releases, and its sha256. The
+  section also asks that the source stay there for as long as the object code
+  is offered, so **a release's archive is not deleted while its site is
+  up**. The Arduino cores are LGPL-2.1, and SPI is under GPL-2.0 or LGPL-2.1:
+  those ask for the source "from the same place" instead. The FSF's FAQ on
+  GPL-2.0
+  (https://www.gnu.org/licenses/old-licenses/gpl-2.0-faq.html) counts another
+  site as that place when the distributor has arranged for the source to stay
+  there and links it beside the binaries, which is this arrangement; it says
+  so of the GPL, and LGPL-2.1 §4 uses the same words. The archive's
+  `source/` is the Corresponding Source: every pinned archive and patch the tools are compiled from; Arduino's
   `toolchain-avr` at 368b87a, the scripts that built the release's
   `libgcc.a`, with that release itself; and `source/openhardware/`, the
   scripts that control this compilation: the Dockerfile, which pins its
@@ -656,11 +675,10 @@ How each licence's conditions are met:
   either, for the same reason: 260 MB, and named in `NOTICE.txt`. The pin
   tables are in `source/` under their pinned names, and the core is this
   repository's. Emscripten is a generally available program
-  used unmodified, which §1 leaves out of the Corresponding Source. The page
-  never fetches `source/`: it is 496 MB, and is there for whoever wants it.
+  used unmodified, which §1 leaves out of the Corresponding Source.
 - **LGPL**, for GMP, MPFR and MPC linked into each `cc1plus`, for the cores,
   and for the ESP32 boards' `pins_arduino.h`, which are LGPL-2.1 from
-  Espressif's Arduino core: their source is in `source/` with the rest, and
+  Espressif's Arduino core: their source is in the archive with the rest, and
   `licenses/` carries LGPL-2.1 and LGPL-3.0 whole.
 - **Apache-2.0**, for CMSIS: `licenses/Apache-2.0.txt` is the pack's own
   `LICENSE`; the pack has no `NOTICE` file, and its headers are unmodified.
