@@ -2,7 +2,7 @@
 id: OH-382
 title: 'A compiler page test times out when the page is busy: its zero-budget build
   can finish before the budget''s timer runs'
-status: open
+status: done
 priority: P1
 created: '2026-12-24'
 ---
@@ -94,3 +94,5 @@ With it, both tests pass with the page left alone and with it held. Both fail wh
 This waits on OH-244, which is open and claims `tests/webui/test_compiler_page.py`. The file is named here and not in `touches`, because two open tickets may not claim one file: OH-244 lends it, or takes the patch itself. OH-380 is one line in the same file, so land the two together. The v0.1.0 tag waits for this as it does for OH-380: the release runs this test before it publishes.
 
 Done when: both tests pass with the page's thread held and without, and both fail with the budget timer taken out of `compile.js`.
+
+**Note 2026-12-24:** Fixed under OH-244 with a cc1plus that never ends, as proposed here; found separately the same day. Checked: both tests pass with the page's thread held for 15 s and without, and both fail with the budget timer taken out of the built compile.js.
