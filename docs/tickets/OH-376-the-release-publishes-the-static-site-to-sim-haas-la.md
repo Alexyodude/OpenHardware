@@ -2,7 +2,7 @@
 id: OH-376
 title: The release publishes the static site to sim.haas-lab.com on Cloudflare Pages,
   compiler sources on the GitHub release
-status: open
+status: in-progress
 priority: P1
 created: '2026-12-23'
 touches:
