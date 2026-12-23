@@ -23,13 +23,19 @@ Done when: the site build leaves compiler/source out and its NOTICE names the Gi
 
 ## Milestones
 
-- [ ] The built site has no compiler/source, and its compiler/NOTICE.txt gives the release archive's address and sha256 (tests/webui/test_site_build.py, and test_site_browser.py on a real build).
-- [ ] The archive holds every file of build/compiler/source/ and is the same bytes when built twice (unit test; `diff -r` on the real one).
-- [ ] The site has a 404.html, which Cloudflare Pages' own local server gives a missing path with status 404, and a file over 25 MiB stops the build and leaves the last good site.
-- [ ] A v* tag builds, tests, puts the source on the release, checks it can be downloaded, and only then deploys; a branch run publishes nothing (tests on pages.yml, actionlint).
-- [ ] README, PROVENANCE, 0.1.0.md and publishing.md say where the site and its source are, and checkall passes.
+- [x] The built site has no compiler/source, and its compiler/NOTICE.txt gives the release archive's address and sha256 (tests/webui/test_site_build.py, and test_site_browser.py on a real build).
+- [x] The archive holds every file of build/compiler/source/ and is the same bytes when built twice (unit test; `diff -r` on the real one).
+- [x] The site has a 404.html, which Cloudflare Pages' own local server gives a missing path with status 404, and a file over 25 MiB stops the build and leaves the last good site.
+- [x] A v* tag builds, tests, puts the source on the release, checks it can be downloaded, and only then deploys; a branch run publishes nothing (tests on pages.yml, actionlint).
+- [x] README, PROVENANCE, 0.1.0.md and publishing.md say where the site and its source are, and checkall passes.
 - [ ] sim.haas-lab.com serves 0.1.0 (the owner's: Cloudflare token, project and domain, the workflow push and the tag).
 
 **Note 2026-12-23:** The remote branch `sim-haas-lab` (tip a910cfe, pushed 2026-12-23, not on master) is a second implementation of this ticket and of OH-377 by a session nobody here could name; nothing from it is used here, and it is left as it is. It differs in three ways. It serves the site from a Cloudflare Worker with static files, where this ticket says Pages; it keeps no Cloudflare token in the repository, so a person deploys by one command; and it leaves the source archives under 25 MiB on the site. Pages or Worker is the owner's to settle; this one follows the ticket.
 
 **Note 2026-12-23:** All of source/ is on the release, the LGPL-2.1 and GPL-2.0 parts included. The FSF's GPL-2.0 FAQ accepts another site that the distributor has arranged and linked beside the binaries (PROVENANCE.md, "How each licence's conditions are met").
+
+**Note 2026-12-23:** Duel criteria: (1) the site has no compiler/source and its NOTICE gives the release archive's address and sha256; (2) the archive is complete and the same bytes when built twice; (3) a missing path answers 404 with 404.html under wrangler pages dev; (4) a file over 25 MiB stops the build and leaves the last good site; (5) the workflow publishes the source before the site, and only from a tag; (6) the four documents say so; (7) checkall and the workflow's five test files pass; (8) the owner's: sim.haas-lab.com serves 0.1.0.
+
+**Note 2026-12-23:** Duel verdict: Codex, round 3 of 3: criteria 1 to 6 PASS, 8 the owner's, 7 FAIL. checkall passed on the final code and had failed three times on the same code before, each time only on the test OH-380 names, which this ticket does not touch. Codex also asked that an interrupted swap in build_site.build() keep the last good site.
+
+**Note 2026-12-23:** Duel ruling: an opus critic decided the open points. Criterion 7 is met with a known intermittent failure, filed as OH-380. The swap stays as it is, as master's did the same. The site build (tools/build_site.py) and pages.yml reach master in one push or not at all: master's older pages.yml with the new build_site.py would publish the compiler without its source.
