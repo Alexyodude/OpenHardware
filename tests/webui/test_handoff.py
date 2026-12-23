@@ -78,12 +78,6 @@ DRAWN = "document.getElementById('board-pins-note').textContent.includes(' · ')
 def origin():
     server = emulator_server.build_server("127.0.0.1", 0)
     html = build_site.page((STATIC / "emulator.html").read_text(encoding="utf-8"))
-    if "handoff.js" not in html:
-        # Until OH-376 lands, build_site.py is its file and page() does not load
-        # the script, so it is put here where the site is to have it.
-        html = html.replace(build_site.EMULATOR_SCRIPT_HERE,
-                            '<script src="inpage/handoff.js"></script>\n'
-                            + build_site.EMULATOR_SCRIPT_HERE)
 
     class WithPage(server.RequestHandlerClass):
         def do_GET(self) -> None:  # noqa: N802  (http.server's naming)

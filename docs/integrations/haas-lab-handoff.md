@@ -37,7 +37,7 @@ the default board, and the page says so.
 ## Where it is loaded
 
 Both are for the static site only: the page `webui/emulator_server.py` serves
-does not load `handoff.js`. **The site does not load it yet either:** that is
-a change to `tools/build_site.py`, which waits on OH-376. Until then
-`tests/webui/test_handoff.py` puts the script in the page itself, and holds this
-side's half in a browser.
+does not load `handoff.js`. `tools/build_site.py` adds it, between
+`inpage/compile.js` and `emulator.js`. `tests/webui/test_handoff.py` holds this
+side's half in a browser on the page that tool writes, and
+`tests/webui/test_site_browser.py` holds it on the built site.
