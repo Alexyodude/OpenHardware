@@ -19,3 +19,7 @@
 .inpage p { margin: 2px 0; max-width: 72em; }
 .inpage code { font-family: var(--mono); }
 #inpage-status { color: var(--muted); }
+#inpage-board { color: var(--ink); font-weight: 600; }
+.handoff { display: flex; gap: 8px; align-items: center; }
+.handoff[hidden] { display: none; }
+.handoff button { flex: none; }

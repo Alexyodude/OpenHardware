@@ -9,6 +9,7 @@ touches:
 - webui/static/inpage/handoff.js
 - tests/webui/test_handoff.py
 - webui/static/inpage/inpage.css
+- docs/integrations/haas-lab.md
 ---
 
 The owner, 2026-12-23: 'I want openhardware used to funnel into haas-lab'. haas-lab's receiving page is live at https://haas-lab.com/ide/openhardware (HAAS-1515) and its contract is docs/integrations/openhardware-handoff.md in that repo. This side is not built: no button hands a sketch over, and nothing reads ?board=.
