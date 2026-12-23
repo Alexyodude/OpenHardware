@@ -15,10 +15,6 @@ touches:
 - docs/superpowers/plans/2026-10-16-web-compile.md
 - docs/research/web-compile/**
 - tests/webui/compile_wasm_runner.mjs
-- tools/build_site.py
-- tests/webui/test_site_build.py
-- tests/webui/test_site_browser.py
-- .github/workflows/pages.yml
 avoid:
 - webui/compile.py
 - webui/emulator_server.py
@@ -100,3 +96,5 @@ Left:
   this ticket's last, is in.
 
 **Note 2026-12-04:** Drops PROVENANCE.md from touches, as the Left item above says: the ESP32s' licence record, this ticket's last edit to it, landed in d34804e, and no worktree or branch held an unlanded edit to it on 2026-12-04. It goes to OH-253, which records core/i8086/muldiv.cc as a port of MartyPC, rather than back to OH-163, which is done. Done by OH-253's session with the owner's approval; nothing else in this ticket changed.
+
+**Note 2026-12-23:** Lends tools/build_site.py, tests/webui/test_site_build.py, tests/webui/test_site_browser.py and .github/workflows/pages.yml to OH-376, which moves the release to sim.haas-lab.com on Cloudflare Pages. This ticket's branch holds no unlanded work on them.
