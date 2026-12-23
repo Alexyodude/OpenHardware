@@ -29,3 +29,7 @@ Done when: the site build leaves compiler/source out and its NOTICE names the Gi
 - [ ] A v* tag builds, tests, puts the source on the release, checks it can be downloaded, and only then deploys; a branch run publishes nothing (tests on pages.yml, actionlint).
 - [ ] README, PROVENANCE, 0.1.0.md and publishing.md say where the site and its source are, and checkall passes.
 - [ ] sim.haas-lab.com serves 0.1.0 (the owner's: Cloudflare token, project and domain, the workflow push and the tag).
+
+**Note 2026-12-23:** The remote branch `sim-haas-lab` (tip a910cfe, pushed 2026-12-23, not on master) is a second implementation of this ticket and of OH-377 by a session nobody here could name; nothing from it is used here, and it is left as it is. It differs in three ways. It serves the site from a Cloudflare Worker with static files, where this ticket says Pages; it keeps no Cloudflare token in the repository, so a person deploys by one command; and it leaves the source archives under 25 MiB on the site. Pages or Worker is the owner's to settle; this one follows the ticket.
+
+**Note 2026-12-23:** All of source/ is on the release, the LGPL-2.1 and GPL-2.0 parts included. The FSF's GPL-2.0 FAQ accepts another site that the distributor has arranged and linked beside the binaries (PROVENANCE.md, "How each licence's conditions are met").
