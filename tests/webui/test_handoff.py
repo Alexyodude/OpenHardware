@@ -54,7 +54,7 @@ def _listed() -> set[str]:
 
 
 def test_the_button_is_offered_on_every_board_with_a_bench_chip_and_no_other():
-    ours = {board.name for board in catalogue.boards() if board.chip in BENCH_CHIPS}
+    ours = {board.name for board in catalogue.catalogue() if board.chip in BENCH_CHIPS}
     assert ours
     assert _listed() == ours
 
