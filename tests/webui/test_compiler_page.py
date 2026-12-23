@@ -469,15 +469,23 @@ def _when_the_compiler_fetches_settle(page) -> None:
     page.wait_for_timeout(1000)
 
 
-def _serve_plan(page, change) -> None:
-    """plan.json as `change` leaves it, with manifest.json's record of it
-    changed to match, so it passes the check that it is the plan the manifest
-    names and reaches build.js."""
+def _answer_script(script: bytes):
+    """A route handler of one parameter: Playwright passes the request to a second."""
+    return lambda route: route.fulfill(body=script, content_type="text/javascript")
+
+
+def _serve_plan(page, change, altered: dict[str, bytes] | None = None) -> None:
+    """plan.json as `change` leaves it, and each script `altered` names as the
+    bytes it gives, with manifest.json's record of them changed to match, so
+    they pass the check that they are the files the manifest names."""
     plan = json.loads((SITE / "compiler" / "plan.json").read_text(encoding="utf-8"))
     change(plan)
     body = json.dumps(plan).encode()
     manifest = _manifest()
     manifest["files"]["plan.json"] = [len(body), hashlib.sha256(body).hexdigest()]
+    for path, script in (altered or {}).items():
+        manifest["files"][path] = [len(script), hashlib.sha256(script).hexdigest()]
+        page.context.route(f"**/compiler/{path}", _answer_script(script))
     page.context.route("**/compiler/plan.json", lambda route: route.fulfill(
         body=body, content_type="application/json"))
     page.context.route("**/compiler/manifest.json", lambda route: route.fulfill(
@@ -546,8 +554,20 @@ def test_a_manifest_of_another_format_is_refused_before_its_shape_is_read(fresh,
         fresh, "document.getElementById('sketch-report').textContent.includes('format 99')")
 
 
+def _serve_a_compiler_that_never_ends(page) -> None:
+    """A plan with no time in it, and a cc1plus that starts and never ends.
+
+    Both, because the real cc1plus can beat even a budget of 0 s: a page busy
+    while it runs hears "running" and "built" together, "built" ahead of the
+    timer the first one sets, and the sketch is built."""
+    plan = json.loads((SITE / "compiler" / "plan.json").read_text(encoding="utf-8"))
+    glue = plan["chips"][plan["boards"][BOARD]]["tools"]["cc1plus"]["glue"]
+    _serve_plan(page, lambda plan: plan.update(budget_seconds=0),
+                {glue: b"export default () => { for (;;); };\n"})
+
+
 def test_a_build_past_its_time_budget_fails_in_the_servers_words(fresh, served):
-    _serve_plan(fresh, lambda plan: plan.update(budget_seconds=0))
+    _serve_a_compiler_that_never_ends(fresh)
     _open(fresh, served)
     _press(fresh, FAILED)
     assert "the build ran out of its 0 s budget while running cc1plus" in fresh.text_content(
@@ -555,13 +575,13 @@ def test_a_build_past_its_time_budget_fails_in_the_servers_words(fresh, served):
 
 
 def test_after_a_build_runs_out_of_time_the_next_press_builds_in_a_new_compiler(fresh, served):
-    # The compiler that ran out holds the plan with no time in it; only a new
-    # one, which asks for the plan again, can build.
-    _serve_plan(fresh, lambda plan: plan.update(budget_seconds=0))
+    # The compiler that ran out holds the plan with no time in it and the
+    # cc1plus that never ends; only a new one, which asks for them again, can
+    # build.
+    _serve_a_compiler_that_never_ends(fresh)
     _open(fresh, served)
     _press(fresh, FAILED)
-    fresh.context.unroute("**/compiler/plan.json")
-    fresh.context.unroute("**/compiler/manifest.json")
+    fresh.context.unroute_all()
     assert _press(fresh, BUILT).endswith("bytes on Arduino Uno, entered at 0x00000000. Press Run.")
 
 
