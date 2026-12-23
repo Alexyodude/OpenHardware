@@ -19,3 +19,8 @@
 .inpage p { margin: 2px 0; max-width: 72em; }
 .inpage code { font-family: var(--mono); }
 #inpage-status { color: var(--muted); }
+
+/* The hand-off to a real board (OH-377), under the Build row. */
+.handoff { display: flex; gap: 8px; align-items: center; }
+.handoff[hidden] { display: none; }
+.handoff button { flex: none; }
