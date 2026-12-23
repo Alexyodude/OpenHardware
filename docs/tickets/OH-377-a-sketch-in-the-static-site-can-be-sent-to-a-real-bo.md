@@ -2,7 +2,7 @@
 id: OH-377
 title: A sketch in the static site can be sent to a real board on haas-lab, and ?board=
   opens the page on that board
-status: blocked
+status: done
 priority: P1
 created: '2026-12-23'
 touches:
@@ -22,7 +22,7 @@ Done when: on a board haas-lab maps, 'Run on a real board' opens the v1 link wit
 - [x] Pressing it opens the v1 link: `v`, `board`, `lang` and the sketch as base64url UTF-8 in `#code=`, nothing of the sketch in the query (browser test).
 - [x] `?board=<id>` opens the page on that board, and a name this copy lacks leaves the default and says so (browser test).
 - [x] The page the local server serves has no button (test).
-- [ ] The built site loads `inpage/handoff.js`. This needs `tools/build_site.py`, which OH-376 holds.
+- [x] The built site loads `inpage/handoff.js`: `tools/build_site.py` adds it, and `test_site_build.py` and `test_site_browser.py` hold it.
 
 ## Notes
 
@@ -36,3 +36,5 @@ Done when: on a board haas-lab maps, 'Run on a real board' opens the v1 link wit
 **Note 2026-12-23:** The remote branch sim-haas-lab (tip a910cfe, pushed 2026-12-23 16:11, author session unknown) holds a second handoff.js, made separately from this one. Same boards, link format and ?board=; it sends lang=arduino for every sketch, where this one sends esp-idf-c for C that defines app_main(), the language haas-lab builds. It also holds a second OH-376, a Cloudflare Worker in place of Pages: which host lands is for the owner, and this ticket works with either.
 
 **Note 2026-12-23:** Milestones 1 to 4 are on master with this note. Milestone 5 waits for the owner to land OH-376's code, so this ticket is blocked, with its finish written above. The branch `oh-377-wiring` was built into a whole site and its three test files passed there, none skipped. `test_handoff.py` runs in no CI job yet: OH-381.
+
+**Note 2026-12-24:** Milestone 5 landed with OH-376's files (tools/build_site.py and its two test files). A whole site was built with it and the five site test files passed on it: 105 passed, none skipped.

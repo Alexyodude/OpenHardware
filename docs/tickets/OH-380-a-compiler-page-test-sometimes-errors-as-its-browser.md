@@ -2,7 +2,7 @@
 id: OH-380
 title: A compiler page test sometimes errors as its browser closes, and the release
   workflow runs it
-status: open
+status: done
 priority: P1
 created: '2026-12-23'
 ---
@@ -24,3 +24,5 @@ This waits on OH-244, which is open and claims `tests/webui/test_compiler_page.p
 Done when: the test alone runs 20 times with no error, and what it checks about the page is unchanged.
 
 **Note 2026-12-24:** Seen in CI: Pages run 51378007260 (master 471804a, 2026-12-23) errored on this test with these words, beside a second and different fault in the same file, OH-382. Seen again on 2026-12-24 on a Linux desktop, in one run of the whole file. (From MOI-2551.)
+
+**Note 2026-12-24:** Fixed under OH-244 with behavior="ignoreErrors", not the "wait" suggested above. With "wait" Playwright stops intercepting when the first answer lands and the others fail as "Route is already handled!"; that happened in a whole-suite run. Measured with 40 answers in flight, 25 closes each: ignoreErrors 25 clean, as it stood 23, wait 0. The test alone then passed 20 of 20, and what it checks is unchanged.
