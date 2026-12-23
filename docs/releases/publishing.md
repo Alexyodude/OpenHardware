@@ -7,34 +7,18 @@ session the owner has said yes to runs these steps, after the secret scan. A
 1. builds the static site from the tag and holds it to its tests;
 2. publishes the version's GitHub release, with `docs/releases/<version>.md`
    as its text and the compiler sources too large for the site as its files;
-3. gives the site to Cloudflare Pages, which serves https://sim.haas-lab.com/.
+3. keeps the site it tested as the run's artifact `site`.
 
-The order is a licence's: the site's `compiler/NOTICE.txt` says those sources
-are on the release, so the release is public before the site is.
+The deploy is a command after that, below. The order is a licence's: the
+site's `compiler/NOTICE.txt` says those sources are on the release, so the
+release is public before the site is.
 
-## Once, for the repository
-
-```bash
-# The Cloudflare Pages project. Its production branch is the name every
-# deploy below gives; it is not a branch of this repository.
-npx wrangler@4.128.0 pages project create openhardware-sim --production-branch main
-
-# The environment the deploy job runs in, which only a v* tag may use.
-gh api -X PUT repos/Alexyodude/OpenHardware/environments/sim --input - <<'EOF'
-{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
-EOF
-gh api -X POST repos/Alexyodude/OpenHardware/environments/sim/deployment-branch-policies \
-  -f name='v*' -f type=tag
-```
-
-`sim.haas-lab.com` is a custom domain of that Pages project (Cloudflare
-dashboard, Workers & Pages, openhardware-sim, Custom domains), which makes its
-DNS record in the haas-lab.com zone. No other record of that zone changes.
-
-For the workflow to deploy by itself, the owner puts two secrets in the
-environment `sim`: `CLOUDFLARE_API_TOKEN`, a token whose only permission is
-Cloudflare Pages: Edit, and `CLOUDFLARE_ACCOUNT_ID`. Without them the deploy
-job warns that it was skipped, and the deploy is the by-hand one below.
+The site is a Cloudflare Worker with no script, `openhardware-sim`, described
+by `tools/site.wrangler.jsonc`. The first deploy makes the DNS record of
+`sim.haas-lab.com` and its certificate; no other record of the haas-lab.com
+zone changes. It uses the login `npx wrangler whoami` shows. No Cloudflare
+token is kept in this repository: one that may deploy this Worker may replace
+haas-lab's too.
 
 ## Each release
 
@@ -52,13 +36,11 @@ git tag -a v0.1.0 -m "OpenHardware 0.1.0" <commit>
 git push origin v0.1.0
 gh run watch -R Alexyodude/OpenHardware <run ID>
 
-# 3. The page. Its notice must end with the tag's commit and nothing after:
-git rev-parse --short=12 'v0.1.0^{commit}'
-#    -> open https://sim.haas-lab.com/ and read
-#       "This is OpenHardware 0.1.0, built from <those 12 digits>."
+# 3. The deploy, below. Then open https://sim.haas-lab.com/ and read
+#    "This is OpenHardware 0.1.0, built from <the tag's 12 digits>."
 ```
 
-## The deploy by hand
+## The deploy
 
 The site the tag's run built and tested, and no other. Each check has to pass
 before the last line is run.
@@ -75,8 +57,8 @@ gh release view v0.1.0 -R Alexyodude/OpenHardware --json isDraft,assets \
 # The site, into a new folder, and what it says it is.
 gh run download "$RUN" -R Alexyodude/OpenHardware -n site -D site-v0.1.0
 grep -A1 'id="inpage-release"' site-v0.1.0/index.html  # -> 0.1.0 and that commit's 12 digits
-npx wrangler@4.128.0 pages deploy site-v0.1.0 --project-name openhardware-sim \
-  --branch main --commit-hash "$(git rev-parse 'v0.1.0^{commit}')"
+npx wrangler@4.128.0 deploy --config tools/site.wrangler.jsonc \
+  --assets "$PWD/site-v0.1.0" --message "v0.1.0"
 ```
 
 ## If the run fails
@@ -92,6 +74,6 @@ Nothing is replaced: each job runs only after the one before it passes.
 
 ## Undoing a deploy
 
-Cloudflare Pages keeps each deployment: Workers & Pages, openhardware-sim,
-Deployments, and Rollback on the one before. The GitHub release stays up, since
-the sources on it are those of a program that was given out.
+`npx wrangler@4.128.0 rollback --name openhardware-sim` puts the version before
+it back. The GitHub release stays up, since the sources on it are those of a
+program that was given out.

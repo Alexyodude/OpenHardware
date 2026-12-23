@@ -569,7 +569,7 @@ is gitignored, and every input is fetched pinned by size and sha256
 builds the bundle, with its `source/`, and copies it into the site as
 `compiler/`, so the Pages workflow publishes it with the rest of the page at
 https://sim.haas-lab.com/. The archives of `source/` that are over the 25 MiB
-Cloudflare Pages takes for one file are on the same version's GitHub release
+Cloudflare takes for one file are on the same version's GitHub release
 instead, which the workflow publishes before the page.
 
 What it carries, and under what:

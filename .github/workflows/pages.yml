@@ -1,13 +1,11 @@
-# OpenHardware - the emulator page as a static site on Cloudflare Pages (OH-376).
+# OpenHardware - the emulator page as a static site, for a release (OH-376).
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
 #
 # Builds build/site with tools/build_site.py, holds it to the tests that check
 # a built site, puts the compiler sources too large for the site on the
-# version's GitHub release, and gives the folder to Cloudflare Pages, which
-# serves it at https://sim.haas-lab.com/. The page then runs entirely in the
-# visitor's tab: there is no server behind it.
+# version's GitHub release, and keeps the folder as this run's artifact `site`.
 #
 # ## When it runs
 #
@@ -15,16 +13,16 @@
 # a change to this file is tried. Not on every push: what is on the page is a
 # release, and the tag must name the version pyproject.toml states.
 #
-# ## The order, which is a licence's
+# ## What it does not do
 #
-# The site's compiler/NOTICE.txt says its largest sources are on the release.
-# So the release is public first, and the deploy needs it.
+# Deploy. docs/releases/publishing.md has the one command that puts the
+# artifact on https://sim.haas-lab.com/, run after this has passed. A
+# Cloudflare token that may deploy it may also replace every other Worker of
+# that account, haas-lab's among them, so none is kept in this repository.
 #
-# ## The deploy's secrets
-#
-# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, in the environment `sim`,
-# which only a v* tag may use. Without them the deploy job says it was skipped,
-# and docs/releases/publishing.md has the deploy by hand, from the artifact.
+# The site's compiler/NOTICE.txt says its largest sources are on the release,
+# so the release is public before the site is, and the last step here checks
+# it as a visitor would.
 
 name: Pages
 
@@ -37,7 +35,7 @@ permissions:
   contents: read
 
 # One build at a time, as tools/build_site.py's own lock says for a machine;
-# and never cancel a deploy half way.
+# and never cancel a release half way.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -223,42 +221,3 @@ jobs:
             curl -fsSIL --retry 5 --retry-all-errors --retry-delay 5 -o /dev/null "$url"
             echo "public: $url"
           done
-
-  deploy:
-    needs: release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    environment:
-      name: sim
-      url: https://sim.haas-lab.com/
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-    steps:
-      - id: token
-        name: Is there a Cloudflare token
-        run: |
-          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "set=yes" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::SKIPPED: no Cloudflare token, so nothing was deployed; docs/releases/publishing.md has the deploy by hand"
-          fi
-
-      - if: steps.token.outputs.set == 'yes'
-        uses: actions/download-artifact@v8
-        with:
-          name: site
-          path: site
-
-      - if: steps.token.outputs.set == 'yes'
-        uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-
-      - name: Deploy to Cloudflare Pages
-        if: steps.token.outputs.set == 'yes'
-        run: |
-          npx --yes wrangler@4.128.0 pages deploy site \
-            --project-name openhardware-sim --branch main --commit-hash "$GITHUB_SHA"

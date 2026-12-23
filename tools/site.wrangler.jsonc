@@ -1,0 +1,17 @@
+// Where build/site is served: https://sim.haas-lab.com/ (OH-376).
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 the OpenHardware authors. See LICENSE.
+//
+// A Worker with no script: Cloudflare serves the files and nothing runs.
+// `custom_domain` makes and owns the one DNS record; the zone's other records
+// belong to haas-lab and are not named here. The folder is the command's:
+// docs/releases/publishing.md.
+{
+  "name": "openhardware-sim",
+  "compatibility_date": "2026-09-01",
+  "routes": [{ "pattern": "sim.haas-lab.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "../build/site", "not_found_handling": "404-page" }
+}

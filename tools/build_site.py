@@ -432,10 +432,8 @@ NOTICE = """<aside class="inpage" aria-label="About this copy">
   <p id="inpage-board" role="status"></p>
 </aside>"""
 
-#: What a path that is not there answers. Cloudflare Pages answers a missing
-#: path with index.html and a 200 unless the site has this file, which would
-#: turn a script or a model the build forgot into a page of HTML. Its link is
-#: from the root, because it is served at any depth.
+#: What a path that is not there answers. tools/site.wrangler.jsonc names it
+#: to the host. Its link is from the root, because it is served at any depth.
 NOT_FOUND = """<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -606,7 +604,7 @@ def runtime_notice(dest: pathlib.Path) -> pathlib.Path:
 # --- the compiler -------------------------------------------------------------
 
 
-#: Cloudflare Pages' limits on a site: the bytes of one file, and the files.
+#: Cloudflare's limits on a Worker's static files: the bytes of one file, and the files.
 MAX_FILE_BYTES = 25 * 1024 * 1024
 MAX_FILES = 20_000
 
