@@ -54,7 +54,7 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
 @pytest.fixture(scope="module")
 def served() -> str:
     """`build/site/` on a loopback port, as files and nothing else, and from
-    a folder -- `/site/` -- as GitHub Pages serves it from /OpenHardware/
+    a folder -- `/site/` -- which is harder than the root sim.haas-lab.com serves it from
     (OH-240): a file the page asks for from the root is then a request outside
     the site, which `test_no_request_leaves_the_site` sees."""
     if not (SITE / "index.html").is_file():
@@ -198,3 +198,14 @@ def test_the_notice_links_the_licences_the_site_is_under(tab):
     with tab.expect_navigation():
         tab.click(".inpage a[href='NOTICE.txt']")
     assert "Mozilla Public License" in tab.text_content("body")
+
+
+def test_a_board_named_in_the_address_is_open_with_its_way_to_a_real_board(browser, served):
+    context = browser.new_context()
+    page = context.new_page()
+    page.goto(f"{served}?board=XIAO-ESP32-C3-SMD")
+    page.wait_for_function(
+        "document.getElementById('board-pick').value === 'XIAO-ESP32-C3-SMD'",
+        timeout=BOOT_MS)
+    assert page.is_visible("#sketch-real")
+    context.close()

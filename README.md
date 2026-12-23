@@ -14,10 +14,11 @@ pass without having actually checked something.
 
 ## Try it in your browser
 
-**https://alexyodude.com/OpenHardware/** is the emulator page with no server
-behind it: it runs the i8086 sample programs, and a firmware image you built
-yourself on a board you pick, entirely in your tab. It cannot compile a
-sketch -- for that, run `python webui/emulator_server.py` from a checkout.
+**https://sim.haas-lab.com/** is the emulator page with no server behind it:
+it runs the i8086 sample programs, a firmware image you built yourself on a
+board you pick, and a sketch it compiles for the boards whose compiler it
+carries, entirely in your tab. For the other boards, run
+`python webui/emulator_server.py` from a checkout.
 
 It is release 0.1.0. `docs/releases/0.1.0.md` says what is in it, what it
 cannot do, and how to build the same thing yourself with

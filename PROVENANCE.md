@@ -543,7 +543,7 @@ it already requires. Checked 2026-10-16.
   `python tools/site_licences.py` prints the decision for every model on the
   machine.
 - **The models are built on the machine that runs the build**, and the
-  GitHub Pages workflow (`.github/workflows/pages.yml`) builds none. So the
+  release workflow (`.github/workflows/pages.yml`) builds none. So the
   hosted site carries no 3D model at all, and draws every board as its
   extruded footprint. Only a local build carries the shipped ones.
 - **The compiler** a static site builds sketches with is GPL and LGPL code,
@@ -567,7 +567,10 @@ is gitignored, and every input is fetched pinned by size and sha256
 
 **Where it is published:** wherever `build/site/` is. `tools/build_site.py`
 builds the bundle, with its `source/`, and copies it into the site as
-`compiler/`, so the Pages workflow publishes it with the rest of the page.
+`compiler/`, so the Pages workflow publishes it with the rest of the page at
+https://sim.haas-lab.com/. The archives of `source/` that are over the 25 MiB
+Cloudflare Pages takes for one file are on the same version's GitHub release
+instead, which the workflow publishes before the page.
 
 What it carries, and under what:
 
@@ -630,8 +633,18 @@ board whose compiler the bundle does not carry does.
 
 How each licence's conditions are met:
 
-- **GPL-3.0 §6(d), source from the same place.** `compiler/source/` sits beside
-  the object code on the same site, and is the Corresponding Source: every
+- **GPL-3.0 §6(d), source from a network server.** `compiler/source/` sits
+  beside the object code on the same site, but for the archives too large for
+  that host, each of which is on the version's GitHub release. §6(d) allows a
+  different server "provided you maintain clear directions next to the object
+  code saying where to find the Corresponding Source", and
+  `compiler/NOTICE.txt` gives each one's address. What moves is chosen by size
+  and must be named in `MAY_MOVE` (`tools/build_site.py`): GCC's and
+  binutils' source, under GPL-3, and one archive that is not source,
+  Arduino's avr-gcc release, built from both and from avr-libc (modified
+  BSD). The AVR core's archive, whose SPI library is under GPL-2 or
+  LGPL-2.1, stays on the site. Together they are the
+  Corresponding Source: every
   pinned archive and patch the tools are compiled from; Arduino's
   `toolchain-avr` at 368b87a, the scripts that built the release's
   `libgcc.a`, with that release itself; and `source/openhardware/`, the
@@ -657,7 +670,7 @@ How each licence's conditions are met:
   tables are in `source/` under their pinned names, and the core is this
   repository's. Emscripten is a generally available program
   used unmodified, which §1 leaves out of the Corresponding Source. The page
-  never fetches `source/`: it is 496 MB, and is there for whoever wants it.
+  never fetches any of it: it is 496 MB, and is there for whoever wants it.
 - **LGPL**, for GMP, MPFR and MPC linked into each `cc1plus`, for the cores,
   and for the ESP32 boards' `pins_arduino.h`, which are LGPL-2.1 from
   Espressif's Arduino core: their source is in `source/` with the rest, and

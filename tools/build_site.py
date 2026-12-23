@@ -23,6 +23,12 @@ folder this writes.
 | `pyodide/`            | the pinned Pyodide release, fetched and sha256-checked |
 | `openhardware.zip`    | `BUNDLE`, plus every core compiled by `wasm_cores()`   |
 | `compiler/`           | `tools/build_compiler.py` (OH-244): GCC as WebAssembly, what a build reads, its NOTICE.txt and source/; and `webui/static/compiler/` |
+| `404.html`            | `NOT_FOUND`                                            |
+
+Beside it, `build/site-sources/` gets each archive of `compiler/source/` that
+is over the host's limit on one file. The site's NOTICE.txt says each is on
+this version's GitHub release, so **the release has to carry them before the
+site is public**: `docs/releases/publishing.md`.
 
 ## Why the cores are compiled here and not by CMake
 
@@ -149,6 +155,7 @@ PAGE_FILES = (
     "inpage/worker.js",
     "inpage/inpage.css",
     "inpage/compile.js",
+    "inpage/handoff.js",
     "compiler/build.js",
     "compiler/worker.js",
 )
@@ -375,15 +382,17 @@ EMULATOR_SCRIPT = '<script src="/emulator.js"></script>'
 TRANSPORT_SCRIPT = '<script src="inpage/transport.js"></script>'
 #: The compiler goes between them: it wraps the transport's fetch (OH-244).
 COMPILE_SCRIPT = '<script src="inpage/compile.js"></script>'
+#: After emulator.js: what it adds stands beside what that script fills.
+HANDOFF_SCRIPT = '<script src="inpage/handoff.js"></script>'
 
 #: The page's stylesheet, and the notice's, which follows it (OH-239).
 EMULATOR_STYLE = '<link rel="stylesheet" href="/emulator.css" />'
 INPAGE_STYLE = '<link rel="stylesheet" href="inpage/inpage.css" />'
 
 # emulator.html loads its own files from the server's root, which is where the
-# local server puts them. GitHub Pages serves this site from a folder --
-# alexyodude.com/OpenHardware/, whose root is another site -- so each of
-# those references becomes relative to the page (OH-240). A fetch the page's
+# local server puts them. The site may be served from a folder whose root is
+# another site, so each of those references becomes relative to the page
+# (OH-240). A fetch the page's
 # scripts make from the root, as board3d.js makes for /models/, is moved into
 # the folder by inpage/transport.js instead, since those files are not adapted.
 EMULATOR_SCRIPT_HERE = '<script src="emulator.js"></script>'
@@ -420,7 +429,23 @@ NOTICE = """<aside class="inpage" aria-label="About this copy">
     checkout. Whose work is in it, and under what licence:
     <a href="NOTICE.txt">NOTICE.txt</a>.
     <span id="inpage-release"></span></p>
+  <p id="inpage-board" role="status"></p>
 </aside>"""
+
+#: What a path that is not there answers. Cloudflare Pages answers a missing
+#: path with index.html and a 200 unless the site has this file, which would
+#: turn a script or a model the build forgot into a page of HTML. Its link is
+#: from the root, because it is served at any depth.
+NOT_FOUND = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Not found - OpenHardware</title>
+<style>:root { color-scheme: light dark } body { font: 16px system-ui; margin: 3rem }</style>
+<h1>There is no such page</h1>
+<p><a href="/">Open the simulator</a></p>
+</html>
+"""
 
 #: The Build button, disabled in the page itself rather than by a script.
 #: `emulator.js` reflects whether a board builds when the picker CHANGES, not
@@ -438,7 +463,8 @@ ADAPTATIONS = (
     (IMPORT_MAP, IMPORT_MAP_HERE),
     (TOOLBAR, f"{NOTICE}\n\n{TOOLBAR}"),
     (BUILD_BUTTON, BUILD_BUTTON_HERE),
-    (EMULATOR_SCRIPT, f"{TRANSPORT_SCRIPT}\n{COMPILE_SCRIPT}\n{EMULATOR_SCRIPT_HERE}"),
+    (EMULATOR_SCRIPT, f"{TRANSPORT_SCRIPT}\n{COMPILE_SCRIPT}\n{EMULATOR_SCRIPT_HERE}\n"
+                      f"{HANDOFF_SCRIPT}"),
     (PANEL_SCRIPT, PANEL_SCRIPT_HERE),
     (CLOCK_IMPORT, CLOCK_IMPORT_HERE),
 )
@@ -580,27 +606,108 @@ def runtime_notice(dest: pathlib.Path) -> pathlib.Path:
 # --- the compiler -------------------------------------------------------------
 
 
-def compiler(dest: pathlib.Path) -> dict[str, object]:
+#: Cloudflare Pages' limits on a site: the bytes of one file, and the files.
+MAX_FILE_BYTES = 25 * 1024 * 1024
+MAX_FILES = 20_000
+
+#: Where a version's archives are, once its GitHub release is published.
+RELEASE_DOWNLOADS = "https://github.com/Alexyodude/OpenHardware/releases/download"
+
+#: What build_compiler's NOTICE.txt says of source/, which is true of its own
+#: bundle and not of this site's, whose largest archives are on the release.
+SOURCE_BESIDE = "and source/ beside this file is its source."
+
+
+# The archives that may be on the release instead of the site. GCC's and
+# binutils' source is under GPL-3, whose section 6(d) allows another server.
+# The avr-gcc one is not source but Arduino's build of both, with avr-libc
+# (modified BSD): the site ships the libgcc.a it came with.
+MAY_MOVE = frozenset({
+    "arm-12.3.rel1-binutils-gdb.tar.xz",
+    "arm-12.3.rel1-gcc.tar.xz",
+    "avr-binutils.tar.bz2",
+    "avr-gcc-7.3.0-atmel3.6.1-arduino7-x86_64-pc-linux-gnu.tar.bz2",
+    "espressif-binutils-gdb-df444b49d425.tar.gz",
+    "espressif-gcc-3b3d328ad0df.tar.gz",
+    "gcc-7.3.0.tar.xz",
+})
+
+
+def split_sources(bundle_dir: pathlib.Path, sources: pathlib.Path,
+                  release: str) -> list[pathlib.Path]:
+    """Move each archive over `MAX_FILE_BYTES` out of `bundle_dir`'s source/
+    into `sources`, and say in its NOTICE.txt where each one is instead.
+
+    Only those: some of what the compiler carries is under GPL-2 or LGPL-2.1
+    alone, which ask for the source in the same place as the program, and
+    every archive that fits is left there. `MAY_MOVE` names the ones that
+    may go, and any other over the limit is refused rather than moved.
+    """
+    moved = []
+    for path in sorted((bundle_dir / "source").rglob("*")):
+        if path.is_file() and path.stat().st_size > MAX_FILE_BYTES:
+            if path.parent != bundle_dir / "source":
+                raise SiteError(f"{path} is over {MAX_FILE_BYTES} bytes and in a folder; "
+                                f"a release's files are one flat list")
+            if path.name not in MAY_MOVE:
+                raise SiteError(f"{path.name} is over {MAX_FILE_BYTES} bytes and not in "
+                                f"MAY_MOVE; read its licence before its source goes to "
+                                f"another server than the program")
+            sources.mkdir(parents=True, exist_ok=True)
+            moved.append(pathlib.Path(shutil.move(path, sources / path.name)))
+    notice = bundle_dir / "NOTICE.txt"
+    text = notice.read_text(encoding="utf-8")
+    if text.count(SOURCE_BESIDE) != 1:
+        raise SiteError(f"{notice} says {SOURCE_BESIDE!r} {text.count(SOURCE_BESIDE)} "
+                        f"times; split_sources() expects it exactly once")
+    if moved:
+        where = "\n".join(f"    {RELEASE_DOWNLOADS}/v{release}/{path.name}" for path in moved)
+        before, after = text.split(SOURCE_BESIDE)
+        text = before + (
+            "and source/ beside this file is its source, but\n"
+            "for the archives too large for the server this page is on. Wherever a\n"
+            "source/ name below ends in one of these, it is at this address instead,\n"
+            f"free to download:\n\n{where}\n\n") + after.lstrip()
+        notice.write_text(text, encoding="utf-8")
+    return moved
+
+
+def compiler(dest: pathlib.Path, sources: pathlib.Path, release: str) -> dict[str, object]:
     """`compiler/`: tools/build_compiler.py's bundle, built now, beside the
     two scripts PAGE_FILES puts there. Returns its manifest.
 
     Built with its source/, which `build_compiler.build` leaves out only when
     told the bundle is for tests: the site distributes GCC's object code, and
-    the GPL asks that its source go with it.
+    the GPL asks that its source go with it. `split_sources` says which of it
+    goes in `sources`, for the release, rather than here.
     """
     try:
         manifest = build_compiler.build()
     except build_compiler.CompilerError as exc:
         raise SiteError(f"the compiler: {exc}") from exc
     shutil.copytree(build_compiler.COMPILER, dest, dirs_exist_ok=True)
+    split_sources(dest, sources, release)
     return manifest
+
+
+def check_limits(site: pathlib.Path) -> None:
+    """Refuse a site the host would refuse, naming the files."""
+    files = [path for path in site.rglob("*") if path.is_file()]
+    large = [f"{path.relative_to(site).as_posix()} ({path.stat().st_size} bytes)"
+             for path in sorted(files) if path.stat().st_size > MAX_FILE_BYTES]
+    if large:
+        raise SiteError(f"over the host's {MAX_FILE_BYTES} bytes for one file: "
+                        + ", ".join(large))
+    if len(files) > MAX_FILES:
+        raise SiteError(f"{len(files)} files, and the host takes {MAX_FILES}")
 
 
 # --- the whole thing ----------------------------------------------------------
 
 
-def _write_site(site: pathlib.Path) -> dict[str, int]:
-    """Everything into `site`, which is empty. Returns bytes per part."""
+def _write_site(site: pathlib.Path, sources: pathlib.Path) -> dict[str, int]:
+    """Everything into `site`, which is empty, and the archives the release
+    carries for it into `sources`. Returns bytes per part."""
     for name in PAGE_FILES:
         source = STATIC / name
         if not source.is_file():
@@ -617,6 +724,7 @@ def _write_site(site: pathlib.Path) -> dict[str, int]:
     print(f"  release   OpenHardware {release}, built from {built_from}")
     (site / "index.html").write_text(stamp(page(html), release, built_from),
                                      encoding="utf-8")
+    (site / "404.html").write_text(NOT_FOUND, encoding="utf-8")
 
     runtime = pyodide_runtime(site / "pyodide")
     notice = runtime_notice(site)
@@ -629,7 +737,8 @@ def _write_site(site: pathlib.Path) -> dict[str, int]:
         cores = wasm_cores(pathlib.Path(scratch))
         zipped = bundle(cores, site)
         cores_size = sum(core.stat().st_size for core in cores)
-    compiled = compiler(site / "compiler")
+    compiled = compiler(site / "compiler", sources, release)
+    check_limits(site)
     return {
         "page": sum((site / name).stat().st_size for name in PAGE_FILES)
         + (site / "index.html").stat().st_size,
@@ -643,11 +752,13 @@ def _write_site(site: pathlib.Path) -> dict[str, int]:
         "compiler source": sum(path.stat().st_size
                                for path in (site / "compiler" / "source").rglob("*")
                                if path.is_file()),
+        "sources for the release": sum(path.stat().st_size for path in sources.iterdir()),
     }
 
 
 def build(site: pathlib.Path = SITE, lock: pathlib.Path = LOCK) -> dict[str, int]:
-    """Build the site into `site`, replacing it whole, under `lock`.
+    """Build the site into `site`, replacing it whole, under `lock`, and the
+    archives its release carries into `<site>-sources` the same way.
 
     Written into a sibling folder first and swapped in at the end, so a
     build that fails leaves the last good site where it was.
@@ -658,10 +769,16 @@ def build(site: pathlib.Path = SITE, lock: pathlib.Path = LOCK) -> dict[str, int
         if staging.exists():
             shutil.rmtree(staging)
         staging.mkdir(parents=True)
-        sizes = _write_site(staging)
-        if site.exists():
-            shutil.rmtree(site)
-        staging.rename(site)
+        sources = site.with_name(site.name + "-sources")
+        staged_sources = sources.with_name(sources.name + ".partial")
+        if staged_sources.exists():
+            shutil.rmtree(staged_sources)
+        staged_sources.mkdir()
+        sizes = _write_site(staging, staged_sources)
+        for staged, final in ((staged_sources, sources), (staging, site)):
+            if final.exists():
+                shutil.rmtree(final)
+            staged.rename(final)
         return sizes
     finally:
         lock.unlink()

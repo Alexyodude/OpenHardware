@@ -1,31 +1,30 @@
-# OpenHardware - the emulator page as a static site on GitHub Pages (OH-242).
+# OpenHardware - the emulator page as a static site on Cloudflare Pages (OH-376).
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
 #
-# Builds build/site with tools/build_site.py, holds it to the tests that
-# check a built site, and deploys that folder. The page then runs entirely in
-# the visitor's tab: there is no server behind it, so nothing here has a
-# secret to hold and the deploy job's only rights are Pages'.
-#
-# Served at https://alexyodude.com/OpenHardware/ -- the owner's user site
-# (Alexyodude.github.io) carries the custom domain, and a project site sits
-# under it at the repository's name. No DNS record changes for this.
+# Builds build/site with tools/build_site.py, holds it to the tests that check
+# a built site, puts the compiler sources too large for the site on the
+# version's GitHub release, and gives the folder to Cloudflare Pages, which
+# serves it at https://sim.haas-lab.com/. The page then runs entirely in the
+# visitor's tab: there is no server behind it.
 #
 # ## When it runs
 #
-# On a v* tag, and by hand. Not on every push: what is on the page is a
+# On a v* tag. By hand it builds and tests, and publishes nothing: that is how
+# a change to this file is tried. Not on every push: what is on the page is a
 # release, and the tag must name the version pyproject.toml states.
 #
-# ## Before the first run, the operator's two steps
+# ## The order, which is a licence's
 #
-#   1. Settings > Pages > Source: "GitHub Actions".
-#   2. Settings > Environments > github-pages > Deployment branches and tags:
-#      add the tag rule `v*`. The environment GitHub creates allows only the
-#      default branch, and refuses a deploy from a tag until it is told.
+# The site's compiler/NOTICE.txt says its largest sources are on the release.
+# So the release is public first, and the deploy needs it.
 #
-# docs/releases/publishing.md gives both as `gh api` commands, and the rest
-# of publishing a release.
+# ## The deploy's secrets
+#
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, in the environment `sim`,
+# which only a v* tag may use. Without them the deploy job says it was skipped,
+# and docs/releases/publishing.md has the deploy by hand, from the artifact.
 
 name: Pages
 
@@ -117,13 +116,6 @@ jobs:
             exit 1
           fi
 
-      # Uploaded before the tests run, so what deploys is what was built:
-      # nothing the tests' tools run can change it. A failed test still
-      # fails this job, and the deploy job needs it.
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: build/site
-
       # A skip here is a failure: each of these skips by name when node,
       # Chromium, a core or the build is missing, and every one of them is
       # installed above, so a skip means a step above did not do its job.
@@ -135,6 +127,7 @@ jobs:
         shell: bash
         run: |
           python -m pytest -q -rs \
+            tests/webui/test_handoff.py \
             tests/webui/test_inpage.py \
             tests/webui/test_site_build.py \
             tests/webui/test_site_pyodide.py \
@@ -145,15 +138,127 @@ jobs:
             exit 1
           fi
 
-  deploy:
+      # After the tests, so an artifact named `site` is one that passed them.
+      # Only for a tag: a site from a run by hand names a release that does
+      # not carry its sources.
+      - name: Keep the release's sources
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sources
+          path: build/site-sources
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Keep the site
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: build/site
+          if-no-files-found: error
+
+  release:
     needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources
+          path: sources
+
+      # A draft until every file is there with the right bytes. Run again, it
+      # uploads what a draft lacks or has wrong, and only checks a release that
+      # is public: nothing on that is ever replaced. An answer from GitHub that
+      # is neither a release nor "release not found" stops the job, since a
+      # draft taken for a public release would let the site out without its
+      # sources.
+      - name: Publish the release with its sources
+        run: |
+          assets() {
+            gh release view "$TAG" --json assets \
+              --jq '.assets[] | .name + " " + .digest' > listed
+            sort listed
+          }
+          (cd sources && sha256sum -- *) | awk '{sub(/^\*/, "", $2); print $2, "sha256:" $1}' | sort > want
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> problem); then
+            echo "the release is there, draft: $draft"
+          elif grep -qi "release not found" problem; then
+            gh release create "$TAG" --draft --verify-tag \
+              --title "OpenHardware ${TAG#v}" --notes-file "docs/releases/${TAG#v}.md"
+            draft=true
+          else
+            echo "::error::cannot read the release: $(cat problem)"
+            exit 1
+          fi
+          if [ "$draft" = true ]; then
+            assets > have
+            while read -r name digest; do
+              grep -qxF "$name $digest" have || gh release upload "$TAG" "sources/$name" --clobber
+            done < want
+          fi
+          assets > got
+          if ! diff want got; then
+            echo "::error::the release's files are not this build's sources"
+            exit 1
+          fi
+          if [ "$draft" = true ]; then gh release edit "$TAG" --draft=false; fi
+
+      # What the licence asks, asked as a visitor would: with no token.
+      - name: Anyone can fetch each source
+        run: |
+          for file in sources/*; do
+            url="https://github.com/$GH_REPO/releases/download/$TAG/$(basename "$file")"
+            curl -fsSIL --retry 5 --retry-all-errors --retry-delay 5 -o /dev/null "$url"
+            echo "public: $url"
+          done
+
+  deploy:
+    needs: release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    environment:
+      name: sim
+      url: https://sim.haas-lab.com/
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - id: token
+        name: Is there a Cloudflare token
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "set=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::SKIPPED: no Cloudflare token, so nothing was deployed; docs/releases/publishing.md has the deploy by hand"
+          fi
+
+      - if: steps.token.outputs.set == 'yes'
+        uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: site
+
+      - if: steps.token.outputs.set == 'yes'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Deploy to Cloudflare Pages
+        if: steps.token.outputs.set == 'yes'
+        run: |
+          npx --yes wrangler@4.128.0 pages deploy site \
+            --project-name openhardware-sim --branch main --commit-hash "$GITHUB_SHA"

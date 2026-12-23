@@ -32,12 +32,12 @@ EMULATOR_HTML = (build_site.STATIC / "emulator.html").read_text(encoding="utf-8"
 def test_the_transport_then_the_compiler_are_loaded_immediately_before_emulator_js():
     built = build_site.page(EMULATOR_HTML)
     assert (f"{build_site.TRANSPORT_SCRIPT}\n{build_site.COMPILE_SCRIPT}\n"
-            f"{build_site.EMULATOR_SCRIPT_HERE}" in built)
+            f"{build_site.EMULATOR_SCRIPT_HERE}\n{build_site.HANDOFF_SCRIPT}" in built)
     assert built.count(build_site.TRANSPORT_SCRIPT) == 1
 
 
 def test_the_built_page_loads_nothing_from_the_servers_root():
-    """Pages serves the site from a folder, whose root is another site."""
+    """The site may be served from a folder whose root is another site."""
     built = build_site.page(EMULATOR_HTML)
     assert re.findall(r'(?:src|href)="/[^/"][^"]*"|from "/[^"]*"', built) == []
 
@@ -91,7 +91,8 @@ def test_every_file_the_adaptations_load_is_shipped():
     written = "".join(new for _, new in build_site.ADAPTATIONS)
     added = (re.findall(r'(?:href|src)="([^"/][^"]*)"', written)
              + re.findall(r'"\./([^"]+)"', written))
-    assert {"inpage/inpage.css", "inpage/transport.js", "inpage/compile.js", "board3d.js",
+    assert {"inpage/inpage.css", "inpage/transport.js", "inpage/compile.js",
+            "inpage/handoff.js", "board3d.js",
             "vendor/three.module.js", "clock.js", "NOTICE.txt",
             "compiler/NOTICE.txt"} <= set(added)
     # The two NOTICE.txt files are the ones the build writes rather than copies.
@@ -180,7 +181,7 @@ def test_a_second_build_is_refused_while_one_holds_the_lock(tmp_path):
 
 
 def test_the_lock_is_released_when_a_build_fails(tmp_path, monkeypatch):
-    def fail(site: pathlib.Path) -> dict[str, int]:
+    def fail(site: pathlib.Path, sources: pathlib.Path) -> dict[str, int]:
         raise build_site.SiteError("deliberately")
 
     monkeypatch.setattr(build_site, "_write_site", fail)
@@ -306,6 +307,81 @@ def test_a_runtime_licence_missing_from_emscriptens_tree_is_refused_by_name(
     monkeypatch.setattr(build_site, "fetch_pinned", lambda pin: fetched)
     with pytest.raises(build_site.SiteError, match="Emscripten"):
         build_site.runtime_notice(tmp_path)
+
+
+# --- what the host takes, and what the release carries for it (OH-376) --------
+
+
+def _bundle(root: pathlib.Path, sources: dict[str, int]) -> pathlib.Path:
+    """A compiler bundle whose source/ has these files of these sizes."""
+    (root / "source").mkdir(parents=True)
+    for name, size in sources.items():
+        path = root / "source" / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b"x" * size)
+    (root / "NOTICE.txt").write_text(
+        f"These are its terms, {build_site.SOURCE_BESIDE} The page never\n"
+        f"fetches it.\n\nSource: source/gcc.tar.xz\n", encoding="utf-8")
+    return root
+
+
+def test_only_an_archive_over_the_limit_moves_and_the_notice_says_where(
+        tmp_path, monkeypatch):
+    monkeypatch.setattr(build_site, "MAX_FILE_BYTES", 10)
+    monkeypatch.setattr(build_site, "MAY_MOVE", {"gcc.tar.xz"})
+    bundle = _bundle(tmp_path / "compiler",
+                     {"gcc.tar.xz": 11, "avr.tar.bz2": 10, "openhardware/drive.mjs": 3})
+    moved = build_site.split_sources(bundle, tmp_path / "sources", "1.2.3")
+    assert [path.name for path in moved] == ["gcc.tar.xz"]
+    assert (tmp_path / "sources" / "gcc.tar.xz").stat().st_size == 11
+    assert sorted(path.name for path in (bundle / "source").rglob("*") if path.is_file()) \
+        == ["avr.tar.bz2", "drive.mjs"]
+    notice = (bundle / "NOTICE.txt").read_text(encoding="utf-8")
+    assert f"{build_site.RELEASE_DOWNLOADS}/v1.2.3/gcc.tar.xz\n" in notice
+    assert "v1.2.3/avr.tar.bz2" not in notice
+
+
+def test_a_large_archive_nobody_has_cleared_to_move_stops_the_build(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_site, "MAX_FILE_BYTES", 10)
+    bundle = _bundle(tmp_path / "compiler", {"gpl2-only.tar.gz": 11})
+    with pytest.raises(build_site.SiteError, match="gpl2-only.tar.gz .* MAY_MOVE"):
+        build_site.split_sources(bundle, tmp_path / "sources", "1.2.3")
+    assert (bundle / "source" / "gpl2-only.tar.gz").is_file()
+
+
+def test_a_notice_that_no_longer_says_where_source_is_stops_the_build(tmp_path):
+    bundle = _bundle(tmp_path / "compiler", {"gcc.tar.xz": 1})
+    (bundle / "NOTICE.txt").write_text("other words\n", encoding="utf-8")
+    with pytest.raises(build_site.SiteError, match="0 times"):
+        build_site.split_sources(bundle, tmp_path / "sources", "1.2.3")
+
+
+def test_the_compilers_notice_says_the_words_the_split_replaces():
+    text = (build_site.REPO / "tools" / "build_compiler.py").read_text(encoding="utf-8")
+    assert text.count(build_site.SOURCE_BESIDE) == 1
+
+
+def test_a_file_over_the_hosts_limit_is_refused_by_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_site, "MAX_FILE_BYTES", 10)
+    (tmp_path / "ok.wasm").write_bytes(b"x" * 10)
+    build_site.check_limits(tmp_path)
+    (tmp_path / "big.wasm").write_bytes(b"x" * 11)
+    with pytest.raises(build_site.SiteError, match=r"big\.wasm \(11 bytes\)"):
+        build_site.check_limits(tmp_path)
+
+
+def test_more_files_than_the_host_takes_are_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_site, "MAX_FILES", 1)
+    (tmp_path / "a").touch()
+    build_site.check_limits(tmp_path)
+    (tmp_path / "b").touch()
+    with pytest.raises(build_site.SiteError, match="2 files"):
+        build_site.check_limits(tmp_path)
+
+
+def test_a_missing_page_answers_with_no_file_of_its_own():
+    """404.html is served at any depth, so a relative link in it would break."""
+    assert re.findall(r'(?:src|href)="([^"]*)"', build_site.NOT_FOUND) == ["/"]
 
 
 # --- the release the page says it is (OH-243) ---------------------------------
