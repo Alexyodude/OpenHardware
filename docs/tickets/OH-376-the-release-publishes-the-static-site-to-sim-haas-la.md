@@ -2,8 +2,9 @@
 id: OH-376
 title: The release publishes the static site to sim.haas-lab.com on Cloudflare Pages,
   compiler sources on the GitHub release
-status: in-progress
+status: in-review
 priority: P1
+owner: owner
 created: '2026-12-23'
 touches:
 - docs/releases/publishing.md
@@ -39,3 +40,7 @@ Done when: the site build leaves compiler/source out and its NOTICE names the Gi
 **Note 2026-12-23:** Duel verdict: Codex, round 3 of 3: criteria 1 to 6 PASS, 8 the owner's, 7 FAIL. checkall passed on the final code and had failed three times on the same code before, each time only on the test OH-380 names, which this ticket does not touch. Codex also asked that an interrupted swap in build_site.build() keep the last good site.
 
 **Note 2026-12-23:** Duel ruling: an opus critic decided the open points. Criterion 7 is met with a known intermittent failure, filed as OH-380. The swap stays as it is, as master's did the same. The site build (tools/build_site.py) and pages.yml reach master in one push or not at all: master's older pages.yml with the new build_site.py would publish the compiler without its source.
+
+**Note 2026-12-23:** Landing came back: GitHub refused the push, 'refusing to allow an OAuth App to create or update workflow .github/workflows/pages.yml without workflow scope'. This machine's gh token has gist, read:org and repo. Only this ticket file is on master so far; milestones 1 to 5 were checked in the worker's tree. The change is the last two commits, 'feat(release): ...' and 'feat(ci): ...', of the local branch oh-376-owner in the OpenHardware clone's shared object store. They land in one push, by a credential with the workflow scope: master's older pages.yml with the new build_site.py would publish the compiler without its source. Until then, push no v* tag and start no Pages run on master. The first v* tag also waits for OH-380.
+
+**Note 2026-12-23:** For the owner, in order. (1) Say whether the site is a Cloudflare Pages project, as built here, or the Worker on the branch sim-haas-lab; if the Worker, stop here. (2) gh auth refresh -h github.com -s workflow. (3) In /home/ubuntuyodude/src/OpenHardware-wt/oh-376: git switch oh-376-owner, git fetch origin, git rebase origin/master, python -m pytest tests/webui/test_site_build.py tests/webui/test_pages_workflow.py, OH_TICKET=OH-376 python tools/check_ticket_claims.py --base origin/master, then git push origin HEAD:master. (4) The Cloudflare project, its domain, and the cloudflare-pages environment with its two secrets: docs/releases/publishing.md on that branch has the steps. (5) Once OH-380 is fixed, the v0.1.0 tag.
