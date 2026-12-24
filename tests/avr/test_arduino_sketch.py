@@ -60,6 +60,7 @@ PINS = HERE / "arduino" / "pins.cpp"
 PINS_PWM = HERE / "arduino" / "pwm.cpp"
 MATHS = HERE / "arduino" / "maths.cpp"
 INPUTS = HERE / "arduino" / "inputs.cpp"
+SCANNER = HERE / "arduino" / "scanner.cpp"
 
 #: The board, spelled as `webui/boards/catalogue.py`'s `IRREGULAR` spells it.
 BOARD = "Arduino Uno"
@@ -140,9 +141,13 @@ SERIAL_SOURCES = ("HardwareSerial.cpp", "HardwareSerial0.cpp", "Print.cpp",
                   "Stream.cpp", "WString.cpp", "abi.cpp", "new.cpp")
 
 
-def compile_sketch(sketch: pathlib.Path,
-                   extra: tuple[str, ...] = ()) -> tuple[bytes, dict[str, int]]:
+def compile_sketch(sketch: pathlib.Path, extra: tuple[str, ...] = (),
+                   libraries: tuple[str, ...] = (),
+                   ) -> tuple[bytes, dict[str, int]]:
     """Compile and link one sketch, and return its image and its symbols.
+
+    `extra` names files of Arduino's core, and `libraries` whole libraries of
+    the framework's.
 
     The symbol table comes from `avr-nm` rather than from constants here,
     because addresses move whenever the framework version does — and a test
@@ -159,10 +164,11 @@ def compile_sketch(sketch: pathlib.Path,
     # interchangeable: `-fno-threadsafe-statics` is a hard error on a `.c`
     # file, which is how the first version of this fixture failed.
     cc = gcc.with_name(gcc.name.replace("g++", "gcc"))
+    parts = [framework / "libraries" / name / "src" for name in libraries]
     flags = [
         "-mmcu=atmega328p", "-DF_CPU=16000000L", "-DARDUINO=10808",
         "-DARDUINO_AVR_UNO", "-DARDUINO_ARCH_AVR",
-        f"-I{core}", f"-I{variant}",
+        f"-I{core}", f"-I{variant}", *(f"-I{part}" for part in parts),
         "-Os", "-ffunction-sections", "-fdata-sections",
     ]
     # `main.cpp` is what calls `setup()` and then `loop()` forever; the other
@@ -175,6 +181,7 @@ def compile_sketch(sketch: pathlib.Path,
         core / "wiring.c",
         core / "wiring_digital.c",
         *(core / name for name in extra),
+        *(source for part in parts for source in sorted(part.rglob("*.c*"))),
     ]
 
     def run(command: list[str]) -> str:
@@ -265,6 +272,12 @@ def maths_sketch() -> tuple[bytes, dict[str, int]]:
 def inputs_sketch() -> tuple[bytes, dict[str, int]]:
     """`digitalRead` four ways: OH-435. `wiring_shift.c` holds `shiftIn`."""
     return compile_sketch(INPUTS, (*SERIAL_SOURCES, "wiring_shift.c"))
+
+
+@pytest.fixture(scope="module")
+def scanner_sketch() -> tuple[bytes, dict[str, int]]:
+    """`Wire` on an empty bus: OH-442."""
+    return compile_sketch(SCANNER, SERIAL_SOURCES, ("Wire",))
 
 
 def entered(image: bytes, symbols: dict[str, int], budget: int = BUDGET) -> dict:
@@ -700,6 +713,26 @@ def test_shiftin_returns_the_byte_clocked_in(inputs_sketch):
         printed = atmega328p.uart0_output(session.cpu)
     assert not bits, "the sketch clocked eight bits"
     assert printed == f"{sent}\r\n".encode()
+
+
+def test_wire_finds_nothing_on_an_empty_bus_and_returns(scanner_sketch):
+    """**OH-442's Done-when is the first line**: 2, an address nothing
+    acknowledged. It used to wait there forever.
+
+    `endTransmission(false)` is 2 as well, `requestFrom` gets no bytes, a scan
+    of the 126 addresses finds none, and `Wire` works again after `end()`.
+    """
+    image, symbols = scanner_sketch
+    with api.load_firmware(BOARD, image, base=0) as session:
+        for _ in range(10 * BUDGET):
+            if session.cpu.pc == symbols["loop"]:
+                break
+            session.step()
+        printed = atmega328p.uart0_output(session.cpu)
+        states = api.pin_levels(session.runtime, session.cpu)
+    assert printed.split() == [b"2", b"2", b"0", b"126", b"0", b"2"]
+    assert [states[pin] for pin in ("A4", "A5", "SDA", "SCL")] == ["unknown"] * 4
+    assert states["A3"] == "input"
 
 
 def test_a_pwm_pad_reports_unknown_rather_than_the_level_port_holds(pwm_sketch):

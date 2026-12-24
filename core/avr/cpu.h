@@ -71,6 +71,19 @@ constexpr uint16_t kSreg = 0x005F;
 constexpr uint8_t kSleepEnable = 1u << 0;
 constexpr uint8_t kSleepModeMask = 0x0E;
 
+/// TWCR, the TWI control register. Bit 1 is reserved and reads zero, and
+/// TWEA (6) is stored and has no effect here.
+constexpr uint8_t kTwie = 1u << 0;
+constexpr uint8_t kTwen = 1u << 2;
+constexpr uint8_t kTwwc = 1u << 3;
+constexpr uint8_t kTwsto = 1u << 4;
+constexpr uint8_t kTwsta = 1u << 5;
+constexpr uint8_t kTwint = 1u << 7;
+
+/// TWSR: the status in bits 7..3, bit 2 reads zero, the prescaler below.
+constexpr uint8_t kTwiStatusMask = 0xF8;
+constexpr uint8_t kTwiPrescalerMask = 0x03;
+
 /// The X, Y and Z pointer pairs, by their low register number.
 ///
 /// They are ordinary registers -- r26 through r31 -- and the only thing that
@@ -92,14 +105,7 @@ enum class StepResult : int {
 
 /// An 8-bit timer in the data space, and the one interrupt it raises.
 ///
-/// ## Why this is one struct and not a general interrupt table
-///
-/// There is exactly one interrupt source on this part today, and
-/// `.claude/CLAUDE.md`'s rule 6 says to build the concrete thing. A second
-/// source is a second ticket, and splitting this then is cheaper than
-/// un-generalising a table that only ever held one row.
-///
-/// It is also one struct rather than three calls — a counter, a flag, an
+/// It is one struct rather than three calls — a counter, a flag, an
 /// interrupt — because those three are one mechanism. **The flag byte is what
 /// couples them**: the counter sets it on wrap and the interrupt reads it, so
 /// a `map_counter` that did not own the flag could not raise anything and a
@@ -199,6 +205,41 @@ struct Port {
     uint8_t levels = 0;       //< and what it drives them to
 };
 
+/// The two-wire interface, as a master on a bus with nothing on it.
+///
+/// Arduino's `Wire` does everything from the TWI interrupt: each operation
+/// ends by setting TWINT, and the handler reads TWSR to choose the next one.
+/// `endTransmission()` waits for that without a timeout, so with no TWI it
+/// never returned (OH-442).
+///
+/// TWINT is cleared by writing a one to it and by nothing else: taking the
+/// vector leaves it set. Clearing it is what starts the next operation:
+///
+///     START                          0x08, or 0x10 while holding the bus
+///     an address, to write           0x20, not acknowledged
+///     an address, to read            0x48, not acknowledged
+///     a data byte after 0x20         0x30, not acknowledged
+///     STOP                           0xF8, and TWINT stays clear
+///
+/// **Each operation finishes before the next instruction**, as a byte leaves
+/// `Usart`. TWBR and the prescaler are stored and change nothing.
+///
+/// ## What is not modelled
+///
+/// - A device on the bus, so nothing ever acknowledges, and slave mode, so
+///   TWEA, TWAR and TWAMR have no effect.
+/// - The levels on SDA and SCL. Both lines are taken to be pulled up and
+///   free: a pin held low through `drive_port` does not hold the bus, and
+///   PINx still reads the port while the TWI has the pad.
+/// - PRR's PRTWI bit, which stops the TWI's clock.
+struct Twi {
+    uint16_t status = 0;      //< TWSR, as a DATA address
+    uint16_t address = 0;     //< TWAR, for the value it resets to
+    uint16_t data = 0;        //< TWDR
+    uint16_t control = 0;     //< TWCR
+    uint32_t vector = 0;      //< the handler, as a WORD address
+};
+
 class Cpu {
 public:
     Cpu();
@@ -280,16 +321,20 @@ public:
     /// interrupt is enabled, and SREG's I is set.
     bool interrupt_enabled() const;
 
-    /// True when the next step must take the vector instead of the next
-    /// instruction: the overflow flag is set, the overflow interrupt is
-    /// enabled, and SREG's I is set. All three, which is the ordering a
-    /// program relies on when it clears I around a read of a shared counter.
+    /// True when the next step must take a vector instead of the next
+    /// instruction: some source's flag is set, its interrupt is enabled, and
+    /// SREG's I is set. All three, which is the ordering a program relies on
+    /// when it clears I around a read of a shared counter.
     bool interrupt_pending() const;
 
-    /// Clear the overflow flag, as the hardware does when the vector is taken.
+    /// The vector to take, for a caller that has seen `interrupt_pending`:
+    /// the lowest of those due, which is the part's priority order.
+    ///
+    /// Clears the timer's overflow flag when the timer's is the one taken, as
+    /// the hardware does. TWINT it leaves alone, as the hardware does too.
     /// **Not the enable and not I** — those are the program's business, and
     /// `reti` is what restores I.
-    void acknowledge_interrupt();
+    uint32_t acknowledge_interrupt();
 
     /// `sei` and `reti` protect exactly one following instruction from an
     /// interrupt. A datasheet rule, and the one that stops a handler which
@@ -321,6 +366,14 @@ public:
     /// because two browser tabs polling a delta would each consume bytes the
     /// other never saw.
     const std::vector<uint8_t>& usart_output() const { return usart_output_; }
+
+    // --- the two-wire interface -------------------------------------------
+
+    /// Give this machine a TWI. Call after `configure`, which drops it.
+    ///
+    /// Returns false and maps nothing if any address is outside the sized
+    /// space, two are the same, or the vector is outside program memory.
+    bool map_twi(const Twi& twi);
 
     // --- the ports --------------------------------------------------------
 
@@ -363,6 +416,11 @@ public:
     }
 
 private:
+    bool timer_due() const;
+    bool twi_due() const;
+    void reset_twi();
+    bool write_twi_control(uint8_t value);
+
     std::vector<uint16_t> program_;
     std::vector<uint8_t> data_;
     uint32_t pc_ = 0;
@@ -381,6 +439,9 @@ private:
     Usart usart_;
     bool has_usart_ = false;
     std::vector<uint8_t> usart_output_;
+
+    Twi twi_;
+    bool has_twi_ = false;
 
     std::vector<Port> ports_;
 

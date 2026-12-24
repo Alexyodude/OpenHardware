@@ -34,7 +34,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 5
+ABI_VERSION = 6
 
 #: Must match avr::StepResult.
 OK = 0
@@ -120,6 +120,11 @@ _SIGNATURES = {
     "avr_usart_output": (
         [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint32],
         ctypes.c_uint32,
+    ),
+    "avr_map_twi": (
+        [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
+         ctypes.c_uint16, ctypes.c_uint32],
+        ctypes.c_int,
     ),
     "avr_map_port": (
         [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16],
@@ -304,6 +309,34 @@ class Cpu:
         self._lib.avr_usart_output(self._handle, buffer, length)
         return bytes(buffer)
 
+    def map_twi(
+        self,
+        *,
+        status: int,
+        address: int,
+        data: int,
+        control: int,
+        vector: int,
+    ) -> None:
+        """Give the machine a TWI on an empty bus. Call after `configure`.
+
+        TWSR, TWAR, TWDR and TWCR as DATA addresses, and `vector` as a WORD
+        address. Keyword-only for the reason `map_timer` is.
+        """
+        # Checked here as well as in C, for the reason `map_port` gives.
+        inside = all(0 <= register < self.data_bytes
+                     for register in (status, address, data, control))
+        if (not inside or not 0 <= vector < self.program_words
+                or not self._lib.avr_map_twi(
+                    self._handle, status, address, data, control, vector)):
+            raise AbiError(
+                f"cannot map a TWI with status=0x{status:04x}, "
+                f"address=0x{address:04x}, data=0x{data:04x}, "
+                f"control=0x{control:04x} in {self.data_bytes} bytes of data, "
+                f"vector=0x{vector:04x} in {self.program_words} words of "
+                f"program: each must be inside it and no two registers the same"
+            )
+
     def map_port(self, *, pin: int, direction: int, output: int) -> None:
         """Make PINx read the level on each pin. Call after `configure`.
 
@@ -355,10 +388,10 @@ class Cpu:
         """True while `sei` or `reti` is protecting the next instruction.
 
         The datasheet rule that one instruction runs after either before an
-        interrupt can be taken. Exposed because with a single interrupt source
-        it is otherwise unobservable -- the flag is cleared on entry, so a
-        handler cannot be re-entered soon enough to show the difference -- and
-        an ISA rule nothing can assert is an ISA rule that quietly rots.
+        interrupt can be taken. Exposed because with timer 0 alone it is
+        otherwise unobservable -- the flag is cleared on entry, so a handler
+        cannot be re-entered soon enough to show the difference -- and an ISA
+        rule nothing can assert is an ISA rule that quietly rots.
         """
         return bool(self._lib.avr_interrupt_inhibited(self._handle))
 
@@ -546,6 +579,14 @@ class Cpu:
         space = "program" if program else "data"
         size = self.program_words if program else self.data_bytes
         unit = "words" if program else "bytes"
+        if address < size:
+            # Inside it, so a peripheral refused a write: TCNT0 at any time,
+            # or TWCR asking an empty bus for a byte after a refused read.
+            return (
+                f"the peripheral at 0x{address:04x} refused that write, "
+                f"because this model has no true answer to it: see "
+                f"`write_data` in core/avr/cpu.cc."
+            )
         return (
             f"0x{address:04x} is outside the {size} {unit} of {space} memory. "
             f"This machine has two address spaces and they overlap, so check "

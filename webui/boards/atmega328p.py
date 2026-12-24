@@ -9,7 +9,7 @@ The third board here and the first that is not Arm, which makes it the one
 worth reading against the other two. `webui/boards/rp2040.py` and `samd21.py`
 are 400 and 230 lines of memory-mapped registers; this is half that, and almost
 none of it is registers. That difference is the architecture and not an
-omission -- see "Three peripherals, and why only three" below.
+omission -- see "Four peripherals, and why only four" below.
 
 ## Where these numbers come from
 
@@ -29,7 +29,7 @@ table -- the one board in the catalogue that is not a Seeed XIAO.
 ## Two spaces, sized rather than mapped
 
 `install(cpu)` calls `configure(program_words, data_bytes)` and then maps the
-three peripherals below. There is no `add_region`, because there are no
+four peripherals below. There is no `add_region`, because there are no
 regions: an AVR has exactly two address spaces, both starting at zero, and the
 only thing a board chooses is how big each is. A Cortex-M0+ board must place
 flash (0x00000000 on a SAMD21, 0x10000000 on an RP2040) because that part is
@@ -41,7 +41,7 @@ but they are consecutive addresses in one space, and `lds r0, 0x0025` reads
 PORTB exactly as `in r0, 0x05` does. Modelling them separately would invent a
 boundary the instruction set does not have.
 
-## Three peripherals, and why only three
+## Four peripherals, and why only four
 
 `rp2040.py` and `samd21.py` both spend most of their length on `map_register`
 and `map_alias`, and this file has neither. On this part it mostly does not
@@ -55,7 +55,7 @@ pins added nine constants and no mapping at all, because `DDRC`, `PORTC`,
 is quoted beside them. A board on either Arm part would have needed the
 registers built first.
 
-**Three peripherals are the exception.** `TCNT0` cannot be a stored byte -- it
+**Four peripherals are the exception.** `TCNT0` cannot be a stored byte -- it
 has to answer something different each time it is read, or `delay()` never
 returns. OH-59 measured that: with the instruction set
 complete, a stock Arduino Blink reached `loop()`, drove PB5 high, and then
@@ -67,30 +67,35 @@ it raises, and this file is where the addresses for them are written down.
 told nobody. See `core/avr/cpu.h`'s `Timer` and `Usart` for what each models
 and what neither does.
 
-**The three ports are the last**, added by OH-435. `PINB`, `PINC` and `PIND`
+**The three ports are a third**, added by OH-435. `PINB`, `PINC` and `PIND`
 read the *electrical level on the pins*: a pin driven as an output follows its
 `PORTx`, and an input follows whatever is wired to it, or its pull-up. They
 used to be stored zeroes, so `digitalRead` answered low about every pin
 whatever was on it. `map_port` in `core/avr` answers for them now, and
 `drive_gpio` below says what is wired to the header.
 
-**A pad the USART or a timer holds is still read from its port.** The pads in
-`USART_PINS` and `TIMER_PINS` are `unknown` to `pin_states` once a peripheral
-has them, and a program reading `PINx` there gets the port's answer instead,
-because the core has no level for them. `core/avr/cpu.h`'s `Port` lists what
+**A pad the USART, a timer or the TWI holds is still read from its port.** The
+pads in `USART_PINS`, `TIMER_PINS` and `TWI_PINS` are `unknown` to `pin_states`
+once a peripheral has them, and a program reading `PINx` there gets the port's
+answer instead, because the core has no level for them. `core/avr/cpu.h`'s `Port` lists what
 else it does not model.
+
+**The TWI is the last**, added by OH-442. `Wire` waits for its interrupt
+without a timeout, so with none the first `endTransmission()` never returned.
+`map_twi` answers as a bus with nothing on it: every address goes
+unacknowledged, a scanner finds nothing, and no operation takes any time.
+A device to find is a further step.
 
 ## What is deliberately absent
 
 Timer 1 (OH-438), timer 2 and with it `tone` (OH-436), timer 0's
 compare-match interrupts, the PWM waveform (`pin_duties` reads timer 0's duty
 from its registers, and nothing here toggles a pin), USART reception, the ADC
-(OH-440), the EEPROM (OH-441), `Wire` (OH-442), SPI (OH-443), pin interrupts
-(OH-446) and the watchdog (OH-439). Same growth rule the other two boards
-keep: a peripheral is added when a real image needs it and not before
--- timer 0 is
-here because a real image spun forever without it, and USART0's transmitter is
-here because a real image printed into a register nothing read.
+(OH-440), the EEPROM (OH-441), SPI (OH-443), pin interrupts (OH-446) and the
+watchdog (OH-439). Same growth rule the other two boards keep: a peripheral is
+added when a real image needs it and not before -- timer 0 is here because a
+real image spun forever without it, and USART0's transmitter is here because a
+real image printed into a register nothing read.
 
 Reception is absent on purpose rather than by omission: nothing is wired to
 the other end, so `Serial.available()` answering false forever is the truth
@@ -101,8 +106,9 @@ feeds one is correct with nothing there to feed. What is missing is the bite: a
 program that enables the watchdog and then hangs is never reset here.
 
 **`sleep` works in idle mode only**, the one mode that leaves timer 0 running
-to wake the part. Any other mode, or a sleep with that interrupt off, is refused
-at the instruction, because nothing here could end it.
+to wake the part. Any other mode, or a sleep with that interrupt off and no
+other already due, is refused at the instruction, because nothing here could
+end it.
 
 Here the rule bites differently, because a missing peripheral on this core
 does not fault -- it reads zero. `TCCR0A` and `TCCR0B` are the live example:
@@ -336,6 +342,28 @@ RXEN0 = 4    #: receiver enable, in UCSR0B; see `USART_PINS`, not `map_usart`
 #: instruction, which is what this models. See `core/avr/cpu.h`'s `Usart`.
 USART_READY = (1 << UDRE0) | (1 << TXC0)
 
+#: The TWI, as **data** addresses. From `iom328p.h:690,699,709,719`:
+#:
+#:     #define TWSR _SFR_MEM8(0xB9)
+#:     #define TWAR _SFR_MEM8(0xBA)
+#:     #define TWDR _SFR_MEM8(0xBB)
+#:     #define TWCR _SFR_MEM8(0xBC)
+#:
+#: `TWBR`, at 0xB8, and `TWAMR`, at 0xBD, are not here because they need no
+#: mapping: they are bytes that store what is written, and the bus takes no
+#: time for the one to set.
+TWSR = 0xB9
+TWAR = 0xBA
+TWDR = 0xBB
+TWCR = 0xBC
+
+#: `#define TWEN 2` at `iom328p.h:721`: the TWI has the two pads of `TWI_PINS`.
+TWEN = 2
+
+#: `#define TWI_vect _VECTOR(24)` at `iom328p.h:872`.
+TWI_VECTOR_NUMBER = 24
+TWI_VECTOR = TWI_VECTOR_NUMBER * VECTOR_WORDS
+
 #: The Uno's crystal. A fact about the BOARD, not the chip -- an ATmega328P
 #: runs from 1 MHz internal by default and the Uno puts a 16 MHz crystal beside
 #: it. Named because `baud_rate` divides by it.
@@ -568,6 +596,11 @@ DUTY_PINS: dict[str, tuple[int, int]] = {
     "6": (OCR0A, 6),    # OC0A, COM0A1:0
 }
 
+#: The pads the TWI takes from port C while `TWEN` is set, as `HEADER` gives
+#: them: PC4 is SDA and PC5 is SCL. The bus holds them whatever `DDRC` says, so
+#: this is `USART_PINS`' argument a third time.
+TWI_PINS = (HEADER["SDA"], HEADER["SCL"])
+
 
 class Cpu(typing.Protocol):
     """What this module needs of a core.
@@ -582,13 +615,15 @@ class Cpu(typing.Protocol):
     def map_usart(self, *, data: int, status: int, control: int,
                   enable_bit: int, ready_mask: int) -> None: ...
     def usart_output(self) -> bytes: ...
+    def map_twi(self, *, status: int, address: int, data: int, control: int,
+                vector: int) -> None: ...
     def map_port(self, *, pin: int, direction: int, output: int) -> None: ...
     def drive_port(self, pin: int, *, driven: int, levels: int) -> None: ...
     def read_data(self, address: int) -> int: ...
 
 
 def install(cpu: Cpu) -> None:
-    """Size both address spaces, and map timer 0, USART0 and the ports.
+    """Size both address spaces, and map timer 0, USART0, the TWI and ports.
 
     **Postcondition, and `core/avr/machine.py` depends on it:** `configure`
     resets the machine -- data zeroed, program filled with the erased word
@@ -598,7 +633,7 @@ def install(cpu: Cpu) -> None:
 
     **Everything is mapped after `configure` and not before.** The core checks
     each address against the size `configure` gave it, and `configure` drops
-    the ports.
+    the ports and the TWI.
     """
     cpu.configure(program_words=PROGRAM_WORDS, data_bytes=DATA_BYTES)
     cpu.map_timer(
@@ -615,6 +650,9 @@ def install(cpu: Cpu) -> None:
         control=UCSR0B,
         enable_bit=TXEN0,
         ready_mask=USART_READY,
+    )
+    cpu.map_twi(
+        status=TWSR, address=TWAR, data=TWDR, control=TWCR, vector=TWI_VECTOR,
     )
     for pin, direction, output in PORTS.values():
         cpu.map_port(pin=pin, direction=direction, output=output)
@@ -677,11 +715,13 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
     repository ranks below a loud one. `input` is as far as this can honestly
     go: what is on the pin is the far end's doing and not the program's.
 
-    **A pad the USART has taken is `unknown` and not `input`**, which is the
-    one place this function looks at something that is not a port. See
+    **A pad the USART has taken is `unknown` and not `input`.** See
     `USART_PINS` for the measurement: `Serial.begin` leaves no trace in `DDRD`,
     so the direction register alone would answer confidently and wrongly about
     the two pins a `Serial` sketch is using.
+
+    **So is a pad the TWI has taken**, for the same reason: `Wire.begin()`
+    leaves `DDRC` alone, and pulls the two pads up through `PORTC`.
 
     **And a pad a TIMER has taken is `unknown` too** (OH-71), which is the
     same argument for a second peripheral: `analogWrite(3, 128)` sets `DDRD`
@@ -698,11 +738,15 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
     `unknown` about it would be this function's own confident wrong answer.
     """
     control = cpu.read_data(UCSR0B)
+    twi_on = cpu.read_data(TWCR) & (1 << TWEN)
     states: dict[str, str] = {}
     for label, (port, bit) in HEADER.items():
         mask = 1 << bit
         enable = USART_PINS.get(label)
         if enable is not None and control & (1 << enable):
+            states[label] = "unknown"
+            continue
+        if twi_on and (port, bit) in TWI_PINS:
             states[label] = "unknown"
             continue
         _, direction, output = PORTS[port]

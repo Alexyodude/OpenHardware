@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 5
+#define AVR_ABI_VERSION 6
 
 typedef struct AvrCpu AvrCpu;
 
@@ -72,6 +72,15 @@ AVR_API int avr_map_usart(AvrCpu* cpu, uint16_t data, uint16_t status,
 /// the length first and reads second rather than guessing a buffer size --
 /// the arrangement `cortexm0_stream` already uses.
 AVR_API uint32_t avr_usart_output(const AvrCpu* cpu, uint8_t* out, uint32_t max);
+
+/// Give the machine a TWI, on a bus with nothing on it. Call AFTER
+/// `avr_configure`, which drops it.
+///
+/// `status`, `address`, `data` and `control` are DATA addresses -- TWSR,
+/// TWAR, TWDR and TWCR -- and `vector` is a WORD address. Returns 0 and maps
+/// nothing if one is out of range or two of the registers are the same.
+AVR_API int avr_map_twi(AvrCpu* cpu, uint16_t status, uint16_t address,
+                        uint16_t data, uint16_t control, uint32_t vector);
 
 /// Make `pin` read the level on each of a port's pins. Call AFTER
 /// `avr_configure`, which drops every port.

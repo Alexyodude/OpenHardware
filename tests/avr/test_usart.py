@@ -22,9 +22,9 @@
 # With UDRE0 reading set it took the first, UCSR0B came back 0x98 with UDRIE0
 # **clear**, and the bytes arrived.
 #
-# So `core/avr` keeps exactly one interrupt source. Building a general table
-# with no caller would have been the generalisation `.claude/CLAUDE.md` rule 6
-# forbids, justified by a prediction that measurement refuted.
+# So the USART raises no interrupt in `core/avr`. Building one with no caller
+# would have been the generalisation `.claude/CLAUDE.md` rule 6 forbids,
+# justified by a prediction that measurement refuted.
 #
 # ## What is asserted here rather than in test_arduino_sketch.py
 #

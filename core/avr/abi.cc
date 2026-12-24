@@ -126,6 +126,17 @@ uint32_t avr_usart_output(const AvrCpu* cpu, uint8_t* out, uint32_t max) {
     return length;
 }
 
+int avr_map_twi(AvrCpu* cpu, uint16_t status, uint16_t address, uint16_t data,
+                uint16_t control, uint32_t vector) {
+    avr::Twi twi;
+    twi.status = status;
+    twi.address = address;
+    twi.data = data;
+    twi.control = control;
+    twi.vector = vector;
+    return as_handle(cpu)->cpu.map_twi(twi) ? 1 : 0;
+}
+
 int avr_map_port(AvrCpu* cpu, uint16_t pin, uint16_t direction, uint16_t output) {
     return as_handle(cpu)->cpu.map_port(pin, direction, output) ? 1 : 0;
 }

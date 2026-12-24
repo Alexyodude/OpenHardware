@@ -6,6 +6,7 @@
 #include "cpu.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace avr {
 
@@ -33,6 +34,9 @@ void Cpu::reset() {
     if (!data_.empty()) {
         set_sp(static_cast<uint16_t>(data_.size() - 1));
     }
+    if (has_twi_) {
+        reset_twi();
+    }
 }
 
 void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
@@ -42,9 +46,10 @@ void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
     // flash with 0xFF, arriving here as a word rather than a byte.
     program_.assign(program_words, 0xFFFF);
     data_.assign(data_bytes, 0);
-    // The ports were checked against the old size, and `read_data` indexes
-    // `data_` through them without checking again.
+    // The ports and the TWI were checked against the old size, and `data_` is
+    // indexed through them without checking again -- by `reset`, below, too.
     ports_.clear();
+    has_twi_ = false;
     reset();
 }
 
@@ -155,6 +160,28 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
             return true;
         }
     }
+    if (has_twi_) {
+        if (address == twi_.control) {
+            return write_twi_control(value);
+        }
+        if (address == twi_.status) {
+            // The status is the hardware's to write and the prescaler is not.
+            data_[address] = static_cast<uint8_t>(
+                (data_[address] & kTwiStatusMask) | (value & kTwiPrescalerMask));
+            return true;
+        }
+        if (address == twi_.data) {
+            // Only while TWINT is set is the register the program's to write.
+            // A write at any other time is lost, and TWWC says so.
+            if (data_[twi_.control] & kTwint) {
+                data_[address] = value;
+                data_[twi_.control] &= static_cast<uint8_t>(~kTwwc);
+            } else {
+                data_[twi_.control] |= kTwwc;
+            }
+            return true;
+        }
+    }
     if (address >= data_.size()) {
         note_fault(address, false);
         return false;
@@ -163,10 +190,34 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
     return true;
 }
 
+// --- the interrupts ----------------------------------------------------------
+
+bool Cpu::timer_due() const {
+    const uint8_t mask = static_cast<uint8_t>(1u << timer_.bit);
+    return has_timer_ && (data_[timer_.enable] & data_[timer_.flag] & mask) != 0;
+}
+
+bool Cpu::twi_due() const {
+    const uint8_t both = kTwint | kTwie;
+    return has_twi_ && (data_[twi_.control] & both) == both;
+}
+
+bool Cpu::interrupt_pending() const {
+    return flag(kFlagI) && (timer_due() || twi_due());
+}
+
+uint32_t Cpu::acknowledge_interrupt() {
+    if (twi_due() && !(timer_due() && timer_.vector < twi_.vector)) {
+        return twi_.vector;
+    }
+    data_[timer_.flag] &= static_cast<uint8_t>(~(1u << timer_.bit));
+    return timer_.vector;
+}
+
 // --- timer 0 -----------------------------------------------------------------
 
 bool Cpu::map_timer(const Timer& timer) {
-    // `note_executed` and `interrupt_pending` index `data_` without bounds
+    // `note_executed` and `timer_due` index `data_` without bounds
     // checks -- they run on every step and a check there would be paid a
     // hundred million times to catch a mistake that can only be made once.
     // So it is caught once, here, and refused rather than trusted.
@@ -207,15 +258,6 @@ bool Cpu::interrupt_enabled() const {
            (data_[timer_.enable] & (1u << timer_.bit)) != 0;
 }
 
-bool Cpu::interrupt_pending() const {
-    return interrupt_enabled() &&
-           (data_[timer_.flag] & (1u << timer_.bit)) != 0;
-}
-
-void Cpu::acknowledge_interrupt() {
-    data_[timer_.flag] &= static_cast<uint8_t>(~(1u << timer_.bit));
-}
-
 // --- the transmitter ---------------------------------------------------------
 
 bool Cpu::map_usart(const Usart& usart) {
@@ -230,6 +272,94 @@ bool Cpu::map_usart(const Usart& usart) {
     usart_ = usart;
     has_usart_ = true;
     usart_output_.clear();
+    return true;
+}
+
+// --- the two-wire interface --------------------------------------------------
+
+namespace {
+
+/// TWSR's status codes, as `util/twi.h` names them.
+constexpr uint8_t kTwStart = 0x08;
+constexpr uint8_t kTwRepStart = 0x10;
+constexpr uint8_t kTwMtSlaNack = 0x20;
+constexpr uint8_t kTwMtDataNack = 0x30;
+constexpr uint8_t kTwMrSlaNack = 0x48;
+constexpr uint8_t kTwNoInfo = 0xF8;
+
+}  // namespace
+
+bool Cpu::map_twi(const Twi& twi) {
+    const uint32_t size = static_cast<uint32_t>(data_.size());
+    const uint16_t registers[] = {twi.status, twi.address, twi.data, twi.control};
+    for (const uint16_t& one : registers) {
+        if (one >= size || std::count(std::begin(registers), std::end(registers), one) != 1) {
+            return false;
+        }
+    }
+    if (twi.vector >= program_.size()) {
+        return false;
+    }
+    twi_ = twi;
+    has_twi_ = true;
+    reset_twi();
+    return true;
+}
+
+/// The initial values of the datasheet's 21.9; TWCR's is zero.
+void Cpu::reset_twi() {
+    data_[twi_.status] = kTwNoInfo;
+    data_[twi_.address] = 0xFE;
+    data_[twi_.data] = 0xFF;
+    data_[twi_.control] = 0;
+}
+
+bool Cpu::write_twi_control(uint8_t value) {
+    uint8_t& control = data_[twi_.control];
+    uint8_t& status = data_[twi_.status];
+    const uint8_t was = status & kTwiStatusMask;
+    uint8_t next = kTwNoInfo;
+    bool raise = false;
+
+    if (!(value & kTwen)) {
+        // Off: whatever was under way is over and the bus is let go. TWINT
+        // goes with it, which the datasheet implies and does not say: it
+        // gives 0xF8 as the status of a TWI whose TWINT is clear.
+    } else if (control & ~value & kTwint) {
+        // TWINT was set and this did not clear it, so nothing starts.
+        next = was;
+        raise = true;
+    } else {
+        // Every status but 0xF8 is one of a master holding the bus.
+        bool holding = was != kTwNoInfo;
+        if (value & kTwsto) {
+            holding = false;
+            value &= static_cast<uint8_t>(~kTwsto);
+        }
+        if (value & kTwsta) {
+            next = holding ? kTwRepStart : kTwStart;
+        } else if (holding) {
+            switch (was) {
+                case kTwStart:
+                case kTwRepStart:
+                    next = (data_[twi_.data] & 1) ? kTwMrSlaNack : kTwMtSlaNack;
+                    break;
+                case kTwMrSlaNack:
+                    // The datasheet's Table 21-4 offers only a START or a STOP
+                    // here, and does not say what a third choice would do.
+                    note_fault(twi_.control, false);
+                    return false;
+                default:
+                    next = kTwMtDataNack;
+            }
+        }
+        raise = next != kTwNoInfo;
+    }
+    // TWWC and bit 1 are not the program's to write.
+    const uint8_t kept = static_cast<uint8_t>(control & kTwwc);
+    control = static_cast<uint8_t>((value & ~(kTwint | kTwwc | 0x02)) | kept |
+                                   (raise ? kTwint : 0));
+    status = static_cast<uint8_t>(next | (status & kTwiPrescalerMask));
     return true;
 }
 

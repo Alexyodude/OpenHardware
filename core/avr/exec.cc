@@ -254,8 +254,8 @@ bool is_two_word(uint16_t encoding) {
            (encoding & 0xFE0E) == 0x940E;     // call
 }
 
-/// Take the pending interrupt: push the return address, clear I, clear the
-/// source's flag, and jump to the vector.
+/// Take the pending interrupt: push the return address, clear I, acknowledge
+/// the source, and jump to its vector.
 ///
 /// **This happens INSTEAD of an instruction, not before one.** The step it
 /// occupies is the step the interrupted instruction would have had, which is
@@ -265,16 +265,16 @@ bool is_two_word(uint16_t encoding) {
 ///
 /// I is cleared by the hardware and restored by `reti`. The overflow flag is
 /// cleared here for the same reason the silicon clears it: otherwise the
-/// handler would be re-entered the instant it returned.
+/// handler would be re-entered the instant it returned. TWINT is not, so a
+/// TWI handler that does not clear it is.
 StepResult enter_interrupt(Cpu& cpu) {
     const uint32_t ret = cpu.pc();
     if (!push_byte(cpu, static_cast<uint8_t>(ret)) ||
         !push_byte(cpu, static_cast<uint8_t>(ret >> 8))) {
         return StepResult::MemoryFault;
     }
-    cpu.acknowledge_interrupt();
+    cpu.set_pc(cpu.acknowledge_interrupt());
     cpu.set_flag(kFlagI, false);
-    cpu.set_pc(cpu.timer().vector);
     return StepResult::Ok;
 }
 
@@ -475,13 +475,15 @@ StepResult step(Cpu& cpu) {
     //
     // A no-op unless SMCR's SE is set. In idle mode the CPU halts, the clock
     // runs on, and the top of `step` wakes it when timer 0 overflows -- within
-    // one lap of the counter, so a run loop always gets out. The four cycles
-    // the silicon takes to wake are not modelled; nothing here counts cycles.
+    // one lap of the counter, so a run loop always gets out -- or at once if
+    // an interrupt is due already, as after `sei; sleep`. The four cycles the
+    // silicon takes to wake are not modelled; nothing here counts cycles.
     //
     // **A sleep that nothing modelled could end falls through and refuses.**
     // The deeper modes stop timer 0's clock, and with its interrupt or I off
-    // nothing is left to wake for. Halting would spin a run loop forever with
-    // no sign of why; a refusal names the word.
+    // nothing is left to wake for: a TWI operation ends before the next
+    // instruction, so none is ever under way in a sleep. Halting would spin a
+    // run loop forever with no sign of why; a refusal names the word.
     if (encoding == 0x9588) {
         uint8_t smcr = 0;
         if (!cpu.read_data(kSmcr, smcr)) {
@@ -490,7 +492,8 @@ StepResult step(Cpu& cpu) {
         if ((smcr & kSleepEnable) == 0) {
             return StepResult::Ok;
         }
-        if ((smcr & kSleepModeMask) == 0 && cpu.interrupt_enabled()) {
+        if ((smcr & kSleepModeMask) == 0 &&
+            (cpu.interrupt_enabled() || cpu.interrupt_pending())) {
             cpu.sleep();
             return StepResult::Ok;
         }
