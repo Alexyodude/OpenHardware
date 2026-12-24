@@ -17,3 +17,15 @@ The current of a part is a minimum only where every other lit part that can take
 The files are `webui/static/circuit.js`, `tests/webui/test_circuit.py` and
 `tools/import_3d_model.py`. OH-161 claims the first two, so this ticket claims
 none. Wait for OH-161 and the circuit.js queue that OH-500 names.
+
+## Milestones
+
+- [ ] `analyse` given two bare LEDs from pin 13 to GND on the Uno supply tells neither "at least 25 mA" nor that it is past its 20 mA rating, gives each at most the 6.3 mA that is left with the other at 1.8 V and 10 ohms, and keeps pin 13's own sentence, in a test in tests/webui/test_circuit.py that fails on the code before
+- [ ] The low ends of the LED's two bands are cited in `LED_ELECTRICAL` and reach `circuit.js` through `parts.js`, held by the tests that already hold the other numbers, and a part whose model states no low end takes from its neighbours as if it had none
+- [ ] On random benches, checked by a separate solver over the diodes' bands and the pins' strengths, no current given for a part is above the least found, with the count from before the change beside it
+- [ ] The change applies over the patches it stands on (OH-474, OH-483, OH-482, OH-488, OH-486, OH-500, OH-516), and fails nothing on the others waiting for the same files that they do not already fail
+- [ ] Every test suite and every row of `python tools/checkall.py` passes with the change, or fails only where its base does
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies to origin/master after the patches it stands on and its tests pass from it
+
+**Note 2026-12-25:** Taken. webui/static/circuit.js, webui/static/parts.js and tests/webui/test_circuit.py are still OH-161's, so nothing is claimed. The change is built and tested in a copy outside the repository, on top of OH-516's, as agreed with its worker.
