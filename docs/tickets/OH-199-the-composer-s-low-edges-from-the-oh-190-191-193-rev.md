@@ -8,7 +8,6 @@ owner: oh-199-worktree
 created: '2026-09-30'
 touches:
 - docs/tickets/OH-199-*
-- tools/compose_board_3d.py
 ---
 
 Low-severity edges in the composer found by the approving re-review of OH-190, OH-191 and OH-193 (2026-09-30). None changes any board's drawn list today; each is a way a future board could be drawn or refused for the wrong reason, or a message that says the wrong thing.
@@ -35,3 +34,5 @@ Low-severity edges in the composer found by the approving re-review of OH-190, O
 **Note 2026-12-03:** Skipped by the batch-oh-9 small-ticket run and raised to P2: what is left is not a small ticket. Items 1-4, 8 and 10-16 are open: item 2 asks for a decision about what an FB prefix names, applied in the stem table and in PREFIX_KINDS, and the rest are separate behaviours of the composer (designator refusals, the via-in-pad bound, the mask colour read, error handling), more than one slice; the 2026-10-15 notes did the first four items as a slice of their own. Nothing was edited. tools/compose_board_3d.py and tests/rules/test_compose_board_3d.py were unclaimed when read.
 
 **Note 2026-12-03:** lends tests/rules/test_compose_board_3d.py to OH-262 so that OH-262 can land. The path is lent until OH-262 lands, after which OH-199 claims it again.
+
+**Note 2026-12-24:** lends tools/compose_board_3d.py to OH-425 so that OH-425 can land. The path is lent until OH-425 lands, after which OH-199 claims it again. Lent by OH-425's session. OH-390's, OH-393's, OH-395's and OH-399's waiting patches to the same file still wait.
