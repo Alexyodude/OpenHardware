@@ -5381,12 +5381,13 @@ def test_a_manifest_boards_colour_is_read_where_its_file_states_one():
     every board file whether anybody chose one or not, and a file with none
     states no colour, so its board is `BOARD_MASK`. The Arduino Uno's
     file carries one under a board this table draws navy from PICSimLab's
-    own artwork, so that value is what nobody choosing looks like; a board
-    drawn in `BOARD_MASK` must carry it, and a board drawn in anything else
-    must not, and must be drawn in what its file states.
+    own artwork, so that value is what nobody choosing looks like. Where a
+    file states one, a board drawn in `BOARD_MASK` must carry it, and a board
+    drawn in anything else must not, and must be drawn in what its file states.
     """
     uno = _brd()
     unset = _preview(uno, "soldermaskcolor")
+    assert unset is not None, uno
     checked = 0
     for row, spec in _manifest_specs():
         if spec is None or not spec.layout.is_file():
