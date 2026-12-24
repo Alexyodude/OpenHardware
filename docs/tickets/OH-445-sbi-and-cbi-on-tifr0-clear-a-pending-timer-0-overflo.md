@@ -1,7 +1,7 @@
 ---
 id: OH-445
 title: sbi and cbi on TIFR0 clear a pending timer 0 overflow they do not name
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-445
 created: '2026-12-24'
