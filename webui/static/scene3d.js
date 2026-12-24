@@ -269,6 +269,11 @@ export class Scene3D {
     }
     // Last, so the line above does not hide why the wire is gone.
     if (cut) this.onNote("cancelled — the board or its parts changed under the wire");
+
+    // The pins above are new and already hold their wiring, so `_refresh` sees
+    // no change to draw; the selected one is among those replaced (OH-519).
+    this.selected = null;
+    this._drawWires();
   }
 
   // --- per-frame values -----------------------------------------------------

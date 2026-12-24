@@ -1,4 +1,5 @@
-# OpenHardware — whose finger draws a wire in the 3D wiring view.
+# OpenHardware — the wires of the 3D wiring view: whose finger draws one, and
+# which are still there after a rebuild.
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
@@ -34,15 +35,9 @@ export async function resolve(specifier, context, next) {
 }
 """
 
-#: Two part pins, A and B, behind three header pins, and `steps` of
-#: `[event, pointer, place]`. A place is a pin's name, or "bench" for bare
-#: bench. An "update" step hands `update()` a model instead: the "same" one as
-#: before, or one with "fewer" parts, which rebuilds the scene. `ghosts` is how
-#: many loose wires each step left drawn. What each step left: the pin being
-#: wired and where its wire's loose end is, the pointers the canvas holds,
-#: whether the camera turns, and the pins highlighted. `joined` is every wire
-#: the page asked for.
-PROBE = r"""
+#: The page as far as node has it: `scene3d.js`'s modules, and a `scene` on a
+#: canvas that is an `EventTarget`.
+PAGE = r"""
 import { register } from "node:module";
 import { pathToFileURL } from "node:url";
 
@@ -72,7 +67,17 @@ const scene = Object.assign(Object.create(Scene3D.prototype), {
   _texture: () => null,  // the board's artwork is fetched over HTTP
 });
 scene.world.add(scene.wires);
+"""
 
+#: Two part pins, A and B, behind three header pins, and `steps` of
+#: `[event, pointer, place]`. A place is a pin's name, or "bench" for bare
+#: bench. An "update" step hands `update()` a model instead: the "same" one as
+#: before, or one with "fewer" parts, which rebuilds the scene. `ghosts` is how
+#: many loose wires each step left drawn. What each step left: the pin being
+#: wired and where its wire's loose end is, the pointers the canvas holds,
+#: whether the camera turns, and the pins highlighted. `joined` is every wire
+#: the page asked for.
+PROBE = PAGE + r"""
 const part = { index: 0, name: "part", drawable: false, inputs: [],
                anchors: [{ label: "A" }, { label: "B" }] };
 const same = { board: "uno", width: 100, height: 100, regions: [], parts: [part] };
@@ -126,20 +131,47 @@ for (const [type, pointerId, place] of JSON.parse(STEPS)) {
 console.log(JSON.stringify({ after, ghosts, joined }));
 """
 
+#: The scene's own `_build`, on a board with one header pin and parts that are
+#: each wired to it: what it holds after the first `update`, after one that adds
+#: a part while a wire is selected and a colour then picked, and after one that
+#: removes both.
+BUILD = PAGE + r"""
+THREE.TextureLoader.prototype.load = () => new THREE.Texture();  // a part's artwork
+const part = (index) => ({ index, name: "LEDs", drawable: true, width: 40, height: 20,
+                           inputs: [], anchors: [{ label: "A", x: 5, y: 5, wired_to: 3 }] });
+const model = (...parts) => ({ board: "uno", width: 100, height: 100, regions: [], parts });
+const seen = () => ({ pins: scene.anchors.length,
+                      wires: scene.wires.children.map((w) => w.material.color.getHex()) });
+scene.setPinMap({ pads: [{ pin: 3, label: "P3", x: 15, y: 10 }] });
+scene.update(model(part(0)));
+const built = seen();
+scene.selected = scene.anchors[0];  // what a press on its wire does
+scene.update(model(part(0), part(1)));
+scene.setWireColour(0x123456);
+const added = seen();
+scene.update(model());
+console.log(JSON.stringify({ built, added, emptied: seen() }));
+"""
+
 IDLE = {"wiring": None, "end": None, "held": [], "turns": True, "lit": []}
 
 
 def drive(directory: pathlib.Path, *steps) -> dict:
     """What `PROBE` saw of `steps`; skips without node."""
+    return run(directory, PROBE, json.dumps(steps))
+
+
+def run(directory: pathlib.Path, script: str, *args: str) -> dict:
+    """What `script` printed, run under node; skips without it."""
     node = shutil.which("node")
     if node is None:
-        pytest.skip("no node on PATH; the drag is the page's own JS "
+        pytest.skip("no node on PATH; the wires are the page's own JS "
                     "and there is nothing else to run it with")
     hooks = directory / "hooks.mjs"
     probe = directory / "probe.mjs"
     hooks.write_text(HOOKS, encoding="utf-8")
-    probe.write_text(PROBE, encoding="utf-8")
-    done = subprocess.run([node, str(probe), str(STATIC), str(hooks), json.dumps(steps)],
+    probe.write_text(script, encoding="utf-8")
+    done = subprocess.run([node, str(probe), str(STATIC), str(hooks), *args],
                           capture_output=True, text=True, check=False, timeout=120)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout.strip().splitlines()[-1])
@@ -212,3 +244,14 @@ def test_an_update_that_rebuilds_nothing_leaves_the_drag(tmp_path):
                 ("update", 0, "same"), ("pointerup", 7, "P3"))
     assert got["after"][2] == got["after"][1], got
     assert got["joined"] == [["A", 3]], got
+
+
+def test_a_rebuild_draws_the_wires_of_the_new_pins(tmp_path):
+    """**The view opened with no wires, and a removed part's jumper stayed**
+    (OH-519): `_build` made each pin already wired, so nothing drew. A colour
+    picked after the rebuild also recoloured the pin selected before it."""
+    got = run(tmp_path, BUILD)
+    assert (got["built"]["pins"], len(got["built"]["wires"])) == (1, 1), got
+    assert (got["added"]["pins"], len(got["added"]["wires"])) == (2, 2), got
+    assert 0x123456 not in got["added"]["wires"], got
+    assert got["emptied"] == {"pins": 0, "wires": []}, got
