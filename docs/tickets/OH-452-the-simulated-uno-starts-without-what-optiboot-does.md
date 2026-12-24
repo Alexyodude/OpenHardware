@@ -1,8 +1,9 @@
 ---
 id: OH-452
 title: The simulated Uno starts without what Optiboot does to MCUSR and the watchdog
-status: open
+status: in-progress
 priority: P3
+owner: worker/oh-449-batch
 created: '2026-12-24'
 ---
 
