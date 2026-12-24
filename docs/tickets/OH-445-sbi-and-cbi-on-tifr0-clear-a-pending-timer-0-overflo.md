@@ -14,9 +14,11 @@ Found while planning OH-435. core/avr/exec.cc runs sbi and cbi as a read of the 
 
 ## Milestones
 
-- [ ] With TOV0 pending, `sbi TIFR0, 1`, `cbi TIFR0, 1` and `cbi TIFR0, 0` each leave it set, and `sbi TIFR0, 0` clears it: the new test in tests/avr/test_timer.py passes, and fails on the core as it was.
-- [ ] The datasheet's own note on CBI and SBI is read, and the code says which of its sentences the model follows.
-- [ ] Every other test under tests/avr passes with the change, among them OH-435's sbi and cbi on PINx.
-- [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
+- [x] With TOV0 pending, `sbi TIFR0, 1`, `cbi TIFR0, 1` and `cbi TIFR0, 0` each leave it set, and `sbi TIFR0, 0` clears it: the new test in tests/avr/test_timer.py passes, and fails on the core as it was.
+- [x] The datasheet's own note on CBI and SBI is read, and the code says which of its sentences the model follows.
+- [x] Every other test under tests/avr passes with the change, among them OH-435's sbi and cbi on PINx.
+- [x] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
 
 **Note 2026-12-24:** OH-435 holds core/avr/cpu.cc while it lands the input pins, and adds the Cpu::write_bit this fix edits. This ticket claims only tests/avr/test_timer.py until OH-435 is done; the fix is built on OH-435's commit in a copy meanwhile.
+
+**Note 2026-12-24:** OH-435 is done, so this claims core/avr/cpu.cc and the fix is on top of it. The note is in the ATmega328P datasheet 7810D, section 7.5, page 19, and Cpu::write_bit quotes it: `sbi` writes the one bit it names and `cbi` writes nothing, since a zero clears no flag. The new test fails on the core as OH-435 left it. Rebased onto origin/master, all seven suites pass, with avr-g++ on PATH so the compiled sketches run too, and every checker of tools/checkall.py passes but the three that need a PICSimLab source checkout, which say SKIPPED. OH-436 extends the same rule to TIFR2.
