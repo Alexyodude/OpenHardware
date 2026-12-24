@@ -27,9 +27,7 @@
 # The weekly run is there because the site's browser tests run in no other
 # workflow: without it a test first meets a hosted runner while a release is
 # being made (OH-383). Saturday has the fewest commits of any day, and next
-# to none from 08:00 to 11:00 UTC. The hour matters because a run that starts
-# to wait replaces one already waiting in the `pages` group below, which
-# could be a release.
+# to none from 08:00 to 11:00 UTC.
 #
 # ## Before the first run
 #
@@ -49,10 +47,11 @@ on:
 permissions:
   contents: read
 
-# One build at a time, as tools/build_site.py's own lock says for a machine;
-# and never cancel a deploy half way.
+# One release at a time, and never cancel a deploy half way. A run that
+# publishes nothing has a group of its own: GitHub keeps one waiting run per
+# group and cancels an older one, which could be a release (OH-416).
 concurrency:
-  group: pages
+  group: ${{ github.ref_type == 'tag' && 'pages' || github.run_id }}
   cancel-in-progress: false
 
 jobs:

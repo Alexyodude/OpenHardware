@@ -10,6 +10,9 @@ on:
   schedule:
     - cron: "17 5 * * *"
 
+permissions:
+  contents: read
+
 env:
   # Every checker that reads upstream C++ resolves through webui/picsimlab.py,
   # which honours this. Without it those checkers exit 3 (SKIPPED) and the job
@@ -36,7 +39,12 @@ jobs:
       # Both the tag and the bug are gone: upstream is no longer in this tree,
       # and an upstream change is now a file in patches/, which no merge can
       # fabricate. See rules/upstream-sync.md section 1.
+      #
+      # Every later clone is of a public repository, so the token is not left
+      # in .git/config for the steps after this one to find.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # Shallow: the checkers read files, never history. This is ~90 MB and the
       # single slowest step in the job, so it is worth not deepening it.

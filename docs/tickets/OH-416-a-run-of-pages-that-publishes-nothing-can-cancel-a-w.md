@@ -2,10 +2,16 @@
 id: OH-416
 title: A run of Pages that publishes nothing can cancel a waiting release, and build_site.fetch_pinned
   asks only once
-status: in-review
+status: in-progress
 priority: P2
 owner: owner
 created: '2026-12-24'
+touches:
+- .github/workflows/pages.yml
+- .github/workflows/rules.yml
+- .github/workflows/pinned-downloads.yml
+- tests/webui/test_pages_workflow.py
+- tests/rules/test_checkers_are_wired_into_ci.py
 ---
 
 Follow-ups of the review of OH-375, OH-379, OH-383, OH-386 and OH-388, which landed together on 2026-12-24. Four small changes:
@@ -19,10 +25,10 @@ The push needs a credential with GitHub's `workflow` scope.
 
 ## Milestones
 
-- [ ] 1. Only a tag's run is in the `pages` group, and a test fails on the one group master has.
+- [x] 1. Only a tag's run is in the `pages` group, and a test fails on the one group master has.
 - [x] 2. Against a local server that fails once, `build_site.fetch_pinned` gets the file after a 503, a cut-off reply and a timeout, and the test fails without the retry. Wrong bytes and a 404 are asked for once, and a failure that lasts names the URL.
-- [ ] 3. No step of `rules.yml` needs the token, its permissions are `contents: read`, and its checkout keeps no credentials.
-- [ ] 4. Both comments say 1.4 GB.
+- [x] 3. No step of `rules.yml` needs the token, its permissions are `contents: read`, and its checkout keeps no credentials.
+- [x] 4. Both comments say 1.4 GB.
 - [ ] 5. The change is on origin/master and the rules run on it passes.
 
 ## The patch
@@ -180,3 +186,5 @@ index e9dde062..088041e7 100644
 **Note 2026-12-24:** `tools/get_blender.py` now names the URL twice when its download fails for good. That is left to a ticket of its own, because the fix would stop OH-408's patch from applying.
 
 **Note 2026-12-24:** Landing came back: the workflow half was not pushed, because this machine's GitHub token has the scopes gist, read:org and repo but not workflow, without which GitHub refuses a push that edits .github/workflows/ (OH-375). So the patch above is the owner's to push. The retry, its tests and the 1.4 GB in tools/check_pinned_downloads.py are on master, and this ticket gives up its claims with this note. After the push: tick milestones 1, 3 and 4, and 5 once the rules run on it has passed.
+
+**Note 2026-12-24:** The patch is applied and pushed from the owner's PC, whose credential has the workflow scope. Milestones 1, 3 and 4 are done; 5 waits for the rules run on it.

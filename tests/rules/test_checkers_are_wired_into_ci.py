@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import pathlib
 
+import yaml
+
 from tools.rules_meta import load_rules
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -91,3 +93,16 @@ def test_ci_runs_every_suite_in_testpaths():
         f"CI names its suites and misses {missing}. Either add them or run "
         f"bare `pytest`, which reads testpaths and cannot miss one."
     )
+
+
+def test_no_step_can_find_a_token_that_writes():
+    """The steps run other people's code, and none of them needs the token."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    assert workflow["permissions"] == {"contents": "read"}
+    [job] = workflow["jobs"].values()
+    assert "permissions" not in job
+    [checkout] = [step for step in job["steps"]
+                  if step.get("uses", "").startswith("actions/checkout@")]
+    assert checkout["with"]["persist-credentials"] is False
+    assert "github.token" not in text and "secrets." not in text

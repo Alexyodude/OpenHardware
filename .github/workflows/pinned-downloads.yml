@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
 #
-# The site build fetches about 1 GB from other people's servers, and asks for
-# a file only when its cache lacks it. The one build that starts with an empty
-# cache is Pages, which is a release, so without this a withdrawn download is
-# found while releasing.
+# With Blender, the site build fetches 1.4 GB from other people's servers, and
+# asks for a file only when its cache lacks it. The one build that starts with
+# an empty cache is Pages, which is a release, so without this a withdrawn
+# download is found while releasing.
 
 name: Pinned downloads
 

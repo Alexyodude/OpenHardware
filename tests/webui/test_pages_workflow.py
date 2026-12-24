@@ -24,6 +24,7 @@ import subprocess
 import sys
 import threading
 import tomllib
+import types
 
 import pytest
 import yaml
@@ -166,6 +167,22 @@ def test_the_site_is_built_and_tested_every_week():
     minute, hour, day, month, weekday = weekly["cron"].split()
     assert minute.isdigit() and hour.isdigit(), "once in its day"
     assert (day, month) == ("*", "*") and weekday.isalnum(), "one day of every week"
+
+
+def test_only_a_tags_run_waits_with_the_releases():
+    """GitHub keeps one waiting run per group and cancels an older waiting one."""
+    concurrency = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["concurrency"]
+    assert concurrency["cancel-in-progress"] is False
+    # Python's `and` and `or` give what `&&` and `||` give in an expression.
+    expression = concurrency["group"].removeprefix("${{").removesuffix("}}").strip()
+    python = expression.replace("&&", "and").replace("||", "or")
+
+    def group(ref_type: str, run_id: int) -> object:
+        github = types.SimpleNamespace(ref_type=ref_type, run_id=run_id)
+        return eval(python, {"github": github, "pages": "pages"})
+
+    assert group("tag", 1) == group("tag", 2) == "pages"
+    assert len({"pages", group("branch", 1), group("branch", 2)}) == 3
 
 
 def test_the_file_only_platformio_can_fetch_is_there_before_the_site_is_built():
