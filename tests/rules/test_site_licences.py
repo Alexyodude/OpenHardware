@@ -13,13 +13,12 @@ from __future__ import annotations
 
 import pytest
 
-from tools import board_sources, build_site, site_licences
+from tools import board_sources, build_site, import_3d_model, site_licences
 
-KICAD = site_licences.KICAD_PACKAGES3D
 UNO = {"file": "/models/Arduino-Uno.glb", "source": "Arduino's own EAGLE board file"}
 RP2040 = {"file": "/models/RP2040.glb", "source": "https://files.seeedstudio.com/..."}
 LED = {"file": "/models/parts/LED_D3_0mm.glb",
-       "source": f"{KICAD}-/raw/master/LED_THT.3dshapes/LED_D3.0mm.step"}
+       "source": f"{import_3d_model.KICAD_3D}/LED_THT.3dshapes/LED_D3.0mm.step"}
 
 
 def index(boards: dict[str, dict], parts: list[dict] = ()) -> dict:
@@ -109,6 +108,15 @@ def test_a_part_from_outside_kicads_library_is_refused():
         site_licences.select(index({}, [elsewhere]), ["parts/LED_D3_0mm.glb"])
 
 
+def test_a_part_from_another_commit_of_kicads_library_is_refused():
+    """The licence was read at the pinned one (OH-385)."""
+    pinned = import_3d_model.KICAD_3D
+    for other in (pinned.rsplit("/", 1)[0] + "/" + "0" * 40, pinned + "0"):
+        elsewhere = {**LED, "source": LED["source"].replace(pinned, other)}
+        with pytest.raises(site_licences.UnlistedModel, match=f"not {pinned}/:"):
+            site_licences.select(index({}, [elsewhere]), ["parts/LED_D3_0mm.glb"])
+
+
 def test_an_index_naming_a_model_that_is_not_on_disk_is_refused():
     with pytest.raises(site_licences.UnlistedModel, match="Arduino-Uno.glb"):
         site_licences.select(index({"Arduino Uno": UNO}), [])
@@ -136,6 +144,35 @@ def test_a_parts_only_notice_says_what_was_done_to_each_part_and_claims_no_board
     assert "tools/import_3d_model.py" in notice
     assert f"* `parts/LED_D3_0mm.glb`: {LED['source']}" in notice
     assert site_licences.CC_BY_SA_4 in notice
+
+
+def test_the_notice_links_kicads_library_at_its_page_and_names_the_commit():
+    """A raw address with no file after it answers 404 (OH-391)."""
+    selection = site_licences.select(index({}, [LED]), ["parts/LED_D3_0mm.glb"])
+    notice = site_licences.model_notice(selection, {})
+    library, commit = import_3d_model.KICAD_3D.split("/-/raw/")
+    assert f"component meshes from {library} at commit {commit}, " in notice
+
+
+def test_the_notice_names_the_commit_of_every_board_file_pinned_to_one():
+    """So a reader finds the files the licence was read beside (OH-391)."""
+    shipped = {name: row for name, row in site_licences.BOARD_MODELS.items()
+               if isinstance(row, site_licences.Ships)}
+    selection = site_licences.select(
+        index({name: {"file": f"/models/{name}"} for name in shipped}), list(shipped))
+    notice = site_licences.model_notice(
+        selection, dict.fromkeys(site_licences.NOTICE_TEXTS, "text"))
+    sources = {source.name: source.fetch for source in board_sources.SOURCES}
+    unpinned = []
+    for name, row in shipped.items():
+        [line] = [line for line in notice.splitlines() if f"`{name}`" in line]
+        fetch = sources[row.source]
+        if fetch.commit:
+            assert f"{fetch.url} at commit {fetch.commit}, " in line
+        else:
+            assert "commit" not in line
+            unpinned.append(name)
+    assert unpinned == ["Arduino-Uno.glb"]
 
 
 def test_a_shipped_board_drawing_an_mit_part_without_its_notice_is_refused():

@@ -1,12 +1,14 @@
 ---
 id: OH-391
 title: The published NOTICE links KiCad's library at an address that answers 404
-status: blocked
+status: in-progress
 priority: P1
 owner: oh-391-worker
 created: '2026-12-24'
 touches:
 - tests/webui/test_site_build.py
+- tools/site_licences.py
+- tests/rules/test_site_licences.py
 ---
 
 **Do this before the next `v*` tag.** OH-385 pinned `KICAD_3D` in

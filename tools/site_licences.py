@@ -69,9 +69,10 @@ MODELS = REPO / "webui" / "static" / "models"
 SHIPPED_AS = "CC BY-SA 4.0"
 CC_BY_SA_4 = "https://creativecommons.org/licenses/by-sa/4.0/"
 
-#: Where `models/parts/` comes from: a part from anywhere else is refused.
-#: Read from the importer, which CLAUDE.md names as that URL's one home.
-KICAD_PACKAGES3D = import_3d_model.KICAD_3D.removesuffix("-/raw/master")
+#: KiCad's library, as a page a reader can open, and the commit
+#: `models/parts/` is from. Read from the importer, which CLAUDE.md names as
+#: that URL's one home.
+KICAD_PACKAGES3D, _, KICAD_COMMIT = import_3d_model.KICAD_3D.partition("/-/raw/")
 
 
 #: The licences, as `tools/board_sources.py` names them, a board file may be
@@ -324,10 +325,11 @@ def select(index: dict[str, object], on_disk: list[str]) -> Selection:
         if not entries:
             continue
         for entry in entries:
-            if not str(entry["source"]).startswith(KICAD_PACKAGES3D):
+            # At the pinned commit, whose licence is the one that was read.
+            if not str(entry["source"]).startswith(f"{import_3d_model.KICAD_3D}/"):
                 raise UnlistedModel(
                     f"models/{_file(entry)} is from {entry['source']}, not "
-                    f"{KICAD_PACKAGES3D}: no licence for it is recorded here")
+                    f"{import_3d_model.KICAD_3D}/: no licence for it is recorded here")
         libraries[library] = entries
 
     selected = {**index, "boards": boards, "parts": {**parts, "libraries": libraries}}
@@ -359,18 +361,20 @@ def model_notice(selection: Selection, texts: dict[str, str]) -> str:
     sources = {source.name: source for source in board_sources.SOURCES}
     for name, row in sorted(selection.shipped.items()):
         source = sources[row.source]
+        at = f" at commit {source.fetch.commit}" if source.fetch.commit else ""
         lines.append(f"* `{name}`: from {source.vendor}'s board file, "
-                     f"{source.fetch.url}, {source.licence.name}.")
+                     f"{source.fetch.url}{at}, {source.licence.name}.")
         lines.extend(f"  It also draws parts out of {key}, under the MIT licence "
                      f"below." for key in row.notices)
     parts = [entry for entries in selection.index["parts"]["libraries"].values()
              for entry in entries]
     if parts:
-        lines += ["", f"`parts/` holds component meshes from {KICAD_PACKAGES3D}, "
-                      f"{COMPONENTS.split(': ')[1]}, published here under "
-                      f"[{SHIPPED_AS}]({CC_BY_SA_4}). Changes were made: each is "
-                      "KiCad's STEP file named below, tessellated into a glTF mesh "
-                      "by OpenHardware's tools/import_3d_model.py.", ""]
+        lines += ["", f"`parts/` holds component meshes from {KICAD_PACKAGES3D} "
+                      f"at commit {KICAD_COMMIT}, {COMPONENTS.split(': ')[1]}, "
+                      f"published here under [{SHIPPED_AS}]({CC_BY_SA_4}). "
+                      "Changes were made: each is KiCad's STEP file named below, "
+                      "tessellated into a glTF mesh by OpenHardware's "
+                      "tools/import_3d_model.py.", ""]
         lines += [f"* `{_file(entry)}`: {entry['source']}" for entry in parts]
     named = sorted({key for row in selection.shipped.values() for key in row.notices})
     for key in named:
