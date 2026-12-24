@@ -2,7 +2,7 @@
 id: OH-489
 title: A second finger in the 3D wiring view takes over the wire, and the first finger's
   drop joins the wrong pin
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-489
 created: '2026-12-24'
