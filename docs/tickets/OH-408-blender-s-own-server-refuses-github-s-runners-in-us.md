@@ -111,3 +111,21 @@ index 0f1ae349..ae332c36 100644
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-25:** Landed on master as 3a117202. OH-388 had already dropped its claims on both files. Before landing, tools/get_blender.py fetched the archive from the mirror into an empty cache in 48 seconds, the sha256 matched, and what it unpacked says 4.5.18; tools/checkall.py passed; with the old URL the new test fails.
+
+**Note 2026-12-25:** MOI's spec review: passed; no item is unmet in what landed (1 commit; 5 met, 0 unmet, 4 unverified).
+
+- MET: Blender's pin moves to Berkeley's mirror with the same size and sha256 (3a117202 changes only the URL in `tools/get_blender.py` to `mirrors.ocf.berkeley.edu`; sha256 and `377_791_068` are unchanged)
+- MET: A new test refuses download.blender.org as the pin's host (`tests/rules/test_get_blender.py` adds `test_blender_is_not_asked_for_where_some_runners_are_refused`, which asserts on the pin's hostname)
+- MET: The old second half of `test_pages_gets_the_pinned_blender_and_no_other` is removed (`tests/rules/test_get_blender.py` drops the URL and sha256 branch and keeps the assertion that the step runs `tools/get_blender.py`)
+- UNVERIFIED: Milestone 1: the mirror's archive matches the pinned size and sha256, and its checksum file lists that sha256 (Downloading the archive and `blender-4.5.18.sha256` from the mirror, then comparing)
+- UNVERIFIED: Milestone 2: the patch applies to origin/master and both test files pass with it (The patch's changes are in 3a117202, but a test run of `test_get_blender.py` and `test_pinned_downloads.py` on that commit would show they pass)
+- MET: Milestone 3: the new test fails when the pin's URL goes back to download.blender.org (The added assertion requires a hostname other than `download.blender.org`, so the old URL fails it)
+- UNVERIFIED: Milestone 4: `tools/get_blender.py` fetches from the mirror into an empty cache, and the unpacked Blender says 4.5.18 (Running the script with an empty cache, then the unpacked Blender's version command)
+- MET: Milestone 5: the patch is on origin/master (Commit 3a117202 is what landed for this ticket and carries the patch to both files)
+- UNVERIFIED: The Pages build and daily pin check get Blender on GitHub's us-east-1 runners (A Pages run and a daily check on a us-east-1 runner after 3a117202)
+
+Walk test of the brief MOI handed out for it, against the repository after the work landed, warnings only (MOI-2502):
+
+- checks: the brief asks for pnpm checks, but the repository has no package.json, so they check nothing: name its own test command
+- paths: the brief names tools/tickets/tickets.mjs, which is not in the repository
+- paths: the brief names .claude/CLAUDE.md, which is not in the repository
