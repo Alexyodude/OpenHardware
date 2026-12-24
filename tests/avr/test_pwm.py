@@ -93,6 +93,11 @@ def test_every_running_clock_gives_the_same_duty(cpu):
     for select in range(1, 6):
         write_pwm(cpu, clock=select)
         assert uno.pin_duties(cpu) == {"6": (129, 256)}, select
+    for one_bit in (1 << 7, 1 << 0):
+        write_pwm(cpu, gtccr=one_bit)
+        assert uno.pin_duties(cpu) == {"6": (129, 256)}, (
+            "it takes TSM and PSRSYNC together to hold the prescaler"
+        )
     write_pwm(cpu, clock=1, gtccr=1 << 7 | 1 << 0)
     assert uno.pin_duties(cpu) == {"6": (129, 256)}, (
         "the undivided clock does not go through the prescaler"

@@ -117,9 +117,8 @@ function unknownWords(pad, readLevels) {
  * What a pad under PWM says: the counter ticks it is high, out of the ticks
  * in one period, and the same as a percentage (OH-437).
  *
- * The state beside it is still `unknown`, because a pad switching hundreds of
- * times a second has no one level, and `circuit.js` must go on refusing to
- * solve a part wired to it.
+ * The state beside it is still `unknown`, because a duty is not a level, and
+ * `circuit.js` must go on refusing to solve a part wired to it.
  */
 function dutyWords([high, period]) {
   return `PWM ${high}/${period} (${(100 * high / period).toFixed(1)}%)`;
