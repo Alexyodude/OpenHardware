@@ -40,6 +40,7 @@ The ticket asked for a test that passes with 1e-7. The first note showed that 1e
 |---|---|---|---|
 | 5 V, 231 ohm, then 1 ohm with a buzzer with no model across it (20 uA in the buzzer) | nothing | nothing | the 1 ohm carries under 0.1 mA |
 | 5 V, 8 kohm, then 0.1 ohm with the buzzer across it (62 nA) | "at least 0.62 mA through it" | nothing | the same |
+| the same with 0.001 ohm (0.62 nA) | "at least 0.62 mA through it" | nothing | the same, with 2 microohms for the part |
 | the same with 30 LEDs the wrong way round from 5V to GND | "at least 0.62 mA through it" | nothing | the same |
 | 13 pulled up through 1 ohm from 3V3, the buzzer across the 1 ohm (34 nA), over OH-471 | "at least 0.03 mA through it; too little to draw as lit" | nothing | no minimum |
 | three LEDs the wrong way round in front of the buzzer (7.5 nA leaked), a lit LED on the same pin | "at least 9.3 mA" | "at least 9.3 mA" | |
@@ -50,7 +51,7 @@ The ticket asked for a test that passes with 1e-7. The first note showed that 1e
 
 ### The tests fail without it
 
-Each of these changes to `carries` fails at least one test in `test_circuit.py`, on both trees: a floor of 1e-4 or of 1e-7 on the first solution, the summed leak of the first form, a floor of 1e-7 on the second solution, the off diodes kept in the second solution, every diode left out of it, no allowance for `GMIN`, the sign of the current kept, always true, always false, and one second solution shared by all.
+Each of these changes to `carries` fails at least one test in `test_circuit.py`, on both trees: a floor of 1e-4 or of 1e-7 on the first solution, the summed leak of the first form, a floor of 1e-7 on the second solution, the off diodes kept in the second solution, every diode left out of it, no allowance for `GMIN`, the sign of the current kept, always true, always false, and one second solution shared by all. Floors of 5e-8, 1e-8 and 1e-9 on the second solution, and ten times the allowance for `GMIN`, fail the bench with 0.001 ohm and nothing else: before the last review that bench was not there, and they passed.
 
 ### Random benches
 
@@ -73,36 +74,38 @@ No false "Destroyed" was seen, before or after.
 
 | commit | on | `test_circuit.py` |
 |---|---|---|
-| `oh-525-owner` 3501df7c | `oh-523-owner` c035824c | 113 passed |
-| `oh-525-over-523-over-491` 85507203 | `oh-523-over-491` 41935c65 | 140 passed |
-| `oh-525-over-523-over-493` aa8c3c7f | `oh-523-over-493` 05dddade | 147 passed |
-| `oh-525-over-523-over-471` b8a9ba90 | `oh-523-over-471` 40d82d63 | 141 passed |
-| `oh-525-over-520-over-523-over-471` 703d01f5 | `oh-520-over-523-over-471` 7254c031 | 144 passed |
-| `oh-525-over-517` 2542c02c | `oh-517-owner` 863a41e3 | 107 passed |
-| `oh-525-over-517-over-514` 89b754ff | `oh-517-over-514` deff8f10 | 111 passed |
-| `oh-525-over-517-over-471` 428eb648 | `oh-517-over-471` 2313352f | 136 passed |
-| `oh-525-over-517-over-471-over-514` 1f17ae82 | `oh-517-over-471-over-514` c7057f68 | 140 passed |
+| `oh-525-owner` a06e929b | `oh-523-owner` c035824c | 113 passed |
+| `oh-525-over-523-over-491` a52865bb | `oh-523-over-491` 41935c65 | 140 passed |
+| `oh-525-over-523-over-493` b31470fc | `oh-523-over-493` 05dddade | 147 passed |
+| `oh-525-over-523-over-471` 064479c0 | `oh-523-over-471` 40d82d63 | 141 passed |
+| `oh-525-over-520-over-523-over-471` 403106bc | `oh-520-over-523-over-471` 7254c031 | 144 passed |
+| `oh-525-over-517` 8e009210 | `oh-517-owner` 863a41e3 | 107 passed |
+| `oh-525-over-517-over-514` f3a4e73f | `oh-517-over-514` deff8f10 | 111 passed |
+| `oh-525-over-517-over-471` 5691ec66 | `oh-517-over-471` 2313352f | 136 passed |
+| `oh-525-over-517-over-471-over-514` 0155a63c | `oh-517-over-471-over-514` c7057f68 | 140 passed |
 
 On each, only the new tests were added to what passed before. The four over OH-517 were resolved by hand: OH-517 has a `carries` of its own, which keeps its arguments, `({ id }, at = solved)` or `({ id }, solves = [solved, strongest])`, and takes the body of this one.
 
-Of the 54 local branches that have `noMinimum`, the patch applies as it is to 21 with nothing new failing, OH-510's, OH-521's, OH-522's and OH-531's over OH-515 among them. **It needs OH-516 or OH-515 first.** (That was run at 2a5668b7, before the last change to a comment.) On 6 that have neither it applies, and its first test fails, since that test asks for a figure those trees do not give. The other 27 conflict: the four over OH-517, and 23 older ones without OH-515 and OH-516.
+Of the 54 local branches that have `noMinimum`, the patch applies as it is to 21 with nothing new failing, OH-510's, OH-521's, OH-522's and OH-531's over OH-515 among them. **It needs OH-516 or OH-515 first.** (That was run at 2a5668b7, before the last changes, to a comment and to a test.) On 6 that have neither it applies, and its first test fails, since that test asks for a figure those trees do not give. The other 27 conflict: the four over OH-517, and 23 older ones without OH-515 and OH-516.
 
 All of `tests/webui`, one process a file: 1,025 passed and none failed on `oh-525-owner`; 1,067 passed and 3 failed on `oh-525-over-520-over-523-over-471`, two in `test_bench_board_change.py` and `test_what_an_uno_cannot_hold_does_not_stop_a_button_beside_it`. The same three fail on `oh-520-over-523-over-471` without the patch. `ruff` was not run, since the environment used has none.
 
 ### Review
 
-Two opus reviewers who did not write the change approved it, an architect and a code reviewer, at 2a5668b7 and 7fc0d4b5. Only the comment on what `solve` returns has changed since. Review of the first form had found the 30 LEDs above. Each ran random benches of their own, some with the LEDs between the rails: every false "at least" on the code before was gone, and no false "Destroyed" was seen. The code reviewer counted between 0.2% and 1.1% of the minimums told before as withheld though no value tried made them false, and none with 231 ohm resistors only. They also solved 102,541 nets again with the off diodes at 1e14 ohms, which gave the same answer about each part with no model as the second solution does. That holds where a diode turns on or off between the two solutions.
+Two opus reviewers who did not write the change approved it, an architect and a code reviewer, at 2a5668b7 and 7fc0d4b5. Since then only the comment on what `solve` returns and one bench of the test have changed. Review of the first form had found the 30 LEDs above. Each ran random benches of their own, some with the LEDs between the rails: every false "at least" on the code before was gone, and no false "Destroyed" was seen. The code reviewer counted between 0.2% and 1.1% of the minimums told before as withheld though no value tried made them false, and none with 231 ohm resistors only. They also solved 102,541 nets again with the off diodes at 1e14 ohms, which gave the same answer about each part with no model as the second solution does. That holds where a diode turns on or off between the two solutions.
 
 One small thing is left, which the reviewer called optional. No test holds what `carries` says when the second solution fails, which is that the part does carry. That needs a loop on nothing else with a resistor of 3e-5 ohm or less in it, and the page then withholds a minimum that is true.
+
+The architect role looked again at the published branches, this time on sonnet, approved the code and both resolutions over OH-517, and found that the tests let a floor of 5e-8 A through. The bench with 0.001 ohm is the answer to that. It approved that bench too, at a06e929b and 403106bc. It would also have the test ask that the "real" answers start with "no current", since `amps` is null where a solve fails as well; all four do start so.
 
 ## To land it
 
 1. OH-161 has to give back `webui/static/circuit.js` and `tests/webui/test_circuit.py`. Claim both.
 2. It goes on after OH-474, OH-483, OH-482, OH-488, OH-486, OH-500, OH-514, OH-516, OH-515 and OH-523, and before OH-517, OH-524 and OH-527. OH-527, OH-529 and OH-543 are being written on top of it.
-3. Without OH-471, take `oh-525-owner`, the first patch. On 2026-12-25 it went on after those ten commits on origin/master c4db6ab3 with no conflict, and `test_circuit.py` passed, 113 tests.
+3. Without OH-471, take `oh-525-owner`, the first patch. On 2026-12-25 it went on after those ten commits on origin/master 588cf460 with no conflict, and `test_circuit.py` passed, 113 tests.
 4. With OH-471 in, take the second patch, which adds the pull-up bench: `oh-525-over-523-over-471`, or `oh-525-over-520-over-523-over-471` once OH-520 is in. If OH-471 lands after this one, bring that test, `test_a_part_with_no_model_across_a_pulled_up_resistor_leaves_no_minimum`, with it, and let `noMinimum` ask `solves.some((at) => carries(at, id))` in place of `carries(at, id)`, with `solves = [solved, strongest]`.
 5. If OH-517 landed first, take its row of the table.
-6. OH-517 conflicts with this one in `carries`, which OH-524 then uses. Both are resolved on top of it, in that order: `oh-525-then-517-then-524` d1cc7016 (115 tests pass) and, over OH-471 and OH-520, `oh-525-over-520-over-471-then-517-then-524` 898461bd (147 pass). Take their last two commits in place of OH-517's and OH-524's own. The reviewers saw neither.
+6. OH-517 conflicts with this one in `carries`, which OH-524 then uses. Both are resolved on top of it, in that order: `oh-525-then-517-then-524` ca1d6d8d (115 tests pass) and, over OH-471 and OH-520, `oh-525-over-520-over-471-then-517-then-524` a62fcd94 (147 pass). Take their last two commits in place of OH-517's and OH-524's own. The architect reviewed both resolutions. OH-524's ticket still says `carries` compares with `leaked(at)`; that was the first form of this fix and is gone.
 
 ## The patch
 
@@ -110,20 +113,21 @@ On `oh-523-owner`, c035824c.
 
 ```diff
 diff --git a/tests/webui/test_circuit.py b/tests/webui/test_circuit.py
-index 720c52ae..b5fa223f 100644
+index 720c52ae..6e9faff1 100644
 --- a/tests/webui/test_circuit.py
 +++ b/tests/webui/test_circuit.py
-@@ -1821,6 +1821,53 @@ def test_a_part_with_no_model_leaves_no_minimum_it_could_lower(tmp_path):
+@@ -1821,6 +1821,54 @@ def test_a_part_with_no_model_leaves_no_minimum_it_could_lower(tmp_path):
              assert reason == "at least 6.3 mA through it", (case, said)
  
  
 +def test_a_part_with_no_model_that_carries_next_to_nothing_can_still_hide_a_current(tmp_path):
 +    """**A small current through a part with no model is one all the same**
 +    (OH-525). Across 1 ohm that carries 21 mA it takes 0.02 mA of them at the
-+    1000 ohms it is solved at, and across 0.1 ohm with 0.62 mA it takes 62 nA:
-+    0.002 ohm in its place leaves next to nothing in the part beside it, so
-+    neither is told what it carries. Nor is it with 30 LEDs the wrong way round
-+    from 5V to GND, which leak more than that and none of it here.
++    1000 ohms it is solved at, with 0.62 mA across 0.1 ohm it takes 62 nA, and
++    across 0.001 ohm 0.62 nA: a 500th of those ohms in its place leaves next to
++    nothing in the part beside it, so none is told what it carries. Nor is it
++    with 30 LEDs the wrong way round from 5V to GND, which leak more than that
++    and none of it here.
 +
 +    What off diodes leak into it is no current. Three LEDs the wrong way round
 +    in front of it leak 7.5 nA through it and hide nothing of the LED on the
@@ -144,11 +148,11 @@ index 720c52ae..b5fa223f 100644
 +           at(2, "lead A", "11"), at(2, "lead B", "GND"),
 +           ...Array(leds).fill().flatMap((_, led) => [
 +             at(3 + led, "cathode", "5V"), at(3 + led, "anode", "GND")])])[1];
-+        const benches = [[231, 1, 0], [8000, 0.1, 0], [8000, 0.1, 30]];
++        const benches = [[231, 1, 0], [8000, 0.1, 0], [8000, 0.001, 0], [8000, 0.1, 30]];
 +        const off = [1, 2, 3];
 +        console.log(JSON.stringify({
 +          hidden: benches.map((bench) => beside(...bench, buzzer)),
-+          real: benches.map((bench) => beside(...bench, ohms(0.002))),
++          real: benches.map((bench) => beside(...bench, ohms(bench[1] / 500))),
 +          leaks: say([LED, LED, LED, LED, buzzer, RESISTOR],
 +            [at(5, "lead A", "13"), at(5, "lead B", "10"),
 +             at(0, "anode", "10"), at(0, "cathode", "GND"),
@@ -239,20 +243,21 @@ On `oh-520-over-523-over-471`, 7254c031. It also applies to `oh-523-over-471`, 4
 
 ```diff
 diff --git a/tests/webui/test_circuit.py b/tests/webui/test_circuit.py
-index 790f232f..d7ad11ae 100644
+index 790f232f..17e10589 100644
 --- a/tests/webui/test_circuit.py
 +++ b/tests/webui/test_circuit.py
-@@ -1865,6 +1865,78 @@ def test_a_part_with_no_model_leaves_no_minimum_it_could_lower(tmp_path):
+@@ -1865,6 +1865,79 @@ def test_a_part_with_no_model_leaves_no_minimum_it_could_lower(tmp_path):
              assert reason == "at least 6.3 mA through it", (case, said)
  
  
 +def test_a_part_with_no_model_that_carries_next_to_nothing_can_still_hide_a_current(tmp_path):
 +    """**A small current through a part with no model is one all the same**
 +    (OH-525). Across 1 ohm that carries 21 mA it takes 0.02 mA of them at the
-+    1000 ohms it is solved at, and across 0.1 ohm with 0.62 mA it takes 62 nA:
-+    0.002 ohm in its place leaves next to nothing in the part beside it, so
-+    neither is told what it carries. Nor is it with 30 LEDs the wrong way round
-+    from 5V to GND, which leak more than that and none of it here.
++    1000 ohms it is solved at, with 0.62 mA across 0.1 ohm it takes 62 nA, and
++    across 0.001 ohm 0.62 nA: a 500th of those ohms in its place leaves next to
++    nothing in the part beside it, so none is told what it carries. Nor is it
++    with 30 LEDs the wrong way round from 5V to GND, which leak more than that
++    and none of it here.
 +
 +    What off diodes leak into it is no current. Three LEDs the wrong way round
 +    in front of it leak 7.5 nA through it and hide nothing of the LED on the
@@ -273,11 +278,11 @@ index 790f232f..d7ad11ae 100644
 +           at(2, "lead A", "11"), at(2, "lead B", "GND"),
 +           ...Array(leds).fill().flatMap((_, led) => [
 +             at(3 + led, "cathode", "5V"), at(3 + led, "anode", "GND")])])[1];
-+        const benches = [[231, 1, 0], [8000, 0.1, 0], [8000, 0.1, 30]];
++        const benches = [[231, 1, 0], [8000, 0.1, 0], [8000, 0.001, 0], [8000, 0.1, 30]];
 +        const off = [1, 2, 3];
 +        console.log(JSON.stringify({
 +          hidden: benches.map((bench) => beside(...bench, buzzer)),
-+          real: benches.map((bench) => beside(...bench, ohms(0.002))),
++          real: benches.map((bench) => beside(...bench, ohms(bench[1] / 500))),
 +          leaks: say([LED, LED, LED, LED, buzzer, RESISTOR],
 +            [at(5, "lead A", "13"), at(5, "lead B", "10"),
 +             at(0, "anode", "10"), at(0, "cathode", "GND"),
@@ -388,4 +393,4 @@ index 2e88c94a..83b74da8 100644
    //: every pin at its datasheet's worst and every diode at the top of its
 ```
 
-**Note 2026-12-25:** Waits for OH-161 to give back its files, and goes on after OH-474, OH-483, OH-482, OH-488, OH-486, OH-500, OH-514, OH-516, OH-515 and OH-523. The local branches are `oh-525-owner` at 3501df7c (on `oh-523-owner`) and `oh-525-over-520-over-523-over-471` at 703d01f5 (on `oh-520-over-523-over-471`), with the others in the table above. Files: webui/static/circuit.js and tests/webui/test_circuit.py.
+**Note 2026-12-25:** Waits for OH-161 to give back its files, and goes on after OH-474, OH-483, OH-482, OH-488, OH-486, OH-500, OH-514, OH-516, OH-515 and OH-523. The local branches are `oh-525-owner` at a06e929b (on `oh-523-owner`) and `oh-525-over-520-over-523-over-471` at 403106bc (on `oh-520-over-523-over-471`), with the others in the table above. Files: webui/static/circuit.js and tests/webui/test_circuit.py.
