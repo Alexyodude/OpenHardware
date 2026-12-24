@@ -36,3 +36,17 @@ Found 2026-12-03 under OH-272 (it needs tools/m4_oracle.py, which OH-272 holds u
 **Note 2026-12-25:** Milestone 4, first half: every checkall row passes with pytest split into five parts (3 rows SKIPPED for want of PICSimLab source, as on master). The landing is the other half.
 
 **Note 2026-12-25:** Milestone 4 done: landed on origin/master as 3ed6c2e4.
+
+**Note 2026-12-25:** MOI's spec review: passed; no item is unmet in what landed (2 commits; 2 met, 0 unmet, 3 unverified).
+
+- MET: `m4_oracle._dump` leaves a fixture alone when its decompressed JSON is unchanged, with a test and no xfail marker that the old body would fail (In 3ed6c2e4, `_dump` calls `fixture_gz.dump`, which compares decompressed text. The xfail is removed from `tests/rules/test_fixture_gz.py`, and the test's level-1 input would be rewritten by the old `)
+- UNVERIFIED: A real no-change regeneration of all four fixtures, on a zlib other than the one that wrote them, gives no git diff (Running the regeneration on such a build and checking `git status` would show it. The diff shows only the leave-alone mechanism and a stand-in test using a different compression level.)
+- MET: `_dump`'s comment, the groups comment and the printed output say what happens (left alone or written), naming the chosen fix (In `tools/m4_oracle.py`, the `_dump` comment names leave-alone on unchanged JSON and the groups comment now says "alone". `_dump` prints `wrote` or `unchanged`, and the unconditional `wrote` prints ar)
+- UNVERIFIED: `checkall` and bare `pytest` pass (A run of `python tools/checkall.py` and `pytest` on the landed commits would show it.)
+- UNVERIFIED: The change is on origin/master (The remote's history containing 3ed6c2e4 would show it.)
+
+Walk test of the brief MOI handed out for it, against the repository after the work landed, warnings only (MOI-2502):
+
+- checks: the brief asks for pnpm checks, but the repository has no package.json, so they check nothing: name its own test command
+- paths: the brief names tools/tickets/tickets.mjs, which is not in the repository
+- paths: the brief names .claude/CLAUDE.md, which is not in the repository
