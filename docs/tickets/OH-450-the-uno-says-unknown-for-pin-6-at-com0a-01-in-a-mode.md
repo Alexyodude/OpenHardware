@@ -34,9 +34,9 @@ Found while planning OH-437. pin_states in webui/boards/atmega328p.py answers un
 
 The datasheet does not agree with itself in two places, and the fix follows the tables. The text on timer 0's and timer 2's compare output units says either COM bit overrides the port "independent of the waveform generation mode", which is not what tables 14-3, 14-4, 17-3 and 17-4 say. Section 15.9.3 says OC1A toggles in fast PWM only in mode 15, where table 15-3 says 14 or 15; `unknown` in mode 14 is the safe answer to that. No real chip was measured.
 
-**Note 2026-12-24, blocked by OH-438:** the fix is written, tested and reviewed, and waits only for `webui/boards/atmega328p.py`, which OH-438 claims. The diff below is the whole change. On master at acce0031 with the diff applied, the whole suite and every row of tools/checkall.py pass; the three rows that need PICSimLab's source skip on this machine. Three of the five new tests fail on the board file as it was; the other two hold what must not change. An opus critic turned over each of the 64 pad and mode entries one at a time, and the tests caught all 64.
+**Note 2026-12-24, blocked by OH-441:** the fix is not on master. It is written, tested and reviewed, and waits only for `webui/boards/atmega328p.py`. OH-438 held that file when this was written; it is done, and OH-441 claimed the file next. The diff below is the whole change, rebased onto OH-438's timer 1. On master at 10921d99 with the diff applied, the whole suite and every row of tools/checkall.py pass; the three rows that need PICSimLab's source skip on this machine. Three of the five new tests fail on the board file as it was; the other two hold what must not change. An opus critic turned over each of the 64 pad and mode entries one at a time, and the tests caught all 64. The milestones above are ticked on that tree, not on master.
 
-To land it once OH-438 is done: check `python tools/tickets.py owner webui/boards/atmega328p.py`, since the tickets queued on the AVR files (OH-441, OH-440, OH-439, OH-443, OH-446) want the same file; claim it here with `set OH-450 --touch tests/avr/test_com_toggle.py webui/boards/atmega328p.py`; save the block below to a file and `git apply` it; run tests/avr and tests/webui; land. It uses no name that OH-438 adds, and merges with no conflict with the branches of OH-438 (d58ba76c), OH-440, OH-443 and OH-444 as they stood on 2026-12-24. The branches of OH-441, OH-439 and OH-446 conflicted with plain master already, so this was not measured for them.
+To land it once OH-441 is done: check `python tools/tickets.py owner webui/boards/atmega328p.py`, since OH-440, OH-439, OH-443 and OH-446 want the same file; claim it here with `set OH-450 --touch tests/avr/test_com_toggle.py webui/boards/atmega328p.py`; save the block below to a file and `git apply --3way` it, because a plain `git apply` stops when a neighbouring comment has changed, as it did after OH-438; run `python tools/build_core.py`, tests/avr and tests/webui; land. It merges with no conflict with OH-441's branch at 9bcf812a, and tests/avr passes there with the diff applied.
 
 ```diff
 diff --git a/tests/avr/test_com_toggle.py b/tests/avr/test_com_toggle.py
@@ -131,10 +131,10 @@ index 00000000..069fbdae
 +    for mode in (1, 7):
 +        assert answers(cpu, "6", 0b01, mode) == ("input", "input"), mode
 diff --git a/webui/boards/atmega328p.py b/webui/boards/atmega328p.py
-index f44a0ef0..24d98890 100644
+index 6cf242dd..5f1c7c81 100644
 --- a/webui/boards/atmega328p.py
 +++ b/webui/boards/atmega328p.py
-@@ -292,10 +292,8 @@ TIMER2_PRESCALERS = (0, 1, 8, 32, 64, 128, 256, 1024)
+@@ -329,10 +329,8 @@ TIMER2_PRESCALERS = (0, 1, 8, 32, 64, 128, 256, 1024)
  
  #: The two `COMnx1:COMnx0` bits of one compare output, as a mask.
  #:
@@ -147,7 +147,7 @@ index f44a0ef0..24d98890 100644
  #:
  #: The same two pairs of bit numbers in all three timers -- `COM0B0 4`,
  #: `COM0B1 5`, `COM0A0 6`, `COM0A1 7` at `iom328p.h:224-227`, repeated exactly
-@@ -303,6 +301,9 @@ TIMER2_PRESCALERS = (0, 1, 8, 32, 64, 128, 256, 1024)
+@@ -340,6 +338,9 @@ TIMER2_PRESCALERS = (0, 1, 8, 32, 64, 128, 256, 1024)
  COM_B_MASK = (1 << 4) | (1 << 5)
  COM_A_MASK = (1 << 6) | (1 << 7)
  
@@ -157,7 +157,7 @@ index f44a0ef0..24d98890 100644
  #: `#define TOV0 0` at `iom328p.h:142` and `#define TOIE0 0` at 439. The same
  #: number in both registers, which is what lets the core carry one `bit`.
  TOV0 = TOIE0 = 0
-@@ -632,6 +633,22 @@ TIMER_PINS: dict[str, tuple[int, int]] = {
+@@ -677,6 +678,22 @@ TIMER_PINS: dict[str, tuple[int, int]] = {
      "11": (TCCR2A, COM_A_MASK),   # OC2A, PB3
  }
  
@@ -178,9 +178,9 @@ index f44a0ef0..24d98890 100644
 +}
 +
  #: label -> the compare register behind that pad and the position of its COM
- #: bits in TCCR0A. Timer 0's two pads only: timer 1 is not modelled,
- #: and nothing reads a duty from timer 2.
-@@ -762,6 +779,17 @@ def uart0_output(cpu: Cpu) -> bytes:
+ #: bits in TCCR0A. Timer 0's two pads only: nothing reads a duty from timer 1
+ #: or timer 2.
+@@ -820,6 +837,17 @@ def uart0_output(cpu: Cpu) -> bytes:
      return cpu.usart_output()
  
  
@@ -198,7 +198,7 @@ index f44a0ef0..24d98890 100644
  def pin_states(cpu: Cpu) -> dict[str, str]:
      """What every header pin this board knows about is doing, right now.
  
-@@ -790,7 +818,8 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
+@@ -848,7 +876,8 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
      bit 3, leaves `PORTD` bit 3 clear and hands the pad to timer 2's compare
      output, so reading `PORTD` answers `low` about a pin carrying a square
      wave. See `TIMER_PINS` for the six pads and the vendor table they come
@@ -208,7 +208,7 @@ index f44a0ef0..24d98890 100644
  
      **The direction register is asked FIRST, and that is not just ordering.**
      A compare output only reaches the pin when the DDR bit says output -- the
-@@ -799,13 +828,13 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
+@@ -857,13 +886,13 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
      so a pad with `COM` bits set and DDR clear really is an input, and saying
      `unknown` about it would be this function's own confident wrong answer.
      """
@@ -224,7 +224,7 @@ index f44a0ef0..24d98890 100644
              states[label] = "unknown"
              continue
          if twi_on and (port, bit) in TWI_PINS:
-@@ -816,9 +845,16 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
+@@ -874,9 +903,16 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
              states[label] = "input"
              continue
          timer = TIMER_PINS.get(label)
@@ -244,7 +244,7 @@ index f44a0ef0..24d98890 100644
          states[label] = "high" if cpu.read_data(output) & mask else "low"
      return states
  
-@@ -843,7 +879,7 @@ def pin_duties(cpu: Cpu) -> dict[str, tuple[int, int]]:
+@@ -901,7 +937,7 @@ def pin_duties(cpu: Cpu) -> dict[str, tuple[int, int]]:
      """
      control = cpu.read_data(TCCR0A)
      clock = cpu.read_data(TCCR0B)
