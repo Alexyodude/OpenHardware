@@ -3,15 +3,15 @@ id: OH-409
 title: 'One server refusing one runner stops a release: keep the pinned downloads
   the daily check verified, and build Pages from them'
 status: open
-priority: P3
+priority: P2
 created: '2026-12-24'
 ---
 
-From MOI-2581, the class behind OH-408. The Pages build downloads every pinned file from its publisher's server while it runs, and keeps none for the next build. So one server refusing the one runner a release lands on stops the release, although the same bytes were checked that morning by the daily pin check (OH-379). OH-408's case: Blender's server refuses GitHub's runners in us-east-1, about one run in nine. Today's way out is to run the job again, which usually lands in another region.
+From MOI-2581, the class behind OH-408. The Pages build downloads every pinned file from its publisher's server while it runs, and keeps none for the next build. So one server refusing the one runner a release lands on stops the release, although the same bytes were checked that morning by the daily pin check (OH-379). OH-408's case: Blender's server refuses GitHub's runners in us-east-1, about one run in nine. A second case turned up while testing OH-408's change: one runner of four could not reach ftp.gnu.org (`Network is unreachable`, 8 pins, asked for twice, run 51532344716), while the other three got the same 8 files in the same minute. OH-408 does not help there, which is why this is P2. Today's way out is to run the job again, which usually lands in another region.
 
 WHY IT GOT THROUGH. OH-388 moved Blender's download into tools/get_blender.py and ran it for real once, on a desktop. No step asks a new pin's server from the runners a release uses before the change lands, and one hosted run would have passed about eight times in nine, so a check at landing would not have stopped it reliably. The daily check did what it is for: it found this on its first run, before a release.
 
-THE CHANGE. The daily check saves the files it has just verified in GitHub's Actions cache, and pages.yml restores them before it builds. The daily check itself still starts from nothing, so a server that refuses or withdraws a file still fails it: an early warning instead of a failed release. It would not have made the failed daily run pass; OH-408 does that.
+THE CHANGE. The daily check saves the files it has just verified in GitHub's Actions cache, and pages.yml restores them before it builds. The daily check itself still starts from nothing, so a server that refuses or withdraws a file still fails it: an early warning instead of a failed release. It would not have made the failed daily run pass; OH-408 does that for Blender.
 
 What it has to get right, from an Opus critic's review of the idea:
 
