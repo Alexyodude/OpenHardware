@@ -36,7 +36,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 11
+ABI_VERSION = 12
 
 #: Must match avr::StepResult.
 OK = 0
@@ -185,6 +185,15 @@ _SIGNATURES = {
     ),
     "avr_hold_adc": (
         [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint16)], ctypes.c_int
+    ),
+    "avr_map_spi": (
+        [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
+         ctypes.c_uint16, ctypes.c_uint8],
+        ctypes.c_int,
+    ),
+    "avr_spi_output": (
+        [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint32],
+        ctypes.c_uint32,
     ),
     "avr_interrupt_inhibited": ([ctypes.c_void_p], ctypes.c_int),
     "avr_program_words": ([ctypes.c_void_p], ctypes.c_uint32),
@@ -447,11 +456,14 @@ class Cpu:
         return rather than silently truncated. Same arrangement as
         `core.cortexm0.abi.Cpu.stream`.
         """
-        length = self._lib.avr_usart_output(self._handle, None, 0)
+        return self._sent(self._lib.avr_usart_output)
+
+    def _sent(self, output) -> bytes:
+        length = output(self._handle, None, 0)
         if length == 0:
             return b""
         buffer = (ctypes.c_uint8 * length)()
-        self._lib.avr_usart_output(self._handle, buffer, length)
+        output(self._handle, buffer, length)
         return bytes(buffer)
 
     def map_twi(
@@ -620,6 +632,38 @@ class Cpu:
             table[selection] = code
         if not self._lib.avr_hold_adc(self._handle, table):
             raise AbiError("no ADC is mapped")
+
+    def map_spi(
+        self,
+        *,
+        control: int,
+        status: int,
+        data: int,
+        miso_pin: int,
+        miso_bit: int,
+    ) -> None:
+        """Give the machine an SPI master. Call after `map_port`.
+
+        `miso_pin` is the PINx address of the port MISO is on, and `miso_bit`
+        its bit there. Keyword-only for the reason `map_timer` is.
+        """
+        # Checked here as well as in C for `map_port`'s reason, and the bit
+        # because ctypes keeps only the low 8 of it.
+        inside = all(0 <= address < self.data_bytes
+                     for address in (control, status, data, miso_pin))
+        if not inside or not 0 <= miso_bit <= 7 or not self._lib.avr_map_spi(
+                self._handle, control, status, data, miso_pin, miso_bit):
+            raise AbiError(
+                f"cannot map an spi with control=0x{control:04x}, "
+                f"status=0x{status:04x}, data=0x{data:04x} in "
+                f"{self.data_bytes} bytes of data, with miso bit {miso_bit} "
+                f"of pin=0x{miso_pin:04x}: each register must be inside it, "
+                f"no two the same, and the pin a mapped port's"
+            )
+
+    def spi_output(self) -> bytes:
+        """Every byte the SPI has sent, read as `usart_output` is."""
+        return self._sent(self._lib.avr_spi_output)
 
     @property
     def timer_count(self) -> int:

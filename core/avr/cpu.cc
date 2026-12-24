@@ -65,6 +65,13 @@ constexpr uint8_t kEepm = 3u << kEepmShift;
 /// EEPE works in the four instructions after the one that set EEMPE.
 constexpr uint64_t kEempeSteps = 4;
 
+/// What each pin of `port` reads as an input: the level something outside
+/// drives it to, or its pull-up.
+uint8_t input_levels(const Port& port, uint8_t output) {
+    return static_cast<uint8_t>((port.levels & port.driven) |
+                                (output & ~port.driven));
+}
+
 }  // namespace
 
 Cpu::Cpu() { reset(); }
@@ -75,6 +82,7 @@ void Cpu::reset() {
     // this one's output. The MAPPING survives -- a board wires the peripheral
     // once -- but the bytes do not.
     usart_output_.clear();
+    spi_output_.clear();
     // The cells are not touched: they are what a reset does not erase. A write
     // under way put its byte in when it started, so it is complete at once.
     eeprom_busy_until_ = 0;
@@ -93,6 +101,7 @@ void Cpu::restart() {
     counting_down_ = false;
     count_written_ = false;
     timer16_state_ = {};
+    spi_complete_seen_ = false;
     watchdog_start_ = executed_;
     eeprom_armed_until_ = 0;
     // What is on the ADC's pads survives, as `drive_port`'s levels do.
@@ -141,6 +150,7 @@ void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
     cells_.clear();
     has_adc_ = false;
     has_watchdog_ = false;
+    has_spi_ = false;
     list_interrupts();
     reset();
 }
@@ -199,9 +209,7 @@ bool Cpu::read_data(uint16_t address, uint8_t& out) const {
         if (address == port.pin) {
             const uint8_t direction = data_[port.direction];
             const uint8_t output = data_[port.output];
-            // What an input sees: the driven level, or its pull-up.
-            const uint8_t input = static_cast<uint8_t>(
-                (port.levels & port.driven) | (output & ~port.driven));
+            const uint8_t input = input_levels(port, output);
             out = static_cast<uint8_t>((output & direction) | (input & ~direction));
             return true;
         }
@@ -244,7 +252,15 @@ bool Cpu::load_data(uint16_t address, uint8_t& out) {
             timer16_state_.temp = data_[address + 1];
         }
     }
-    return read_data(address, out);
+    if (!read_data(address, out)) {
+        return false;
+    }
+    if (has_spi_ && address == spi_.status) {
+        spi_complete_seen_ = (out & kSpiComplete) != 0;
+    } else if (has_spi_ && address == spi_.data) {
+        spi_data_accessed();
+    }
+    return true;
 }
 
 bool Cpu::write_data(uint16_t address, uint8_t value) {
@@ -328,6 +344,31 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
     // a zero to it and cannot set one.
     if (has_watchdog_ && address == watchdog_.status) {
         data_[address] &= value;
+        return true;
+    }
+    if (has_spi_ && address == spi_.status) {
+        // SPIF and WCOL are read-only, and `SPI.beginTransaction` stores to
+        // this register on every transaction.
+        data_[address] = static_cast<uint8_t>((data_[address] & ~kSpiDouble) |
+                                              (value & kSpiDouble));
+        return true;
+    }
+    if (has_spi_ && address == spi_.data) {
+        spi_data_accessed();
+        // Both bits, or nothing is clocked out and SPDR keeps the last byte
+        // that arrived.
+        constexpr uint8_t kSending = kSpiEnable | kSpiMaster;
+        if ((data_[spi_.control] & kSending) == kSending) {
+            spi_output_.push_back(value);
+            uint8_t levels = 0;
+            for (const Port& port : ports_) {
+                if (port.pin == spi_.miso_pin) {
+                    levels = input_levels(port, data_[port.output]);
+                }
+            }
+            data_[address] = (levels & (1u << spi_.miso_bit)) ? 0xFF : 0x00;
+            data_[spi_.status] |= kSpiComplete;
+        }
         return true;
     }
     for (const Port& port : ports_) {
@@ -1211,6 +1252,33 @@ void Cpu::write_eeprom_control(uint8_t value) {
     }
     if ((value & kEere) != 0 && !busy) {
         data_[eeprom_.data] = cell;
+    }
+}
+
+// --- the SPI -----------------------------------------------------------------
+
+bool Cpu::map_spi(const Spi& spi) {
+    const uint32_t size = static_cast<uint32_t>(data_.size());
+    const bool mapped = std::any_of(
+        ports_.begin(), ports_.end(),
+        [&](const Port& port) { return port.pin == spi.miso_pin; });
+    if (spi.control >= size || spi.status >= size || spi.data >= size ||
+        spi.control == spi.status || spi.control == spi.data ||
+        spi.status == spi.data || !mapped || spi.miso_bit > 7) {
+        return false;
+    }
+    spi_ = spi;
+    has_spi_ = true;
+    data_[spi.status] = 0;
+    spi_complete_seen_ = false;
+    spi_output_.clear();
+    return true;
+}
+
+void Cpu::spi_data_accessed() {
+    if (spi_complete_seen_) {
+        data_[spi_.status] &= static_cast<uint8_t>(~kSpiComplete);
+        spi_complete_seen_ = false;
     }
 }
 

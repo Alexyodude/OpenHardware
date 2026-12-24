@@ -23,6 +23,19 @@ inline const Handle* as_handle(const AvrCpu* cpu) {
     return reinterpret_cast<const Handle*>(cpu);
 }
 
+/// The bytes a peripheral has sent, by the arrangement `avr_usart_output`
+/// states: the true length always, and at most `max` of them into `out`.
+uint32_t copy_out(const std::vector<uint8_t>& sent, uint8_t* out, uint32_t max) {
+    const uint32_t length = static_cast<uint32_t>(sent.size());
+    if (out != nullptr) {
+        const uint32_t take = length < max ? length : max;
+        for (uint32_t i = 0; i < take; ++i) {
+            out[i] = sent[i];
+        }
+    }
+    return length;
+}
+
 }  // namespace
 
 extern "C" {
@@ -152,15 +165,7 @@ int avr_map_usart(AvrCpu* cpu, uint16_t data, uint16_t status, uint16_t control,
 }
 
 uint32_t avr_usart_output(const AvrCpu* cpu, uint8_t* out, uint32_t max) {
-    const std::vector<uint8_t>& sent = as_handle(cpu)->cpu.usart_output();
-    const uint32_t length = static_cast<uint32_t>(sent.size());
-    if (out != nullptr) {
-        const uint32_t take = length < max ? length : max;
-        for (uint32_t i = 0; i < take; ++i) {
-            out[i] = sent[i];
-        }
-    }
-    return length;
+    return copy_out(as_handle(cpu)->cpu.usart_output(), out, max);
 }
 
 int avr_map_twi(AvrCpu* cpu, uint16_t status, uint16_t address, uint16_t data,
@@ -218,6 +223,21 @@ int avr_map_adc(AvrCpu* cpu, uint16_t data, uint16_t control, uint16_t mux,
 
 int avr_hold_adc(AvrCpu* cpu, const uint16_t* codes) {
     return as_handle(cpu)->cpu.hold_adc(codes) ? 1 : 0;
+}
+
+int avr_map_spi(AvrCpu* cpu, uint16_t control, uint16_t status, uint16_t data,
+                uint16_t miso_pin, uint8_t miso_bit) {
+    avr::Spi spi;
+    spi.control = control;
+    spi.status = status;
+    spi.data = data;
+    spi.miso_pin = miso_pin;
+    spi.miso_bit = miso_bit;
+    return as_handle(cpu)->cpu.map_spi(spi) ? 1 : 0;
+}
+
+uint32_t avr_spi_output(const AvrCpu* cpu, uint8_t* out, uint32_t max) {
+    return copy_out(as_handle(cpu)->cpu.spi_output(), out, max);
 }
 
 int avr_interrupt_inhibited(const AvrCpu* cpu) {

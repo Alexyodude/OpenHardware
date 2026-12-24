@@ -90,11 +90,12 @@ used to be stored zeroes, so `digitalRead` answered low about every pin
 whatever was on it. `map_port` in `core/avr` answers for them now, and
 `drive_gpio` below says what is wired to the header.
 
-**A pad the USART, a timer or the TWI holds is still read from its port.** The
-pads in `USART_PINS`, `TIMER_PINS` and `TWI_PINS` are `unknown` to `pin_states`
-once a peripheral has them, and a program reading `PINx` there gets the port's
-answer instead, because the core has no level for them. `core/avr/cpu.h`'s
-`Port` lists what else it does not model.
+**A pad the USART, a timer, the TWI or the SPI holds is still read from its
+port.** The pads in `USART_PINS`, `TIMER_PINS`, `TWI_PINS` and
+`SPI_MASTER_OUTPUTS` are `unknown` to `pin_states` once a peripheral has them,
+and a program reading `PINx` there gets the port's answer instead, because the
+core has no level for them. `core/avr/cpu.h`'s `Port` lists what else it does
+not model.
 
 **The TWI is another**, added by OH-442. `Wire` waits for its interrupt
 without a timeout, so with none the first `endTransmission()` never returned.
@@ -125,7 +126,7 @@ pad. Here `drive_gpio` and `hold_volts` are separate statements, and a pad
 neither drives converts to 0 even with its pull-up on or while the sketch
 itself drives it high, where the part would read near 1023.
 
-**The watchdog is the last**, added by OH-439. `WDTCSR` was a stored byte, so
+**The watchdog is another**, added by OH-439. `WDTCSR` was a stored byte, so
 `wdt_enable(WDTO_15MS)` followed by `for (;;)` spun forever where the part
 restarts. It restarts here now, `wdt_reset()` holds it off, and `WDRF` in
 `MCUSR` says afterwards what happened. The program, SRAM and everything
@@ -140,14 +141,21 @@ turn it off, feed it or lengthen it within 16 ms of starting keeps restarting
 here, and on an Uno would not. An Uno's sketch, in turn, never sees `WDRF`,
 unless its bootloader is replaced.
 
+**The SPI is another**, added by OH-443, because `SPI.transfer` waits for a
+flag nothing set and so never returned. It is a master with nothing on the
+bus: `spi_output` below is every byte sent, and the byte that comes back is
+0xFF or 0x00 by the level on pin 12. `core/avr/cpu.h`'s `Spi` lists what it
+does not model: a slave, the time a byte takes, the interrupt (OH-453) and the
+mode fault among them.
+
 ## What is deliberately absent
 
 Timer 0's compare-match interrupts, the PWM waveform (`pin_duties` reads timer
 0's duty from its registers, and nothing here toggles a pin), USART reception,
-the ADC's auto trigger, SPI (OH-443) and pin interrupts (OH-446). Same growth
-rule the other two boards keep: a peripheral is added when a real image needs it
-and not before -- timer 0 is here because a real image spun forever without it,
-and USART0's transmitter is here because a real image printed into a register
+the ADC's auto trigger and pin interrupts (OH-446). Same growth rule the other
+two boards keep: a peripheral is added when a real image needs it and not
+before -- timer 0 is here because a real image spun forever without it, and
+USART0's transmitter is here because a real image printed into a register
 nothing read.
 
 Reception is absent on purpose rather than by omission: nothing is wired to
@@ -539,6 +547,21 @@ WDTCSR = 0x60
 WDT_VECTOR_NUMBER = 6
 WDT_VECTOR = WDT_VECTOR_NUMBER * VECTOR_WORDS
 
+#: The SPI, as **data** addresses. From `iom328p.h:287,297,302`:
+#:
+#:     #define SPCR _SFR_IO8(0x2C)
+#:     #define SPSR _SFR_IO8(0x2D)
+#:     #define SPDR _SFR_IO8(0x2E)
+#:
+#: All three are `_SFR_IO8`, so all three take the +0x20 the USART's do not.
+SPCR_IO, SPCR = 0x2C, 0x4C
+SPSR_IO, SPSR = 0x2D, 0x4D
+SPDR_IO, SPDR = 0x2E, 0x4E
+
+#: Bit numbers within SPCR, from `iom328p.h:292,294`.
+MSTR = 4    #: master, and clear for a slave
+SPE = 6     #: SPI enable
+
 #: The Uno's crystal. A fact about the BOARD, not the chip -- an ATmega328P
 #: runs from 1 MHz internal by default and the Uno puts a 16 MHz crystal beside
 #: it. Named because `baud_rate` divides by it.
@@ -823,6 +846,22 @@ DUTY_PINS: dict[str, tuple[int, int]] = {
 #: this is `USART_PINS`' argument a third time.
 TWI_PINS = (HEADER["SDA"], HEADER["SCL"])
 
+#: The labels of the four pads the SPI takes, and which way it turns them.
+#:
+#: Which pad is which is `pins_arduino.h:38-41`: SS 10, MOSI 11, MISO 12 and
+#: SCK 13. Which way is the datasheet's SPI pin overrides table: an enabled
+#: SPI makes a master's MISO an input whatever DDRB says, and a slave's MOSI,
+#: SCK and SS. The rest are outputs only where DDRB says so.
+#:
+#: A pad in `_OUTPUTS` that DDRB makes an output is driven from the shift
+#: register or the clock and not from PORTB, so it is `unknown` for the reason
+#: `USART_PINS` gives. A master's SS is in neither: it stays the port's pin,
+#: which is how a sketch selects a chip with it.
+SPI_MASTER_INPUTS = ("12",)
+SPI_MASTER_OUTPUTS = ("11", "13")
+SPI_SLAVE_INPUTS = ("10", "11", "13")
+SPI_SLAVE_OUTPUTS = ("12",)
+
 
 class Cpu(typing.Protocol):
     """What this module needs of a core.
@@ -858,12 +897,14 @@ class Cpu(typing.Protocol):
     def map_adc(self, *, data: int, control: int, mux: int,
                 vector: int) -> None: ...
     def hold_adc(self, codes: typing.Mapping[int, int]) -> None: ...
+    def map_spi(self, *, control: int, status: int, data: int, miso_pin: int,
+                miso_bit: int) -> None: ...
+    def spi_output(self) -> bytes: ...
     def read_data(self, address: int) -> int: ...
 
 
 def install(cpu: Cpu) -> None:
-    """Size both address spaces, and map the timers, USART0, the TWI, the
-    watchdog, the ports, the EEPROM and the ADC.
+    """Size both address spaces, and map every peripheral above.
 
     **Postcondition, and `core/avr/machine.py` depends on it:** `configure`
     resets the machine -- data zeroed, program filled with the erased word
@@ -873,7 +914,8 @@ def install(cpu: Cpu) -> None:
 
     **Everything is mapped after `configure` and not before.** The core checks
     each address against the size `configure` gave it, and `configure` drops
-    everything mapped.
+    everything mapped. The SPI is mapped after the ports because MISO is a pin
+    of one.
     """
     cpu.configure(program_words=PROGRAM_WORDS, data_bytes=DATA_BYTES)
     cpu.map_timer(
@@ -936,6 +978,14 @@ def install(cpu: Cpu) -> None:
     )
     cpu.map_adc(data=ADCL, control=ADCSRA, mux=ADMUX, vector=ADC_VECTOR)
     hold_volts(cpu, {})
+    miso_port, miso_bit = HEADER["12"]
+    cpu.map_spi(
+        control=SPCR,
+        status=SPSR,
+        data=SPDR,
+        miso_pin=PORTS[miso_port][0],
+        miso_bit=miso_bit,
+    )
 
 
 def drive_gpio(
@@ -1023,6 +1073,15 @@ def uart0_output(cpu: Cpu) -> bytes:
     return cpu.usart_output()
 
 
+def spi_output(cpu: Cpu) -> bytes:
+    """Every byte the SPI has sent as a master, oldest first.
+
+    What the shift register sent, whether or not `DDRB` makes MOSI and SCK
+    outputs. `pin_states` says whether they are.
+    """
+    return cpu.spi_output()
+
+
 def pin_states(cpu: Cpu) -> dict[str, str]:
     """What every header pin this board knows about is doing, right now.
 
@@ -1059,9 +1118,21 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
     pin must be set as output before the OCnx value is visible on the pin" --
     so a pad with `COM` bits set and DDR clear really is an input, and saying
     `unknown` about it would be this function's own confident wrong answer.
+
+    **The pads an enabled SPI makes inputs are asked with it**, because they are
+    inputs whatever DDRB says. The ones it drives come after, since DDRB has to
+    make them outputs. See `SPI_MASTER_OUTPUTS` for which.
     """
     control = cpu.read_data(UCSR0B)
     twi_on = cpu.read_data(TWCR) & (1 << TWEN)
+    spi = cpu.read_data(SPCR)
+    spi_inputs: tuple[str, ...] = ()
+    spi_outputs: tuple[str, ...] = ()
+    if spi & (1 << SPE):
+        if spi & (1 << MSTR):
+            spi_inputs, spi_outputs = SPI_MASTER_INPUTS, SPI_MASTER_OUTPUTS
+        else:
+            spi_inputs, spi_outputs = SPI_SLAVE_INPUTS, SPI_SLAVE_OUTPUTS
     states: dict[str, str] = {}
     for label, (port, bit) in HEADER.items():
         mask = 1 << bit
@@ -1073,8 +1144,11 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
             states[label] = "unknown"
             continue
         _, direction, output = PORTS[port]
-        if not cpu.read_data(direction) & mask:
+        if label in spi_inputs or not cpu.read_data(direction) & mask:
             states[label] = "input"
+            continue
+        if label in spi_outputs:
+            states[label] = "unknown"
             continue
         timer = TIMER_PINS.get(label)
         if timer is not None and cpu.read_data(timer[0]) & timer[1]:

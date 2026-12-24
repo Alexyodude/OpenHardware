@@ -330,8 +330,9 @@ struct Usart {
 ///
 /// ## What is not modelled
 ///
-/// - A pad that a timer or the USART has taken over still reads its PORTx and
-///   DDRx here. TXD reads as the port left it, not as the byte going out.
+/// - A pad that a timer, the USART or the SPI has taken over still reads its
+///   PORTx and DDRx here. TXD reads as the port left it, not as the byte going
+///   out.
 /// - MCUCR's PUD bit, which turns every pull-up off at once.
 /// - The synchronizer, which makes a pin read one clock after it changed.
 /// - DIDR0 and DIDR1, which make the PINx bits of the analog pads they name
@@ -536,6 +537,54 @@ struct Eeprom {
     uint32_t split_steps = 0;    //< an erase alone, or a write alone
 };
 
+/// SPCR and SPSR bit positions, as the datasheet numbers them.
+constexpr uint8_t kSpiMaster = 1u << 4;    //< MSTR in SPCR
+constexpr uint8_t kSpiEnable = 1u << 6;    //< SPE in SPCR
+constexpr uint8_t kSpiDouble = 1u << 0;    //< SPI2X in SPSR
+constexpr uint8_t kSpiComplete = 1u << 7;  //< SPIF in SPSR
+
+/// The SPI as a master: a byte out, and the byte that came back with it.
+///
+/// ## A transfer finishes before the next instruction
+///
+/// As `Usart` does it. Arduino's `SPI.transfer` stores to SPDR and spins until
+/// SPIF is set, so a store here records the byte, puts the byte received in
+/// SPDR and sets SPIF. Nothing takes any time, so WCOL -- a store made while a
+/// byte is still going out -- is never set, and a sketch that stores without
+/// waiting has every byte recorded here and loses some on the part.
+///
+/// ## The byte received is the level on MISO, eight times
+///
+/// MISO cannot move during a transfer that takes no time, so the byte is 0xFF
+/// or 0x00 and DORD cannot change it. The level is the one something outside
+/// drives; with nothing driving, the pull-up's, which PORTx controls whatever
+/// DDRx says, because a master's MISO is always an input; and low with
+/// neither, which is `Port`'s answer for a floating pin.
+///
+/// ## SPIF is cleared by two accesses and not by a write
+///
+/// A load of SPSR with SPIF set, then a load or a store of SPDR. That is the
+/// program's load and not a debugger's, which is why `load_data` exists.
+///
+/// ## What is not modelled
+///
+/// - A slave. With MSTR clear nothing arrives to clock a byte through, so a
+///   store sends nothing and SPIF never sets.
+/// - The mode fault: SS low as an input should clear MSTR and set SPIF.
+/// - The interrupt (OH-453). SPIE is stored and SPI_STC is never raised.
+/// - The pads. A byte is recorded as sent whether or not DDRx makes MOSI and
+///   SCK outputs; on the part it reaches the wire only if it does.
+/// - The clock: SPR, CPOL, CPHA and SPI2X are stored and read by nothing, and
+///   PRR's PRSPI bit, which stops it, is not looked at.
+/// - Any device on the bus, a wire from MOSI to MISO included.
+struct Spi {
+    uint16_t control = 0;     //< SPCR, as a DATA address
+    uint16_t status = 0;      //< SPSR
+    uint16_t data = 0;        //< SPDR: a store sends, a load is what came back
+    uint16_t miso_pin = 0;    //< the PINx that MISO is a bit of
+    uint8_t miso_bit = 0;     //< and which bit
+};
+
 class Cpu {
 public:
     Cpu();
@@ -567,9 +616,13 @@ public:
     /// nothing, so a memory panel cannot disturb the program it is watching.
     /// The high half of the 16-bit count answers the live byte, not TEMP.
     bool read_data(uint16_t address, uint8_t& out) const;
+
     /// A program's own read. The same answer, except that the two halves of
-    /// the 16-bit timer's count and capture registers go through TEMP.
+    /// the 16-bit timer's count and capture registers go through TEMP, and
+    /// what the silicon does because it was loaded: see `Spi` for SPIF.
     bool load_data(uint16_t address, uint8_t& out);
+
+    /// A store, whoever makes it: a debugger's to SPDR sends a byte too.
     bool write_data(uint16_t address, uint8_t value);
 
     // --- the register file, which is the bottom of the data space ---------
@@ -765,6 +818,20 @@ public:
     /// zero, or `bytes` is not a power of two that EEAR can address.
     bool map_eeprom(const Eeprom& eeprom, uint32_t bytes);
 
+    // --- the SPI ----------------------------------------------------------
+
+    /// Give this machine an SPI. Call after `map_port` has mapped the port
+    /// MISO is on, and again after `configure`, which drops both.
+    ///
+    /// Returns false and maps nothing if any address is outside the sized
+    /// space, two of the three registers are the same, `miso_pin` is not a
+    /// mapped PINx, or the bit is not a bit.
+    bool map_spi(const Spi& spi);
+
+    /// Every byte sent, oldest first. Cumulative and never drained, as
+    /// `usart_output` is.
+    const std::vector<uint8_t>& spi_output() const { return spi_output_; }
+
     /// Set or clear one bit of an IO register, as `sbi` and `cbi` do.
     ///
     /// Not a read and a write at the call site, because on PINx that is a
@@ -797,8 +864,9 @@ private:
     /// What every reset of the part does: PC to zero, the IO registers to what
     /// they are on a new machine, SP to the top. Program memory, r0 to r31, SRAM,
     /// the EEPROM and `executed_` are left alone, and so is what is outside the
-    /// chip: the bytes the USART has sent, the wires on the ports and the codes
-    /// on the ADC's pads. An EEPROM write under way goes on, EEPE and EEPM with it.
+    /// chip: the bytes the USART and the SPI have sent, the wires on the ports and
+    /// the codes on the ADC's pads. An EEPROM write under way goes on, EEPE and
+    /// EEPM with it.
     void restart();
 
     bool write_watchdog(uint8_t value);
@@ -913,6 +981,16 @@ private:
     bool has_watchdog_ = false;
     uint64_t watchdog_start_ = 0;   //< `executed_` when the time-out began
     uint64_t watchdog_unlocked_ = 0;   //< and when WDCE was last written
+
+    /// The second half of clearing SPIF: SPDR has been loaded or stored.
+    void spi_data_accessed();
+
+    Spi spi_;
+    bool has_spi_ = false;
+    /// The program has loaded SPSR with SPIF set, so its next access to SPDR
+    /// clears SPIF.
+    bool spi_complete_seen_ = false;
+    std::vector<uint8_t> spi_output_;
 
     // `mutable` because the read path is const and a fault address is a
     // diagnostic rather than state the program can see — the same reasoning
