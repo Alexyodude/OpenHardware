@@ -2,8 +2,9 @@
 id: OH-421
 title: Five board-catalogue tests fail without saying why in a checkout whose cores
   are not built
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-421
 created: '2026-12-24'
 touches:
 - tests/webui/test_board_catalogue.py
