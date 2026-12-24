@@ -2,8 +2,9 @@
 id: OH-535
 title: A new ESP32 RISC-V chip is built from generated register facts and one shared
   behaviour module, tried on the ESP32-H2
-status: open
+status: in-progress
 priority: P1
+owner: worker/oh-535
 created: '2026-12-25'
 touches:
 - tools/import_svd.py
@@ -37,3 +38,12 @@ is the next ticket.
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] 1. `tools/import_svd.py` reads Espressif's pinned C6 and H2 files, and a flipped offset, field, reset and a `derivedFrom` are each caught by a named test
+- [ ] 2. The H2's register facts are generated, and `--check` and a test hold each to ESP-IDF v5.5's headers, the wrong `FUNC_IN_SEL_CFG` resets included
+- [ ] 3. `webui/boards/esp32_riscv.py` on the C6's facts makes the same `install` calls as `esp32c6.py`
+- [ ] 4. The two agree on real cores in registers, results and error text, given the same pins, volts, I2C traffic and refusals
+- [ ] 5. The ESP32-H2 is in the catalogue, runs code on the RV32 core, and refuses an absent pad (GPIO6) by name
+- [ ] 6. `tools/checkall.py` and the full pytest pass, or fail only where master does
