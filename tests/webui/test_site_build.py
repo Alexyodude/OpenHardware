@@ -27,7 +27,7 @@ import zipfile
 
 import pytest
 
-from tools import build_compiler, build_core, build_site
+from tools import build_compiler, build_core, build_site, import_3d_model
 
 EMULATOR_HTML = (build_site.STATIC / "emulator.html").read_text(encoding="utf-8")
 
@@ -245,7 +245,7 @@ UNO = {"file": "/models/Arduino-Uno.glb", "source": "Arduino's own EAGLE board f
 RP2040 = {"file": "/models/RP2040.glb", "source": "https://files.seeedstudio.com/"}
 KB2040 = {"file": "/models/Adafruit-KB2040.glb", "source": "Adafruit's own board file"}
 LED = {"file": "/models/parts/LED_D3_0mm.glb",
-       "source": f"{build_site.site_licences.KICAD_PACKAGES3D}-/raw/master/x.step"}
+       "source": f"{import_3d_model.KICAD_3D}/LED_THT.3dshapes/LED_D3.0mm.step"}
 
 
 def _models(root: pathlib.Path, boards: dict[str, dict]) -> pathlib.Path:

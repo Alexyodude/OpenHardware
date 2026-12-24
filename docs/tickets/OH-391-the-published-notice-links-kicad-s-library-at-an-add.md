@@ -34,3 +34,12 @@ real NOTICE's address answers 200.
 
 Waits for OH-245, which claims `tools/site_licences.py` and its test; claim them
 when that ticket is done.
+
+## Milestones
+
+- [ ] 1. A test fails when the NOTICE's library address is not the library's own page, or is missing the full commit beside it
+- [ ] 2. A test fails when a shipped board pinned to a commit is listed without it
+- [ ] 3. A part at another commit than the pinned one is refused, by a test
+- [ ] 4. The library's address in a NOTICE that `build_site.models()` wrote answers 200
+- [ ] 5. `tests/webui/test_site_build.py` builds its part's address from `KICAD_3D`, and passes with `tools/site_licences.py` both as it is and fixed
+- [ ] 6. The change to `tools/site_licences.py` and its test is on master (OH-245's files)
