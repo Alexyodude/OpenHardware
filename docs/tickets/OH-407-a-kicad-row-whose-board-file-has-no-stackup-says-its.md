@@ -134,3 +134,5 @@ index c43cad81..6aae71ec 100644
          colour = BOARD_MASK
          colour_source = (
 ```
+
+**Note 2026-12-24:** Waiting on the owner, per MOI's blocked sweep: Decide: Must the owner do this, or can MOI do it: Allow OH-407 to borrow the claims that OH-199 and OH-418 hold on tools/compose_board_3d.py and tests/rules/test_compose_board_3d.py, so the waiting patch can land? MOI's decider chose to wait on OH-199, OH-399, but OH-399 is blocked itself, so the wait may never end; it is left to the owner. It is on the To do list as blocked-openhardware-64049d-OH-407; ticking it done there reopens this ticket.
