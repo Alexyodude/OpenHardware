@@ -2,8 +2,9 @@
 id: OH-507
 title: A touch the browser cancels over a terminal on the bench's 3D board joins the
   wire there
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-507
 created: '2026-12-25'
 ---
 
@@ -17,3 +18,13 @@ Files it needs: webui/static/board3d.js and tests/webui/test_board3d.py. OH-161 
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/board3d.js is still OH-161's (in-progress), so nothing is claimed. The fix is built and tested in a copy outside the repository, on top of OH-475's and OH-484's patches, and kept here as a patch.
+
+## Milestones
+
+- [ ] A test in tests/webui/test_bench_drive.py cancels a wire over a terminal and finds no wire, the camera given back and the pointer released; it fails with OH-475's and OH-484's patches alone
+- [ ] A pointerup over the same terminal still joins the wire
+- [ ] In Chromium, a touch cancelled over a terminal leaves no wire on the bench, and the board turns afterwards; before the change the wire is joined
+- [ ] tests/webui passes with the change, or fails only where the code before does
+- [ ] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies over OH-475's and OH-484's on origin/master and its tests pass from it
