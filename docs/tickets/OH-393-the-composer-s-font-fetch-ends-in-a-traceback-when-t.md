@@ -2,8 +2,9 @@
 id: OH-393
 title: The composer's font fetch ends in a traceback when the author's wiki connects
   and goes silent
-status: open
+status: in-progress
 priority: P2
+owner: oh-393-worktree
 created: '2026-12-24'
 ---
 
@@ -31,5 +32,12 @@ Waits for the tickets that hold the two files: OH-199 has
 `tools/compose_board_3d.py` and OH-392 has
 `tests/rules/test_compose_board_3d.py`. OH-390 also has a patch waiting for both.
 Claim them once those are done.
+
+## Milestones
+
+- [ ] 1. A test runs `main` with `urlopen` raising `TimeoutError`, on connecting and partway through the body: it fails with a traceback on today's master, and with the fix `main` names the fetch and goes on to compose.
+- [ ] 2. A real local server that accepts and goes silent, and one that stops partway, each end in the "not fetched" line with the fix and not a traceback.
+- [ ] 3. `tests/rules/test_compose_board_3d.py` and every row of `tools/checkall.py` are as on master with the fix, but for the claim check on the file OH-199 holds.
+- [ ] 4. The change is on origin/master, once OH-199 lets go of `tools/compose_board_3d.py`, and the test passes there.
 
 **Note 2026-12-24:** Skipped by the batch-oh-393 small-ticket run and raised to P2: the fix is in main() of tools/compose_board_3d.py, which OH-199 (in progress) claims, so it cannot be landed now. Nothing was edited. tests/rules/test_compose_board_3d.py was unclaimed when read (OH-392 is done). The except is the one around fetch_newstroke() in main(); OH-390's waiting patch does not change it.
