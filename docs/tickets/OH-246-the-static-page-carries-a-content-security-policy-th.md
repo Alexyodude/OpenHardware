@@ -24,11 +24,23 @@ From the security review of the static site (OH-243, 2026-10-16), LOW. The hoste
 
 **Note 2026-12-25:** Taken. The site is on Cloudflare Pages at https://sim.haas-lab.com/ now, an origin of its own, and Cloudflare reads `_headers`; `HEADERS` in tools/build_site.py already sends a three-directive policy with every file. Asked today, the live inpage/worker.js answers with it. So the policy goes in that header, which a Worker does obey, and not in a meta tag alone, which it does not.
 
+**Note 2026-12-25:** Built and tested; waiting only to land. tools/build_site.py writes the whole policy into `_headers`, with the sha256 of each of the two inline scripts in the index.html it has just written.
+
+- A header and not a meta tag, because a Worker takes its policy from its own answer (the 2026-12-03 probe). A host that ignores `_headers`, `python -m http.server` among them, therefore sends none.
+- `/compiler/worker.js` gets its own policy, which also allows `blob:`, since that Worker imports each tool's script from one. `! Content-Security-Policy` takes the page's away there first; two would both be enforced.
+- Under it in Chromium: the samples and boards run, and a sketch builds for the Uno, the XIAO SAMD21 and the XIAO ESP32-C3, with no breach reported. The test server applies the built `_headers` and collects the browser's reports, which is how a breach inside a Worker is heard of.
+- On the old headers the Worker's script could fetch and import from another origin, import a blob and `eval`; the new test fails there. It is refused all four now.
+- What script in a taken-over Worker can still do: ask the site itself, and use its IndexedDB and Cache Storage. compiler/worker.js checks each cached file's sha256 again before using it.
+- Not tested: Firefox and Safari.
+- After the next release, ask the live `/compiler/worker.js` once by hand for its headers (one policy, with `blob:`) and press Build: the Pages run checks one directive on `/` only, until OH-558. A returning visitor may keep the old answer for up to four hours (`max-age=14400`).
+- The board-redraw test failed now and then because a click Playwright had retried left the canvas below the window, under the old headers as under the new, so it now scrolls the canvas into view first. OH-561 is two composer tests found failing on the way, from another cause.
+- An opus critic confirmed the design with changes, all made. An opus reviewer approved the change; closing the tab in a `finally`, its one optional suggestion, was made after that. tools/checkall.py passes, three source checks skipped for want of a PICSimLab checkout.
+
 ## Milestones
 
-- [ ] A build writes a `_headers` whose Content-Security-Policy has script-src hashes equal to the sha256 of each inline script in the index.html beside it, held by a test that needs no build
-- [ ] In Chromium, with the built `_headers` sent, the page and Pyodide's Worker start and tests/webui/test_site_browser.py passes with no policy violation reported
-- [ ] With the same headers, the compiler's Worker builds the Uno's, the XIAO SAMD21's and the XIAO ESP32-C3's sketches in the tab
-- [ ] A test shows script inside the Pyodide Worker is refused a request to another origin, and it fails on the old headers
-- [ ] An opus reviewer who did not write the change approves it
+- [x] A build writes a `_headers` whose Content-Security-Policy has script-src hashes equal to the sha256 of each inline script in the index.html beside it, held by a test that needs no build
+- [x] In Chromium, with the built `_headers` sent, the page and Pyodide's Worker start and tests/webui/test_site_browser.py passes with no policy violation reported
+- [x] With the same headers, the compiler's Worker builds the Uno's, the XIAO SAMD21's and the XIAO ESP32-C3's sketches in the tab
+- [x] A test shows script inside the Pyodide Worker is refused a request to another origin, and it fails on the old headers
+- [x] An opus reviewer who did not write the change approves it
 - [ ] The change is on origin/master with the full checks run
