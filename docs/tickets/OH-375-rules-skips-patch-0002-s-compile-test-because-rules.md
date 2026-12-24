@@ -2,7 +2,7 @@
 id: OH-375
 title: rules skips patch 0002's compile test, because rules.yml never sets $PICSIM_INCLUDE,
   so an upstream PICSimLab change breaks the x86 build unseen
-status: in-review
+status: done
 priority: P2
 owner: owner
 created: '2026-12-20'
@@ -25,7 +25,7 @@ Proof it is done: a rules run on the landing commit shows test_patched_sources_c
 - [x] 2. A new test in tests/rules/test_patch_0002.py fails on the current rules.yml (no PICSIM_INCLUDE in the check job) and passes on the edited one.
 - [x] 3. rules.yml shallow-clones lcgamboa/picsim at HEAD after the PICSimLab clone, sets PICSIM_INCLUDE to its include/ in the workflow env with no self-symlink, and has a daily `schedule:` trigger; the step's script run locally leaves a PICSIM_INCLUDE holding picsim.h.
 - [x] 4. `python tools/checkall.py` passes in the worktree with the change.
-- [ ] 5. The change is on origin/master (a push with `workflow` scope) and a rules run on it shows test_patched_sources_compile_and_board_is_concrete passed, not skipped.
+- [x] 5. The change is on origin/master (a push with `workflow` scope) and a rules run on it shows test_patched_sources_compile_and_board_is_concrete passed, not skipped.
 
 **Note 2026-12-20:** M1-M4 checked in the worktree against PICSimLab 9343909 and picsim 3ee7918. With PICSIM_INCLUDE set, the compile test passes on the OH-374 patch, and on the pre-OH-374 patch it fails with the 9343909 errors. The two new tests fail on master's rules.yml, on a monthly cron, and on a clone into another directory. The workflow's own clone step, run locally, leaves picsim.h at PICSIM_INCLUDE with no symlinks. checkall: all 12 checks pass. M3 originally said the variable would be exported through $GITHUB_ENV. It is now in the workflow env next to PICSIMLAB_ROOT, which is simpler and readable by the test. The pytest step gains -rs, so the rules log names any skip, which M5's proof reads.
 
@@ -162,3 +162,5 @@ index 547d0c0..7f361df 100644
 ```
 
 **Note 2026-12-24:** Applied on the local branch workflow-tickets, from origin/master a6575c1; the patch went on unchanged. With $PICSIMLAB_ROOT and $PICSIM_INCLUDE set to fresh clones of upstream HEAD, PICSimLab 7a863de and picsim 3ee7918, tests/rules/test_patch_0002.py gives 12 passed and no skip. With the old rules.yml its two workflow tests fail. M5 waits for the push and a rules run on it.
+
+**Note 2026-12-24:** On master as 88e3846. Rules run 51525561314 on that commit passed, 3226 passed and 718 skipped, and its -rs list names no test in tests/rules/test_patch_0002.py and no PICSIM_INCLUDE skip, so the compile test ran and passed. Milestone 5 ticked, done.
