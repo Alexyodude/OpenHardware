@@ -1,7 +1,7 @@
 ---
 id: OH-539
 title: The 3D wiring view's colour picker does not colour new wires
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-530
 created: '2026-12-25'
