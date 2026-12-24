@@ -2,8 +2,9 @@
 id: OH-506
 title: While the session runs another board the bench says nothing, and drawing a
   board the session has left still posts for it
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-506
 created: '2026-12-25'
 ---
 
@@ -15,3 +16,13 @@ Left over from OH-499, whose fix has the panel call sessionLeft() of webui/stati
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. OH-499 is still blocked and webui/static/board3d.js is still OH-161's, so nothing but this ticket is claimed. The fix is being written and tested in a /tmp clone, on top of OH-499's commit 0343a039.
+
+## Milestones
+
+- [ ] A test moves the session, draws the left board again before any poll, and sees nothing posted for it; it fails on OH-499's commit.
+- [ ] A test sees the bench note say, while the session is away, that the board is not being told, and stop saying it once the session is back; it fails on OH-499's commit.
+- [ ] tests/webui passes with the change, or fails only where its base does.
+- [ ] An opus reviewer who did not write the change approves it.
+- [ ] The change is on origin/master.
