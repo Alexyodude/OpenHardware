@@ -8,6 +8,13 @@ created: '2026-12-24'
 touches:
 - tests/avr/test_spi.py
 - tests/avr/arduino/spi.cpp
+- core/avr/abi.h
+- core/avr/abi.cc
+- core/avr/abi.py
+- webui/boards/atmega328p.py
+- tests/avr/test_ports.py
+- core/avr/cpu.h
+- core/avr/cpu.cc
 ---
 
 Split out of OH-435. SPI.transfer writes SPDR and spins on SPIF in SPSR (libraries/SPI/src/SPI.h: `while (!(SPSR & _BV(SPIF)))`). Both are plain bytes in core/avr, so the first transfer hangs. Measured 2026-12-24: a sketch had not returned from it after 3,000,000 instructions. Needs: a transfer that completes and sets SPIF, SPIF cleared by reading SPSR and then SPDR, the byte sent recorded where a test and the page can read it, and the byte received taken from MISO (pin 12), which since OH-435 a board can hold at a level. Done when a compiled sketch's SPI.transfer(0xA5) returns, the byte 0xA5 is visible to the test, and what it returned follows MISO. Files it needs: core/avr/{cpu.h,cpu.cc,abi.h,abi.cc,abi.py}, webui/boards/atmega328p.py and a new test under tests/avr.
@@ -25,3 +32,5 @@ Split out of OH-435. SPI.transfer writes SPDR and spins on SPIF in SPSR (librari
 **Note 2026-12-24:** OH-435 is done. The change is written on top of it and tested in a copy, and waits for its files: OH-445 holds core/avr/cpu.cc, OH-437 webui/boards/atmega328p.py, and OH-442 the rest of core/avr with tests/avr/test_ports.py. It is claimed, rebased and landed here once they are free.
 
 **Note 2026-12-24, later:** An opus critic accepted the change, and the two sentences it asked for are in. It is one commit on the local branch oh-443-spi, on top of OH-435's, and tests/avr passes there. The SPI interrupt is left out and is OH-453. Landing order agreed with OH-440, which goes on from the one OH-436 records: OH-442, OH-436, OH-438, OH-441, OH-440, OH-439, then this one, then OH-446. It takes the next ABI version after OH-439's and claims the core and board files once OH-439 is done; a ticket ahead of it that is blocked is passed over.
+
+**Note 2026-12-24:** OH-439 is on master and this is next. The change is joined to it, taking ABI version 12, and an opus architect approved it against each criterion. Its small findings are fixed: PRR's PRSPI bit is written down as not modelled, and mapping the SPI again clears SPSR. OH-468 had its short turn on core/avr/cpu.h and cpu.cc and is done, so this ticket now claims every file it changes.
