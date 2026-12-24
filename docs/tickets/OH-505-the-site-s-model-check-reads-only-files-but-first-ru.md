@@ -2,7 +2,7 @@
 id: OH-505
 title: 'The site''s model check reads only files, but first runs in Pages: run it
   on every push over placeholder models'
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-505
 created: '2026-12-25'
@@ -44,6 +44,8 @@ From MasterOrchInfinity's MOI-2613.
 
 **Note 2026-12-25:** Reviewed and tested. An opus architect that did not write it approved it, having failed `built` five ways on a models folder of its own. On b327c62e every suite passes (the pytest row run in five parts) and every checker passes, but for the three that want a PICSimLab source checkout and say SKIPPED. What is left after the landing is the Pages run; the ticket is done only once that shows `built` passed.
 
+**Note 2026-12-25:** Landed as 42c69ebc. Pages run 51621483471, by hand on 5897392a, passed 'Check the built site' with "123 passed, 2 subtests passed" and nothing skipped, so `built` ran on the real site; release and deploy were skipped, as they are without a tag. The rules run on the same commit, 51621433818, passed `placeholders` and skipped `built` by name.
+
 ## Milestones
 
 - [x] With the old count put back, the `placeholders` run fails with 15 boards against 14 files, without Playwright and without a built site
@@ -52,4 +54,4 @@ From MasterOrchInfinity's MOI-2613.
 - [x] No check is lost: tests/webui/test_site_browser.py keeps the tests that draw, and test_site_build.py passes and imports nothing from it
 - [x] The checkers and the full pytest fail only where origin/master does
 - [x] A reviewer who did not write the change approves it
-- [ ] A Pages run by hand on master, which publishes nothing, with the change in it shows `built` passed and not skipped
+- [x] A Pages run by hand on master, which publishes nothing, with the change in it shows `built` passed and not skipped
