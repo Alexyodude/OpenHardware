@@ -1,7 +1,7 @@
 ---
 id: OH-397
 title: A composer test downloads the newstroke font from its author's wiki
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-397
 created: '2026-12-24'
