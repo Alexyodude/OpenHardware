@@ -418,6 +418,23 @@ def test_hovering_lights_what_a_press_would_grab():
     assert 'addEventListener("pointerleave", dehover)' in code
 
 
+def test_the_canvas_hands_each_pointer_event_to_its_handler():
+    """**OH-526: read from the source, as `pointerleave` is above**, so that
+    none of these listeners can be taken out unnoticed. `pointerdown` is heard
+    in the capture phase so that a press which starts a wire never reaches
+    `OrbitControls`; `pointercancel` ends a drag, or a cancelled touch leaves
+    the wire being drawn and the camera stopped.
+    """
+    code = stripped(RENDERER.read_text(encoding="utf-8"))
+    for listener in ('"pointerdown", onPointerDown, true',
+                     '"pointermove", onPointerMove',
+                     '"pointerup", onPointerUp',
+                     '"pointercancel", onPointerUp'):
+        assert f"canvas.addEventListener({listener});" in code, (
+            f"the canvas does not add {listener}"
+        )
+
+
 def test_not_modelled_is_decided_by_the_modelled_flag_and_not_by_the_caption(tmp_path):
     """**OH-172: a caption is not a level.** `chip_pin` says which MCU pin a
     pad reaches, and since OH-167 a board with no module captions its pads
