@@ -548,9 +548,9 @@ async function levels() {
   reported = state;
   // `layout` is read now and not before the wait: the picker may have moved.
   // **`read_levels` is `/api/board/pins` saying the session ran this board,
-  // and a poll never sets it** (OH-164, OH-479). `loadBoardImage` paints one
-  // line before it calls `reload()`, so that first paint is skipped and
-  // `reload()` draws the board with its levels a round trip later.
+  // and a poll never sets it** (OH-164, OH-479). `loadBoardImage` calls this
+  // one line before `reload()`, so on a board not run before, that paint is
+  // skipped unless the new pins land first; `reload()` draws it either way.
   if (layout?.read_levels && state.board === layout.board && state.pins) {
     for (const pad of layout.pads) {
       pad.state = state.pins[pad.pin] ?? "unknown";
