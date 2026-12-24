@@ -46,12 +46,11 @@ Done when a Pages run on a runner whose build asks none of the pinned servers bu
 
 ## The patch
 
-The half that needs GitHub's `workflow` scope: both workflows, their tests, and a step in docs/releases/publishing.md. It goes on top of OH-416's patch, so the owner lands them in this order:
+The half that needs GitHub's `workflow` scope: both workflows, their tests, and a step in docs/releases/publishing.md. It applies to master as it stood on 2026-12-24, with OH-416's patch on it. The owner lands it in this order:
 
 1. OH-408's patch. It touches none of the same files, but the daily check saves its files only when all 43 pins pass in one run, and until OH-408 lands Blender's server refuses about one run in nine.
-2. OH-416's patch. Without it the one below does not apply.
-3. The one below. Save it to a file, `git apply` it from the repository root, and run `python -m pytest -q tests/rules/test_pinned_downloads.py tests/webui/test_pages_workflow.py`.
-4. Push, with a credential that has the scope (`gh auth refresh -s workflow`).
+2. The one below. Save it to a file, `git apply` it from the repository root, and run `python -m pytest -q tests/rules/test_pinned_downloads.py tests/webui/test_pages_workflow.py`.
+3. Push, with a credential that has the scope (`gh auth refresh -s workflow`). The owner's PC pushed OH-416's patch, so it has one.
 
 Then prove milestone 6, which nothing here could:
 
