@@ -3,9 +3,8 @@ id: OH-471
 title: The page's bench leaves out a pad's pull-up, so a resistor to ground reads
   0 V
 status: open
-priority: P3
+priority: P2
 created: '2026-12-24'
-touches: []
 ---
 
 A person who puts a resistor from a pad to ground, under a sketch that has set
@@ -59,3 +58,5 @@ the board that says its pull-up is on. OH-161 claims the first three, so nothing
 is claimed here until it is through.
 
 Found in OH-458.
+
+**Note 2026-12-24:** Skipped by the OH-468 batch, not started. webui/static/circuit.js, webui/api.py and tests/webui/test_circuit.py are claimed by OH-161 (P1, in-progress), and the board file that would say its pull-up is on, webui/boards/atmega328p.py, by OH-440 (in-progress). It is also more than a P3: it changes what a board tells the page, the API and the solver. Raised from P3 to P2. No touches added: a second claim on those files would fail the claim check.
