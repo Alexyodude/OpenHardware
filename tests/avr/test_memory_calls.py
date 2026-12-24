@@ -66,7 +66,7 @@ def test_a_value_too_wide_for_its_cell_is_refused_and_not_cut(cpu):
 
 
 #: Register numbers there are none of. ctypes made the last four r0, r1, r0, r31.
-NO_REGISTER = (32, 255, 256, 257, -256, -225)
+NO_REGISTER = (-1, 32, 255, 256, 257, -256, -225)
 
 
 def test_reading_a_register_there_is_none_of_is_refused(cpu):

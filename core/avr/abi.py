@@ -836,6 +836,7 @@ class Cpu:
 
     # Checked here for `map_port`'s reason: ctypes would cut each number to
     # its argument's width and the core would be asked about a different one.
+    # Nor does the core check an index, and 32 is the first I/O register.
 
     def reg(self, index: int) -> int:
         self._check_register(index)

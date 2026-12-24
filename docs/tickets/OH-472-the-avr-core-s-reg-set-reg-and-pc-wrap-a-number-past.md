@@ -16,8 +16,10 @@ Found in OH-467. core/avr/abi.py passes the arguments of `reg`, `set_reg` and th
 
 ## Milestones
 
-- [ ] `reg` and `set_reg` refuse an index outside 0 to 31, and r0 and r31 still answer
-- [ ] `set_reg` refuses a value outside 0 to 255 and leaves the register as it was
-- [ ] The `pc` setter refuses a value outside 32 bits and leaves the PC as it was, and still takes one past the end of program memory
-- [ ] There is a test per call in tests/avr, and each fails with its check removed
-- [ ] The whole pytest suite and the checkers pass on the change
+- [x] `reg` and `set_reg` refuse an index outside 0 to 31, and r0 and r31 still answer
+- [x] `set_reg` refuses a value outside 0 to 255 and leaves the register as it was
+- [x] The `pc` setter refuses a value outside 32 bits and leaves the PC as it was, and still takes one past the end of program memory
+- [x] There is a test per call in tests/avr, and each fails with its check removed
+- [x] The whole pytest suite and the checkers pass on the change
+
+**Note 2026-12-24:** Fixed in core/avr/abi.py: reg, set_reg and the pc setter raise AbiError before ctypes sees the number, and change nothing. pc still takes any 32-bit value, past the end of the program included. No C++ and no ABI number changed. Four tests in tests/avr/test_memory_calls.py failed before the fix; removing or loosening each check in turn (seven mutations) fails the test for that call. The whole pytest suite passed in six parts, and the checkers passed except check_layering, check_board_contract and check_part_schemas, which skip here for want of a PICSimLab source checkout. An opus critic approved it. It also corrected this ticket: an index of 32 to 255 did not always read 0, it read the data space there, r32 being the first I/O register, because avr_reg does not check its index. The C functions still do not; the binding is their only caller found.
