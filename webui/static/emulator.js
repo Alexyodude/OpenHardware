@@ -587,19 +587,6 @@ async function loadBoardImage() {
   $("board-step").disabled = false;
   $("board-console").textContent = "";
   $("board-console-note").textContent = "nothing transmitted yet";
-  // Draw the machine at its reset vector straight away. Without this the
-  // registers, listing and hexdump keep showing whatever was there before --
-  // an i8086, or the previous board -- which reads as this board's state
-  // rather than as a stale pane.
-  previousBoard = null;
-  // `reload()` whether or not that state could be read, here and in the two
-  // loads below: the watch box can name an address the server refuses, and it
-  // is the redraw that tells the new session what the bench drives (OH-503).
-  try {
-    renderBoardState(await api(boardStateUrl()));
-  } finally {
-    window.boardPins?.reload();
-  }
   const notes = boardImage.notes.length ? ` — ${boardImage.notes.join("; ")}` : "";
   boardSays(
     `${file.name}: ${boardImage.bytes} bytes of ${boardImage.format} on ` +
@@ -607,6 +594,36 @@ async function loadBoardImage() {
     `Entered at 0x${boardImage.entry.toString(16).padStart(8, "0")}${notes}`,
     "",
   );
+  await drawLoadedBoard();
+}
+
+/** Draw a board just loaded, at its reset vector.
+ *
+ *  Without this the registers, listing and hexdump keep showing whatever was
+ *  there before -- an i8086, or the previous board -- which reads as this
+ *  board's state rather than as a stale pane.
+ *
+ *  The watch box can name an address the server refuses, and the load stands
+ *  all the same. So the board is then drawn without the watch, and the refusal
+ *  still thrown for the button to show (OH-511). `reload()` runs either way:
+ *  it is what tells the new session what the bench drives (OH-503). */
+async function drawLoadedBoard() {
+  previousBoard = null;
+  try {
+    renderBoardState(await api(boardStateUrl()));
+  } catch (error) {
+    renderBoardState(await api("/api/board/state"));
+    throw error;
+  } finally {
+    window.boardPins?.reload();
+  }
+}
+
+/** Say why a load threw. The report above it keeps naming the image while a
+ *  board is loaded: the drawing failed, or the file could not be read (OH-511). */
+function loadThrew(error) {
+  boardSays(boardImage ? $("board-report").textContent : "Nothing loaded yet.",
+            String(error.message || error));
 }
 
 /** Builds this server was told it may look for, keyed by their path. */
@@ -694,12 +711,6 @@ async function loadArtefact() {
   $("board-step").disabled = false;
   $("board-console").textContent = "";
   $("board-console-note").textContent = "nothing transmitted yet";
-  previousBoard = null;
-  try {
-    renderBoardState(await api(boardStateUrl()));
-  } finally {
-    window.boardPins?.reload();
-  }
   boardSays(
     `${chosen ? chosen.name : path}: ${boardImage.bytes} bytes of ` +
     `${boardImage.format} on ${boardImage.board}, a ${boardImage.chip} on the ` +
@@ -707,6 +718,7 @@ async function loadArtefact() {
     `0x${boardImage.entry.toString(16).padStart(8, "0")}`,
     "",
   );
+  await drawLoadedBoard();
 }
 
 /** The sketch a person sees before they type anything.
@@ -861,12 +873,6 @@ async function buildSketch() {
   $("board-step").disabled = false;
     $("board-console").textContent = "";
     $("board-console-note").textContent = "nothing transmitted yet";
-    previousBoard = null;
-    try {
-      renderBoardState(await api(boardStateUrl()));
-    } finally {
-      window.boardPins?.reload();
-    }
     $("sketch-report").textContent =
       `${built.bytes} bytes on ${boardImage.board}, entered at ` +
       `0x${boardImage.entry.toString(16).padStart(8, "0")}. Press Run.`;
@@ -875,6 +881,7 @@ async function buildSketch() {
       `${boardImage.board}, a ${boardImage.chip} on the ${boardImage.core} core.`,
       "",
     );
+    await drawLoadedBoard();
   } finally {
     // In `finally` so a thrown request -- an unknown board, a missing
     // toolchain -- does not leave the button dead for the rest of the session.
@@ -989,7 +996,8 @@ function pcSays(where) {
 
 /** A board route with whatever the watch box asks for riding it.
  *
- *  One builder for every fetch (OH-140): the route, its validation and a
+ *  One builder for every fetch (OH-140) but the one `drawLoadedBoard` makes
+ *  after a refused watch: the route, its validation and a
  *  long docstring argued for `words=` and the page never sent it. The box
  *  is passed through verbatim -- comma-separated, 0x or decimal -- and the
  *  server's refusal for a bad address already names it. The STEP goes
@@ -1414,7 +1422,7 @@ function wire() {
   $("board-step").addEventListener("click", () =>
     stepLoadedBoard().catch((error) => boardSays($("board-report").textContent, String(error.message || error))));
   $("board-load").addEventListener("click", () =>
-    loadBoardImage().catch((error) => boardSays("Nothing loaded yet.", String(error.message || error))));
+    loadBoardImage().catch(loadThrew));
   $("board-go").addEventListener("click", () =>
     runLoadedBoard().catch((error) => boardSays($("board-report").textContent, String(error.message || error))));
   // The sketch survives a reload (OH-140): localStorage held only the
@@ -1429,8 +1437,7 @@ function wire() {
     } catch { /* private mode: the page still works, the sketch does not keep */ }
   });
   $("artefact-load").addEventListener("click", () =>
-    loadArtefact().catch((error) =>
-      boardSays("Nothing loaded yet.", String(error.message || error))));
+    loadArtefact().catch(loadThrew));
   // Asked for once at start-up. The answer only changes when somebody
   // rebuilds, and a page that polled the filesystem would walk it every
   // second for a list that is almost always the same.
