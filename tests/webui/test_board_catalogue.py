@@ -161,12 +161,30 @@ def test_the_catalogue_covers_every_board_file():
 # --- runnable is three facts, not one --------------------------------------
 
 
+def _require_cores() -> None:
+    """Build whatever core is absent, or skip naming the command that does."""
+    try:
+        for core in build_core.cores():
+            build_core.ensure_built(core)
+    except build_core.BuildError as exc:
+        pytest.skip(f"the cores are not built, run: python tools/build_core.py ({exc})")
+
+
+@pytest.fixture(scope="module")
+def built_cores():
+    """For the tests that ask which boards run, which a checkout with no
+    `build/` answers with "none" (OH-421)."""
+    _require_cores()
+
+
+@pytest.mark.usefixtures("built_cores")
 def test_a_board_is_runnable_only_when_its_core_is_built_and_it_is_described():
     board = next(b for b in catalogue.catalogue() if b.chip == "RP2040")
     assert board.core_exists and board.core_built and board.described
     assert board.runnable
 
 
+@pytest.mark.usefixtures("built_cores")
 def test_a_built_core_without_a_board_description_is_not_runnable(tmp_path):
     """A built core is not a working board: with no memory map and no
     peripherals there is nothing for an image to run against.
@@ -201,6 +219,32 @@ def test_no_board_is_runnable_when_nothing_is_built(tmp_path, monkeypatch):
     catalogue that still claims two boards work."""
     monkeypatch.setattr(build_core, "LIB_DIR", tmp_path / "empty")
     assert not any(b.runnable for b in catalogue.catalogue())
+
+
+def test_a_core_that_cannot_be_built_skips_by_naming_the_command(tmp_path, monkeypatch):
+    """OH-421. With no `build/`, five tests here failed on `core_built=False`
+    and named no cause; the sixth below starts the server, which loads a core,
+    and failed where nothing could build one. The second half holds them to the
+    fixture: with the cores built, dropping it from one changes nothing anybody
+    sees."""
+    def refuse():
+        raise build_core.BuildError("cmake is not on PATH")
+
+    monkeypatch.setattr(build_core, "LIB_DIR", tmp_path / "empty")
+    monkeypatch.setattr(build_core, "build", refuse)
+    with pytest.raises(pytest.skip.Exception, match=r"python tools/build_core\.py"):
+        _require_cores()
+
+    for test in (
+        test_a_board_is_runnable_only_when_its_core_is_built_and_it_is_described,
+        test_a_built_core_without_a_board_description_is_not_runnable,
+        test_the_cortexm0_row_left_the_backlog_when_the_samd21_was_described,
+        test_running_firmware_is_a_separate_claim_from_being_runnable,
+        test_the_rp2350_runs_on_its_hazard3_half_and_says_its_m33_half_does_not,
+        test_the_board_listing_is_answered_while_the_session_lock_is_held,
+    ):
+        assert any(mark.args == ("built_cores",)
+                   for mark in getattr(test, "pytestmark", [])), test.__name__
 
 
 # --- the backlog is ordered by evidence ------------------------------------
@@ -310,6 +354,7 @@ def test_a_core_row_names_only_the_isas_of_the_boards_waiting_on_it(tmp_path, mo
     assert row["isas"] == ["RV32IMC"], row
 
 
+@pytest.mark.usefixtures("built_cores")
 def test_the_cortexm0_row_left_the_backlog_when_the_samd21_was_described():
     """`cortexm0` used to sit in this backlog, because SAMD21 had no board
     description -- a different job from writing an instruction set, and the
@@ -367,6 +412,7 @@ def test_xtensa_records_that_it_has_no_independent_oracle():
 # --- runnable is not the same claim as "firmware has run" -------------------
 
 
+@pytest.mark.usefixtures("built_cores")
 def test_running_firmware_is_a_separate_claim_from_being_runnable():
     """The badge said RUNS FIRMWARE for anything with a built core and a
     description. An empty `samd21.py` would have earned it."""
@@ -809,6 +855,7 @@ def test_the_cortex_m33_boards_are_seven_and_wait_on_one_oracle():
     assert not any(b.chip == "RP2350" for b in waiting)
 
 
+@pytest.mark.usefixtures("built_cores")
 def test_the_rp2350_runs_on_its_hazard3_half_and_says_its_m33_half_does_not():
     """OH-157's done-when, held: both XIAO RP2350s runnable and verified on
     `riscv32`, the chip's ISA still naming both halves because the silicon
@@ -853,6 +900,7 @@ def test_every_board_states_whether_a_sketch_can_be_built_for_it():
     )
 
 
+@pytest.mark.usefixtures("built_cores")
 def test_the_board_listing_is_answered_while_the_session_lock_is_held(monkeypatch):
     """`/api/boards` asks `recipe_for` of every board, which runs a compiler
     for a manifest board's table (OH-183), and touches no session state: it
