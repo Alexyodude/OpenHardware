@@ -273,9 +273,14 @@ bool Cpu::write_bit(uint16_t address, uint8_t bit, bool on) {
             return on ? write_data(address, mask) : true;
         }
     }
-    // Every other register is read and written back whole. That is wrong for
-    // one of them: `sbi` on TIFR0 should clear the flag it names, and this
-    // also clears a pending TOV0 (OH-445).
+    // The datasheet's section 7.5, "I/O Memory" (7810D, page 19): "unlike most
+    // other AVR, the CBI and SBI instructions will only operate on the
+    // specified bit, and can therefore be used on registers containing such
+    // status flags". So `sbi` clears the flag it names and `cbi` clears none;
+    // writing the byte back whole would clear every flag that was pending.
+    if (has_timer_ && address == timer_.flag) {
+        return on ? write_data(address, mask) : true;
+    }
     uint8_t value = 0;
     if (!read_data(address, value)) {
         return false;

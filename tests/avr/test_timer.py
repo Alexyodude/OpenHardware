@@ -47,6 +47,8 @@ SREG = 0x5F
 NOP = 0x0000
 SEI = 0x9478
 RETI = 0x9518
+SBI = 0x9A00
+CBI = 0x9800
 
 TOV0 = 1 << board.TOV0
 TOIE0 = 1 << board.TOIE0
@@ -201,6 +203,25 @@ def test_a_zero_tick_is_refused_rather_than_dividing_by_it(uno):
         uno.map_timer(counter=board.TCNT0, flag=board.TIFR0,
                       enable=board.TIMSK0, bit=0,
                       vector=board.TIMER0_OVF_VECTOR, instructions_per_tick=0)
+
+
+def test_sbi_and_cbi_clear_only_the_flag_they_name(uno):
+    """The datasheet's section 7.5: they "will only operate on the specified
+    bit, and can therefore be used on registers containing such status flags".
+    Run as a read and a write back of the whole byte, each of the first two
+    hands TOV0 its own 1 and loses the overflow.
+    """
+    arm(uno)
+    address = (board.TIFR0 - 0x20) << 3
+    for name, encoding, still_set in (
+        ("sbi TIFR0, 1", SBI | address | 1, TOV0),
+        ("cbi TIFR0, 1", CBI | address | 1, TOV0),
+        ("cbi TIFR0, 0", CBI | address | board.TOV0, TOV0),
+        ("sbi TIFR0, 0", SBI | address | board.TOV0, 0),
+    ):
+        uno.write_program(uno.pc, encoding)
+        uno.step()
+        assert uno.read_data(board.TIFR0) & TOV0 == still_set, name
 
 
 # --- delivery ---------------------------------------------------------------
