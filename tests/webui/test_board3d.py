@@ -531,14 +531,13 @@ def test_a_third_sentence_says_when_there_is_no_program_at_all():
     board description rather than about the moment.
 
     **The poll does NOT write the fact down**, and an earlier version of this
-    change had it do exactly that. `levels(pins)` has no idea which board the
-    levels belong to: `/api/board/state` carries no board identity and the
-    picker does not stop the clock, so a page showing board B while the
-    session runs board A marked B as running a program and B went straight
-    back to saying its pins were in use. `/api/board/pins` already decides it
-    and decides it WITH the identity check, returning `pin_view` only when
-    `session.board == asked`; loading firmware calls `reload()` at once, so
-    the answer is re-fetched exactly when it changes.
+    change had it do exactly that. The picker does not stop the clock, so a
+    page showing board B while the session runs board A marked B as running a
+    program and B went straight back to saying its pins were in use.
+    `/api/board/pins` decides it, returning `pin_view` only when
+    `session.board == asked`, and loading firmware in this page calls
+    `reload()`. A board loaded elsewhere does not, so a poll is painted only
+    where the state names the drawn board (OH-485).
 
     **Nine mutations die here, 2026-09-05, and every one of them only here**:
     the third sentence never reached; the third sentence eating the second;
@@ -633,15 +632,13 @@ def test_a_third_sentence_says_when_there_is_no_program_at_all():
         "view without the field would report every pad as in use elsewhere"
     )
     # **And a poll does NOT mark the layout**, which an earlier version of
-    # this change did. `/api/board/state` carries no board identity and the
-    # picker does not stop the clock, so a page showing board B while the
-    # session runs board A would have marked B as running a program.
-    # `/api/board/pins` already decides it and decides it WITH the identity
-    # check, which is the assertion below.
+    # this change did. The picker does not stop the clock, so a page showing
+    # board B while the session runs board A would have marked B as running a
+    # program. `/api/board/pins` decides it, with the check asserted below.
     levels = stripped(panel.split("function levels", 1)[1].split("\n}", 1)[0])
     assert not re.search(r"read_levels\s*=[^=]", levels), (
-        "a state poll marks whatever layout is on screen as having levels, "
-        "and it cannot know which board they came from"
+        "a state poll marks the layout on screen as having levels, which "
+        "is `/api/board/pins`'s to say"
     )
     server = (STATIC.parents[1] / "webui" / "emulator_server.py").read_text(
         encoding="utf-8")
@@ -649,7 +646,7 @@ def test_a_third_sentence_says_when_there_is_no_program_at_all():
     pins = route.split("\n    if ", 1)[0]
     assert "session.board == asked" in pins and "pin_view" in pins, (
         "the pins route no longer checks that the session is running the "
-        "board being asked about, so the panel has nothing else that does"
+        "board being asked about, which is what `read_levels` means"
     )
 
 
@@ -3779,7 +3776,9 @@ export const whenPosted = (...a) => s().whenPosted(...a);
 """
 
 #: Each scenario is `{bench, devices, ...}`: `parts()` as the scene would
-#: answer it, and the `devices` a state poll carried. `type` types a value
+#: answer it, and the `devices` a state poll carried. A poll sets what
+#: `/api/board/state` answers, naming the drawn board unless the step names
+#: another, and calls the panel as `emulator.js` does. `type` types a value
 #: into the first temperature field and fires "change"; `accept` is what the
 #: scene's `setCelsius` answers; `edit` leaves that field focused while a
 #: second poll (`next_bench`, `next_devices`) arrives.
@@ -3842,15 +3841,30 @@ globalThis.fetch = async (url) => {
     fetched.push(url);
     // What the board reports is what it reports when asked, and the answer
     // may be slow: `stateDelays` hands one delay to each request in turn.
-    const asked = reported;
-    await track(new Promise((done) => setTimeout(done, stateDelays.shift() ?? 0)));
-    return { ok: true, json: async () => ({ devices: asked }) };
+    const state = { ...polled, devices: reported };
+    const ok = stateOk;
+    if (holding) await new Promise((land) => heldStates.push(land));
+    else await track(new Promise((done) => setTimeout(done, stateDelays.shift() ?? 0)));
+    return { ok, status: ok ? 200 : 500, json: async () => state };
   }
   throw new Error(`unexpected ${url}`);
 };
 
 const fetched = [];
 const stateDelays = [];
+// A step that sets `hold` leaves its poll unanswered until a `land` step
+// answers the one at that place in line; `state_ok` false is a failed read.
+const heldStates = [];
+let holding = false;
+let stateOk = true;
+let polled = {};
+let warned = 0;
+console.warn = () => { warned += 1; };
+const poll = (devices, { levels = { D1: "input" }, duties, board = given.layout.board } = {}) => {
+  polled = { board, pins: levels, duties };
+  reported = devices ?? {};
+  return window.boardPins.levels(polled.pins, reported);
+};
 // What has not answered yet: a drive in flight, or a state fetch.
 const pending = new Set();
 const track = (promise) => {
@@ -3899,7 +3913,7 @@ const snapshot = () => ({
                                   uid: (el.uid ??= ++uid) })),
   lines: lines(), note: document.getElementById("bench-note").textContent,
   unwire: document.getElementById("bench-clear").disabled, calls: [...calls],
-  rows: list().children.length, state_fetches: fetched.length,
+  rows: list().children.length, state_fetches: fetched.length, warned,
   // The pin table: what each row's State cell says (OH-437).
   states: Object.fromEntries(document.getElementById("board-pins-rows").children
     .map((row) => [row.dataset.pin, row.children.at(-1).textContent])),
@@ -3909,10 +3923,12 @@ const snapshot = () => ({
 });
 for (const one of given.scenarios) {
   bench = one.bench; accept = one.accept ?? true; calls.length = 0;
-  wires = one.connections ?? []; circuit = one.circuit ?? null; reported = {};
-  fetched.length = 0; stateDelays.length = 0; landing = one.landing ?? null;
+  wires = one.connections ?? []; circuit = one.circuit ?? null;
+  stateDelays.length = 0; landing = one.landing ?? null; warned = 0;
   given.post_delay = one.post_delay ?? 0;
-  window.boardPins.levels({ D1: "input" }, one.devices);
+  await poll(one.devices);
+  // Counted from here, so `state_fetches` is what the steps asked for.
+  fetched.length = 0;
   const out = { rows: rows() };
   const field = fields()[0];
   if (one.type !== undefined && field) {
@@ -3924,11 +3940,11 @@ for (const one of given.scenarios) {
   if (one.edit && field) {
     document.activeElement = field;
     bench = one.next_bench;
-    window.boardPins.levels({ D1: "input" }, one.next_devices);
+    await poll(one.next_devices);
     out.same = fields()[0] === field;
     out.lines = lines();
     document.activeElement = null;
-    window.boardPins.levels({ D1: "input" }, one.next_devices);
+    await poll(one.next_devices);
     out.rebuilt = fields()[0] !== field;
   }
   // Scripted steps, each leaving a snapshot of the bench behind it.
@@ -3943,8 +3959,14 @@ for (const one of given.scenarios) {
     if (step.pick !== undefined) elements["board-pick"].value = step.pick;
     if (step.pins) pins = step.pins;
     if (step.do === "levels") {
-      window.boardPins.levels(step.levels ?? { D1: "input" }, step.devices, step.duties);
+      holding = step.hold ?? false;
+      stateOk = step.state_ok ?? true;
+      const painted = poll(step.devices, step);
+      if (!holding) await painted;
+      holding = false;
+      stateOk = true;
     }
+    if (step.do === "land") heldStates.splice(step.at ?? 0, 1)[0]();
     if (step.do === "focus") document.activeElement = fields()[step.at ?? 0];
     if (step.do === "blur") {
       const held = document.activeElement;
@@ -4390,14 +4412,107 @@ def test_a_refused_model_is_said_under_the_canvas_until_the_next_board_is_drawn(
     assert lost["fallback"]["text"].startswith("The 3D view could not start"), lost
 
 
-def test_the_page_hands_the_devices_of_the_state_to_the_panel():
-    """`emulator.js` passes `state.devices` beside `state.pins` and nothing
-    else: the pass-through is the whole of its part, and it stays optional
-    (`?.`) as every call into the panel is."""
+def test_the_page_calls_the_panel_on_each_state_and_the_panel_reads_its_own():
+    """`emulator.js` calls the panel with the pins and devices of each state it
+    paints, optionally (`?.`) as every call into the panel is. Neither says
+    which board it is about, so the panel takes no argument and reads the
+    state itself (OH-485)."""
     emulator = stripped((STATIC / "emulator.js").read_text(encoding="utf-8"))
     assert "window.boardPins?.levels(state.pins, state.devices);" in emulator
     panel = stripped(PANEL.read_text(encoding="utf-8"))
-    assert "function levels(pins, devices, duties)" in panel
+    assert "async function levels() {" in panel
+
+
+#: The two states of a pin table row below, and a second board.
+PANEL_LOW, PANEL_HIGH = ({"do": "levels", "levels": {"D1": level}} for level in ("low", "high"))
+PANEL_ELSEWHERE = "Arduino Uno"
+
+
+def test_a_state_of_another_board_says_nothing_about_the_drawn_ones_parts(tmp_path):
+    """Another tab's board can hold a part of the same id at the same address
+    (OH-485). Its poll, and the read after a temperature change, paint neither
+    its pins nor its parts on the drawn board, and take back the reading that
+    was there; the drawn board's next poll brings it back."""
+    theirs = {"part-1": dict(PANEL_VIEW, celsius=30.0, ta=0xC1E0)}
+    away = {"do": "levels", "levels": {"D1": "high"}, "devices": theirs,
+            "board": PANEL_ELSEWHERE}
+    ours = {**PANEL_LOW, "devices": {"part-1": PANEL_VIEW}}
+    got = run_panel(tmp_path, [{"bench": [PANEL_MCP], "devices": {"part-1": PANEL_VIEW},
+                                "steps": [ours, away,
+                                          {"do": "type", "value": "30", "settle": True},
+                                          ours]}])[0]["snaps"]
+    assert [snap["states"] for snap in got] == [{"D1": "low"}] * 4, got
+    for snap in (got[1], got[2]):
+        assert "not been told" in snap["lines"][0][1], snap
+    assert got[2]["state_fetches"] == 3, ("the change was read back", got[2])
+    for snap in (got[0], got[3]):
+        assert "0xC190" in snap["lines"][0][1], snap
+
+
+def test_overlapping_state_answers_paint_in_the_order_they_were_asked(tmp_path):
+    """The clock does not wait for the panel's read. An answer is painted while
+    a newer question is still out, or a slow server would never be painted; one
+    older than the last painted is dropped, and nothing of it shows at the next
+    rebuild of the bench either."""
+    warm = dict(PANEL_VIEW, celsius=30.0, ta=0xC1E0)
+    first = {**PANEL_LOW, "hold": True, "devices": {"part-1": PANEL_VIEW}}
+    second = {**PANEL_HIGH, "hold": True, "devices": {"part-1": warm}}
+    in_order, swapped = run_panel(tmp_path, [
+        {"bench": [], "steps": [first, second, {"do": "land"}, {"do": "land"}]},
+        {"bench": [PANEL_MCP], "steps": [
+            first, second, {"do": "land", "at": 1}, {"do": "land"}, {"do": "wires"}]},
+    ])
+    assert [snap["states"]["D1"] for snap in in_order["snaps"]] == [
+        "input", "input", "low", "high"], in_order
+    assert [snap["states"]["D1"] for snap in swapped["snaps"]] == [
+        "input", "input", "high", "high", "high"], swapped
+    assert "0xC1E0" in swapped["snaps"][-1]["lines"][0][1], swapped
+
+
+def test_a_read_after_a_change_is_numbered_when_it_is_sent(tmp_path):
+    """A poll sent while the drive is in flight reads the board as it was. The
+    read that waits for that drive is the newer one, though the change that
+    asked for it came first."""
+    later = dict(PANEL_VIEW, celsius=30.0, ta=0xC1E0)
+    got = run_panel(tmp_path, [{
+        "bench": [PANEL_MCP], "devices": {"part-1": PANEL_VIEW}, "post_delay": 40,
+        "landing": {"part-1": later}, "steps": [
+            {"do": "type", "value": "30"},
+            {"do": "levels", "devices": {"part-1": PANEL_VIEW}, "settle": True},
+        ]}])[0]["snaps"][-1]
+    assert "0xC1E0" in got["lines"][0][1], got
+
+
+def test_a_state_that_lands_after_the_board_changed_is_not_painted(tmp_path):
+    """The board is compared when the answer lands: the state was asked for
+    while one board was drawn, and another is drawn by the time it is in."""
+    picked = {"view": {"board": PANEL_ELSEWHERE}}
+    got = run_panel(tmp_path, [{"bench": [], "steps": [
+        {**PANEL_HIGH, "hold": True},
+        {"do": "reload", "pick": PANEL_ELSEWHERE, "pins": picked},
+        {"do": "land"},
+        {**PANEL_LOW, "board": PANEL_ELSEWHERE},
+    ]}])[0]["snaps"]
+    assert [snap["states"]["D1"] for snap in got] == ["input", "input", "input", "low"], got
+
+
+def test_a_board_whose_pins_were_read_idle_is_not_painted_by_its_own_state(tmp_path):
+    """`read_levels` false is `/api/board/pins` saying the session did not run
+    this board, and a poll does not overrule it (OH-164, OH-479)."""
+    got = run_panel(tmp_path, [{"bench": [], "steps": [
+        {"do": "reload", "pins": {"view": {"read_levels": False}}}, PANEL_HIGH,
+        {"do": "reload", "pins": {}}, PANEL_HIGH,
+    ]}])[0]["snaps"]
+    assert [snap["states"]["D1"] for snap in got] == ["input", "input", "input", "high"], got
+
+
+def test_a_state_read_that_fails_is_said_and_the_next_one_paints(tmp_path):
+    """Nothing on the board changes for a read the server refused, the console
+    says so, and the polls after it are not held up."""
+    got = run_panel(tmp_path, [{"bench": [], "steps": [
+        PANEL_LOW, {**PANEL_HIGH, "state_ok": False}, PANEL_HIGH]}])[0]["snaps"]
+    assert [snap["states"]["D1"] for snap in got] == ["low", "low", "high"], got
+    assert [snap["warned"] for snap in got] == [0, 1, 1], got
 
 
 def test_a_pad_with_a_duty_says_it_and_every_other_pad_keeps_its_words(tmp_path):

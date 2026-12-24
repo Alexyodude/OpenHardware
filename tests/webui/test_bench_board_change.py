@@ -53,7 +53,9 @@ export async function load(url, context, next) {
 
 #: `steps` is a list of `[verb, argument]`: `pick` chooses a board as the
 #: picker's listener does, `answer` answers that board's oldest pins request and
-#: waits for the drawing it was for, and `poll` hands the panel a state.
+#: waits for the drawing it was for, and `poll` has the board state answer
+#: those pins and paints it, calling the panel as `emulator.js` does. The state
+#: names the board the session runs, or the board given after the pins.
 #: `pins` answers without waiting, and `models` answers the held model index
 #: and then waits, for a case that sets `holdModels`.
 #: After each step `after` records the board on the canvas and the board of
@@ -83,6 +85,7 @@ globalThis.window = { addEventListener() {} };
 
 const posted = [];
 const held = {};
+let state = null;
 let models = null;
 globalThis.fetch = async (url, options = {}) => {
   if (url === "/models/index.json") {
@@ -94,6 +97,7 @@ globalThis.fetch = async (url, options = {}) => {
     posted.push(JSON.parse(options.body).board);
     return { ok: true, json: async () => ({}) };
   }
+  if (url === "/api/board/state") return { ok: true, json: async () => state };
   const asked = new URL(url, "http://page").searchParams.get("board");
   return new Promise((answer) => (held[asked] ??= []).push(
     () => answer({ ok: true, json: async () => given.layouts[asked] })));
@@ -115,7 +119,7 @@ await load("board3d-panel.js");
 
 const drawing = {};
 const after = [];
-for (const [verb, what] of given.steps) {
+for (const [verb, what, board = given.runs] of given.steps) {
   if (verb === "pick") {
     document.getElementById("board-pick").value = what;
     (drawing[what] ??= []).push(window.boardPins.reload());
@@ -132,7 +136,10 @@ for (const [verb, what] of given.steps) {
     models();
     await drawing[what].shift();
   }
-  if (verb === "poll") window.boardPins.levels(what);
+  if (verb === "poll") {
+    state = { board, pins: what, devices: {} };
+    await window.boardPins.levels(state.pins, state.devices);
+  }
   await settled();
   after.push({ canvas: view.board?.userData.board ?? null, posted: [...posted] });
 }
@@ -157,7 +164,7 @@ def run_page(directory: pathlib.Path, steps: list, runs=None, **case) -> list:
     listing = directory / "case.json"
     hooks.write_text(HOOKS, encoding="utf-8")
     script.write_text(PROBE, encoding="utf-8")
-    listing.write_text(json.dumps({"steps": steps, **case, "layouts": {
+    listing.write_text(json.dumps({"steps": steps, "runs": runs, **case, "layouts": {
         board: api.pad_view(board, api.description_for(board),
                             {} if board == runs else None)
         for board in (OLD, NEW)}}), encoding="utf-8")
@@ -172,8 +179,8 @@ def test_a_state_that_arrives_before_the_new_boards_pins_posts_nothing(tmp_path)
     The last three steps show the same page does post for the board it is on."""
     after = run_page(tmp_path, [
         ["pick", OLD], ["answer", OLD],
-        ["pick", NEW], ["poll", NEW_STATE],
-        ["answer", NEW], ["poll", NEW_STATE],
+        ["pick", NEW], ["poll", NEW_STATE, NEW],
+        ["answer", NEW], ["poll", NEW_STATE, NEW],
         ["pick", OLD], ["answer", OLD], ["poll", {"A0": "input"}],
     ], runs=OLD)
     assert after[1]["canvas"] == OLD, after
@@ -194,13 +201,31 @@ def test_a_state_poll_posts_nothing_for_a_board_the_session_does_not_run(tmp_pat
     assert after[-1] == {"canvas": OLD, "posted": [OLD]}, after
 
 
+def test_a_board_the_session_moved_to_later_is_not_painted_on_the_drawn_one(tmp_path):
+    """The drawn board's pins were fetched while the session ran it, so they
+    say its levels can be read, and then a second tab loads another board
+    (OH-485). That board's polls carry a pin name the two share, and each is
+    named here as the server names it. The drawn board's own poll posts before
+    and after, so the page can."""
+    other = ["poll", NEW_STATE, NEW]
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["answer", OLD], other,
+        ["poll", {"A0": "input"}], other,
+        ["pick", OLD], ["answer", OLD], ["poll", {"A0": "input"}],
+    ], runs=OLD)
+    assert after[2] == {"canvas": OLD, "posted": []}, after
+    assert after[3] == {"canvas": OLD, "posted": [OLD]}, after
+    assert after[4] == {"canvas": OLD, "posted": [OLD]}, after
+    assert after[-1] == {"canvas": OLD, "posted": [OLD, OLD]}, after
+
+
 def test_an_answer_for_a_board_picked_before_is_not_drawn(tmp_path):
     """The pins of the board picked first arrive after those of the board
     picked second: the first load's board must not come back over it."""
     after = run_page(tmp_path, [
         ["pick", OLD], ["pick", NEW],
         ["answer", NEW], ["answer", OLD],
-        ["poll", NEW_STATE],
+        ["poll", NEW_STATE, NEW],
     ])
     assert after[-1] == {"canvas": NEW, "posted": []}, after
 
@@ -211,6 +236,6 @@ def test_a_board_left_while_the_model_index_loads_is_not_drawn(tmp_path):
     after = run_page(tmp_path, [
         ["pick", OLD], ["pins", OLD],
         ["pick", NEW], ["models", OLD],
-        ["poll", NEW_STATE],
+        ["poll", NEW_STATE, NEW],
     ], holdModels=True)
     assert after[-1] == {"canvas": None, "posted": []}, after

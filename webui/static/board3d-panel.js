@@ -136,11 +136,12 @@ let shown = null;
 let onCanvas = null;
 let models = null;     // the model index, fetched once and remembered
 
-//: The parts on the board's I2C bus as the last state poll described them,
-//: by the id the bench gave each (`Mcp9808.view()` in `webui/devices/`,
-//: carried by `/api/board/state`). A part the bench has not got onto the bus
-//: is absent, and the row says so rather than showing a reading it has not got.
-let served = {};
+//: The newest `/api/board/state` answer, whole, because its `board` says whose
+//: pins and parts it carries. `devices` in it is the parts on that board's I2C
+//: bus by the id the bench gave each (`Mcp9808.view()` in `webui/devices/`). A
+//: part the bench has not got onto the bus is absent, and the row says so
+//: rather than showing a reading it has not got.
+let reported = null;
 
 //: The temperature field and the served line of each device row as the bench
 //: was last drawn, by part id. A state poll repaints the bench many times a
@@ -158,9 +159,10 @@ const servedLines = new Map();
 const pressing = new Set();
 let rebuildOwed = false;
 
-//: The state requests the panel has made, so that an answer to an older one
-//: that lands after a newer one is dropped (see `askForTheState`).
+//: The state requests the panel has sent, and the newest of them answered, so
+//: that an answer to an older one that lands after a newer one is dropped.
 let asked = 0;
+let landed = 0;
 
 /** Rebuild the bench, but not under a pointer that is down: in Chrome a
  *  field's "change" fires inside the focus change that a press caused. */
@@ -506,43 +508,60 @@ function renderCount() {
     `${answerable} of ${layout.pads.length} pads answerable · ${layout.board}`;
 }
 
-/** Repaint from a state poll. `pins` is `{pinName: state}`, or null, and
- *  `devices` is `{partId: view}` for the parts on the board's I2C bus (OH-161
- *  step 5), or absent from a server that has none. `duties` is
- *  `{pinName: [high, period]}` for the pads under PWM (OH-437), or absent in
- *  the same way. */
-function levels(pins, devices, duties) {
-  served = devices ?? {};
+/**
+ * Read the board's state and repaint from it.
+ *
+ * **The state is read here and not taken from the caller** (OH-485).
+ * `emulator.js` calls this on each poll with the pins and devices of a state
+ * it has, and neither says which board it is about. The answer names its board,
+ * and the session can move to another one without this page asking for pins
+ * again: a load from a second tab, or a picker changed during a load. Painted
+ * by pin name, that board's levels were solved on the drawn board's pads and
+ * posted in its name, which the server refuses. Handed the whole state by
+ * `emulator.js`, this would need no request of its own.
+ *
+ * `pins` in the answer is `{pinName: state}`, `devices` is `{partId: view}`
+ * for the parts on the board's I2C bus (OH-161 step 5), and `duties` is
+ * `{pinName: [high, period]}` for the pads under PWM (OH-437). A server may
+ * send none of the last two.
+ *
+ * The clock does not wait for this read, so answers can overlap. One older
+ * than the last painted is dropped, and one with a newer question still out is
+ * painted, or a slow server would leave the board unpainted.
+ */
+async function levels() {
   if (!layout) return;
-  if (!pins) return;
-  // **A board the session does not run is not painted** (OH-479).
-  // `/api/board/state` carries no board identity and the picker does not stop
-  // the clock, so the page can be drawing board B while the session runs board
-  // A. Painted by pin name, A's levels were then solved on B's pads and posted
-  // in B's name, which the server refuses.
-  //
-  // `/api/board/pins` decides it, with the identity check this function cannot
-  // make -- see `emulator_server.py`, which returns `pin_view` only when
-  // `session.board == asked` and `pad_view(..., None)` otherwise -- and
-  // `read_levels` is its answer. **A poll reads that answer and never sets
-  // it** (OH-164): marking B on arrival made it claim a program was running.
-  // Loading firmware calls `reload()` (`emulator.js`), so the answer is
-  // re-fetched at the moment it changes.
-  //
-  // **The cost is one stale frame**: `loadBoardImage` paints the state one line
-  // before it calls `reload()`, and does not await it, so that first paint is
-  // skipped and `reload()` draws the board with its levels a round trip later.
-  if (!layout.read_levels) return;
-  for (const pad of layout.pads) {
-    pad.state = pins[pad.pin] ?? "unknown";
-    pad.duty = duties?.[pad.pin];
+  const mine = ++asked;
+  let state;
+  try {
+    const response = await fetch("/api/board/state");
+    if (!response.ok) {
+      throw new Error(`/api/board/state answered ${response.status}`);
+    }
+    state = await response.json();
+  } catch (error) {
+    console.warn(`Could not read back what the board reports: ${error}`);
+    return;
   }
-  renderTable(layout.pads);
-  renderCount();
-  if (scene) {
-    scene.setLevels(pins);
-    renderBench();
+  if (mine < landed) return;
+  landed = mine;
+  reported = state;
+  // `layout` is read now and not before the wait: the picker may have moved.
+  // **`read_levels` is `/api/board/pins` saying the session ran this board,
+  // and a poll never sets it** (OH-164, OH-479). `loadBoardImage` paints one
+  // line before it calls `reload()`, so that first paint is skipped and
+  // `reload()` draws the board with its levels a round trip later.
+  if (layout?.read_levels && state.board === layout.board && state.pins) {
+    for (const pad of layout.pads) {
+      pad.state = state.pins[pad.pin] ?? "unknown";
+      pad.duty = state.duties?.[pad.pin];
+    }
+    renderTable(layout.pads);
+    renderCount();
+    if (scene) scene.setLevels(state.pins);
   }
+  // For another board's state too, so no reading of its parts stays on screen.
+  rebuildSoon();
 }
 
 /** Re-read the palette when the theme changes. */
@@ -638,7 +657,9 @@ async function addPart(slug) {
  * says so, with the model's own reason, and no temperature is made up.
  */
 function servedWords(part) {
-  const seen = served[part.id];
+  // Another board's session may hold a part of the same id (OH-485).
+  const seen = reported?.board === layout?.board
+    ? reported?.devices?.[part.id] : undefined;
   if (!seen) {
     // The bench note leads with the board's refusal, and "not told yet" would
     // be false of a part it was told of and refused.
@@ -686,22 +707,8 @@ function refreshServed() {
  * none, and the line would keep the old temperature until Run or Step.
  */
 async function askForTheState() {
-  const mine = ++asked;
-  try {
-    await scene.whenPosted();
-    const response = await fetch("/api/board/state");
-    if (!response.ok) {
-      throw new Error(`/api/board/state answered ${response.status}`);
-    }
-    const devices = (await response.json()).devices ?? {};
-    // Two temperatures committed close together ask twice, and the answers
-    // may come back the other way round: only the newest question's counts.
-    if (mine !== asked) return;
-    served = devices;
-    rebuildSoon();
-  } catch (error) {
-    console.warn(`Could not read back what the board reports: ${error}`);
-  }
+  await scene.whenPosted();
+  await levels();
 }
 
 /**
