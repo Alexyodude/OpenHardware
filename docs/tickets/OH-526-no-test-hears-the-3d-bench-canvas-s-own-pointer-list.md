@@ -2,7 +2,7 @@
 id: OH-526
 title: No test hears the 3D bench canvas's own pointer listeners, so one can be taken
   out and nothing fails
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-524
 created: '2026-12-25'
