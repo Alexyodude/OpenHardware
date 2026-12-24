@@ -57,7 +57,9 @@ export async function load(url, context, next) {
 #: those pins and paints it, calling the panel as `emulator.js` does. The state
 #: names the board the session runs, or the board given after the pins.
 #: `pins` answers without waiting, and `models` answers the held model index
-#: and then waits, for a case that sets `holdModels`.
+#: and then waits, for a case that sets `holdModels`. `run` has the session run
+#: a board from then on, `waiting` records how many of a board's pins requests
+#: are unanswered, and `lose` has one of them fail.
 #: After each step `after` records the board on the canvas and the board of
 #: every drive posted so far.
 PROBE = r"""
@@ -85,6 +87,7 @@ globalThis.window = { addEventListener() {} };
 
 const posted = [];
 const held = {};
+let runs = given.runs;
 let state = null;
 let models = null;
 globalThis.fetch = async (url, options = {}) => {
@@ -99,8 +102,10 @@ globalThis.fetch = async (url, options = {}) => {
   }
   if (url === "/api/board/state") return { ok: true, json: async () => state };
   const asked = new URL(url, "http://page").searchParams.get("board");
-  return new Promise((answer) => (held[asked] ??= []).push(
-    () => answer({ ok: true, json: async () => given.layouts[asked] })));
+  const view = (asked === runs ? given.running : given.idle)[asked];
+  return new Promise((answer, refuse) => (held[asked] ??= []).push((lost) => lost
+    ? refuse(new TypeError("Failed to fetch"))
+    : answer({ ok: true, json: async () => structuredClone(view) })));
 };
 
 const load = (name) => import(pathToFileURL(path.join(STATIC, name)).href);
@@ -119,7 +124,7 @@ await load("board3d-panel.js");
 
 const drawing = {};
 const after = [];
-for (const [verb, what, board = given.runs] of given.steps) {
+for (const [verb, what, board = runs] of given.steps) {
   if (verb === "pick") {
     document.getElementById("board-pick").value = what;
     (drawing[what] ??= []).push(window.boardPins.reload());
@@ -129,7 +134,7 @@ for (const [verb, what, board = given.runs] of given.steps) {
     await drawing[what].shift();
   }
   if (verb === "pins") {
-    held[what].shift()();
+    held[what].shift()?.();
     await new Promise(setImmediate);
   }
   if (verb === "models") {
@@ -139,6 +144,12 @@ for (const [verb, what, board = given.runs] of given.steps) {
   if (verb === "poll") {
     state = { board, pins: what, devices: {} };
     await window.boardPins.levels(state.pins, state.devices);
+  }
+  if (verb === "run") runs = what;
+  if (verb === "lose") held[what].shift()(true);
+  if (verb === "waiting") {
+    after.push(held[what].length);
+    continue;
   }
   await settled();
   after.push({ canvas: view.board?.userData.board ?? null, posted: [...posted] });
@@ -164,10 +175,11 @@ def run_page(directory: pathlib.Path, steps: list, runs=None, **case) -> list:
     listing = directory / "case.json"
     hooks.write_text(HOOKS, encoding="utf-8")
     script.write_text(PROBE, encoding="utf-8")
-    listing.write_text(json.dumps({"steps": steps, "runs": runs, **case, "layouts": {
-        board: api.pad_view(board, api.description_for(board),
-                            {} if board == runs else None)
-        for board in (OLD, NEW)}}), encoding="utf-8")
+    views = {kind: {board: api.pad_view(board, api.description_for(board), live)
+                    for board in (OLD, NEW)}
+             for kind, live in (("running", {}), ("idle", None))}
+    listing.write_text(json.dumps({"steps": steps, "runs": runs, **views, **case}),
+                       encoding="utf-8")
     done = subprocess.run([node, str(script), str(STATIC), str(hooks), str(listing)],
                           capture_output=True, text=True, check=False, timeout=120)
     assert done.returncode == 0, done.stderr
@@ -239,3 +251,50 @@ def test_a_board_left_while_the_model_index_loads_is_not_drawn(tmp_path):
         ["poll", NEW_STATE, NEW],
     ], holdModels=True)
     assert after[-1] == {"canvas": None, "posted": []}, after
+
+
+def test_a_board_the_session_has_come_to_run_is_painted_by_a_later_poll(tmp_path):
+    """A load whose state fetch fails never reaches `reload()` in `emulator.js`
+    (OH-487), so the drawn board's pins still say the session does not run it.
+    The next poll fetches them again, and the poll after that paints it."""
+    poll = ["poll", {"A0": "input"}]
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["answer", OLD], ["run", OLD], poll, ["pins", OLD], poll,
+    ])
+    assert after[3] == {"canvas": OLD, "posted": []}, after
+    assert after[-1] == {"canvas": OLD, "posted": [OLD]}, after
+
+
+def test_polls_fetch_the_pins_once_and_only_for_the_board_the_session_runs(tmp_path):
+    """Another board's polls fetch nothing for the drawn one. Once the session
+    runs it, polls that arrive before the answer add no second request."""
+    poll = ["poll", {"A0": "input"}]
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["answer", OLD], poll, ["waiting", OLD],
+        ["run", OLD], poll, poll, ["waiting", OLD],
+        ["pins", OLD], poll, ["waiting", OLD],
+    ], runs=NEW)
+    assert [after[3], after[7], after[10]] == [0, 1, 0], after
+
+
+def test_a_load_that_reloads_for_itself_draws_its_board_once(tmp_path):
+    """A load that works calls `reload()` itself, so a poll answered while its
+    pins are still on the way does not fetch them too."""
+    poll = ["poll", {"A0": "input"}]
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["answer", OLD], ["run", OLD],
+        ["pick", OLD], poll, ["waiting", OLD], ["answer", OLD], poll,
+    ])
+    assert after[5] == 1, after
+    assert after[-1] == {"canvas": OLD, "posted": [OLD]}, after
+
+
+def test_a_poll_whose_pins_request_fails_leaves_the_next_poll_to_ask_again(tmp_path):
+    """The failure is not an unhandled rejection, which would end this process,
+    and it does not leave the panel waiting for an answer that never comes."""
+    poll = ["poll", {"A0": "input"}]
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["answer", OLD], ["run", OLD],
+        poll, ["lose", OLD], poll, ["pins", OLD], poll,
+    ])
+    assert after[-1] == {"canvas": OLD, "posted": [OLD]}, after

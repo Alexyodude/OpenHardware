@@ -164,6 +164,10 @@ let rebuildOwed = false;
 let asked = 0;
 let landed = 0;
 
+//: How many `reload`s are waiting for a board's pins, so that a poll does not
+//: ask for the same ones again.
+let reloading = 0;
+
 /** Rebuild the bench, but not under a pointer that is down: in Chrome a
  *  field's "change" fires inside the focus change that a press caused. */
 function rebuildSoon() {
@@ -404,9 +408,15 @@ async function reload() {
     $(CANVAS).hidden = true;
     return;
   }
-  const response = await fetch(
-    `/api/board/pins?board=${encodeURIComponent(picked)}`);
-  const view = response.ok ? await response.json() : null;
+  let response, view;
+  reloading += 1;
+  try {
+    response = await fetch(
+      `/api/board/pins?board=${encodeURIComponent(picked)}`);
+    view = response.ok ? await response.json() : null;
+  } finally {
+    reloading -= 1;
+  }
   // Nor is an answer for a board picked before drawn over a later pick's.
   if (pick() !== picked) return;
   if (!response.ok) {
@@ -559,6 +569,11 @@ async function levels() {
     renderTable(layout.pads);
     renderCount();
     if (scene) scene.setLevels(state.pins);
+  }
+  // A load whose own state fetch failed never reached its `reload()`, and the
+  // session runs the drawn board all the same (OH-487).
+  if (layout && !layout.read_levels && state.board === layout.board && !reloading) {
+    reload().catch(() => {});  // the next poll asks again
   }
   // For another board's state too, so no reading of its parts stays on screen.
   rebuildSoon();
