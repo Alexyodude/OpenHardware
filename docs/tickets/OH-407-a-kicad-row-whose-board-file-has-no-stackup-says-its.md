@@ -2,7 +2,7 @@
 id: OH-407
 title: A KiCad row whose board file has no stackup says its stackup names no colour
 status: open
-priority: P3
+priority: P2
 created: '2026-12-24'
 ---
 
@@ -23,3 +23,5 @@ already composes a file with no stackup, as `bare`, and checks only its colour.
 
 Waits for OH-199, which claims `tools/compose_board_3d.py`; claim it when that
 ticket is done, after OH-399's patch lands.
+
+**Note 2026-12-24:** Skipped by the small-ticket batch of 2026-12-24 and set to P2: the fix is in tools/compose_board_3d.py, which OH-199 (in-progress) claims, and this ticket already says it follows OH-399's patch, which waits there too. Nothing outside this file was changed.
