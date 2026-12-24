@@ -4213,13 +4213,19 @@ def test_an_accepted_temperature_refreshes_what_the_board_reports_once(tmp_path)
     """On a stopped board there is no poll to bring the new TA, so the line
     kept "25 C" after 30 was accepted until Run or Step. After the drive has
     landed the panel asks for the state once; a value the scene refused
-    changes nothing and asks nothing."""
+    changes nothing and asks nothing.
+
+    Each step settles rather than waits, because a fixed wait can run out
+    before the refetch has answered; the 200 ms stall makes the accepted step
+    fail every time if it goes back to one (OH-454)."""
     later = dict(PANEL_VIEW, celsius=30.0, ta=0xC1E0)
     got = run_panel(tmp_path, [
         {"bench": [PANEL_MCP], "devices": {"part-1": PANEL_VIEW}, "steps": [
-            {"do": "type", "value": "30", "reported": {"part-1": later}, "wait": 30}]},
+            {"do": "type", "value": "30", "reported": {"part-1": later}, "stall": 200,
+             "settle": True}]},
         {"bench": [PANEL_MCP], "devices": {"part-1": PANEL_VIEW}, "accept": False, "steps": [
-            {"do": "type", "value": "999", "reported": {"part-1": later}, "wait": 30}]},
+            {"do": "type", "value": "999", "reported": {"part-1": later}, "stall": 200,
+             "settle": True}]},
     ])
     accepted, refused = got[0]["snaps"][0], got[1]["snaps"][0]
     assert accepted["state_fetches"] == 1, accepted
