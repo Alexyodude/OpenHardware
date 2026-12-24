@@ -166,7 +166,8 @@ def read_svd(text: str) -> dict[str, Block]:
 
     A file with a DOCTYPE is refused before it is parsed: that is where XML
     entities are declared, and no SVD needs one. So is a `<cluster>`, a
-    `derivedFrom` below a peripheral or a peripheral's own `resetValue`, which
+    `derivedFrom` below a peripheral, a peripheral's own `resetValue`, or a
+    derived peripheral with registers of its own or a derived parent, which
     Espressif's files do not use and this reader would otherwise drop without a
     word.
     """
@@ -187,8 +188,11 @@ def read_svd(text: str) -> dict[str, Block]:
             raise SvdError(f"peripheral {name} has a derivedFrom inside it, "
                            "which is not read here")
         origin = element
-        if element.get("derivedFrom") is not None and element.find("registers") is None:
+        if element.get("derivedFrom") is not None:
             origin = elements[element.get("derivedFrom", "")]
+            if element.find("registers") is not None or origin.get("derivedFrom") is not None:
+                raise SvdError(f"peripheral {name} adds registers to the one it derives "
+                               "from, or derives from a derived one, which is not read here")
         blocks[name] = Block(name, _number(element.findtext("baseAddress", "")),
                              _registers(origin, default_reset))
     return blocks

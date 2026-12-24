@@ -366,8 +366,9 @@ def serve_i2c(cpu: Cpu, address: int, *, chip: Esp32Riscv,
     """Run the command list `TRANS_START` started, to its STOP.
 
     An unexpected NACK ends the list with `NACK` and `TRANS_COMPLETE` both
-    raised, as `esp32c3.py` reads the C3's manual. Neither the C6's manual nor
-    the H2's has been checked for it.
+    raised, as `esp32c3.py` reads the C3's manual. ESP32-H2 TRM v1.2 says the
+    same in two places: p.848, a NACK makes `I2C_NACK_INT` and a STOP, and
+    p.869, a STOP makes `I2C_TRANS_COMPLETE_INT`.
     """
     regs = chip.regs
     if not cpu.read_word(regs.PCR + regs.PCR_I2C_SCLK_CONF) & regs.PCR_I2C_SCLK_EN:

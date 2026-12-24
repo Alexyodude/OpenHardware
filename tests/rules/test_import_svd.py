@@ -93,7 +93,13 @@ def test_a_form_this_reader_would_drop_is_refused():
     for old, new, said in (
             ("<registers>", "<resetValue>5</resetValue><registers>", "sets a resetValue"),
             ("<registers>", "<registers><cluster/>", "uses <cluster>"),
-            ("<register>", '<register derivedFrom="CTR">', "derivedFrom inside")):
+            ("<register>", '<register derivedFrom="CTR">', "derivedFrom inside"),
+            ("<baseAddress>0x60005000</baseAddress>",
+             "<baseAddress>0x60005000</baseAddress><registers/>", "adds registers"),
+            ('<peripheral derivedFrom="PORT0">',
+             '<peripheral derivedFrom="PORT0"><name>PORT2</name>'
+             '<baseAddress>0</baseAddress></peripheral>'
+             '<peripheral derivedFrom="PORT2">', "derives from a derived one")):
         assert old in SMALL
         with pytest.raises(S.SvdError, match=said):
             S.read_svd(SMALL.replace(old, new, 1))
