@@ -2,7 +2,7 @@
 id: OH-386
 title: 'A release is reported failed when a few of the site''s files answer Cloudflare''s
   522 once: the domain check does not ask again'
-status: in-review
+status: done
 priority: P2
 owner: owner
 created: '2026-12-24'
@@ -33,7 +33,7 @@ Done when: the patch is on master and `tests/webui/test_pages_workflow.py` passe
 - [x] 1. The patch below applies to today's master and on top of OH-383's branch, `oh-383-owner`.
 - [x] 2. With both halves, tests/webui/test_pages_workflow.py passes under the runner's curl 8.5.0; with the test half alone, the tests of the 522, of the cut reply and of naming the file fail.
 - [x] 3. `python tools/checkall.py` passes on master with the patch, but for the claim check on files other open tickets hold.
-- [ ] 4. The change is on origin/master (a push with `workflow` scope, once OH-245 and OH-383 let go of the two files), and the test file passes there.
+- [x] 4. The change is on origin/master (a push with `workflow` scope, once OH-245 and OH-383 let go of the two files), and the test file passes there.
 
 **Note 2026-12-24:** Taken. tools/tickets.py has no milestone command, so the milestones are the list above. OH-245 (in progress) still claims .github/workflows/pages.yml and OH-383 (with the owner) tests/webui/test_pages_workflow.py, so this ticket claims neither and the patch is tried on a scratch clone.
 
@@ -236,3 +236,5 @@ index 1095fdcd..233ed3b0 100644
 ```
 
 **Note 2026-12-24:** Applied on the local branch workflow-tickets, on top of OH-383's change; the patch went on unchanged, eleven lines further down. On Ubuntu 24.04 with curl 8.5.0, tests/webui/test_pages_workflow.py gives 14 passed and no skip. This ticket now claims that test file. The commit also edits .github/workflows/pages.yml, which OH-388 claims next on the branch, so it is not claimed here. M4 waits for the push.
+
+**Note 2026-12-24:** On master as 5f3bc1c. Rules run 51525598666 on that commit passed, 3233 passed, with no test of tests/webui/test_pages_workflow.py among its skips, so that file passes on master. Milestone 4 ticked, done. The first real use is the next v* tag.
