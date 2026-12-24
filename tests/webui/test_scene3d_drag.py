@@ -309,3 +309,35 @@ def test_a_wire_dropped_back_on_its_own_pin_takes_the_picked_colour(tmp_path):
                 ("pointerup", 7, "P1"))
     assert got["colours"][1] != [0x123456], got
     assert got["colours"][-1] == [0x123456], got
+
+
+#: One wired pin and the loose wire of a drag, then the redraw that replaces
+#: both: how many geometries and materials they had, how many of those were
+#: disposed, and how many of the new wire's were.
+DISPOSE = PAGE + r"""
+THREE.TextureLoader.prototype.load = () => new THREE.Texture();  // a part's artwork
+const part = { index: 0, name: "LEDs", drawable: true, width: 40, height: 20,
+               inputs: [], anchors: [{ label: "A", x: 5, y: 5, wired_to: 3 }] };
+const inUse = () => {
+  const found = new Set();
+  for (const wire of scene.wires.children) {
+    wire.traverse((mesh) => found.add(mesh.geometry).add(mesh.material));
+  }
+  return [...found];
+};
+scene.setPinMap({ pads: [{ pin: 3, label: "P3", x: 15, y: 10 }] });
+scene.update({ board: "uno", width: 100, height: 100, regions: [], parts: [part] });
+scene._drawWires({ from: new THREE.Vector3(), to: new THREE.Vector3(5, 0, 5) });
+const old = inUse(), gone = new Set();
+for (const thing of old) thing.addEventListener("dispose", () => gone.add(thing));
+scene._drawWires();
+console.log(JSON.stringify({ made: old.length, gone: gone.size,
+                             kept: inUse().filter((thing) => gone.has(thing)).length }));
+"""
+
+
+def test_a_redraw_disposes_the_wires_it_removes(tmp_path):
+    """three.js keeps a geometry's buffers until `dispose` is called, and a
+    drag redraws on every move (OH-540). A wire and the loose one each have a
+    tube, the sphere of its two boots, and a material."""
+    assert run(tmp_path, DISPOSE) == {"made": 6, "gone": 6, "kept": 0}

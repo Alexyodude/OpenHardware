@@ -360,6 +360,13 @@ export class Scene3D {
   }
 
   _drawWires(ghost) {
+    // three.js keeps a wire's GPU buffers until it is told (OH-540).
+    for (const wire of this.wires.children) {
+      wire.traverse((mesh) => {
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      });
+    }
     this.wires.clear();
     for (const anchor of this.anchors) {
       if (!anchor.wiredTo) continue;
