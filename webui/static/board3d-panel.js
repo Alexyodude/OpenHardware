@@ -549,6 +549,15 @@ function renderCount() {
     `${answerable} of ${layout.pads.length} pads answerable · ${layout.board}`;
 }
 
+/** `reload` for `levels`, which does not wait on it.
+ *
+ * `reload` logs a lost pins request itself. What it throws after that, while
+ * drawing the board or filling the table, is logged here (OH-542).
+ */
+function retryReload() {
+  reload().catch((error) => console.warn("Could not redraw the board:", error));
+}
+
 /**
  * Read the board's state and repaint from it.
  *
@@ -573,7 +582,7 @@ function renderCount() {
 async function levels() {
   // **Before `layout` is asked for**: a refused answer leaves it null, and the
   // session may run the new board all the same (OH-512).
-  if (unfetched && !reloading) reload().catch(() => {});
+  if (unfetched && !reloading) retryReload();
   if (!layout) return;
   const mine = ++asked;
   let state;
@@ -607,7 +616,7 @@ async function levels() {
   // A load whose own state fetch failed never reached its `reload()`, and the
   // session runs the drawn board all the same (OH-487).
   if (layout && !layout.read_levels && state.board === layout.board && !reloading) {
-    reload().catch(() => {});  // the next poll asks again
+    retryReload();  // the next poll asks again
   }
   // For another board's state too, so no reading of its parts stays on screen.
   rebuildSoon();

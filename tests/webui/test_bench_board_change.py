@@ -62,6 +62,8 @@ export async function load(url, context, next) {
 #: are unanswered, `lose` has one of them fail and `refuse` has it answered 500.
 #: `drawn` waits for a board to reach the canvas, `latest` is `answer` for the
 #: newest request, and `shows` records the pin table's rows and the note.
+#: `break` makes the page unable to create an element from then on, and
+#: `warned` records what has gone to `console.warn`.
 #: After each step `after` records the board on the canvas and the board of
 #: every drive posted so far.
 PROBE = r"""
@@ -92,6 +94,8 @@ const found = {};
 globalThis.document = {
   getElementById: (id) => (found[id] ??= element()),
   createElement: element, addEventListener() {}, activeElement: null };
+const warned = [];
+console.warn = (...words) => warned.push(words.map(String).join(" "));
 globalThis.window = { addEventListener() {} };
 
 const posted = [];
@@ -148,6 +152,14 @@ for (const [verb, what, board = runs] of given.steps) {
   if (verb === "latest") {
     held[what].pop()();
     await drawing[what].pop();
+  }
+  if (verb === "break") {
+    document.createElement = () => { throw new Error("no element"); };
+    continue;
+  }
+  if (verb === "warned") {
+    after.push([...warned]);
+    continue;
   }
   if (verb === "shows") {
     after.push({ rows: document.getElementById("board-pins-rows").kids.length,
@@ -402,3 +414,18 @@ def test_a_board_picked_again_is_told_by_the_requests_it_has(tmp_path):
         ["models", OLD], ["shows", None],
     ], holdModels=True)
     assert after[4]["canvas"] is None and after[-1]["rows"] == 0, after
+
+
+def test_a_retry_that_cannot_redraw_the_board_says_so(tmp_path):
+    """`reload` logs a lost pins request itself, and both retries in `levels`
+    threw away whatever it threw after that (OH-542). Here the table
+    cannot be filled: first by the retry of a refused first draw, then by the
+    fetch for a board the session has come to run."""
+    poll = ["poll", {"A0": "input"}]
+    refused = [["pick", OLD], ["refuse", OLD]]
+    not_run = [["pick", OLD], ["answer", OLD], ["run", OLD]]
+    for before in (refused, not_run):
+        after = run_page(tmp_path, [
+            *before, poll, ["break", None], ["pins", OLD], ["warned", None],
+        ])
+        assert any("no element" in line for line in after[-1]), (before, after)
