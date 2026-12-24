@@ -383,3 +383,5 @@ index 0fef42da..2e88c94a 100644
 ```
 
 **Note 2026-12-25:** Waits for OH-161 to give back its files, and for OH-471 to land first. The local branches are `oh-520-owner` at 7bd36268 (on `oh-471-owner`) and `oh-520-over-523-over-471` at 7254c031 (on `oh-523-over-471`). Files: webui/static/circuit.js and tests/webui/test_circuit.py. OH-543 comes after it.
+
+**Note 2026-12-25:** Landing came back once: the claim check refused OH-543's new file while holding OH-520. Its commit now goes first, checked under OH-543, and this ticket's after it.
