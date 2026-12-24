@@ -1,8 +1,9 @@
 ---
 id: OH-444
 title: 'The Uno joins the page bench: a button drawn on the page reaches digitalRead'
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-444
 created: '2026-12-24'
 ---
 
