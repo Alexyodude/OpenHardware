@@ -33,3 +33,6 @@ It waits for OH-448, OH-440 and OH-439, in that order as they stand now; it can 
 - OH-446, the pins: a pin change and low-level INT0/1 wake a power-down that the watchdog bounds; edge-triggered INT0/1 must not.
 
 **Note 2026-12-24:** Reopened by MOI's blocked sweep: what it waited on holds: OH-448 is done, OH-440 is done, OH-439 is done.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
