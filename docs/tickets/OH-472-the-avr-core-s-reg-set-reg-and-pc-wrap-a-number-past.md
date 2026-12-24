@@ -1,7 +1,7 @@
 ---
 id: OH-472
 title: The AVR core's reg, set_reg and pc wrap a number past their width
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-472
 created: '2026-12-24'
