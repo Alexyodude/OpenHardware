@@ -168,6 +168,24 @@ def blank(cpu: Cpu) -> None:
     cpu.reset()
 
 
+#: What a reset of a loaded board keeps and clears, in words for the page.
+#: SRAM is cleared, which the silicon's RESET does not do.
+RESET_KEEPS = (
+    "Program memory holds the image again and the registers and SRAM are "
+    "cleared. EEPROM is kept, where the board has one."
+)
+
+
+def reset(cpu: Cpu, install: typing.Callable[[Cpu], None]) -> None:
+    """Back to reset, before the image is written again.
+
+    `install` is not called: the ports and timers it described survive
+    `Cpu.reset`, and its `configure` is what a new chip gets, so calling it
+    would lose what an AVR keeps across a RESET.
+    """
+    cpu.reset()
+
+
 def refuses(cpu: Cpu, address: int, length: int) -> str | None:
     """Why `length` bytes of an image cannot land at byte `address` of
     **program** memory, or None.

@@ -79,6 +79,8 @@ STEPS = (
     ("GET", "/api/board/pins", ""),
     ("GET", "/api/board/pins?board=Arduino%20Uno", ""),
     ("POST", "/api/board/step?words=0xd0000004", json.dumps({"count": 1})),
+    ("POST", "/api/board/reset?words=0xd0000004", "{}"),
+    ("GET", "/api/board/reset", ""),
     ("POST", "/api/board/drive", json.dumps({"board": "Arduino Uno",
                                              "levels": {}})),
     ("GET", "/api/board/drive", ""),

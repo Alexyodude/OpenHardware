@@ -67,6 +67,7 @@ that returns and posts a name back.
        "vector_table": "0x..."}   // optional, only if neither convention fits
       -> 200 {board, chip, core, format, family, bytes, segments,
               entry, notes,
+              reset_keeps,                   // what a reset keeps, or null
               vector_table, stack_pointer}   // Arm boards only; see below
 
     POST /api/board/run     {"steps": 5000}
@@ -92,6 +93,11 @@ that returns and posts a name back.
     POST /api/board/step?words=...   {"count": 1}
       -> 200 the state, as /api/board/state answers it; a step that stops
              the board answers here too, with status and detail saying why
+
+    POST /api/board/reset?words=...   {}
+      -> 200 the state, as /api/board/state answers it, at the reset vector
+             with the same image; `reset_keeps` in the load's answer says what
+             it keeps. 409 "cannot-reset" where only a load will do
 
     POST /api/board/drive   {"board": "XIAO-ESP32-C3-DIP",
                              "levels": {"D1": "low", "D2": "open"},
@@ -251,6 +257,8 @@ BOARD_ERROR_STATUS = {
     # caller's to fix. Even "this description reads no input" is, from here:
     # the page posts only where the board's supply states input levels.
     "drive-refused": 400,
+    # The request is right and this board, or its core, cannot do it.
+    "cannot-reset": 409,
 }
 
 
@@ -661,6 +669,10 @@ def handle_board_api(boards: BoardSlot, route: str,
         boards.require().run(_int(payload, "count", 1))
         return _board_state(boards, query)
 
+    if route == "/api/board/reset":
+        boards.require().reset()
+        return _board_state(boards, query)
+
     if route == "/api/board/drive":
         # What the bench drives onto the pins (OH-161 step 3), posted by
         # `webui/static/board3d.js` whenever an input's level changes: the
@@ -857,6 +869,7 @@ ROUTE_METHODS: dict[str, frozenset[str]] = {
     "/api/board/load-artefact": frozenset({"POST"}),
     "/api/board/run": frozenset({"POST"}),
     "/api/board/step": frozenset({"POST"}),
+    "/api/board/reset": frozenset({"POST"}),
     "/api/board/drive": frozenset({"POST"}),
     "/api/step": frozenset({"POST"}),
     "/api/run": frozenset({"POST"}),

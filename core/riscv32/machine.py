@@ -159,6 +159,24 @@ def blank(cpu: Cpu) -> None:
     cpu.reset()
 
 
+#: What a reset of a loaded board keeps and clears, in words for the page.
+#: SRAM is cleared, which the silicon's reset does not do.
+RESET_KEEPS = (
+    "Flash holds the image again, and the registers, SRAM and peripherals "
+    "are cleared. Anything the program wrote to flash is lost."
+)
+
+
+def reset(cpu: Cpu, install: typing.Callable[[Cpu], None]) -> None:
+    """Back to reset, before the image is written again.
+
+    The board describes itself again because `Cpu.reset` forgets the regions
+    and the mapped registers along with their contents.
+    """
+    cpu.reset()
+    install(cpu)
+
+
 def refuses(cpu: Cpu, address: int, length: int) -> str | None:
     """Why `length` bytes of an image cannot land at `address`, or None."""
     if cpu.in_range(address, length):

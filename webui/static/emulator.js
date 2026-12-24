@@ -204,6 +204,8 @@ function showMachine(name) {
   for (const id of ["step", "run", "stop", "reset", "at"]) {
     $(id).disabled = board;
   }
+  // Reset is the one of the five a board can answer (OH-455).
+  if (board) $("reset").disabled = !boardImage?.reset_keeps;
   // Handing the panes BACK re-enables all five; `renderStatus` re-derives
   // step/run/stop from the run state on the next 8086 redraw. A refused state
   // is never drawn, so Stop with nothing to stop goes off here (OH-660).
@@ -579,7 +581,10 @@ async function loadBoardImage() {
   boardImage = null;
   // A refused load leaves the old board's count beside "Nothing loaded yet."
   // unless it is cleared here; with the 8086 showing, its count is not ours.
-  if (panes !== "i8086") showBoardSteps(0);
+  if (panes !== "i8086") {
+    showBoardSteps(0);
+    $("reset").disabled = true;
+  }
   $("board-go").disabled = true;
   $("board-step").disabled = true;
   try {
@@ -731,7 +736,10 @@ async function loadArtefact() {
   running = false;
   await stopBoardClock();
   boardImage = null;
-  if (panes !== "i8086") showBoardSteps(0);
+  if (panes !== "i8086") {
+    showBoardSteps(0);
+    $("reset").disabled = true;
+  }
   $("board-go").disabled = true;
   $("board-step").disabled = true;
   boardImage = await api("/api/board/load-artefact", request);
@@ -926,7 +934,7 @@ async function buildSketch() {
 let boardClock = null;
 let boardRunning = null;
 
-/** Instructions the loaded board has retired since its image was loaded, and
+/** Instructions the loaded board has retired since its load or reset, and
  *  what the top bar's counter shows while a board owns the panes (OH-232).
  *
  *  **The board says it, and the page keeps no count of its own** (OH-233).
@@ -1152,6 +1160,24 @@ async function stepLoadedBoard() {
   renderBoardState(state);
   boardSays(stepLine(boardImage.board, state, $("where").textContent),
             stopDetail(state.status, state.detail));
+}
+
+/** The loaded board's RESET button: the same image from its reset vector,
+ *  with whatever its core says a reset keeps (OH-455).
+ *
+ *  The clock is stopped first and left stopped, as a load leaves it. The
+ *  reply is the board's state, so the panes show the reset in one round
+ *  trip. */
+async function resetLoadedBoard() {
+  const image = boardImage;
+  await stopBoardClock();
+  showBoardRunning(false);
+  const state = await api(watchedUrl("/api/board/reset"), {});
+  if (boardImage !== image) return; // a load took the panes meanwhile
+  previousBoard = null;
+  renderBoardConsole(state.uart);
+  renderBoardState(state);
+  boardSays(`${image.board} reset. ${image.reset_keeps} Press Run.`, "");
 }
 
 /** The previous board register snapshot, keyed by name, for the "changed"
@@ -1427,6 +1453,11 @@ function wire() {
   $("run").addEventListener("click", () => runContinuously().catch(report));
   $("stop").addEventListener("click", () => { running = false; });
   $("reset").addEventListener("click", async () => {
+    if (panes !== "i8086") {
+      await resetLoadedBoard().catch((error) =>
+        boardSays($("board-report").textContent, String(error.message || error)));
+      return;
+    }
     running = false;
     await api("/api/reset", {});
     previous = null;

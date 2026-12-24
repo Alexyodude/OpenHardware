@@ -537,6 +537,7 @@ REASONS = {
     # `/api/board/drive` gives it this slug (OH-161 step 3), and so does the
     # route's own refusal of a bench solved for another board.
     "drive-refused": "what the bench drives cannot be put on this board's pins",
+    "cannot-reset": "this board cannot go back to reset without a load",
 }
 
 
@@ -1399,19 +1400,23 @@ class BoardSession:
         cpu: Core,
         image: firmware.Image,
         placement: typing.Any,
+        vector_table: int | None = None,
     ) -> None:
         self.runtime = runtime
         self.cpu = cpu
         self.image = image
         self.placement = placement
+        #: The override the load was given, so `reset` enters where it did.
+        self.vector_table = vector_table
         #: "running" until the core refuses an instruction, then "stopped" --
         #: or "faulted", if the core itself faulted on the host (`_stop`).
         #: A program that faults is a fact about the program, not a failure of
         #: this layer, so it is recorded here and reported rather than raised.
         self.status = "running"
         self.detail = ""
-        #: Instructions retired since the image was loaded, by `step` and
-        #: `run` together: the clock `inputs` is stamped with.
+        #: Instructions retired since the image was loaded or the board last
+        #: reset, by `step` and `run` together: the clock `inputs` is
+        #: stamped with.
         self.retired = 0
         #: Every `drive`, in order: the instructions retired when it took
         #: effect, the levels it said and the volts it held (OH-161 steps 3
@@ -1419,7 +1424,9 @@ class BoardSession:
         #: caller's dict cannot change it. **The replay record**: a level or a voltage enters a
         #: session only through `drive`, so this image and this list
         #: reproduce the run -- no clock and no randomness is consulted, and
-        #: when a call arrived in wall time is not part of it.
+        #: when a call arrived in wall time is not part of it. `reset` starts
+        #: the list again, and a run after one also depends on what the reset
+        #: kept: the core's `RESET_KEEPS`, and each device's pointer.
         self.inputs: list[tuple[int, dict[str, str], dict[str, float],
                                 dict[str, dict[str, object]]]] = []
         #: The devices wired to the pads, by the bench's id for each, as the
@@ -1473,6 +1480,7 @@ class BoardSession:
         if self.status != "running":
             raise self.runtime.abi.AbiError(
                 f"{self.board} is {self.status} and steps no further until "
+                f"{'it is reset or ' if self.status == 'stopped' else ''}"
                 f"an image is loaded again: {self.detail}")
         for _ in range(count):
             try:
@@ -1486,6 +1494,59 @@ class BoardSession:
                     self.retired += 1
                 raise
             self.retired += 1
+
+    @property
+    def reset_keeps(self) -> str | None:
+        """What `reset` keeps and clears, in the core's words, or `None`
+        where the core's machine module states none and so cannot reset."""
+        return getattr(self.runtime.machine, "RESET_KEEPS", None)
+
+    def reset(self) -> None:
+        """Back to the reset vector with the same image: the board's RESET
+        button (OH-455).
+
+        What survives is the machine's to say, in its `RESET_KEEPS`. The image
+        is written again, because no core here clears its registers without
+        clearing program memory. What the bench last drove is driven again,
+        since a person's wires stay put when RESET is pressed, and a part on
+        the bus stays powered and so keeps its pointer.
+
+        Refused as `cannot-reset` on a core that states no `RESET_KEEPS`, and
+        on or after a fault on the host: the core broke part-way through an
+        instruction (OH-225), so nothing it holds is worth keeping and a load
+        makes a new one.
+        """
+        if self.reset_keeps is None:
+            raise BoardRunError(
+                "cannot-reset",
+                f"{self.board}: core/{self.runtime.core}/machine.py does not "
+                f"say what a reset keeps, so load the image again instead")
+        if self.status == "faulted":
+            raise BoardRunError(
+                "cannot-reset",
+                f"{self.board} faulted on the host and cannot be reset; load "
+                f"the image again: {self.detail}")
+        machine = self.runtime.machine
+        driven = self.inputs[-1][1:] if self.inputs else None
+        try:
+            machine.reset(self.cpu, self.runtime.description.install)
+            for segment in self.image.segments:
+                machine.write(self.cpu, segment.address, segment.data)
+            self.placement = _place(
+                self.runtime, self.cpu, self.image, self.vector_table)
+            self.status, self.detail = "running", ""
+            self.retired = 0
+            self.inputs = []
+            if driven is not None:
+                self.drive(*driven)
+        except (OSError, self.runtime.abi.HostFault) as error:
+            # Raised, not left for `state` to report: the core may hold no
+            # board to read.
+            self.status = "faulted"
+            self.detail = f"the reset faulted on the host: {error}"
+            raise BoardRunError(
+                "cannot-reset", f"{self.board}: {self.detail}; load the "
+                f"image again") from error
 
     def _stop(self, error: Exception) -> None:
         """Record what stopped the core, for `step` and `run` alike.
@@ -1984,7 +2045,8 @@ class BoardSession:
             # was loaded (OH-233), which the page writes to the top bar's
             # counter. It used to add up run replies instead, and so could
             # drift from this number across a Run, a Stop, a step and a
-            # reload; a session is made by a load, so this starts at 0 there.
+            # reload; a session is made by a load, so this starts at 0 there,
+            # and `reset` puts it back to 0.
             "retired": self.retired,
             # **Named, not positional, and that is a wire change made on
             # purpose.** A page cannot render an AVR's thirty-two eight-bit
@@ -2062,6 +2124,8 @@ class BoardSession:
             ],
             "entry": self.placement.entry,
             "notes": notes,
+            # What the page's Reset keeps, or null where the board has none.
+            "reset_keeps": self.reset_keeps,
             # `vector_table` and `stack_pointer` arrive through here on an Arm
             # board and are **absent** on one that has neither, rather than
             # null. Null would say "there is a stack-pointer word and its value
@@ -2177,4 +2241,4 @@ def load_firmware(
         cpu.close()
         raise
 
-    return BoardSession(runtime, cpu, image, placement)
+    return BoardSession(runtime, cpu, image, placement, vector_table)
