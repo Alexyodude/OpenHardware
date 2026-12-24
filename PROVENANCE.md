@@ -542,10 +542,11 @@ it already requires. Checked 2026-10-16.
     owner.
   `python tools/site_licences.py` prints the decision for every model on the
   machine.
-- **The models are built on the machine that runs the build**, and the
-  release workflow (`.github/workflows/pages.yml`) builds none. So the
-  hosted site carries no 3D model at all, and draws every board as its
-  extruded footprint. Only a local build carries the shipped ones.
+- **The models are built on the machine that runs the build.** The release
+  workflow (`.github/workflows/pages.yml`) builds every one that may ship,
+  with `tools/site_models.py`, so from the first release after 0.1.0 the
+  hosted site redistributes them (OH-245). 0.1.0 itself carries none. A board
+  whose model is withheld draws as its extruded footprint.
 - **The compiler** a static site builds sketches with is GPL and LGPL code,
   and has its own section, below.
 

@@ -534,7 +534,7 @@ async function renderTree() {
     const empty = document.createElement("p");
     empty.className = "hint";
     empty.textContent =
-      "No part models here. Run tools/import_3d_model.py --parts to fetch them.";
+      "This copy was built without part models, so there is nothing to place.";
     tree.append(empty);
     tree.dataset.built = "yes";
     return;

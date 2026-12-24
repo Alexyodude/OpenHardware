@@ -15,7 +15,8 @@ decisions and writes the notices; the build does the copying.
 
 `webui/static/models/` is built on the machine that runs the build, from
 vendors' files fetched there, and is gitignored -- so a build carries
-whichever models were built where it ran, and a CI build none. **Every `.glb`
+whichever models were built where it ran. The release workflow builds every one
+that may ship, with `tools/site_models.py` (OH-245). **Every `.glb`
 has a row in `BOARD_MODELS`**, and one without a row stops the build by name:
 a new model's licence is a decision, never a default.
 

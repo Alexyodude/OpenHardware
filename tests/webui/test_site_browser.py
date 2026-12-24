@@ -24,6 +24,7 @@ from __future__ import annotations
 import functools
 import hashlib
 import http.server
+import json
 import pathlib
 import threading
 import tomllib
@@ -31,7 +32,7 @@ import urllib.parse
 
 import pytest
 
-from tools import build_site
+from tools import build_site, import_3d_model, site_licences
 
 sync_api = pytest.importorskip("playwright.sync_api",
                                reason="Playwright drives the browser here")
@@ -237,3 +238,42 @@ def test_the_built_site_is_one_cloudflare_pages_takes(served):
     assert (SITE / "404.html").is_file()
     assert not (SITE / "compiler" / "source").exists()
     build_site.refuse_large_files(SITE)
+
+
+def _models() -> dict:
+    """The built site's model index, or a skip where the build carries none:
+    `python tools/site_models.py` builds them, and CI turns a skip into a
+    failure."""
+    index = json.loads((SITE / "models" / "index.json").read_text(encoding="utf-8"))
+    if not index["boards"] and not index["parts"]["libraries"]:
+        pytest.skip("this build carries no models: python tools/site_models.py")
+    return index
+
+
+def test_the_site_carries_every_model_it_may(served):
+    """Some and not all is a failure: it is a build that lost one (OH-245)."""
+    index = _models()
+    allowed = {name for name, row in site_licences.BOARD_MODELS.items()
+               if isinstance(row, site_licences.Ships)}
+    assert {path.name for path in (SITE / "models").glob("*.glb")} == allowed
+    assert len(index["boards"]) == len(allowed)
+    assert ({path.stem for path in (SITE / "models" / "parts").glob("*.glb")}
+            == {part.slug for part in import_3d_model.PARTS})
+
+
+def test_a_board_draws_its_model_and_the_bench_takes_a_part(tab, served):
+    """By the page's own controls, and read back from the scene it drew."""
+    _models()
+    _load_board(tab, "Arduino Uno", TESTS / "avr" / "blink" / "blink.bin", "0x0")
+    tab.wait_for_function("""async (url) => {
+        const scene = await import(url);
+        return Boolean(scene.describe()?.model);
+      }""", arg=f"{served}board3d.js", timeout=60_000)
+    tab.click("#bench-menu > summary")
+    tab.click("#bench-tree details details > summary >> nth=0")
+    tab.click(".bench-part >> nth=0")
+    tab.wait_for_function("""async (url) => {
+        const scene = await import(url);
+        return scene.describe().parts.length === 1;
+      }""", arg=f"{served}board3d.js", timeout=60_000)
+    assert tab.refused == []
