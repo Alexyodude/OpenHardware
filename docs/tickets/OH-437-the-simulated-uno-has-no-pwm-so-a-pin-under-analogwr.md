@@ -2,7 +2,7 @@
 id: OH-437
 title: The simulated Uno has no PWM, so a pin under analogWrite says nothing about
   its duty
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-437
 created: '2026-12-24'
