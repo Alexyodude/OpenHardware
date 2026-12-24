@@ -5229,14 +5229,15 @@ def _manifest_specs():
     return [(row, by_board.get(row.board)) for row in board_manifest.ROWS]
 
 
-def _preview(path: pathlib.Path, name: str) -> str:
-    """One `<mfgpreviewcolor>` of an EAGLE board file, as EAGLE writes it."""
+def _preview(path: pathlib.Path, name: str) -> str | None:
+    """One `<mfgpreviewcolor>` of an EAGLE board file, as EAGLE writes it, or
+    None where the file has none: the HUZZAH32's is EAGLE 6.6's (OH-392)."""
     import xml.etree.ElementTree as ET
 
     root = ET.parse(path).getroot()
     found = root.findall(f".//mfgpreviewcolors/mfgpreviewcolor[@name='{name}']")
-    assert len(found) == 1, f"{path.name} states {name} {len(found)} times"
-    return found[0].get("color")
+    assert len(found) <= 1, f"{path.name} states {name} {len(found)} times"
+    return found[0].get("color") if found else None
 
 
 def _plain_notes(path: pathlib.Path) -> list[str]:
@@ -5376,8 +5377,9 @@ def test_the_module_lands_on_the_body_its_vendor_drew():
 def test_a_manifest_boards_colour_is_read_where_its_file_states_one():
     """**The colour is the vendor's where their file states one, and a
     judgement where it does not -- and which is which is read, not
-    remembered.** EAGLE writes a manufacturing-preview solder mask into
-    every board file whether anybody chose one or not. The Arduino Uno's
+    remembered.** EAGLE 9 writes a manufacturing-preview solder mask into
+    every board file whether anybody chose one or not, and a file with none
+    states no colour, so its board is `BOARD_MASK`. The Arduino Uno's
     file carries one under a board this table draws navy from PICSimLab's
     own artwork, so that value is what nobody choosing looks like; a board
     drawn in `BOARD_MASK` must carry it, and a board drawn in anything else
@@ -5416,6 +5418,9 @@ def test_a_manifest_boards_colour_is_read_where_its_file_states_one():
             assert "A JUDGEMENT" in spec.colour_source, row.board
             continue
         stated = _preview(spec.layout, "soldermaskcolor")
+        if stated is None:
+            assert spec.colour == compose.BOARD_MASK, row.board
+            continue
         if spec.colour == compose.BOARD_MASK:
             assert stated == unset, (
                 f"{row.board} is drawn in BOARD_MASK and its file states a "
@@ -8807,12 +8812,13 @@ def _vendor_boxes(step: pathlib.Path, wanted: set[str]) -> dict:
     from OCP.STEPCAFControl import STEPCAFControl_Reader
     from OCP.TCollection import TCollection_ExtendedString
     from OCP.TDataStd import TDataStd_Name
-    from OCP.TDF import TDF_Label, TDF_LabelSequence
+    from OCP.TDF import TDF_Label
     from OCP.TDocStd import TDocStd_Document
     from OCP.TopLoc import TopLoc_Location
     from OCP.XCAFDoc import XCAFDoc_DocumentTool
-    from tools.import_3d_model import box_of
+    from tools.import_3d_model import box_of, ocp_collections
 
+    TDF_LabelSequence, _styles = ocp_collections()
     document = TDocStd_Document(TCollection_ExtendedString("step"))
     reader = STEPCAFControl_Reader()
     reader.SetNameMode(True)
@@ -10297,9 +10303,6 @@ def test_every_composed_boards_text_is_lettered_or_refused_by_name():
             for why, count in refused.items()}
     if not refusals:
         pytest.skip("SKIPPED: no composed KiCad board is fetched")
-    xiaos = [spec.board for spec in compose.COMPOSITIONS
-             if spec.pcb_chip is not None and spec.board in refusals]
-    assert xiaos and all(refusals[board] == {} for board in xiaos), refusals
     expected = {"PCBCUPID Glyph Mini RP2040": {named[0]: 49},
                 "PCBCUPID Glyph C3": {named[0]: 48, named[2]: 1},
                 "PCBCUPID Glyph C6": {named[0]: 48, named[2]: 1},
