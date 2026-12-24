@@ -2,7 +2,7 @@
 id: OH-438
 title: The simulated Uno has no timer 1, so nothing built on its interrupts or its
   count runs
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-438
 created: '2026-12-24'
