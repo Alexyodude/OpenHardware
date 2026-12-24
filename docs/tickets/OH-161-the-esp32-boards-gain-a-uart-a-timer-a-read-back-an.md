@@ -44,7 +44,6 @@ touches:
 - tests/webui/esp32_timing.py
 - webui/static/circuit.js
 - tests/webui/test_circuit.py
-- tests/webui/test_bench_drive.py
 - webui/static/parts.js
 - webui/devices/**
 - tests/webui/test_mcp9808.py
@@ -888,3 +887,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-03:** tests/webui/test_pin_view.py back from OH-248, which landed in 731dd5e.
 
 **Note 2026-12-24:** lends webui/static/board3d.js to OH-384, which draws flat pad marks and names on a board with no 3D model; dropped from touches until OH-384 lands. No session held OH-161 when OH-384 needed it, so OH-384's session made this lend on OH-161's behalf; no other claim of OH-161's changed.
+
+**Note 2026-12-24:** lends tests/webui/test_bench_drive.py to OH-384 as well: its stand-in page needs a canvas now that a board without a model draws its pad names. Dropped from touches until OH-384 lands, by OH-384's session on OH-161's behalf; no other claim changed.
