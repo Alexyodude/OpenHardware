@@ -1,8 +1,9 @@
 ---
 id: OH-412
 title: The guard and tickets.py each write out the session id order
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-407
 created: '2026-12-24'
 touches:
 - tools/tickets.py
