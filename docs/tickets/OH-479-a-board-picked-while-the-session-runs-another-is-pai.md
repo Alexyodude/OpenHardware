@@ -2,7 +2,7 @@
 id: OH-479
 title: A board picked while the session runs another is painted with the other's levels
   and posts them back
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-478
 created: '2026-12-24'
