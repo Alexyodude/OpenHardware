@@ -2,7 +2,7 @@
 id: OH-425
 title: 'Five XIAO boards ship their 3D models: the ESP32-S3''s and nRF52840''s, composed
   from Seeed''s licensed KiCad files'
-status: in-progress
+status: done
 priority: P2
 owner: oh-more-boards
 created: '2026-12-24'
@@ -42,3 +42,5 @@ The two board files are the boards simulated: tests/rules/test_composed_xiaos.py
 Kept from that work: the row that turns TVS1's SOT-23-5 half round, which test_a_sot_on_a_kicad_row_is_turned_so_its_pin_one_is_kicads holds on the board as composed locally.
 
 CLAUDE.md and tools/facts_store.json are lent by OH-149, and tools/compose_board_3d.py by OH-199. Both take them back when this lands.
+
+**Note 2026-12-24:** Landed on master as b0dfb4f on 2026-12-24. CLAUDE.md and tools/facts_store.json go back to OH-149 and tools/compose_board_3d.py to OH-199. The hosted site draws these models from the next release.
