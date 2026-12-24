@@ -2,8 +2,9 @@
 id: OH-459
 title: Two labels of one Uno pad, A4 and SDA, are solved as two nets, and the page's
   post is refused
-status: open
+status: in-progress
 priority: P3
+owner: worker/oh-455-batch
 created: '2026-12-24'
 ---
 
