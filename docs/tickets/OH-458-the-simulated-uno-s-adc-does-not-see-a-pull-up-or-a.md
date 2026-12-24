@@ -62,6 +62,11 @@ voltage now moves PINx. A resistor ladder that leans on the pull-up is still
 wrong on the page: the bench solves the circuit without the pull-up in it, so it
 posts the voltage the resistors alone give. That is OH-471.
 
+**Note 2026-12-24:** Landing came back once. The claim check refused OH-471's
+new file while OH-458 was the ticket named, because a ticket's own file belongs
+to that ticket. OH-471 now lands first, in a push of its own, checked under its
+own id.
+
 ## To land it
 
 1. When OH-440 is done and no open ticket claims the files the patch names,
