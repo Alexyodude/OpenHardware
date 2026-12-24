@@ -256,7 +256,9 @@ def test_the_site_carries_every_model_it_may(served):
     allowed = {name for name, row in site_licences.BOARD_MODELS.items()
                if isinstance(row, site_licences.Ships)}
     assert {path.name for path in (SITE / "models").glob("*.glb")} == allowed
-    assert len(index["boards"]) == len(allowed)
+    # By file and not by count: two boards may draw one model (OH-425).
+    assert {pathlib.PurePosixPath(row["file"]).name
+            for row in index["boards"].values()} == allowed
     assert ({path.stem for path in (SITE / "models" / "parts").glob("*.glb")}
             == {part.slug for part in import_3d_model.PARTS})
 
