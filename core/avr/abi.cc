@@ -182,6 +182,20 @@ int avr_drive_port(AvrCpu* cpu, uint16_t pin, uint8_t driven, uint8_t levels) {
     return as_handle(cpu)->cpu.drive_port(pin, driven, levels) ? 1 : 0;
 }
 
+int avr_map_eeprom(AvrCpu* cpu, uint16_t control, uint16_t data,
+                   uint16_t address_low, uint16_t address_high, uint32_t vector,
+                   uint32_t write_steps, uint32_t split_steps, uint32_t bytes) {
+    avr::Eeprom eeprom;
+    eeprom.control = control;
+    eeprom.data = data;
+    eeprom.address_low = address_low;
+    eeprom.address_high = address_high;
+    eeprom.vector = vector;
+    eeprom.write_steps = write_steps;
+    eeprom.split_steps = split_steps;
+    return as_handle(cpu)->cpu.map_eeprom(eeprom, bytes) ? 1 : 0;
+}
+
 int avr_interrupt_inhibited(const AvrCpu* cpu) {
     return as_handle(cpu)->cpu.interrupt_inhibited() ? 1 : 0;
 }

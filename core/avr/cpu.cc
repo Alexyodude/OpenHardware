@@ -54,6 +54,17 @@ constexpr Waveform kWaveforms[16] = {
     {Waveform::CompareA, 0xFFFF, Slope::Fast},
 };
 
+/// EECR's bits, from `iom328p.h:181-186`. Bits 6 and 7 are reserved.
+constexpr uint8_t kEere = 1u << 0;
+constexpr uint8_t kEepe = 1u << 1;
+constexpr uint8_t kEempe = 1u << 2;
+constexpr uint8_t kEerie = 1u << 3;
+constexpr uint8_t kEepmShift = 4;
+constexpr uint8_t kEepm = 3u << kEepmShift;
+
+/// EEPE works in the four instructions after the one that set EEMPE.
+constexpr uint64_t kEempeSteps = 4;
+
 }  // namespace
 
 Cpu::Cpu() { reset(); }
@@ -71,6 +82,10 @@ void Cpu::reset() {
     // this one's output. The MAPPING survives -- a board wires the peripheral
     // once -- but the bytes do not.
     usart_output_.clear();
+    // The cells are not touched: they are what a reset does not erase. A write
+    // under way put its byte in when it started, so it is complete at once.
+    eeprom_busy_until_ = 0;
+    eeprom_armed_until_ = 0;
     fault_address_ = 0;
     fault_was_program_ = false;
     std::fill(data_.begin(), data_.end(), static_cast<uint8_t>(0));
@@ -95,13 +110,14 @@ void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
     // flash with 0xFF, arriving here as a word rather than a byte.
     program_.assign(program_words, 0xFFFF);
     data_.assign(data_bytes, 0);
-    // The ports, timers 1 and 2 and the TWI were checked against the old size,
-    // and `data_` is indexed through them without checking again -- by `reset`,
-    // below, too.
+    // The ports, timers 1 and 2, the TWI and the EEPROM were checked against
+    // the old size, and `data_` is indexed through them without checking again
+    // -- by `reset`, below, too.
     ports_.clear();
     has_timer16_ = false;
     has_compare_timer_ = false;
     has_twi_ = false;
+    cells_.clear();
     list_interrupts();
     reset();
 }
@@ -169,6 +185,12 @@ bool Cpu::read_data(uint16_t address, uint8_t& out) const {
             out = static_cast<uint8_t>(timer16_state_.count >> 8);
             return true;
         }
+    }
+    if (!cells_.empty() && address == eeprom_.control) {
+        out = static_cast<uint8_t>(
+            data_[address] | (eeprom_busy() ? kEepe : 0) |
+            (eeprom_armed() ? kEempe : 0));
+        return true;
     }
     if (address >= data_.size()) {
         note_fault(address, false);
@@ -274,6 +296,22 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
                 data_[twi_.control] &= static_cast<uint8_t>(~kTwwc);
             } else {
                 data_[twi_.control] |= kTwwc;
+            }
+            return true;
+        }
+    }
+    if (!cells_.empty()) {
+        if (address == eeprom_.control) {
+            write_eeprom_control(value);
+            return true;
+        }
+        if (address == eeprom_.address_low || address == eeprom_.address_high) {
+            // Held while a write is using it. Bits past the last cell do not
+            // exist, and read zero.
+            if (!eeprom_busy()) {
+                const uint32_t last = static_cast<uint32_t>(cells_.size()) - 1;
+                data_[address] = static_cast<uint8_t>(
+                    value & (address == eeprom_.address_low ? last : last >> 8));
             }
             return true;
         }
@@ -627,6 +665,12 @@ void Cpu::list_interrupts() {
         interrupts_.push_back(
             {twi_.control, kTwint, twi_.control, kTwie, twi_.vector, false});
     }
+    if (!cells_.empty()) {
+        // EEPROM ready has no flag, so its enable stands in for one, and
+        // `pending_interrupt` asks whether a write is under way.
+        interrupts_.push_back({eeprom_.control, kEerie, eeprom_.control, kEerie,
+                               eeprom_.vector, false});
+    }
     std::sort(interrupts_.begin(), interrupts_.end(),
               [](const Interrupt& a, const Interrupt& b) { return a.vector < b.vector; });
 }
@@ -636,6 +680,9 @@ const Interrupt* Cpu::pending_interrupt() const {
         return nullptr;
     }
     for (const Interrupt& source : interrupts_) {
+        if (eeprom_busy() && source.flag == eeprom_.control) {
+            continue;
+        }
         if ((data_[source.flag] & source.flag_mask) &&
             (data_[source.enable] & source.enable_mask)) {
             return &source;
@@ -679,6 +726,8 @@ void Cpu::acknowledge_interrupt(const Interrupt& source) {
     if (source.vector_clears) {
         data_[source.flag] &= static_cast<uint8_t>(~source.flag_mask);
     }
+    // Getting here takes the part the whole four clocks EEMPE has.
+    eeprom_armed_until_ = 0;
 }
 
 // --- the transmitter ---------------------------------------------------------
@@ -818,6 +867,78 @@ bool Cpu::drive_port(uint16_t pin, uint8_t driven, uint8_t levels) {
         }
     }
     return false;
+}
+
+// --- the EEPROM --------------------------------------------------------------
+
+bool Cpu::map_eeprom(const Eeprom& eeprom, uint32_t bytes) {
+    const uint16_t registers[] = {eeprom.control, eeprom.data,
+                                  eeprom.address_low, eeprom.address_high};
+    for (const uint16_t& address : registers) {
+        if (address >= data_.size() ||
+            std::count(std::begin(registers), std::end(registers), address) > 1) {
+            return false;
+        }
+    }
+    if (eeprom.vector >= program_.size() || eeprom.write_steps == 0 ||
+        eeprom.split_steps == 0 || bytes == 0 || bytes > 0x10000 ||
+        (bytes & (bytes - 1)) != 0) {
+        return false;
+    }
+    eeprom_ = eeprom;
+    cells_.assign(bytes, 0xFF);
+    // They were plain bytes until now, and could hold a cell that is not
+    // there or an EEPE that nothing would clear.
+    for (const uint16_t& address : registers) {
+        data_[address] = 0;
+    }
+    eeprom_busy_until_ = 0;
+    eeprom_armed_until_ = 0;
+    list_interrupts();
+    return true;
+}
+
+void Cpu::write_eeprom_control(uint8_t value) {
+    const bool busy = eeprom_busy();
+    const bool armed = eeprom_armed();
+    // The mode cannot change under a write. EEPE and EEMPE are never stored:
+    // `read_data` works them out.
+    uint8_t& control = data_[eeprom_.control];
+    const uint8_t mode_bits = busy ? control : value;
+    control = static_cast<uint8_t>((value & kEerie) | (mode_bits & kEepm));
+
+    // `write_data` keeps EEAR inside, but a machine can map it over a byte the
+    // core stores to directly, such as SP.
+    const size_t named = data_[eeprom_.address_low] |
+                         data_[eeprom_.address_high] << 8;
+    uint8_t& cell = cells_[named & (cells_.size() - 1)];
+    if ((value & kEepe) != 0 && armed && !busy) {
+        eeprom_armed_until_ = 0;
+        const uint8_t mode = (control & kEepm) >> kEepmShift;
+        if (mode == 3) {
+            return;
+        }
+        // Mode 0 erases and writes, 1 only erases, and 2 only writes, which
+        // can clear a cell's bits and never set one. The byte goes in now:
+        // nothing can read the cell until the write is over.
+        const uint8_t before = mode == 2 ? cell : 0xFF;
+        const uint8_t written = mode == 1 ? 0xFF : data_[eeprom_.data];
+        cell = before & written;
+        eeprom_busy_until_ =
+            executed_ + (mode == 0 ? eeprom_.write_steps : eeprom_.split_steps);
+        return;
+    }
+    // An `sbi` on another bit writes back the EEPE and EEMPE it read. So a one
+    // in EEMPE while armed must not start the four steps again, and a one in
+    // EEPE stops EEMPE from arming only when no write put it there.
+    if ((value & kEempe) == 0) {
+        eeprom_armed_until_ = 0;
+    } else if (!armed && (busy || (value & kEepe) == 0)) {
+        eeprom_armed_until_ = executed_ + kEempeSteps + 1;
+    }
+    if ((value & kEere) != 0 && !busy) {
+        data_[eeprom_.data] = cell;
+    }
 }
 
 bool Cpu::write_bit(uint16_t address, uint8_t bit, bool on) {

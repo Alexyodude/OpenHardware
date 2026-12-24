@@ -35,7 +35,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 8
+ABI_VERSION = 9
 
 #: Must match avr::StepResult.
 OK = 0
@@ -143,6 +143,12 @@ _SIGNATURES = {
     ),
     "avr_drive_port": (
         [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint8, ctypes.c_uint8],
+        ctypes.c_int,
+    ),
+    "avr_map_eeprom": (
+        [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
+         ctypes.c_uint16, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+         ctypes.c_uint32],
         ctypes.c_int,
     ),
     "avr_interrupt_inhibited": ([ctypes.c_void_p], ctypes.c_int),
@@ -459,6 +465,47 @@ class Cpu:
         if not 0 <= pin < self.data_bytes or not self._lib.avr_drive_port(
                 self._handle, pin, driven, levels):
             raise AbiError(f"no port is mapped with pin=0x{pin:04x}")
+
+    def map_eeprom(
+        self,
+        *,
+        control: int,
+        data: int,
+        address_low: int,
+        address_high: int,
+        vector: int,
+        write_steps: int,
+        split_steps: int,
+        size: int,
+    ) -> None:
+        """Give the machine `size` erased bytes of EEPROM. Call after `configure`.
+
+        The registers are DATA addresses and `vector` is a WORD address.
+        `write_steps` is how many instructions an erase and write takes, and
+        `split_steps` how many either takes alone. The cells survive `reset`.
+        Keyword-only for the reason `map_timer` is.
+        """
+        # Checked here as well as in C for the reason `map_port` gives.
+        inside = (
+            all(0 <= address < self.data_bytes
+                for address in (control, data, address_low, address_high))
+            and 0 <= vector < self.program_words
+            and all(0 < count < 1 << 32
+                    for count in (write_steps, split_steps, size))
+        )
+        if not inside or not self._lib.avr_map_eeprom(
+                self._handle, control, data, address_low, address_high,
+                vector, write_steps, split_steps, size):
+            raise AbiError(
+                f"cannot map an EEPROM with control=0x{control:04x}, "
+                f"data=0x{data:04x}, address_low=0x{address_low:04x}, "
+                f"address_high=0x{address_high:04x} in {self.data_bytes} bytes "
+                f"of data, vector=0x{vector:04x} in {self.program_words} words "
+                f"of program, write_steps={write_steps}, "
+                f"split_steps={split_steps}, size={size}: each register must "
+                f"be inside and no two the same, and the size a power of two "
+                f"up to 65536"
+            )
 
     @property
     def timer_count(self) -> int:

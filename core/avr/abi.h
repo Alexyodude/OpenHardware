@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 8
+#define AVR_ABI_VERSION 9
 
 typedef struct AvrCpu AvrCpu;
 
@@ -121,6 +121,20 @@ AVR_API int avr_map_port(AvrCpu* cpu, uint16_t pin, uint16_t direction,
 /// not a mapped port's.
 AVR_API int avr_drive_port(AvrCpu* cpu, uint16_t pin, uint8_t driven,
                            uint8_t levels);
+
+/// Give the machine `bytes` of EEPROM, every cell 0xFF. Call AFTER
+/// `avr_configure`, which drops it. The cells survive `avr_reset`.
+///
+/// `control`, `data`, `address_low` and `address_high` are DATA addresses, of
+/// EECR, EEDR, EEARL and EEARH; `vector` is a WORD address, of the EEPROM
+/// ready handler. `write_steps` is how many instructions an erase and write
+/// takes, and `split_steps` how many either takes alone. Returns 0 and maps
+/// nothing if a register is out of range or two are the same, the vector is
+/// out of range, a time is zero, or `bytes` is not a power of two up to 65536.
+AVR_API int avr_map_eeprom(AvrCpu* cpu, uint16_t control, uint16_t data,
+                           uint16_t address_low, uint16_t address_high,
+                           uint32_t vector, uint32_t write_steps,
+                           uint32_t split_steps, uint32_t bytes);
 
 /// 1 while an interrupt cannot be taken on the next step because `sei` or
 /// `reti` just ran. A property of the machine and not an implementation

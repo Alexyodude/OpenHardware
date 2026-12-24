@@ -96,18 +96,30 @@ once a peripheral has them, and a program reading `PINx` there gets the port's
 answer instead, because the core has no level for them. `core/avr/cpu.h`'s
 `Port` lists what else it does not model.
 
-**The TWI is the last**, added by OH-442. `Wire` waits for its interrupt
+**The TWI is the sixth**, added by OH-442. `Wire` waits for its interrupt
 without a timeout, so with none the first `endTransmission()` never returned.
 `map_twi` answers as a bus with nothing on it: every address goes
 unacknowledged, a scanner finds nothing, and no operation takes any time.
 A device to find is a further step.
 
+**The EEPROM is the last**, added by OH-441. `EEPROM.read` answered whatever
+was last put in `EEDR`, and a second `EEPROM.write` waited forever for `EEPE`
+to clear.
+
+**Loading a program here is a new Uno, with an erased EEPROM.** On a real one
+the cells outlive an upload, so a sketch that counts its own starts counts up,
+and here it always starts from 0xFF. `webui/api.py` builds a new machine for
+each load, and cells carried from one load to the next would be an input to the
+run that the page does not show. The core does keep them across `reset` and
+across another image written into the same machine, as the part does; the page
+offers neither for a board.
+
 ## What is deliberately absent
 
 Timer 0's compare-match interrupts, the PWM waveform (`pin_duties` reads timer
 0's duty from its registers, and nothing here toggles a pin), USART reception,
-the ADC (OH-440), the EEPROM (OH-441), SPI (OH-443), pin interrupts (OH-446)
-and the watchdog (OH-439). Same growth rule the other two boards keep: a
+the ADC (OH-440), SPI (OH-443), pin interrupts (OH-446) and the watchdog
+(OH-439). Same growth rule the other two boards keep: a
 peripheral is added when a real image needs it and not before -- timer 0 is
 here because a real image spun forever without it, and USART0's transmitter is
 here because a real image printed into a register nothing read.
@@ -123,9 +135,9 @@ program that enables the watchdog and then hangs is never reset here.
 **`sleep` works in idle mode only.** Any other mode is refused at the
 instruction, power-save and extended standby among them, though on the part
 timer 2 can run on and end those two. So is an idle sleep with no interrupt
-enabled on a running timer and none already due, because nothing here could end
-it. Timer 1's capture interrupt counts only in the modes ICR1 is the top of,
-because nothing drives the capture pin.
+enabled on a running timer or the EEPROM and none already due, because nothing
+here could end it. Timer 1's capture interrupt counts only in the modes ICR1 is
+the top of, because nothing drives the capture pin.
 
 Here the rule bites differently, because a missing peripheral on this core
 does not fault -- it reads zero. `TCCR0A` and `TCCR0B` are the live example:
@@ -452,10 +464,39 @@ TWEN = 2
 TWI_VECTOR_NUMBER = 24
 TWI_VECTOR = TWI_VECTOR_NUMBER * VECTOR_WORDS
 
+#: The EEPROM's registers, as **data** addresses. From
+#: `iom328p.h:180,188,200,210`:
+#:
+#:     #define EECR  _SFR_IO8(0x1F)
+#:     #define EEDR  _SFR_IO8(0x20)
+#:     #define EEARL _SFR_IO8(0x21)
+#:     #define EEARH _SFR_IO8(0x22)
+#:
+#: All four are `_SFR_IO8`, so all four take the +0x20.
+EECR_IO, EECR = 0x1F, 0x3F
+EEDR_IO, EEDR = 0x20, 0x40
+EEARL_IO, EEARL = 0x21, 0x41
+EEARH_IO, EEARH = 0x22, 0x42
+
+#: 1 KB, from `#define E2END 0x3FF` at `iom328p.h:887`.
+EEPROM_BYTES = 0x0400
+
+#: `#define EE_READY_vect _VECTOR(22)` at `iom328p.h:866`.
+EE_READY_VECTOR = 22 * VECTOR_WORDS
+
 #: The Uno's crystal. A fact about the BOARD, not the chip -- an ATmega328P
 #: runs from 1 MHz internal by default and the Uno puts a 16 MHz crystal beside
 #: it. Named because `baud_rate` divides by it.
 F_CPU_HZ = 16_000_000
+
+#: How long an EEPROM write takes, in retired instructions: 3.4 ms to erase and
+#: write a cell and 1.8 ms to do either alone, from Table 7-1 of the ATmega328P
+#: datasheet, 7810D-AVR-01/15.
+#:
+#: One instruction is taken as one clock, as `INSTRUCTIONS_PER_TICK` takes it,
+#: so `millis()` sees the write last as long as it should.
+EEPROM_WRITE_STEPS = F_CPU_HZ * 34 // 10_000
+EEPROM_SPLIT_STEPS = F_CPU_HZ * 18 // 10_000
 
 #: The Uno's user LED. From Arduino's own variant file,
 #: `framework-arduino-avr/variants/standard/pins_arduino.h:54`, which defines
@@ -717,11 +758,14 @@ class Cpu(typing.Protocol):
                 vector: int) -> None: ...
     def map_port(self, *, pin: int, direction: int, output: int) -> None: ...
     def drive_port(self, pin: int, *, driven: int, levels: int) -> None: ...
+    def map_eeprom(self, *, control: int, data: int, address_low: int,
+                   address_high: int, vector: int, write_steps: int,
+                   split_steps: int, size: int) -> None: ...
     def read_data(self, address: int) -> int: ...
 
 
 def install(cpu: Cpu) -> None:
-    """Size both address spaces, and map the timers, USART0, the TWI and ports.
+    """Size both address spaces, and map the timers, USART0, TWI, ports and EEPROM.
 
     **Postcondition, and `core/avr/machine.py` depends on it:** `configure`
     resets the machine -- data zeroed, program filled with the erased word
@@ -731,7 +775,7 @@ def install(cpu: Cpu) -> None:
 
     **Everything is mapped after `configure` and not before.** The core checks
     each address against the size `configure` gave it, and `configure` drops
-    timers 1 and 2, the ports and the TWI.
+    timers 1 and 2, the ports, the TWI and the EEPROM.
     """
     cpu.configure(program_words=PROGRAM_WORDS, data_bytes=DATA_BYTES)
     cpu.map_timer(
@@ -776,6 +820,16 @@ def install(cpu: Cpu) -> None:
     )
     for pin, direction, output in PORTS.values():
         cpu.map_port(pin=pin, direction=direction, output=output)
+    cpu.map_eeprom(
+        control=EECR,
+        data=EEDR,
+        address_low=EEARL,
+        address_high=EEARH,
+        vector=EE_READY_VECTOR,
+        write_steps=EEPROM_WRITE_STEPS,
+        split_steps=EEPROM_SPLIT_STEPS,
+        size=EEPROM_BYTES,
+    )
 
 
 def drive_gpio(

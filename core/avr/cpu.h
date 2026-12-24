@@ -110,14 +110,16 @@ enum class StepResult : int {
 /// kept in vector order, because that is the part's priority: of two sources
 /// pending at once, the one with the lower vector is taken first.
 struct Interrupt {
-    uint16_t flag = 0;          //< TIFRn or TWCR, as a DATA address
+    uint16_t flag = 0;          //< TIFRn, TWCR or EECR, as a DATA address
     uint8_t flag_mask = 0;
-    uint16_t enable = 0;        //< TIMSKn, or TWCR again
+    uint16_t enable = 0;        //< TIMSKn, or TWCR or EECR again
     uint8_t enable_mask = 0;
     uint32_t vector = 0;        //< the handler, as a WORD address
     /// Taking the vector clears the flag, and so does writing a one to it. The
     /// TWI's is false: TWINT stays set until the program clears it, and that
     /// write starts the next operation, so `write_twi_control` has it.
+    /// EEPROM ready's is false because it has no flag: it asks for as long as
+    /// it is enabled and no write is under way, so `flag` is the enable bit.
     bool vector_clears = true;
 };
 
@@ -363,6 +365,46 @@ struct Twi {
 /// How a waveform mode moves the 16-bit count. Defined in cpu.cc.
 struct Waveform;
 
+/// The EEPROM: memory a program reaches one byte at a time, by registers.
+///
+/// EEAR names a cell. Setting EERE copies it into EEDR, and setting EEPE
+/// writes it -- only just after EEMPE was set, so that a stray store cannot --
+/// after which EEPE reads set until the write is over. A program that writes
+/// two cells waits for that, and with EEPE a stored byte it waited forever.
+///
+/// ## What outlives what
+///
+/// The cells outlive `reset`, as they do on the part, and so they outlive
+/// loading another program into the same machine: a new sketch finds what the
+/// last one wrote. A write under way at a reset is complete at once.
+/// `configure` drops the EEPROM, and `map_eeprom` makes a new one: every cell
+/// 0xFF and its four registers zero.
+///
+/// ## Times are counted in instructions
+///
+/// `executed()` is the only clock here, so a write takes the number of
+/// instructions a board gives, and the four CLOCKS the part allows between
+/// EEMPE and EEPE are four INSTRUCTIONS. A program a little too slow for the
+/// part therefore writes here. Taking an interrupt between the two does lose
+/// the write, as the datasheet warns.
+///
+/// ## What is not modelled
+///
+/// - The four clocks the CPU halts for on a read, and the two on a write.
+/// - A write spoiled by low voltage, and wear.
+/// - EEPM set to its reserved value: such a write never starts.
+/// - Waking from ADC noise reduction, which this interrupt also does on the
+///   part: `sleep` refuses every mode but idle.
+struct Eeprom {
+    uint16_t control = 0;        //< EECR, as a DATA address
+    uint16_t data = 0;           //< EEDR
+    uint16_t address_low = 0;    //< EEARL
+    uint16_t address_high = 0;   //< EEARH
+    uint32_t vector = 0;         //< EE_READY's handler, as a WORD address
+    uint32_t write_steps = 0;    //< an erase and a write, in instructions
+    uint32_t split_steps = 0;    //< an erase alone, or a write alone
+};
+
 class Cpu {
 public:
     Cpu();
@@ -464,10 +506,12 @@ public:
     /// The source whose vector the next step must take instead of the next
     /// instruction, or null. Its flag is set, its enable is set, and SREG's I
     /// is set. All three, which is the ordering a program relies on when it
-    /// clears I around a read of a shared counter.
+    /// clears I around a read of a shared counter. EEPROM ready also waits for
+    /// the write under way to end.
     const Interrupt* pending_interrupt() const;
 
-    /// Clear the source's flag when its vector is taken, where the hardware does.
+    /// Clear the source's flag when its vector is taken, where the hardware does,
+    /// and disarm an EEPROM write that EEMPE had just allowed.
     /// **Not the enable and not I** — those are the program's business, and
     /// `reti` is what restores I.
     void acknowledge_interrupt(const Interrupt& source);
@@ -530,6 +574,16 @@ public:
     /// Returns false if `pin` is not a mapped PINx.
     bool drive_port(uint16_t pin, uint8_t driven, uint8_t levels);
 
+    // --- the EEPROM -------------------------------------------------------
+
+    /// Give this machine `bytes` of erased EEPROM. Call after `configure`,
+    /// which drops it.
+    ///
+    /// Returns false and maps nothing if a register is outside the sized space
+    /// or two are the same, the vector is outside program memory, a time is
+    /// zero, or `bytes` is not a power of two that EEAR can address.
+    bool map_eeprom(const Eeprom& eeprom, uint32_t bytes);
+
     /// Set or clear one bit of an IO register, as `sbi` and `cbi` do.
     ///
     /// Not a read and a write at the call site, because on PINx that is a
@@ -539,7 +593,7 @@ public:
 
     /// Instructions retired. The other cores grew this for a timer; here it is
     /// the only way a test can say how far a program got — and, with a timer
-    /// mapped, it is also the clock, so a step spent asleep counts too.
+    /// or an EEPROM mapped, it is also the clock, so a step spent asleep counts too.
     uint64_t executed() const { return executed_; }
     void note_executed();
 
@@ -554,6 +608,9 @@ public:
 private:
     void reset_twi();
     bool write_twi_control(uint8_t value);
+    bool eeprom_busy() const { return executed_ < eeprom_busy_until_; }
+    bool eeprom_armed() const { return executed_ < eeprom_armed_until_; }
+    void write_eeprom_control(uint8_t value);
 
     std::vector<uint16_t> program_;
     std::vector<uint8_t> data_;
@@ -630,6 +687,15 @@ private:
     bool has_twi_ = false;
 
     std::vector<Port> ports_;
+
+    Eeprom eeprom_;
+    /// Empty when no EEPROM is mapped.
+    std::vector<uint8_t> cells_;
+    /// EEPE reads set before the first of these steps and EEMPE before the
+    /// second. Compared with `executed_` when asked, so neither is counted
+    /// down.
+    uint64_t eeprom_busy_until_ = 0;
+    uint64_t eeprom_armed_until_ = 0;
 
     // `mutable` because the read path is const and a fault address is a
     // diagnostic rather than state the program can see — the same reasoning

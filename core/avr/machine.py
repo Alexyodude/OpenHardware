@@ -162,7 +162,8 @@ def blank(cpu: Cpu) -> None:
     and no register file separate from data memory -- `reset` zeroes the data
     space, fills program memory with the erased word, and puts SP at the top.
     The board's `install` then calls `configure`, which does it again with the
-    real sizes.
+    real sizes. An EEPROM's cells outlive `reset`, as they do on the part, and
+    it is that `configure` that drops them.
     """
     cpu.reset()
 
@@ -298,11 +299,11 @@ def is_register(cpu: Cpu, address: int) -> bool:
     """Is `address` a memory-mapped register rather than bulk memory?
 
     **Always false, and that is a claim rather than a stub.** The timer's
-    counter, the USART's status and the ports' PINx are answered by a
-    peripheral and not by storage, but they are answered a byte at a time at
-    ordinary data addresses, by the same call `read` makes. There is nothing
-    here that `read` cannot reach, so the `words=` hint the Arm path gives
-    would send a caller somewhere that is not better.
+    counter, the USART's status, the EEPROM's EECR and the ports' PINx are
+    answered by a peripheral and not by storage, but they are answered a byte
+    at a time at ordinary data addresses, by the same call `read` makes. There
+    is nothing here that `read` cannot reach, so the `words=` hint the Arm path
+    gives would send a caller somewhere that is not better.
     """
     return False
 
