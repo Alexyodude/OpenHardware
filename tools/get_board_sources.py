@@ -349,10 +349,14 @@ def fetch(src: Source, root: pathlib.Path, everything: bool = False) -> pathlib.
         _download(src, dest)
         return dest
     if src.fetch.transport is not Transport.GIT_SPARSE:
+        extract = "".join(
+            f" Then extract {name} from it to {src.dest(root) / name}."
+            for name in src.fetch.extract
+        )
         raise SourceError(
             f"{src.name} is published as {src.fetch.transport.value}, which this "
             f"tool does not fetch. Download it by hand from {src.fetch.url}, into "
-            f"{src.dest(root)}."
+            f"{src.dest(root)}.{extract}"
         )
 
     dest = src.dest(root)

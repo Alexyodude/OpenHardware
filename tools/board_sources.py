@@ -213,6 +213,10 @@ class Fetch(typing.NamedTuple):
     #: published after its licence was read. To move one, read the licence
     #: file at the new commit and change both together.
     commit: str = ""
+    #: The files a reader of an `HTTPS_ARCHIVE` row takes out of the zip they
+    #: downloaded, by the name each has beside it: the fetcher names them
+    #: (OH-417), because a tool that reads one reports it absent otherwise.
+    extract: tuple[str, ...] = ()
 
 
 class Source(typing.NamedTuple):
@@ -471,12 +475,12 @@ SOURCES: tuple[Source, ...] = (
         fetch=Fetch(
             transport=Transport.HTTPS_ARCHIVE,
             # Fetched by hand: the fetcher refuses an https archive and prints
-            # this URL. Put the zip in third_party/seeed-xiao-stm32c5/ and
-            # extract `XIAO STM32C5.kicad_pcb` beside it.
+            # this URL, where the zip goes and what to extract from it.
             url="https://files.seeedstudio.com/wiki/XIAO_STM32C5/res/"
             "XIAO_STM32C5_v1.0_SCH%26PCB.zip",
             wanted=(),
             skipped=(),
+            extract=("XIAO STM32C5.kicad_pcb",),
         ),
         artefacts=Artefacts(
             schematic_source=Artefact(

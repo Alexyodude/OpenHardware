@@ -499,6 +499,18 @@ def test_a_transport_this_tool_does_not_perform_is_refused_by_name(tmp_path):
         assert candidate.fetch.url in str(caught.value)
 
 
+def test_the_hand_download_line_says_which_file_to_extract(tmp_path):
+    """OH-417. A tool that reads a file out of a zip fetched by hand names
+    this command when the file is absent, so what the command prints has to
+    say which file to extract and where it goes: a reader who only downloads
+    the zip is told the same thing again."""
+    row = source("seeed-xiao-stm32c5")
+    with pytest.raises(SourceError) as caught:
+        fetch(row, tmp_path)
+    layout = row.dest(tmp_path) / "XIAO STM32C5.kicad_pcb"
+    assert f"extract XIAO STM32C5.kicad_pcb from it to {layout}" in str(caught.value)
+
+
 # --- the fetch itself ------------------------------------------------------
 
 
