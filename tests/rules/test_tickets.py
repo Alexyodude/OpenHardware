@@ -188,6 +188,18 @@ def test_release_frees_everything_this_session_holds(board):
     assert T.holder_of("OH-1") is None
 
 
+def test_claude_codes_session_id_names_the_session(monkeypatch):
+    """**Claude Code's shell exports `CLAUDE_CODE_SESSION_ID`** and neither of
+    the other two (OH-398). Unread, each command is a new session by its parent
+    pid, and `stop` cannot release the lock `start` took."""
+    for var in ("OH_SESSION_ID", "CLAUDE_SESSION_ID"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "from-claude-code")
+    assert T.session_id() == "from-claude-code"
+    monkeypatch.setenv("OH_SESSION_ID", "set-by-hand")
+    assert T.session_id() == "set-by-hand"
+
+
 # --- the guard ----------------------------------------------------------------------
 
 

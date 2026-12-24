@@ -9,6 +9,7 @@ created: '2026-12-24'
 touches:
 - tools/tickets.py
 - tests/rules/test_tickets.py
+- docs/tickets/README.md
 ---
 
 Found by the batch-oh-396 run. `session_id()` in `tools/tickets.py` reads `OH_SESSION_ID`, then `CLAUDE_SESSION_ID`, then falls back to the parent pid. Claude Code's shell exports `CLAUDE_CODE_SESSION_ID` and neither of the other two, so each command run in its own shell is a new session.

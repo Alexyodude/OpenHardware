@@ -419,7 +419,7 @@ def similar_to(title: str, tickets: list[Ticket], threshold: float = SIMILAR_THR
 
 def session_id() -> str:
     """Who is asking. Explicit variable first, then the process tree."""
-    for var in ("OH_SESSION_ID", "CLAUDE_SESSION_ID"):
+    for var in ("OH_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID"):
         value = os.environ.get(var)
         if value:
             return value

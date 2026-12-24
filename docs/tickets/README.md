@@ -133,7 +133,8 @@ python tools/tickets.py whoami     # what this session holds, and what others do
 ```
 
 A session is identified by `$OH_SESSION_ID`, then `$CLAUDE_SESSION_ID`, then
-its parent pid.
+`$CLAUDE_CODE_SESSION_ID` (the one Claude Code's shell exports), then its parent
+pid.
 
 **Locks never expire.** A lock cannot tell a crashed session from one that is
 thinking, and a claim that quietly lapses is worse than one you have to take
