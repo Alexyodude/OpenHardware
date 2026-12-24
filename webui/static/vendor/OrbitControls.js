@@ -1558,6 +1558,10 @@ function onPointerDown( event ) {
 
 	if ( this._isTrackingPointer( event ) ) return;
 
+	// OpenHardware (OH-490): only a finger's place is recorded, so a finger that
+	// joins a held mouse is left out. A gesture of two needs both places.
+	if ( event.pointerType === 'touch' && this._pointers.length > 0 && this._pointerPositions[ this._pointers[ 0 ] ] === undefined ) return;
+
 	//
 
 	this._addPointer( event );
@@ -1582,7 +1586,17 @@ function onPointerDown( event ) {
 
 function onPointerMove( event ) {
 
-	if ( this.enabled === false ) return;
+	// OpenHardware (OH-490): a finger left out above must not reach the gesture,
+	// and a finger's place stays current while the controls are switched off, or
+	// the next pointer to lift restarts the gesture from where it used to be.
+	if ( ! this._isTrackingPointer( event ) ) return;
+
+	if ( this.enabled === false ) {
+
+		if ( event.pointerType === 'touch' ) this._trackPointer( event );
+		return;
+
+	}
 
 	if ( event.pointerType === 'touch' ) {
 
@@ -1625,6 +1639,10 @@ function onPointerUp( event ) {
 
 			const pointerId = this._pointers[ 0 ];
 			const position = this._pointerPositions[ pointerId ];
+
+			// OpenHardware (OH-490): a mouse is left, which has no place recorded
+			// and no touch gesture to restart.
+			if ( position === undefined ) break;
 
 			// minimal placeholder event - allows state correction on pointer-up
 			this._onTouchStart( { pointerId: pointerId, pageX: position.x, pageY: position.y } );

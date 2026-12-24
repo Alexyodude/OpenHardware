@@ -20,7 +20,7 @@ facts to hand them.
 |---|---|---|
 | `webui/`, `tools/`, `tests/`, `docs/`, `rules/`, `skills/` | **MIT** | written here; talks to PICSimLab over a socket, never links it |
 | `patches/` | **GPL-2-or-later** | diffs against PICSimLab's GPL source |
-| `webui/static/vendor/` | **MIT** © three.js authors | vendored dependency, unmodified |
+| `webui/static/vendor/` | **MIT** © three.js authors | vendored dependency; one file carries a change of ours, see §4 |
 | `tests/fixtures/sst8088/` | **MIT** © Daniel Balsom | excerpt of SingleStepTests/8088 |
 | `core/i8086/muldiv.cc` | **MIT** © Daniel Balsom and this repository's authors | a port of MartyPC's `muldiv.rs`; see §4 |
 | `build/site/`, built and never tracked | **MIT**, with Pyodide's runtime under its own licences and 3D models under **CC BY-SA 4.0** | the static site, which redistributes everything it serves; see §4 |
@@ -446,6 +446,12 @@ licence text, unmodified. Vendored rather than fetched because
 
 **Never given a header of ours.** Relabelling a dependency misstates its
 origin, which is worse than the missing-header case the checker looks for.
+
+**`OrbitControls.js` is not verbatim (OH-490).** It lost count of its pointers
+when the bench switched it off to draw a wire, and when a finger joined a held
+mouse. three.js 0.188.0, the newest on 2026-12-25, still did. Each changed
+place is marked `OpenHardware (OH-490)`, and a new three.js needs them carried
+over; `tests/webui/test_orbit_pointers.py` fails without them.
 
 ### `tests/fixtures/sst8088/` — eleven test cases
 
