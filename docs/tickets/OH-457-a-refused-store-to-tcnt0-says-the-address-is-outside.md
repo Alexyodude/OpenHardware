@@ -1,8 +1,9 @@
 ---
 id: OH-457
 title: A refused store to TCNT0 says the address is outside the data memory
-status: open
+status: in-progress
 priority: P3
+owner: worker/oh-455-batch
 created: '2026-12-24'
 ---
 
