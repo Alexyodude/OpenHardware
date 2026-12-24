@@ -11,13 +11,17 @@ Found under OH-390. `main()` in `tools/compose_board_3d.py` fetches the
 newstroke font before composing and catches `urllib.error.URLError`, so that a
 wiki that does not answer leaves each KiCad board with text SKIPPED and the
 rest compose. `urlopen` wraps only a failure to connect or to send in
-`URLError`. A server that takes the connection and then sends nothing raises a
-bare `TimeoutError`, which goes past the `except` and ends the run in a
-traceback with no board composed.
+`URLError`, and a TLS handshake that never finishes is one of those. A server
+that finishes the handshake and then sends nothing, or stops partway through the
+file, raises a bare `TimeoutError`, which goes past the `except` and ends the run
+in a traceback with no board composed.
 
-Seen on 2026-12-24 by pointing `NEWSTROKE` at a local socket that accepts and
-never answers, with `FETCH_TIMEOUT_S` at 1: `main` raised
-`TimeoutError: timed out`.
+Seen on 2026-12-24 by pointing `NEWSTROKE` at a local plain-http socket that
+accepts and never answers, with `FETCH_TIMEOUT_S` at 1: `main` raised
+`TimeoutError: timed out`. The address it really uses is https, so `urlopen` was
+also run against a local TLS server: silent after the handshake, and stopped
+partway through the body, each raised `TimeoutError`; no handshake at all raised
+`URLError`.
 
 The fix is to catch `OSError` there, which both are. Done when a test in
 `tests/rules/test_compose_board_3d.py` that raises `TimeoutError` from `urlopen`
