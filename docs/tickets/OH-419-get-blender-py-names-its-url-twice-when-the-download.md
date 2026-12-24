@@ -2,7 +2,7 @@
 id: OH-419
 title: get_blender.py names its URL twice when the download fails, and catches an
   exception that can no longer reach it
-status: in-progress
+status: done
 priority: P2
 owner: oh-419-worktree
 created: '2026-12-24'
