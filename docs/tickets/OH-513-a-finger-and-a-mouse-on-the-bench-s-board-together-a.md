@@ -1,0 +1,19 @@
+---
+id: OH-513
+title: 'A finger and a mouse on the bench''s board together: a right press makes the
+  next finger move throw, and a second finger stops the mouse turning'
+status: open
+priority: P3
+created: '2026-12-25'
+touches:
+- webui/static/vendor/OrbitControls.js
+- tests/webui/test_orbit_pointers.py
+- PROVENANCE.md
+---
+
+Found in the review of OH-502, in webui/static/vendor/OrbitControls.js. Both were there before OH-502 and are there after it; both reproduce under node with test_orbit_pointers.py's harness.
+
+1. A finger is down on the bench's board (panning off), the right button is pressed, the finger moves. pointermove throws 'Cannot read properties of undefined (reading x)': onMouseDown returns early with the finger's state still set, and the touch move then takes the mouse for a second finger, which has no place recorded.
+2. A finger, then a mouse button, then a second finger: the state becomes none and the mouse turns nothing. OH-490's filter in onPointerDown looks only at the first pointer's place.
+
+Needs: nothing thrown in 1, and the mouse still turns the board in 2. Done when a test does each and fails on the code before.
