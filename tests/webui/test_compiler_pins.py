@@ -1,4 +1,4 @@
-# OpenHardware - tools/compiler_pins.py, with no network (OH-378).
+# OpenHardware - the compiler's downloads, with no network (OH-378, OH-389).
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
@@ -27,9 +27,11 @@ PIN = build_compiler.CMSIS_ATMEL._replace(sha256=hashlib.sha256(GIVEN).hexdigest
 
 @pytest.fixture
 def cache(tmp_path, monkeypatch) -> pathlib.Path:
-    """An empty cache, and a lock of its own."""
+    """An empty cache, a lock of its own, and nothing to be asked for directly."""
     monkeypatch.setattr(build_compiler, "LOCK", tmp_path / "compiler.lock")
     monkeypatch.setattr(build_compiler, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(build_compiler.urllib.request, "urlopen",
+                        lambda url: pytest.fail(f"asked {url} directly"))
     return tmp_path / "cache"
 
 
@@ -55,9 +57,8 @@ def ran(monkeypatch) -> list[tuple[list[str], dict | None]]:
 def test_platformio_core_gets_the_registrys_pin_whatever_the_caller_has_set(
         cache, ran, monkeypatch):
     monkeypatch.setenv("PLATFORMIO_CACHE_DIR", "/elsewhere")
-    compiler_pins.from_platformio(PIN)
-    assert [path.name for path in cache.iterdir()] == [PIN.name]
     assert build_compiler.fetch_pinned(PIN).read_bytes() == GIVEN
+    assert [path.name for path in cache.iterdir()] == [PIN.name]
     argv, env = ran[-1]
     assert argv[-2:] == ["--tool", "platformio/framework-cmsis-atmel@1.2.2"]
     assert "PLATFORMIO_CACHE_DIR" not in env
@@ -66,15 +67,15 @@ def test_platformio_core_gets_the_registrys_pin_whatever_the_caller_has_set(
 
 def test_a_package_with_other_bytes_is_refused_and_not_cached(cache, ran):
     with pytest.raises(build_compiler.CompilerError, match="framework-cmsis-atmel@1.2.2"):
-        compiler_pins.from_platformio(PIN._replace(sha256="0" * 64))
-    assert not cache.exists()
+        build_compiler.fetch_pinned(PIN._replace(sha256="0" * 64))
+    assert list(cache.iterdir()) == []
 
 
 def test_a_command_that_fails_is_named_with_what_it_said(cache, monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda *_, **__: types.SimpleNamespace(
         returncode=1, stdout="ensurepip is not available"))
     with pytest.raises(build_compiler.CompilerError, match="venv(?s:.*)ensurepip is not"):
-        compiler_pins.from_platformio(PIN)
+        build_compiler.fetch_pinned(PIN)
 
 
 def test_every_pin_is_got_and_only_the_registrys_by_platformio(cache, ran, monkeypatch):
@@ -105,12 +106,41 @@ def test_a_download_that_does_not_answer_or_is_cut_off_is_named(cache, monkeypat
 
         monkeypatch.setattr(build_compiler.urllib.request, "urlopen", fail)
         with pytest.raises(build_compiler.CompilerError, match=f"gcc-7.3.0.tar.xz: .*{said}"):
-            compiler_pins.fetch(build_compiler.AVR_SOURCES[0])
+            build_compiler.fetch_pinned(build_compiler.AVR_SOURCES[0])
+
+
+def test_a_short_or_wrong_download_is_refused_and_got_again_on_the_next_run(cache, monkeypatch):
+    pin = PIN._replace(url="https://example.org/gcc.tar.xz")
+    answers = [GIVEN[:-1], b"x" * len(GIVEN), GIVEN]
+    monkeypatch.setattr(build_compiler.urllib.request, "urlopen",
+                        lambda url: io.BytesIO(answers.pop(0)))
+    for size in (len(GIVEN) - 1, len(GIVEN)):
+        with pytest.raises(build_compiler.CompilerError, match=f"got {size} bytes"):
+            build_compiler.fetch_pinned(pin)
+        assert not (cache / pin.name).exists()
+    assert build_compiler.fetch_pinned(pin).read_bytes() == GIVEN
+
+
+def test_the_compiler_build_gets_every_pin_before_it_compiles(cache, monkeypatch):
+    class Compiled(Exception):
+        pass
+
+    got: list[build_compiler.Pinned] = []
+
+    def compiles(toolchain):
+        raise Compiled
+
+    monkeypatch.setattr(build_compiler, "fetch_pinned", got.append)
+    monkeypatch.setattr(build_compiler, "wasm_tools", compiles)
+    with pytest.raises(Compiled):
+        build_compiler.build()
+    assert set(got) == {*build_compiler.BUNDLE_PINS, *build_compiler.AVR_SOURCES,
+                        *build_compiler.ARM_SOURCES, *build_compiler.RISCV_SOURCES}
 
 
 def test_nothing_is_got_while_a_compiler_build_runs(cache, monkeypatch):
     got: list[build_compiler.Pinned] = []
-    monkeypatch.setattr(compiler_pins, "fetch", got.append)
+    monkeypatch.setattr(build_compiler, "fetch_pinned", got.append)
     build_compiler.LOCK.touch()
     with pytest.raises(build_compiler.CompilerError, match="another bundle build"):
         compiler_pins.fetch_all()

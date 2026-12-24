@@ -75,6 +75,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
+import http.client
 import json
 import os
 import pathlib
@@ -350,7 +351,7 @@ ESP_PIN_TABLES: tuple[Pinned, ...] = (
 
 
 #: What the bundle reads, or carries in its source/, besides each toolchain's
-#: sources, which wasm_tools fetches. Every one but the two RELEASES goes
+#: sources. Every one but the two RELEASES goes
 #: into source/: XPACK_RELEASE and RISCV_RELEASE are 261 and 260 MB of
 #: executables this bundle does not run, and what each is built from is
 #: there -- ARM_SOURCES, NEWLIB, XPACK_SCRIPTS and XBB_HELPER for the one,
@@ -450,22 +451,80 @@ def sha256_of(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def fetch_pinned(pin: Pinned) -> pathlib.Path:
-    """`pin`, in CACHE, checked; downloaded first when absent."""
-    path = CACHE / pin.name
-    if not path.is_file():
-        CACHE.mkdir(parents=True, exist_ok=True)
-        partial = path.with_suffix(path.suffix + ".partial")
-        print(f"fetching {pin.url}", file=sys.stderr)
-        with urllib.request.urlopen(pin.url) as response, partial.open("wb") as out:
-            shutil.copyfileobj(response, out)
-        partial.replace(path)
+PLATFORMIO = "platformio==6.2.0"
+#: Followed by owner/tool/name/version/file. It answers a plain download with
+#: 403 and "Please use PlatformIO Core to install packages".
+REGISTRY = "https://dl.registry.platformio.org/download/"
+
+
+def _run(*argv: object, **options: object) -> None:
+    done = subprocess.run([*map(str, argv)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, check=False, **options)  # type: ignore[call-overload]
+    if done.returncode != 0:
+        raise CompilerError(f"{' '.join(map(str, argv))} failed "
+                            f"(exit {done.returncode}):\n{done.stdout}")
+
+
+def _from_platformio(pin: Pinned, out: pathlib.Path) -> None:
+    """`pin`, a package on PlatformIO's registry, into `out`, by PlatformIO
+    Core in an environment made for that and deleted after."""
+    owner, _, name, version, _ = pin.url.removeprefix(REGISTRY).split("/")
+    package = f"{owner}/{name}@{version}"
+    with tempfile.TemporaryDirectory(prefix="openhardware-platformio-") as scratch:
+        env, core = pathlib.Path(scratch, "env"), pathlib.Path(scratch, "core")
+        python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        _run(sys.executable, "-m", "venv", env)
+        _run(python, "-m", "pip", "install", PLATFORMIO)
+        # The caller's own PlatformIO settings could put the download elsewhere.
+        settings = {key: value for key, value in os.environ.items()
+                    if not key.startswith("PLATFORMIO_")}
+        _run(python, "-m", "platformio", "pkg", "install", "--global", "--tool", package,
+             env=settings | {"PLATFORMIO_CORE_DIR": str(core),
+                             "PLATFORMIO_SETTING_ENABLE_TELEMETRY": "no"})
+        # PlatformIO names a download by a hash of its own.
+        found = [path for path in (core / ".cache" / "downloads").glob("*")
+                 if path.is_file() and sha256_of(path) == pin.sha256]
+        if not found:
+            raise CompilerError(f"PlatformIO installed {package}, and nothing it downloaded "
+                                f"has the pinned sha256 {pin.sha256}")
+        shutil.copyfile(found[0], out)
+
+
+def _check(pin: Pinned, path: pathlib.Path, advice: str = "") -> None:
     size, digest = path.stat().st_size, sha256_of(path)
     if (size, digest) != (pin.size, pin.sha256):
-        raise CompilerError(
-            f"{path}: expected {pin.size} bytes with sha256 {pin.sha256}, got {size} "
-            f"bytes with {digest}. Delete it to fetch it again from {pin.url}")
+        raise CompilerError(f"{path}: expected {pin.size} bytes with sha256 {pin.sha256}, "
+                            f"got {size} bytes with {digest} from {pin.url}{advice}")
+
+
+def fetch_pinned(pin: Pinned) -> pathlib.Path:
+    """`pin`, in CACHE, checked; downloaded first when absent, and given its
+    name there only once it is right."""
+    path = CACHE / pin.name
+    if path.is_file():
+        _check(pin, path, ". Delete it to fetch it again")
+        return path
+    CACHE.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + ".partial")
+    print(f"fetching {pin.url}", file=sys.stderr)
+    try:
+        if pin.url.startswith(REGISTRY):
+            _from_platformio(pin, partial)
+        else:
+            with urllib.request.urlopen(pin.url) as response, partial.open("wb") as out:
+                shutil.copyfileobj(response, out)
+    except (OSError, http.client.HTTPException) as exc:
+        raise CompilerError(f"{pin.url}: {exc}") from exc
+    _check(pin, partial)
+    partial.replace(path)
     return path
+
+
+def fetch_every_pin() -> None:
+    """BUNDLE_PINS, and each toolchain's sources, into CACHE. For a holder of
+    the lock: two at once would write one file."""
+    for pin in (*BUNDLE_PINS, *(pin for toolchain in TOOLCHAINS for pin in toolchain.sources)):
+        fetch_pinned(pin)
 
 
 @contextlib.contextmanager
@@ -530,7 +589,7 @@ def _built_files(toolchain: Toolchain) -> list[str]:
 
 def wasm_tools(toolchain: Toolchain) -> pathlib.Path:
     """`toolchain`'s tools as WebAssembly: built by Docker unless already
-    built from exactly this recipe and these sources.
+    built from exactly this recipe and these sources, which are in CACHE.
 
     The build tree is a Docker volume named for the same key, so a second
     run of an unchanged recipe resumes where the first stopped, and a changed
@@ -542,8 +601,6 @@ def wasm_tools(toolchain: Toolchain) -> pathlib.Path:
     if (stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == key
             and all((out / name).is_file() for name in _built_files(toolchain))):
         return out
-    for pin in toolchain.sources:
-        fetch_pinned(pin)
     docker = shutil.which("docker")
     if docker is None:
         raise CompilerError(
@@ -1621,9 +1678,9 @@ def build(*, sources: bool = True) -> dict[str, object]:
     """The bundle, into COMPILER, replacing it whole. Returns its manifest."""
     out = COMPILER
     with _locked():
+        # First, so a dead download stops this before the toolchains compile.
+        fetch_every_pin()
         tools = {toolchain.name: wasm_tools(toolchain) for toolchain in TOOLCHAINS}
-        for pin in BUNDLE_PINS:
-            fetch_pinned(pin)
         partial = out.with_name(out.name + ".partial")
         shutil.rmtree(partial, ignore_errors=True)
         partial.mkdir(parents=True)

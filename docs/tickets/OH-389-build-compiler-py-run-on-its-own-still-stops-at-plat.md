@@ -2,9 +2,9 @@
 id: OH-389
 title: build_compiler.py run on its own still stops at PlatformIO's 403, after its
   toolchains have compiled
-status: blocked
+status: in-review
 priority: P2
-owner: oh-389-worker
+owner: owner
 created: '2026-12-24'
 ---
 
@@ -20,9 +20,9 @@ Proof it is done: a test with no network fails if build() compiles before every 
 
 ## Milestones
 
-- [ ] A test with no network fails when `build()` compiles before every pin is fetched.
-- [ ] A test with no network fails when `build_compiler.py` asks PlatformIO's registry for the file directly.
-- [ ] A test with no network fails when a short or wrong download is kept under the pin's name.
+- [x] A test with no network fails when `build()` compiles before every pin is fetched.
+- [x] A test with no network fails when `build_compiler.py` asks PlatformIO's registry for the file directly.
+- [x] A test with no network fails when a short or wrong download is kept under the pin's name.
 - [ ] The change is in `tools/build_compiler.py` on master, which needs OH-244's claim on that file.
 
 **Note 2026-12-24:** Taken. OH-244 is still in progress and claims tools/build_compiler.py, and nobody has lent it. OH-378 is still in progress and claims tools/compiler_pins.py, tools/build_site.py and their tests. So this session edits none of them: it writes the change in a scratch copy, checks it there, and leaves it here to be applied.
@@ -409,3 +409,5 @@ index 72573f9f..e76983a0 100644
          raise SystemExit(f"compiler_pins: {exc}") from exc
      print(f"every pin is in {build_compiler.CACHE}")
 ```
+
+**Note 2026-12-24:** Applied on the local branch workflow-tickets, on 95a324f, OH-244 having lent tools/build_compiler.py; the patch went on unchanged. tests/rules/test_pinned_downloads.py now replaces build_compiler._from_platformio(pin, out), as this ticket says the second of the two to land must. On ubuntuyodude (Python 3.12.3) the three suites named above and test_pinned_downloads.py give 81 passed, none skipped. Compiling before fetching, asking the registry directly, and renaming before checking each turn a test red. No open ticket claims the four files after this commit, so OH-244 can take tools/build_compiler.py back. Left: the last milestone, the push.

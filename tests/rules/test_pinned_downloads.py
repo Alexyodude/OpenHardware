@@ -17,7 +17,7 @@ import pytest
 import yaml
 
 from tools import (
-    board_sources, build_compiler, build_site, check_pinned_downloads, compiler_pins,
+    board_sources, build_compiler, build_site, check_pinned_downloads,
     get_blender, site_licences, site_models)
 
 BODY = b"the pinned bytes"
@@ -144,11 +144,11 @@ def test_a_pin_with_a_route_of_its_own_goes_by_that_route(served, monkeypatch, c
     at, asked = served
     routed = []
 
-    def from_platformio(pin):
+    def from_platformio(pin, out):
         routed.append(pin)
-        (build_compiler.CACHE / pin.name).write_bytes(BODY)
+        out.write_bytes(BODY)
 
-    monkeypatch.setattr(compiler_pins, "from_platformio", from_platformio)
+    monkeypatch.setattr(build_compiler, "_from_platformio", from_platformio)
     pin = build_compiler.CMSIS_ATMEL._replace(sha256=SHA256, size=len(BODY))
     code, _ = _run(monkeypatch, capsys, [pin, _compiler_pin(at, "good")])
     assert code == 0
