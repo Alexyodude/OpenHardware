@@ -18,8 +18,9 @@ Done when an unfetched KiCad row's `colour_source` says its file is not fetched,
 and a test in `tests/rules/test_compose_board_3d.py` that needs no source fetched
 fails without that.
 
-Waits for OH-199, which claims `tools/compose_board_3d.py`; claim it when that
-ticket is done. The fix is written and waits below as a patch.
+Waits for OH-199, which claims `tools/compose_board_3d.py`, and for OH-405, which
+claims `tests/rules/test_compose_board_3d.py`; claim both when those tickets are
+done. The fix is written and waits below as a patch.
 
 ## Milestones
 
@@ -49,9 +50,9 @@ waits.
 
 ## To land it
 
-1. When OH-199 no longer claims `tools/compose_board_3d.py`, `start` this ticket
-   and claim that file and `tests/rules/test_compose_board_3d.py` in one
-   `set --touch`.
+1. When OH-199 no longer claims `tools/compose_board_3d.py`, nor OH-405
+   `tests/rules/test_compose_board_3d.py`, `start` this ticket and claim both
+   files in one `set --touch`.
 2. Apply the patch below from the repository root with `git apply -3`. It applies
    to master as it is, and after OH-390's, OH-393's and OH-395's waiting patches,
    so it need not wait for OH-395's.
