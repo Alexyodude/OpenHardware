@@ -2,8 +2,9 @@
 id: OH-513
 title: 'A finger and a mouse on the bench''s board together: a right press makes the
   next finger move throw, and a second finger stops the mouse turning'
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-512
 created: '2026-12-25'
 touches:
 - webui/static/vendor/OrbitControls.js
