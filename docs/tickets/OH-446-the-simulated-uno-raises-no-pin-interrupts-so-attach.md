@@ -2,7 +2,7 @@
 id: OH-446
 title: The simulated Uno raises no pin interrupts, so attachInterrupt never calls
   its handler
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-446
 created: '2026-12-24'
