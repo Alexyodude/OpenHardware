@@ -297,8 +297,9 @@ def test_wdr_break_and_a_disabled_sleep_only_move_the_pc(cpu):
 def asleep_soon(cpu, smcr: int = SE, timsk: int = 1 << board.TOV0,
                 sreg: int = 0x80) -> None:
     """A board whose word 0 is `sleep`, word 1 `inc r16`, and whose timer 0
-    handler is a bare `reti`."""
+    counts at clock / 64 and has a bare `reti` for a handler."""
     board.install(cpu)
+    cpu.write_data(board.TCCR0B, 0b011)
     cpu.write_program(0, SLEEP)
     cpu.write_program(1, INC_R16)
     cpu.write_program(board.TIMER0_OVF_VECTOR, RETI)

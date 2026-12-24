@@ -22,6 +22,7 @@ TWIE, TWEN, TWWC, TWSTO, TWSTA, TWEA, TWINT = (
 
 #: Timer 0 of the same part, which shares the interrupt logic.
 TIFR0, TIMSK0, TCNT0 = 0x35, 0x6E, 0x46
+TCCR0A, TCCR0B, OCR0A, OCR0B = 0x44, 0x45, 0x47, 0x48
 TIMER_VECTOR = 32
 
 SREG, SMCR = 0x5F, 0x53
@@ -59,8 +60,12 @@ def address(cpu, byte: int) -> tuple[bool, int]:
 def overflow_timer_0(cpu, vector: int) -> None:
     """Map timer 0 with its interrupt on, and run it until it overflows. In
     step with the counter: one instruction to a tick."""
-    cpu.map_timer(counter=TCNT0, flag=TIFR0, enable=TIMSK0, bit=0,
-                  instructions_per_tick=1, vector=vector)
+    cpu.map_compare_timer(
+        counter=TCNT0, control_a=TCCR0A, control_b=TCCR0B, compare_a=OCR0A,
+        compare_b=OCR0B, flag=TIFR0, enable=TIMSK0, compare_a_vector=28,
+        compare_b_vector=30, overflow_vector=vector,
+        prescalers=(0, 1, 8, 64, 256, 1024, 0, 0))
+    cpu.write_data(TCCR0B, 1)
     cpu.write_data(TIMSK0, 1)
     cpu.pc = 0
     for _ in range(256):

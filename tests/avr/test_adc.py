@@ -342,6 +342,7 @@ def both_due(uno) -> None:
     """Stopped at 0x101 with timer 0's overflow and the ADC both due."""
     convert(uno, AVCC)
     uno.write_data(board.TIMSK0, 1 << board.TOIE0)
+    uno.write_data(board.TCCR0B, 1)  # one count an instruction
     uno.write_data(ADCSRA, ADEN | ADIE)
     uno.write_program(0x101, RJMP_SELF)
     uno.pc = 0x101
@@ -483,6 +484,7 @@ def test_a_sleep_with_adie_clear_converts_nothing(uno):
     sketch. One that sleeps on the timer must not be refused for that."""
     asleep_soon(uno, ADEN)
     uno.write_data(board.TIMSK0, 1 << board.TOIE0)
+    uno.write_data(board.TCCR0B, 1)
     uno.step()
     assert uno.pc == 1
     assert uno.read_data(ADCSRA) == ADEN

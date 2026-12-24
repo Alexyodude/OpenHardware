@@ -481,6 +481,7 @@ def test_the_vectors_are_taken_lowest_first_and_before_timer_0(uno):
     for vector in vectors:
         uno.write_program(vector, RETI)
     # Timer 0 overflows first and stays pending behind a clear I.
+    uno.write_data(board.TCCR0B, 0b011)          # clock / 64
     run(uno, 256 * board.INSTRUCTIONS_PER_TICK)
     start(uno, 0, count=0xFFFD, OCR1A=0xFFFE, OCR1B=0xFFFF)
     run(uno, 3)

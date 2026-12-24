@@ -272,6 +272,7 @@ def test_each_event_takes_its_own_vector_and_clears_only_its_own_flag(uno):
 def both_pending(cpu) -> None:
     """Timer 0's overflow and timer 2's compare, both pending and enabled."""
     start(cpu, CTC, clock=EVERY_64, ocr2a=9)
+    cpu.write_data(board.TCCR0B, 0b011)          # timer 0 at clock / 64
     cpu.write_program(board.TIMER2_COMPA_VECTOR, RETI)
     cpu.write_program(board.TIMER0_OVF_VECTOR, RETI)
     run(cpu, 256 * board.INSTRUCTIONS_PER_TICK)
@@ -379,11 +380,24 @@ def test_a_mapping_that_does_not_fit_is_refused_and_the_old_one_stays(uno):
     bad += [dict(prescalers=value) for value in (
         (0, 1, 8, 32, 64, 128, 256), (0, 1, 8, 32, 64, 128, 256, 1000),
         (0, 1, 8, 32, 64, 128, 256, 0x10000), (0, 1, 8, 32, 64, 128, 256, -1))]
+    bad += [{pad: value} for pad in ("pad_a", "pad_b")
+            for value in ((uno.data_bytes, 1), (board.PINB + 0x10000, 1),
+                          (board.PINB, 0x100))]
     for changed in bad:
-        with pytest.raises(abi.AbiError, match="timer 2"):
+        with pytest.raises(abi.AbiError, match="8-bit timer"):
             uno.map_compare_timer(**mapping(**changed))
     start(uno)
     assert counts(uno, 2) == [1, 2]
+
+
+def test_the_core_refuses_a_pad_outside_the_data_space_by_itself(uno,
+                                                                 monkeypatch):
+    """`abi.py` checks first, so the core is asked with that check made blind."""
+    outside = uno.data_bytes
+    monkeypatch.setattr(abi.Cpu, "data_bytes", 0x10000)
+    for pad in ("pad_a", "pad_b"):
+        with pytest.raises(abi.AbiError, match="8-bit timer"):
+            uno.map_compare_timer(**mapping(**{pad: (outside, 1)}))
 
 
 def test_mapping_again_moves_the_vector(uno):

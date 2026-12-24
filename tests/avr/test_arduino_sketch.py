@@ -774,8 +774,9 @@ def test_a_pwm_pad_reports_unknown_rather_than_the_level_port_holds(pwm_sketch):
     `low` about a pin carrying a square wave, which is the confident-wrong
     class this repository ranks below a loud one.
 
-    **`unknown` and not a duty cycle.** `core/avr` models no PWM; the four
-    states already have the word for what this model cannot say.
+    **`unknown` and not a level.** `PINx` has the level of this instant, but
+    one sample of a square wave would show a steady `high` or `low` the pad
+    does not have.
 
     `7` is asserted beside it so that this stays a *per-pad* fact: the honest
     answer is still available on the same port and the same byte, so a
@@ -786,8 +787,8 @@ def test_a_pwm_pad_reports_unknown_rather_than_the_level_port_holds(pwm_sketch):
     state = levels(image)
     assert state["7"] == "high", "PD7 is driven by PORTD and answers"
     assert state["3"] == "unknown", (
-        "PD3 is driven by timer 2's compare output and this model does not "
-        "count it, so the level PORTD holds is not what the pin is doing"
+        "PD3 is driven by timer 2's compare output, a square wave, so neither "
+        "the bit PORTD holds nor one sample of the pad says what it is doing"
     )
 
 

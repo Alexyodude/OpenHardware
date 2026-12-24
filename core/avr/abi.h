@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 15
+#define AVR_ABI_VERSION 16
 
 typedef struct AvrCpu AvrCpu;
 
@@ -40,21 +40,7 @@ AVR_API void avr_configure(AvrCpu* cpu, uint32_t program_words, uint32_t data_by
 AVR_API uint32_t avr_program_words(const AvrCpu* cpu);
 AVR_API uint32_t avr_data_bytes(const AvrCpu* cpu);
 
-/// Give the machine timer 0. Call AFTER `avr_configure`, which drops it.
-///
-/// Flat parameters rather than a struct pointer, so the Python binding is
-/// ctypes scalars and nothing has to agree about a layout across the boundary
-/// -- the same reason every other call here takes its arguments this way.
-///
-/// `counter`, `flag` and `enable` are DATA addresses; `vector` is a WORD
-/// address. Those two spaces overlap on this machine, which is why each is
-/// named. Returns 0 and maps nothing if any of them is out of range, if `bit`
-/// is not 0-7, or if `instructions_per_tick` is zero.
-AVR_API int avr_map_timer(AvrCpu* cpu, uint16_t counter, uint16_t flag,
-                          uint16_t enable, uint8_t bit, uint32_t vector,
-                          uint32_t instructions_per_tick);
-
-/// Give the machine a 16-bit timer. Call AFTER `avr_configure`, which drops it.
+/// Give the machine a 16-bit timer. Call AFTER `avr_configure`, which resets.
 ///
 /// `registers` is the DATA address of TCCRnA, and the rest of the block --
 /// TCCRnB, TCCRnC, TCNTn, ICRn, OCRnA, OCRnB -- follows it as it does on every
@@ -66,21 +52,27 @@ AVR_API int avr_map_timer16(AvrCpu* cpu, uint16_t registers, uint16_t flag,
                             uint32_t compare_b_vector,
                             uint32_t overflow_vector);
 
-/// What `counter` reads. 0 with no timer mapped.
-AVR_API uint8_t avr_timer_count(const AvrCpu* cpu);
-
-/// Give the machine timer 2. Call AFTER `avr_configure`, which drops it.
+/// Give the machine an 8-bit timer. Call AFTER `avr_configure`, which drops
+/// it. One whose counter is already mapped is replaced.
 ///
-/// `counter` to `enable` are DATA addresses, in the order TCNT2, TCCR2A,
-/// TCCR2B, OCR2A, OCR2B, TIFR2 and TIMSK2. The three vectors are WORD
-/// addresses. `prescalers` is instructions per tick for each value of the
-/// clock select bits: 0 where they stop the counter, otherwise a power of two.
+/// Flat parameters rather than a struct pointer, so the Python binding is
+/// ctypes scalars and nothing has to agree about a layout across the boundary
+/// -- the same reason every other call here takes its arguments this way.
+///
+/// `counter` to `enable` are DATA addresses, in the order TCNTn, TCCRnA,
+/// TCCRnB, OCRnA, OCRnB, TIFRn and TIMSKn. The three vectors are WORD
+/// addresses. Those two spaces overlap on this machine, which is why each is
+/// named. `prescalers` is instructions per tick for each value of the clock
+/// select bits: 0 where they stop the counter, otherwise a power of two.
+/// `pad_a_pin` and `pad_a_mask` say where OCnA is read: a PINx and the pad's
+/// bit in it, with a mask of 0 for a pad not wired up. OCnB's are the same.
 /// Returns 0 and maps nothing if any of them is out of range.
 AVR_API int avr_map_compare_timer(
     AvrCpu* cpu, uint16_t counter, uint16_t control_a, uint16_t control_b,
     uint16_t compare_a, uint16_t compare_b, uint16_t flag, uint16_t enable,
     uint32_t compare_a_vector, uint32_t compare_b_vector,
-    uint32_t overflow_vector, const uint16_t prescalers[8]);
+    uint32_t overflow_vector, const uint16_t prescalers[8], uint16_t pad_a_pin,
+    uint8_t pad_a_mask, uint16_t pad_b_pin, uint8_t pad_b_mask);
 
 /// Give the machine a USART. Call AFTER `avr_configure`, which drops it.
 ///

@@ -55,31 +55,35 @@ pins added nine constants and no mapping at all, because `DDRC`, `PORTC`,
 is quoted beside them. A board on either Arm part would have needed the
 registers built first.
 
-**A few peripherals are the exception.** `TCNT0` cannot be a stored byte -- it
-has to answer something different each time it is read, or `delay()` never
-returns. OH-59 measured that: with the instruction set
+**A few peripherals are the exception.** `TCNT0` has to count, or `delay()`
+never returns. OH-59 measured that: with the instruction set
 complete, a stock Arduino Blink reached `loop()`, drove PB5 high, and then
-spun in `micros()` forever. So `core/avr` grew a counter and the one interrupt
-it raises, and this file is where the addresses for them are written down.
+spun in `micros()` forever. So `core/avr` grew timer 0, and this file is where
+the addresses for it are written down. Since OH-449 it follows its own
+registers: the prescaler, the mode and the count are what the program wrote.
 
 **USART0 is another**, added by OH-63 for the same reason: a
 `Serial.println` sketch wrote into a data register that stored the byte and
-told nobody. See `core/avr/cpu.h`'s `Timer` and `Usart` for what each models
-and what neither does.
+told nobody. See `core/avr/cpu.h`'s `CompareTimer` and `Usart` for what each
+models and what neither does.
 
 **Timer 2 is the third**, added by OH-436 for `tone()`, which toggles its pin
-from this timer's compare interrupt and was silent without it. Unlike timer 0
-it follows its own registers: the prescaler, the mode and the count are what
-the program wrote. Its two output pins are not driven. A new `OCR2A` or
-`OCR2B` takes effect at once, where the part's PWM modes hold it back until the
-count turns. `ASSR`'s external clock, `GTCCR`'s prescaler reset and `PRR`'s
-switch for the timer store what is written and do nothing.
+from this timer's compare interrupt and was silent without it. It and timer 0
+are one mechanism in the core. A new `OCRnA` or `OCRnB` takes effect at once,
+where the part's PWM modes hold it back until the count turns. `ASSR`'s
+external clock, `GTCCR`'s prescaler reset and `PRR`'s switches for the timers
+store what is written and do nothing.
+
+**Timers 0 and 2 drive their four pads** (OH-449). A program that reads `PINx`
+on a pad `analogWrite` has taken sees it go high and low, as it does on the
+part. `core/avr/cpu.h`'s `CompareTimer` lists the compare outputs that are not
+driven.
 
 **Timer 1 is the fourth**, added by OH-438 for the libraries that own it:
 `Servo` moves its pins from this timer's compare interrupt, and `TimerOne`
 calls the sketch back from its overflow. It follows its own registers as timer
 2 does, and the 16-bit ones go through the byte the datasheet calls TEMP, so a
-count read in two halves is one count. Its two output pins are not driven, and
+count read in two halves is one count. Its two output pads are not driven, and
 nothing is wired to its capture pin or its clock pin. `core/avr/cpu.h`'s
 `Timer16` lists what else it leaves out.
 
@@ -90,12 +94,12 @@ used to be stored zeroes, so `digitalRead` answered low about every pin
 whatever was on it. `map_port` in `core/avr` answers for them now, and
 `drive_gpio` below says what is wired to the header.
 
-**A pad the USART, a timer, the TWI or the SPI holds is still read from its
+**A pad the USART, timer 1, the TWI or the SPI holds is still read from its
 port.** The pads in `USART_PINS`, `TIMER_PINS`, `TWI_PINS` and
 `SPI_MASTER_OUTPUTS` are `unknown` to `pin_states` once a peripheral has them,
-and a program reading `PINx` there gets the port's answer instead, because the
-core has no level for them. `core/avr/cpu.h`'s `Port` lists what else it does
-not model.
+and a program reading `PINx` on one of those gets the port's answer instead,
+because the core has no level for them. `core/avr/cpu.h`'s `Port` lists what
+else it does not model.
 
 **The TWI is another**, added by OH-442. `Wire` waits for its interrupt
 without a timeout, so with none the first `endTransmission()` never returned.
@@ -154,12 +158,11 @@ the three pin change interrupts now watch the ports' pins; `core/avr/cpu.h`'s
 
 ## What is deliberately absent
 
-Timer 0's compare-match interrupts, the PWM waveform (`pin_duties` reads timer
-0's duty from its registers, and nothing here toggles a pin), USART reception
-and the ADC's auto trigger. Same growth rule the other two boards keep: a
-peripheral is added when a real image needs it and not before -- timer 0 is here
-because a real image spun forever without it, and USART0's transmitter is here
-because a real image printed into a register nothing read.
+Timer 1's PWM waveform, a clock from the T0 or T1 pin, USART reception and the
+ADC's auto trigger. Same growth rule the other two boards keep: a peripheral is
+added when a real image needs it and not before -- timer 0 is here because a
+real image spun forever without it, and USART0's transmitter is here because a
+real image printed into a register nothing read.
 
 Reception is absent on purpose rather than by omission: nothing is wired to
 the other end, so `Serial.available()` answering false forever is the truth
@@ -175,11 +178,8 @@ interrupt counts only in the modes ICR1 is the top of, because nothing drives
 the capture pin.
 
 Here the rule bites differently, because a missing peripheral on this core
-does not fault -- it reads zero. `TCCR0A` and `TCCR0B` are the live example:
-Arduino's `init()` writes a prescaler into them and this model never reads it
-back to count by, taking `INSTRUCTIONS_PER_TICK` as given. A sketch that chose
-a different prescaler would be believed and ignored. `pin_duties` does read
-both, for the waveform they ask for and not for its speed.
+does not fault -- it reads zero, or whatever the program stored there. A
+program that waits on such a register waits for ever.
 """
 
 from __future__ import annotations
@@ -300,6 +300,14 @@ WGM0_LOW_MASK = 0b11
 WGM02 = 3
 CS0_MASK = 0b111
 
+#: Clock cycles per tick of TCNT0 for each value of `CS02:CS00`, 0 where the
+#: timer is stopped. From the datasheet's clock select table for timer 0. Six
+#: and seven clock it from the T0 pin, which nothing here drives.
+#:
+#: Used as retired instructions, on the approximation `INSTRUCTIONS_PER_TICK`
+#: below states.
+TIMER0_PRESCALERS = (0, 1, 8, 64, 256, 1024, 0, 0)
+
 #: Two more ways to stop timer 0. `PRR _SFR_MEM8(0x64)` with `PRTIM0 5`
 #: (`iom328p.h:370,375`) shuts it down. `GTCCR _SFR_IO8(0x23)` with `TSM 7` and
 #: `PSRSYNC 0` (216-219) holds its prescaler in reset.
@@ -370,9 +378,6 @@ OCR2B = 0xB4
 #: timer is stopped. From the datasheet's clock select table for timer 2, and
 #: `Tone.cpp` picks from the same list. **Not timer 0's list**, which has no 32
 #: or 128 and takes an external clock at 6 and 7.
-#:
-#: Used as retired instructions, on the approximation `INSTRUCTIONS_PER_TICK`
-#: below states.
 TIMER2_PRESCALERS = (0, 1, 8, 32, 64, 128, 256, 1024)
 
 #: The two `COMnx1:COMnx0` bits of one compare output, as a mask.
@@ -389,7 +394,7 @@ COM_B_MASK = (1 << 4) | (1 << 5)
 COM_A_MASK = (1 << 6) | (1 << 7)
 
 #: `#define TOV0 0` at `iom328p.h:142` and `#define TOIE0 0` at 439. The same
-#: number in both registers, which is what lets the core carry one `bit`.
+#: number in both registers, as every event of the three timers is.
 TOV0 = TOIE0 = 0
 
 #: `#define TIMER0_OVF_vect _VECTOR(16)` at `iom328p.h:848`.
@@ -401,6 +406,11 @@ TOV0 = TOIE0 = 0
 TIMER0_OVF_VECTOR_NUMBER = 16
 VECTOR_WORDS = 2
 TIMER0_OVF_VECTOR = TIMER0_OVF_VECTOR_NUMBER * VECTOR_WORDS
+
+#: `TIMER0_COMPA_vect _VECTOR(14)` and `TIMER0_COMPB_vect _VECTOR(15)` at
+#: `iom328p.h:842,845`.
+TIMER0_COMPA_VECTOR = 14 * VECTOR_WORDS
+TIMER0_COMPB_VECTOR = 15 * VECTOR_WORDS
 
 #: `TIMER2_COMPA_vect _VECTOR(7)`, `TIMER2_COMPB_vect _VECTOR(8)` and
 #: `TIMER2_OVF_vect _VECTOR(9)` at `iom328p.h:821,824,827`. All three are below
@@ -466,7 +476,7 @@ PIN_CHANGE_INTERRUPTS = (
     (2, 5 * VECTOR_WORDS, "D", PCMSK2, 7),
 )
 
-#: How many retired instructions make one tick of TCNT0.
+#: How many retired instructions make one tick of TCNT0 in an Arduino sketch.
 #:
 #: **A stated approximation, and not a measurement** -- the same one
 #: `webui/boards/rp2040.py` makes for its TIMER, and it is worth reading that
@@ -480,9 +490,8 @@ PIN_CHANGE_INTERRUPTS = (
 #: **this model does not claim cycle accuracy**. What it does guarantee is what
 #: a busy-wait needs: time that is monotonic, deterministic, and an integer.
 #:
-#: The prescaler is this number and not a reading of TCCR0B. A sketch that set
-#: a different one would be believed and ignored -- recorded in `core/avr/cpu.h`
-#: beside the `Timer` struct, where the next reader of the mechanism will see it.
+#: This is the prescaler `init()` chooses and not a rule about the timer: a
+#: sketch that sets another gets the one it set, from `TIMER0_PRESCALERS`.
 INSTRUCTIONS_PER_TICK = 64
 
 #: USART0, as **data** addresses. From `iom328p.h:737,747,757,771,781,787`:
@@ -864,17 +873,18 @@ USART_PINS: dict[str, int] = {"0": RXEN0, "1": TXEN0}
 #: that pad. The six pins an Uno's silkscreen marks with a tilde.
 #:
 #: **The same argument `USART_PINS` makes, for a second peripheral.** A timer
-#: that has taken a pad drives it from a compare output this model does not
-#: have, so `PORTx` says nothing about the level -- and reading `PORTx`
-#: anyway answers `low` about a pin carrying a square wave. Measured
-#: 2026-08-26: `analogWrite(3, 128)` leaves `DDRD` 0b00001000, `PORTD`
-#: 0b00000000 and `TCCR2A` 0b00100001, `COM2B1` set.
+#: that has taken a pad drives it from its compare output, so `PORTx` says
+#: nothing about the level -- and reading `PORTx` anyway answers `low` about a
+#: pin carrying a square wave. Measured 2026-08-26: `analogWrite(3, 128)` leaves
+#: `DDRD` 0b00001000, `PORTD` 0b00000000 and `TCCR2A` 0b00100001, `COM2B1` set.
 #:
-#: **`unknown` is the answer about the LEVEL.** `core/avr` models no compare
-#: output, and this repository's four states already have the word for "this
-#: model cannot say"; reporting `low` is the confident wrong answer this ranks
-#: below a loud one. OH-71. How long the pad is high is another question, and
-#: `pin_duties` answers it for the two pads of timer 0.
+#: **`unknown` is the answer about the LEVEL.** `core/avr` drives four of these
+#: pads, so `PINx` has the level at this instant; timer 1's two it does not. But
+#: a view that samples a square wave now and then would show a steady `high` or
+#: `low` that the pad does not have, and reporting `low` is the confident wrong
+#: answer this ranks below a loud one. OH-71. How long
+#: the pad is high is another question, and `pin_duties` answers it for the two
+#: pads of timer 0.
 #:
 #: **Which pad belongs to which output is the vendor's own table**, not a
 #: recollection: `digital_pin_to_timer_PGM` in
@@ -928,13 +938,12 @@ class Cpu(typing.Protocol):
     """
 
     def configure(self, program_words: int, data_bytes: int) -> None: ...
-    def map_timer(self, *, counter: int, flag: int, enable: int, bit: int,
-                  vector: int, instructions_per_tick: int) -> None: ...
     def map_compare_timer(
         self, *, counter: int, control_a: int, control_b: int, compare_a: int,
         compare_b: int, flag: int, enable: int, compare_a_vector: int,
         compare_b_vector: int, overflow_vector: int,
-        prescalers: typing.Sequence[int]) -> None: ...
+        prescalers: typing.Sequence[int], pad_a: tuple[int, int],
+        pad_b: tuple[int, int]) -> None: ...
     def map_timer16(
         self, *, registers: int, flag: int, enable: int, capture_vector: int,
         compare_a_vector: int, compare_b_vector: int,
@@ -965,6 +974,12 @@ class Cpu(typing.Protocol):
     def read_data(self, address: int) -> int: ...
 
 
+def _pad(label: str) -> tuple[int, int]:
+    """Where `PINx` reads a header pad: the register, and the pad's bit mask."""
+    port, bit = HEADER[label]
+    return PORTS[port][0], 1 << bit
+
+
 def install(cpu: Cpu) -> None:
     """Size both address spaces, and map every peripheral above.
 
@@ -980,13 +995,20 @@ def install(cpu: Cpu) -> None:
     because they watch pins of them.
     """
     cpu.configure(program_words=PROGRAM_WORDS, data_bytes=DATA_BYTES)
-    cpu.map_timer(
+    cpu.map_compare_timer(
         counter=TCNT0,
+        control_a=TCCR0A,
+        control_b=TCCR0B,
+        compare_a=OCR0A,
+        compare_b=OCR0B,
         flag=TIFR0,
         enable=TIMSK0,
-        bit=TOV0,
-        vector=TIMER0_OVF_VECTOR,
-        instructions_per_tick=INSTRUCTIONS_PER_TICK,
+        compare_a_vector=TIMER0_COMPA_VECTOR,
+        compare_b_vector=TIMER0_COMPB_VECTOR,
+        overflow_vector=TIMER0_OVF_VECTOR,
+        prescalers=TIMER0_PRESCALERS,
+        pad_a=_pad("6"),
+        pad_b=_pad("5"),
     )
     cpu.map_compare_timer(
         counter=TCNT2,
@@ -1000,6 +1022,8 @@ def install(cpu: Cpu) -> None:
         compare_b_vector=TIMER2_COMPB_VECTOR,
         overflow_vector=TIMER2_OVF_VECTOR,
         prescalers=TIMER2_PRESCALERS,
+        pad_a=_pad("11"),
+        pad_b=_pad("3"),
     )
     cpu.map_timer16(
         registers=TCCR1A,
@@ -1237,7 +1261,7 @@ def pin_duties(cpu: Cpu) -> dict[str, tuple[int, int]]:
     Both numbers are timer counts, so `analogWrite(6, 128)` is `(129, 256)`.
     `pin_states` still calls the pad `unknown`, because a duty is not a level.
 
-    **What the registers ask of the part, and nothing here counts it out.** So
+    **Read from the registers, and not from the waveform the core makes.** So
     it holds at any prescaler, and a new `OCR0x` is reported at once where the
     part waits for the next period. The datasheet
     (ATmega328P, 7810D, sections 14.7.3 and 14.7.4) fixes the waveform from the

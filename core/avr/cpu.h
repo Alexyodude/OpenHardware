@@ -154,85 +154,78 @@ struct Interrupt {
     int pin = -1;
 };
 
-/// Timer 0: an 8-bit counter in the data space, and its overflow interrupt.
+/// A pad a timer drives when its compare output is connected: OCnA or OCnB.
+struct ComparePad {
+    uint16_t pin = 0;    //< the PINx that reads the pad, as a DATA address
+    uint8_t mask = 0;    //< the pad's bit in it; zero is a pad not wired up
+};
+
+/// An 8-bit timer that a program configures. Timers 0 and 2 are both one.
 ///
-/// It is one struct rather than three calls — a counter, a flag, an
-/// interrupt — because those three are one mechanism. **The flag byte is what
-/// couples them**: the counter sets it on wrap and the interrupt reads it, so
+/// It is one struct rather than a call each for the counter, the flags, the
+/// interrupts and the pads, because those are one mechanism. **The flag byte
+/// is what couples them**: the counter sets it and the interrupt reads it, so
 /// a `map_counter` that did not own the flag could not raise anything and a
 /// `map_interrupt` that did not own the counter could never be raised.
 ///
-/// `webui/boards/rp2040.py` records the same shape from the other side. Its
-/// ALARM registers are deliberately unmapped, because "modelling ALARM0-3
-/// needs an IRQ to deliver, and this core has no exceptions". This core has
-/// them, and `Interrupt` above is this timer's.
-///
-/// ## What it does not model
-///
-/// A prescaler that can be changed, the compare-match interrupts and the PWM
-/// output modes. `TCCR0A` and `TCCR0B` are ordinary
-/// bytes: Arduino's `init()` writes them and the core never reads them, so the
-/// *number* below is what the prescaler means here and the register is not
-/// consulted. That is an approximation and it is stated rather than implied —
-/// a sketch that set a different prescaler would be believed and ignored.
-struct Timer {
-    uint16_t counter = 0;             //< TCNT0, as a DATA address
-    uint16_t flag = 0;                //< TIFR0, holding the overflow flag
-    uint16_t enable = 0;              //< TIMSK0, holding the interrupt enable
-    uint8_t bit = 0;                  //< TOV0 in `flag`; TOIE0 in `enable`
-    uint32_t vector = 0;              //< the handler, as a WORD address
-    uint32_t instructions_per_tick = 1;
-};
-
-/// Timer 2: an 8-bit counter that a program configures, which is what `tone`
-/// needs of it.
-///
-/// Unlike `Timer`, everything it does is read out of its registers as they
-/// stand: the clock select bits pick a prescaler or stop it, the waveform mode
-/// says where it turns, and the count is a byte the program may write.
+/// Everything it does is read out of its registers as they stand: the clock
+/// select bits pick a prescaler or stop it, the waveform mode says where it
+/// turns, and the count is a byte the program may write. Nothing here knows
+/// what Arduino's `init()` puts in them.
 ///
 /// ## A flag is set on the tick that LEAVES the value
 ///
-/// A counter in clear-on-compare mode with OCR2A at 249 holds each value from
+/// A counter in clear-on-compare mode with OCRnA at 249 holds each value from
 /// 0 to 249 for one tick, so its period is 250. The compare flag goes up on
 /// the tick that takes it from 249 back to 0, not the one that brought it to
 /// 249, and the overflow flag works the same way. Raising it on arrival gives
 /// the same period and makes the first interval after a start one tick short.
 ///
+/// ## The pads, and which waveforms they carry
+///
+/// In a PWM mode a pad whose compare output is non-inverting or inverting
+/// reads the level the count and OCRnx make, where its DDRx bit is set. The
+/// level is worked out when the pad is read and never stored, so it cannot
+/// drift from the count. The silicon changes the pad at a match and at the end
+/// of the period and holds it between them. So a program that writes OCRnx,
+/// TCNTn or the mode in the middle of a period, or that never starts the clock,
+/// sees here at once a level the part would reach later or not at all.
+///
 /// ## What it does not model
 ///
-/// - The OC2A and OC2B pins. A sketch that hands one to the timer sees no
-///   waveform on it.
-/// - The OCR2A and OCR2B double buffers. In the PWM modes the silicon holds a
+/// - The other compare outputs: a toggle in any mode, and a set or clear on
+///   match in the modes that are not PWM. Those hold a level from one match to
+///   the next, and a pad given one reads its PORTx.
+/// - The OCRnA and OCRnB double buffers. In the PWM modes the silicon holds a
 ///   new value until the counter reaches TOP or BOTTOM; here it takes effect
 ///   at once.
-/// - ASSR's external clock, GTCCR's prescaler reset, and PRR switching the
-///   timer off. Those registers store what is written, and this timer reads
-///   none of them.
+/// - A clock on the T0 pin, ASSR's external clock, GTCCR's prescaler reset,
+///   and PRR switching the timer off. Those registers store what is written,
+///   and this timer reads none of them.
 struct CompareTimer {
-    uint16_t counter = 0;          //< TCNT2; all seven are DATA addresses
-    uint16_t control_a = 0;        //< TCCR2A: WGM21:20 in bits 1:0
-    uint16_t control_b = 0;        //< TCCR2B: WGM22 in bit 3, CS22:20 in 2:0
-    uint16_t compare_a = 0;        //< OCR2A
-    uint16_t compare_b = 0;        //< OCR2B
-    uint16_t flag = 0;             //< TIFR2
-    uint16_t enable = 0;           //< TIMSK2
+    uint16_t counter = 0;          //< TCNTn; all seven are DATA addresses
+    uint16_t control_a = 0;        //< TCCRnA: WGMn1:0 in 1:0, COMn in 7:4
+    uint16_t control_b = 0;        //< TCCRnB: WGMn2 in bit 3, CSn2:0 in 2:0
+    uint16_t compare_a = 0;        //< OCRnA
+    uint16_t compare_b = 0;        //< OCRnB
+    uint16_t flag = 0;             //< TIFRn
+    uint16_t enable = 0;           //< TIMSKn
     uint32_t compare_a_vector = 0; //< all three are WORD addresses
     uint32_t compare_b_vector = 0;
     uint32_t overflow_vector = 0;
     /// Instructions per tick for each value of the clock select bits: zero
     /// where they stop the counter, otherwise a power of two.
     uint16_t prescalers[8] = {};
+    ComparePad pad_a;              //< OCnA
+    ComparePad pad_b;              //< OCnB
 };
 
 /// A 16-bit timer: the count, the two compare units, and the byte they share.
 ///
-/// ## Why this is not `Timer` with a wider counter
+/// ## Why this is not `CompareTimer` with a wider counter
 ///
-/// Timer 0's count is `executed()` divided down and is never stored, which
-/// holds while nothing writes it and it always wraps at 256. A program writes
-/// this one, chooses where it wraps, and in half its modes makes it count back
-/// down, so here the count is state and each clock moves it.
+/// It has registers the 8-bit timers have not: an input capture that can also
+/// be the top, and the shared byte below. Its compares are double buffered.
 ///
 /// ## The shared byte
 ///
@@ -277,7 +270,7 @@ struct Timer16 {
 };
 
 /// Where a timer's events sit in its flag and enable registers. The first
-/// three are the same for timers 1 and 2, and only timer 1 has the fourth.
+/// three are the same for every timer, and only timer 1 has the fourth.
 constexpr uint8_t kOverflowBit = 0;   //< TOVn, TOIEn
 constexpr uint8_t kCompareABit = 1;   //< OCFnA, OCIEnA
 constexpr uint8_t kCompareBBit = 2;   //< OCFnB, OCIEnB
@@ -285,8 +278,8 @@ constexpr uint8_t kCaptureBit = 5;    //< ICF1, ICIE1
 
 /// A transmitter: somewhere for a program's bytes to go.
 ///
-/// One struct and one call, for the reason `Timer` gives above -- the data
-/// register, the status register and the enable are one peripheral, and a
+/// One struct and one call, for the reason `CompareTimer` gives above -- the
+/// data register, the status register and the enable are one peripheral, and a
 /// mapping that owned only one of them could not answer for the others.
 ///
 /// ## The whole model is "transmission finishes before the next instruction"
@@ -325,9 +318,10 @@ struct Usart {
 /// ## The level on the pin, not a byte of storage
 ///
 /// PINx is not a latch a program writes. It is what the pad is at: the port's
-/// own PORTx bit where DDRx makes it an output, and whatever is wired to the
-/// pin where it does not. An input with nothing wired to it reads high if its
-/// pull-up is on, which on this part is PORTx set while DDRx is clear.
+/// own PORTx bit, or the timer's level on a pad a timer drives, where DDRx
+/// makes it an output, and whatever is wired to the pin where it does not. An
+/// input with nothing wired to it reads high if its pull-up is on, which on this
+/// part is PORTx set while DDRx is clear.
 ///
 /// **An input with neither reads low, and the silicon does not promise that.**
 /// A floating pin reads noise. Zero is this repository's answer because
@@ -339,9 +333,9 @@ struct Usart {
 ///
 /// ## What is not modelled
 ///
-/// - A pad that a timer, the USART or the SPI has taken over still reads its
+/// - A pad that timer 1, the USART or the SPI has taken over still reads its
 ///   PORTx and DDRx here. TXD reads as the port left it, not as the byte going
-///   out.
+///   out. The 8-bit timers' pads read their waveform: see `CompareTimer`.
 /// - MCUCR's PUD bit, which turns every pull-up off at once.
 /// - The synchronizer, which makes a pin read one clock after it changed.
 /// - DIDR0 and DIDR1, which make the PINx bits of the analog pads they name
@@ -378,7 +372,7 @@ struct Port {
 /// - How long a level or pulse must last to be noticed. Every edge is.
 /// - A flag that changing EICRA or a PCMSKn sets by itself, which the
 ///   datasheet warns of for EICRA.
-/// - The pads `Port` above says it does not model: an edge a timer, the
+/// - The pads `Port` above says it does not model: an edge timer 1, the
 ///   USART or the SPI makes on a pad it has taken over raises nothing.
 struct PinInterrupt {
     enum class Kind : uint8_t { Edge, Change };
@@ -711,25 +705,13 @@ public:
 
     // --- the timers, and the interrupts they raise ------------------------
 
-    /// Give this machine timer 0. Call after `configure`, which drops it.
-    ///
-    /// Returns false and maps nothing if any address is outside the sized
-    /// space, the bit is not a bit, the tick is zero, or the vector is outside
-    /// program memory. Checked here because the step path indexes `data_`
-    /// without bounds checks and cannot afford to.
-    bool map_timer(const Timer& timer);
-
-    bool has_timer() const { return has_timer_; }
-
-    /// What `TCNT0` reads: retired instructions divided by the tick, low eight
-    /// bits. Computed rather than stored, so it cannot drift from `executed()`.
-    /// A reset of the part starts it from zero again.
-    uint8_t timer_count() const;
-
-    /// Give this machine timer 2. Call after `configure`, which drops it.
+    /// Give this machine an 8-bit timer. Call after `configure`, which drops
+    /// them. Mapping one whose counter is already mapped replaces it.
     ///
     /// Returns false and maps nothing if any address or vector is outside its
-    /// space, or a prescaler is neither zero nor a power of two.
+    /// space, or a prescaler is neither zero nor a power of two. Checked here
+    /// because the step path indexes `data_` without bounds checks and cannot
+    /// afford to.
     bool map_compare_timer(const CompareTimer& timer);
 
     /// Give this machine timer 1. Call after `configure`, which drops it.
@@ -828,8 +810,8 @@ public:
     /// Give this machine a USART. Call after `configure`, which drops it.
     ///
     /// Returns false and maps nothing if any address is outside the sized
-    /// space or the enable bit is not a bit -- same contract as `map_timer`
-    /// and for the same reason.
+    /// space or the enable bit is not a bit -- same contract as
+    /// `map_compare_timer` and for the same reason.
     bool map_usart(const Usart& usart);
 
     bool has_usart() const { return has_usart_; }
@@ -963,21 +945,22 @@ private:
     uint32_t pc_ = 0;
     uint64_t executed_ = 0;
 
-    Timer timer_;
-    bool has_timer_ = false;
-    /// The counter's last value, so a wrap can be seen. `executed_` rises by
-    /// one per step and the tick divides it, so at most one wrap can happen
-    /// between two observations — which is why comparing the high bits is
-    /// enough and no modular arithmetic is needed.
-    uint64_t timer_ticks_ = 0;
     uint64_t restarted_ = 0;   //< `executed_` at the last reset of the part
 
-    CompareTimer compare_timer_;
-    bool has_compare_timer_ = false;
-    /// Counting down, in the two phase correct modes.
-    bool counting_down_ = false;
-    /// The program has just written the count, which hides the next compare.
-    bool count_written_ = false;
+    /// A `CompareTimer`, and what it holds that `data_` does not.
+    struct MappedCompareTimer {
+        CompareTimer map;
+        /// Counting down, in the two phase correct modes.
+        bool counting_down = false;
+        /// The program has just written the count, which hides the next
+        /// compare.
+        bool count_written = false;
+    };
+    std::vector<MappedCompareTimer> compare_timers_;
+
+    /// Set by a tick or a register write that may have moved a timer's pad.
+    /// `note_executed` clears it and looks for the edges that made.
+    bool timers_moved_ = false;
 
     Timer16 timer16_;
     bool has_timer16_ = false;
@@ -1008,10 +991,15 @@ private:
 
     /// Rebuild `interrupts_` from what is mapped.
     void list_interrupts();
-    /// Instructions per tick of timer 2 as its clock select bits stand; zero
-    /// when they stop it.
-    uint16_t compare_timer_prescaler() const;
-    void tick_compare_timer();
+    /// Instructions per tick as the timer's clock select bits stand; zero when
+    /// they stop it.
+    uint16_t compare_timer_prescaler(const CompareTimer& timer) const;
+    /// WGMn2:0, as the datasheet's table numbers the modes.
+    uint8_t compare_timer_mode(const CompareTimer& timer) const;
+    void tick_compare_timer(MappedCompareTimer& mapped);
+    /// `output`, a port's PORTx, with the bits of the pads the 8-bit timers
+    /// are driving replaced by the levels they drive.
+    uint8_t with_compare_outputs(uint16_t pin, uint8_t output) const;
 
     bool in_timer16(uint16_t address) const;
     /// Instructions per count of timer 1; zero when its clock is stopped.

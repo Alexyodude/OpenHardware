@@ -97,9 +97,10 @@ void Cpu::restart() {
     inhibit_ = false;
     sleeping_ = false;
     restarted_ = executed_;
-    timer_ticks_ = 0;
-    counting_down_ = false;
-    count_written_ = false;
+    for (MappedCompareTimer& mapped : compare_timers_) {
+        mapped.counting_down = false;
+        mapped.count_written = false;
+    }
     timer16_state_ = {};
     spi_complete_seen_ = false;
     watchdog_start_ = executed_;
@@ -148,9 +149,8 @@ void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
     // indexed through it without checking again -- by `reset`, below, too.
     ports_.clear();
     pin_interrupts_.clear();
-    has_timer_ = false;
     has_timer16_ = false;
-    has_compare_timer_ = false;
+    compare_timers_.clear();
     has_usart_ = false;
     has_twi_ = false;
     cells_.clear();
@@ -180,13 +180,6 @@ bool Cpu::write_program(uint32_t address, uint16_t value) {
 }
 
 bool Cpu::read_data(uint16_t address, uint8_t& out) const {
-    // The counter is computed, never stored. One compare on the read path,
-    // which is the cost of a register that answers something other than what
-    // was last written to it.
-    if (has_timer_ && address == timer_.counter) {
-        out = timer_count();
-        return true;
-    }
     if (has_usart_) {
         // The status register reads back what was written, plus the bits that
         // are always true of a transmitter that has already finished. Storing
@@ -265,33 +258,22 @@ bool Cpu::load_data(uint16_t address, uint8_t& out) {
 }
 
 bool Cpu::write_data(uint16_t address, uint8_t value) {
-    // **A write to the counter is refused, and the silicon allows it.**
-    //
-    // Deliberate. This model has nowhere to put the value: the count is
-    // derived from `executed()`, so accepting a write would mean either
-    // ignoring it or carrying an origin nothing has asked for. Ignoring it is
-    // the load-and-report-success failure this repository ranks worst -- a
-    // program that reset TCNT0 to zero would read back an unrelated number and
-    // conclude its own arithmetic was wrong.
-    //
-    // Nothing in `framework-arduino-avr` writes TCNT0; `analogWrite` touches
-    // OCR0A and OCR0B. The day something does, this
-    // faults and says why, which is the loud answer.
-    if (has_timer_ && address == timer_.counter) {
-        note_fault(address, false,
-                   "timer 0's counter is worked out from the instructions executed, "
-                   "so there is nowhere to keep a value written to it");
-        return false;
-    }
-    // Timer 2's count is stored, so it takes the write. The datasheet hides a
-    // compare match on the timer clock that follows one.
-    if (has_compare_timer_ && address == compare_timer_.counter) {
-        count_written_ = true;
-    }
-    // FOC2A and FOC2B are strobes that read as zero, and the two bits below
-    // them are reserved. Only the mode and the clock select are kept.
-    if (has_compare_timer_ && address == compare_timer_.control_b) {
-        value &= 0x0F;
+    for (MappedCompareTimer& mapped : compare_timers_) {
+        // The datasheet hides a compare match on the timer clock that follows
+        // a write to the count.
+        if (address == mapped.map.counter) {
+            mapped.count_written = true;
+            timers_moved_ = true;
+        }
+        if (address == mapped.map.control_a || address == mapped.map.control_b ||
+            address == mapped.map.compare_a || address == mapped.map.compare_b) {
+            timers_moved_ = true;
+        }
+        // FOCnA and FOCnB are strobes that read as zero, and the two bits below
+        // them are reserved. Only the mode and the clock select are kept.
+        if (address == mapped.map.control_b) {
+            value &= 0x0F;
+        }
     }
     if (in_timer16(address)) {
         write_timer16(static_cast<uint16_t>(address - timer16_.registers), value);
@@ -437,73 +419,44 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
     return true;
 }
 
-// --- timer 0 -----------------------------------------------------------------
-
-bool Cpu::map_timer(const Timer& timer) {
-    // `note_executed` and `pending_interrupt` index `data_` without bounds
-    // checks -- they run on every step and a check there would be paid a
-    // hundred million times to catch a mistake that can only be made once.
-    // So it is caught once, here, and refused rather than trusted.
-    const uint32_t size = static_cast<uint32_t>(data_.size());
-    if (timer.counter >= size || timer.flag >= size || timer.enable >= size ||
-        timer.bit > 7 || timer.instructions_per_tick == 0 ||
-        timer.vector >= program_.size()) {
-        return false;
-    }
-    timer_ = timer;
-    has_timer_ = true;
-    timer_ticks_ = 0;
-    list_interrupts();
-    return true;
-}
-
-uint8_t Cpu::timer_count() const {
-    return static_cast<uint8_t>((executed_ - restarted_) /
-                                timer_.instructions_per_tick);
-}
+// --- the clock ---------------------------------------------------------------
 
 void Cpu::note_executed() {
     ++executed_;
     if (has_watchdog_) {
         clock_watchdog();
     }
-    if (has_compare_timer_) {
+    for (MappedCompareTimer& mapped : compare_timers_) {
         // The prescaler runs freely, so a tick falls where the clock since the
         // last reset is a multiple of it and not that long after the clock was
         // selected.
-        const uint16_t prescaler = compare_timer_prescaler();
+        const uint16_t prescaler = compare_timer_prescaler(mapped.map);
         if (prescaler != 0 &&
             ((executed_ - restarted_) & (prescaler - 1u)) == 0) {
-            tick_compare_timer();
+            tick_compare_timer(mapped);
+            timers_moved_ = true;
         }
     }
     if (has_timer16_) {
         tick_timer16();
+    }
+    if (timers_moved_) {
+        timers_moved_ = false;
+        for (Port& port : ports_) {
+            note_pins(port);
+        }
     }
     if (has_adc_ && (data_[adc_.control] & kAdcStart) && executed_ >= adc_done_at_) {
         adc_result_ = adc_sample_;
         data_[adc_.control] = static_cast<uint8_t>(
             (data_[adc_.control] & ~kAdcStart) | kAdcFlag);
     }
-    if (!has_timer_) {
-        return;
-    }
-    // The overflow flag is set **whether or not the interrupt is enabled**,
-    // because that is what makes `micros()` correct: it reads the flag
-    // directly to notice an overflow that has happened but not yet been
-    // serviced, and adds one to the count itself.
-    const uint64_t now =
-        (executed_ - restarted_) / timer_.instructions_per_tick;
-    if ((now >> 8) != (timer_ticks_ >> 8)) {
-        data_[timer_.flag] |= static_cast<uint8_t>(1u << timer_.bit);
-    }
-    timer_ticks_ = now;
 }
 
 // --- timer 1 -----------------------------------------------------------------
 
 bool Cpu::map_timer16(const Timer16& timer) {
-    // Checked once here, for the reason `map_timer` gives.
+    // Checked once here, for the reason `map_compare_timer` gives.
     const uint32_t size = static_cast<uint32_t>(data_.size());
     if (timer.registers + kTimer16Bytes > size || timer.flag >= size ||
         timer.enable >= size) {
@@ -667,13 +620,17 @@ void Cpu::tick_timer16() {
     data_[timer16_.flag] |= raised;
 }
 
-// --- timer 2 -----------------------------------------------------------------
+// --- timers 0 and 2 ----------------------------------------------------------
 
 bool Cpu::map_compare_timer(const CompareTimer& timer) {
-    // Checked once here, for the reason `map_timer` gives.
+    // `note_executed` and `pending_interrupt` index `data_` without bounds
+    // checks -- they run on every step and a check there would be paid a
+    // hundred million times to catch a mistake that can only be made once.
+    // So it is caught once, here, and refused rather than trusted.
     for (uint16_t address :
          {timer.counter, timer.control_a, timer.control_b, timer.compare_a,
-          timer.compare_b, timer.flag, timer.enable}) {
+          timer.compare_b, timer.flag, timer.enable, timer.pad_a.pin,
+          timer.pad_b.pin}) {
         if (address >= data_.size()) {
             return false;
         }
@@ -690,42 +647,83 @@ bool Cpu::map_compare_timer(const CompareTimer& timer) {
             return false;
         }
     }
-    compare_timer_ = timer;
-    has_compare_timer_ = true;
-    counting_down_ = false;
-    count_written_ = false;
+    compare_timers_.erase(
+        std::remove_if(compare_timers_.begin(), compare_timers_.end(),
+                       [&timer](const MappedCompareTimer& mapped) {
+                           return mapped.map.counter == timer.counter;
+                       }),
+        compare_timers_.end());
+    compare_timers_.push_back({timer});
     list_interrupts();
     return true;
 }
 
-uint16_t Cpu::compare_timer_prescaler() const {
-    return compare_timer_.prescalers[data_[compare_timer_.control_b] & 0x07];
+uint16_t Cpu::compare_timer_prescaler(const CompareTimer& timer) const {
+    return timer.prescalers[data_[timer.control_b] & 0x07];
 }
 
-void Cpu::tick_compare_timer() {
-    const CompareTimer& timer = compare_timer_;
+uint8_t Cpu::compare_timer_mode(const CompareTimer& timer) const {
+    return static_cast<uint8_t>((data_[timer.control_a] & 0x03) |
+                                ((data_[timer.control_b] >> 1) & 0x04));
+}
+
+uint8_t Cpu::with_compare_outputs(uint16_t pin, uint8_t output) const {
+    for (const MappedCompareTimer& mapped : compare_timers_) {
+        const CompareTimer& timer = mapped.map;
+        const uint8_t control = data_[timer.control_a];
+        const uint8_t mode = compare_timer_mode(timer);
+        // The PWM modes are the odd ones, and the first of each pair of them
+        // is phase correct.
+        if ((mode & 1) == 0) {
+            continue;
+        }
+        const uint8_t count = data_[timer.counter];
+        // Which side of a match the count is on. A match sets or clears the pad
+        // on the tick that leaves the value, so counting up the matching value
+        // is still before it. Counting down the same rule puts it after, and
+        // the bottom, where the count turns, belongs to the way down.
+        const bool rising = (mode & 2) || (!mapped.counting_down && count != 0);
+        const auto drive = [&](const ComparePad& pad, uint8_t connection,
+                               uint8_t compare) {
+            // Two is non-inverting and three is the same waveform inverted.
+            if (pad.pin != pin || connection < 2) {
+                return;
+            }
+            const bool before_match = rising ? count <= compare : count < compare;
+            const bool high = before_match == (connection == 2);
+            output = static_cast<uint8_t>(high ? output | pad.mask : output & ~pad.mask);
+        };
+        drive(timer.pad_a, control >> 6, data_[timer.compare_a]);
+        drive(timer.pad_b, (control >> 4) & 0x03, data_[timer.compare_b]);
+    }
+    return output;
+}
+
+void Cpu::tick_compare_timer(MappedCompareTimer& mapped) {
+    const CompareTimer& timer = mapped.map;
     const uint16_t max = 0xFF;
     const uint16_t compare_a = data_[timer.compare_a];
     uint16_t count = data_[timer.counter];
     uint8_t raised = 0;
 
     // Before the count moves: see `CompareTimer` for why a flag belongs to the
-    // tick that leaves the value. All three go up whether or not the interrupt
-    // is enabled, as timer 0's does.
-    const bool matched_a = !count_written_ && count == compare_a;
+    // tick that leaves the value. All three go up **whether or not the
+    // interrupt is enabled**, because that is what makes `micros()` correct: it
+    // reads the flag directly to notice an overflow that has happened but not
+    // yet been serviced, and adds one to the count itself.
+    const bool matched_a = !mapped.count_written && count == compare_a;
     if (matched_a) {
         raised |= 1u << kCompareABit;
     }
-    if (!count_written_ && count == data_[timer.compare_b]) {
+    if (!mapped.count_written && count == data_[timer.compare_b]) {
         raised |= 1u << kCompareBBit;
     }
-    count_written_ = false;
+    mapped.count_written = false;
 
-    // WGM22:20 as the datasheet's table numbers the modes. OCR2A is TOP in
+    // WGMn2:0 as the datasheet's table numbers the modes. OCRnA is TOP in
     // clear-on-compare (2) and in the second of each PWM pair (5 and 7). Modes
     // 4 and 6 are reserved, and count as normal mode does.
-    const uint8_t mode = static_cast<uint8_t>(
-        (data_[timer.control_a] & 0x03) | ((data_[timer.control_b] >> 1) & 0x04));
+    const uint8_t mode = compare_timer_mode(timer);
     const bool compare_a_is_top = mode == 2 || mode == 5 || mode == 7;
 
     if (mode == 1 || mode == 5) {
@@ -734,21 +732,21 @@ void Cpu::tick_compare_timer() {
         // at 0 goes up and one left above TOP comes down.
         const uint16_t top = compare_a_is_top ? compare_a : max;
         if (count >= top) {
-            counting_down_ = true;
+            mapped.counting_down = true;
         }
         if (count == 0) {
-            counting_down_ = false;
+            mapped.counting_down = false;
             raised |= 1u << kOverflowBit;
         }
-        if (counting_down_) {
+        if (mapped.counting_down) {
             --count;
         } else if (count < top) {
             ++count;
         }
     } else {
-        counting_down_ = false;
-        // It is the match that clears the count at OCR2A, so a count past it,
-        // or one written there, runs on to 0xFF and wraps. Clearing at OCR2A is
+        mapped.counting_down = false;
+        // It is the match that clears the count at OCRnA, so a count past it,
+        // or one written there, runs on to 0xFF and wraps. Clearing at OCRnA is
         // an overflow in fast PWM and not in clear-on-compare.
         const bool wraps = count == max || (compare_a_is_top && matched_a);
         const bool fast_pwm = mode == 3 || mode == 7;
@@ -777,9 +775,6 @@ void Cpu::list_interrupts() {
         interrupts_.push_back({pin.flag, mask, pin.enable, mask, pin.vector, true,
                                true, static_cast<int>(i)});
     }
-    if (has_timer_) {
-        add_timer_event(timer_.flag, timer_.enable, timer_.bit, timer_.vector);
-    }
     if (has_timer16_) {
         const Timer16& timer = timer16_;
         add_timer_event(timer.flag, timer.enable, kCaptureBit, timer.capture_vector);
@@ -787,8 +782,8 @@ void Cpu::list_interrupts() {
         add_timer_event(timer.flag, timer.enable, kCompareBBit, timer.compare_b_vector);
         add_timer_event(timer.flag, timer.enable, kOverflowBit, timer.overflow_vector);
     }
-    if (has_compare_timer_) {
-        const CompareTimer& timer = compare_timer_;
+    for (const MappedCompareTimer& mapped : compare_timers_) {
+        const CompareTimer& timer = mapped.map;
         add_timer_event(timer.flag, timer.enable, kCompareABit, timer.compare_a_vector);
         add_timer_event(timer.flag, timer.enable, kCompareBBit, timer.compare_b_vector);
         add_timer_event(timer.flag, timer.enable, kOverflowBit, timer.overflow_vector);
@@ -838,8 +833,10 @@ const Interrupt* Cpu::pending_interrupt() const {
 }
 
 bool Cpu::can_be_raised(const Interrupt& source) const {
-    if (has_compare_timer_ && source.flag == compare_timer_.flag) {
-        return compare_timer_prescaler() != 0;
+    for (const MappedCompareTimer& mapped : compare_timers_) {
+        if (source.flag == mapped.map.flag) {
+            return compare_timer_prescaler(mapped.map) != 0;
+        }
     }
     if (has_timer16_ && source.flag == timer16_.flag) {
         // Nothing drives the capture pin, so the capture flag only ever goes
@@ -880,7 +877,7 @@ bool Cpu::interrupt_possible() const {
 }
 
 bool Cpu::map_pin_interrupt(const PinInterrupt& interrupt) {
-    // Checked once here, for the reason `map_timer` gives.
+    // Checked once here, for the reason `map_compare_timer` gives.
     const uint32_t size = static_cast<uint32_t>(data_.size());
     if (interrupt.flag >= size || interrupt.enable >= size ||
         interrupt.select >= size || interrupt.vector >= program_.size() ||
@@ -922,7 +919,7 @@ bool Cpu::can_wake() const {
 // --- the watchdog ------------------------------------------------------------
 
 bool Cpu::map_watchdog(const Watchdog& watchdog) {
-    // Checked once here rather than on every step, as `map_timer` does.
+    // Checked once here rather than on every step, as `map_compare_timer` does.
     const uint32_t size = static_cast<uint32_t>(data_.size());
     if (watchdog.control >= size || watchdog.status >= size ||
         watchdog.control == watchdog.status || watchdog.instructions == 0 ||
@@ -1004,7 +1001,7 @@ void Cpu::clock_watchdog() {
 // --- the converter -----------------------------------------------------------
 
 bool Cpu::map_adc(const Adc& adc) {
-    // Checked once here, as `map_timer` does and for its reason.
+    // Checked once here, as `map_compare_timer` does and for its reason.
     const uint32_t size = static_cast<uint32_t>(data_.size());
     const uint32_t high = adc.data + 1u;
     if (high >= size || adc.control >= size || adc.mux >= size ||
@@ -1142,9 +1139,9 @@ void Cpu::note_pins(Port& port) {
 // --- the transmitter ---------------------------------------------------------
 
 bool Cpu::map_usart(const Usart& usart) {
-    // Checked once here rather than on every access, the same trade `map_timer`
-    // makes: `write_data` indexes `data_[usart_.control]` without a bounds
-    // check and is on the path of every store a program makes.
+    // Checked once here rather than on every access, the same trade
+    // `map_compare_timer` makes: `write_data` indexes `data_[usart_.control]`
+    // without a bounds check and is on the path of every store a program makes.
     const uint32_t size = static_cast<uint32_t>(data_.size());
     if (usart.data >= size || usart.status >= size || usart.control >= size ||
         usart.enable_bit > 7) {
@@ -1396,7 +1393,8 @@ uint8_t Cpu::pin_levels(const Port& port) const {
     const uint8_t direction = data_[port.direction];
     const uint8_t output = data_[port.output];
     const uint8_t input = input_levels(port, output);
-    return static_cast<uint8_t>((output & direction) | (input & ~direction));
+    const uint8_t driven = with_compare_outputs(port.pin, output);
+    return static_cast<uint8_t>((driven & direction) | (input & ~direction));
 }
 
 bool Cpu::write_bit(uint16_t address, uint8_t bit, bool on) {

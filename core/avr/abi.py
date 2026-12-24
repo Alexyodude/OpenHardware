@@ -36,7 +36,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 15
+ABI_VERSION = 16
 
 #: Must match avr::StepResult.
 OK = 0
@@ -129,20 +129,15 @@ _SIGNATURES = {
     "avr_free": ([ctypes.c_void_p], None),
     "avr_reset": ([ctypes.c_void_p], None),
     "avr_configure": ([ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32], None),
-    "avr_map_timer": (
-        [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
-         ctypes.c_uint8, ctypes.c_uint32, ctypes.c_uint32],
-        ctypes.c_int,
-    ),
     "avr_map_timer16": (
         [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
          ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32],
         ctypes.c_int,
     ),
-    "avr_timer_count": ([ctypes.c_void_p], ctypes.c_uint8),
     "avr_map_compare_timer": (
         [ctypes.c_void_p] + [ctypes.c_uint16] * 7 + [ctypes.c_uint32] * 3
-        + [ctypes.POINTER(ctypes.c_uint16)],
+        + [ctypes.POINTER(ctypes.c_uint16)]
+        + [ctypes.c_uint16, ctypes.c_uint8] * 2,
         ctypes.c_int,
     ),
     "avr_map_usart": (
@@ -319,39 +314,6 @@ class Cpu:
             )
         self._lib.avr_configure(self._handle, program_words, data_bytes)
 
-    def map_timer(
-        self,
-        *,
-        counter: int,
-        flag: int,
-        enable: int,
-        bit: int,
-        vector: int,
-        instructions_per_tick: int,
-    ) -> None:
-        """Give the machine timer 0. Call after `configure`, which drops it.
-
-        Keyword-only, because six integers in a row is six chances to swap two
-        of them and every one would be a plausible address. `counter`, `flag`
-        and `enable` are DATA addresses and `vector` is a WORD address -- the
-        two spaces overlap on this machine, so neither name is a default.
-        """
-        # Checked here as well as in C, for the reason `map_port` gives.
-        inside = (all(0 <= address < self.data_bytes
-                      for address in (counter, flag, enable))
-                  and 0 <= bit <= 7 and 0 <= vector < self.program_words
-                  and 0 < instructions_per_tick <= 0xFFFFFFFF)
-        if not inside or not self._lib.avr_map_timer(
-                self._handle, counter, flag, enable, bit, vector,
-                instructions_per_tick):
-            raise AbiError(
-                f"cannot map a timer with counter=0x{counter:04x}, "
-                f"flag=0x{flag:04x}, enable=0x{enable:04x} in "
-                f"{self.data_bytes} bytes of data, bit={bit}, "
-                f"vector=0x{vector:04x} in {self.program_words} words of "
-                f"program, instructions_per_tick={instructions_per_tick}"
-            )
-
     def map_compare_timer(
         self,
         *,
@@ -366,33 +328,45 @@ class Cpu:
         compare_b_vector: int,
         overflow_vector: int,
         prescalers: Sequence[int],
+        pad_a: tuple[int, int] = (0, 0),
+        pad_b: tuple[int, int] = (0, 0),
     ) -> None:
-        """Give the machine timer 2. Call after `configure`, which drops it.
+        """Give the machine an 8-bit timer. Call after `configure`, which
+        drops it; one whose counter is already mapped is replaced.
 
-        `counter` to `enable` are DATA addresses and the vectors are WORD
-        addresses. `prescalers` is instructions per tick for each of the eight
-        values of the clock select bits, 0 where they stop the counter.
-        Keyword-only for the reason `map_timer` is.
+        Keyword-only, because ten integers in a row is ten chances to swap two
+        of them and every one would be a plausible address. `counter` to
+        `enable` are DATA addresses and the vectors are WORD addresses -- the
+        two spaces overlap on this machine, so neither name is a default.
+
+        `prescalers` is instructions per tick for each of the eight values of
+        the clock select bits, 0 where they stop the counter. `pad_a` and
+        `pad_b` are where OCnA and OCnB are read, each a PINx address and the
+        pad's bit mask in it; a mask of 0 is a pad that is not wired up.
         """
         addresses = (counter, control_a, control_b, compare_a, compare_b,
                      flag, enable)
+        pads = (*pad_a, *pad_b)
         vectors = (compare_a_vector, compare_b_vector, overflow_vector)
         # Checked here as well as in C, for the reason `map_port` gives.
-        inside = (all(0 <= address < self.data_bytes for address in addresses)
+        inside = (all(0 <= address < self.data_bytes
+                      for address in (*addresses, pad_a[0], pad_b[0]))
+                  and all(0 <= mask <= 0xFF for mask in (pad_a[1], pad_b[1]))
                   and all(0 <= word < self.program_words for word in vectors)
                   and len(prescalers) == 8
                   and all(0 <= count <= 0xFFFF for count in prescalers))
         if not inside or not self._lib.avr_map_compare_timer(
                 self._handle, *addresses, *vectors,
-                (ctypes.c_uint16 * 8)(*prescalers)):
+                (ctypes.c_uint16 * 8)(*prescalers), *pads):
             raise AbiError(
-                f"cannot map timer 2 with registers "
+                f"cannot map an 8-bit timer with registers "
                 f"{[f'0x{address:04x}' for address in addresses]} in "
                 f"{self.data_bytes} bytes of data, vectors "
                 f"{[f'0x{word:04x}' for word in vectors]} in "
                 f"{self.program_words} words of program, and prescalers "
                 f"{list(prescalers)}, which must be eight, each 0 or a power "
-                f"of two"
+                f"of two, and pads read at 0x{pad_a[0]:04x} mask "
+                f"0x{pad_a[1]:02x} and 0x{pad_b[0]:04x} mask 0x{pad_b[1]:02x}"
             )
 
     def map_timer16(
@@ -410,7 +384,7 @@ class Cpu:
 
         `registers` is the DATA address of TCCRnA, which the rest of the block
         follows. `flag` and `enable` are DATA addresses too, and the vectors
-        are WORD addresses. Keyword-only for the reason `map_timer` is.
+        are WORD addresses. Keyword-only for the reason `map_compare_timer` is.
         """
         # Checked here as well as in C, for the reason `map_port` gives.
         inside = (all(0 <= address < self.data_bytes
@@ -441,8 +415,7 @@ class Cpu:
     ) -> None:
         """Give the machine a USART. Call after `configure`, which drops it.
 
-        Keyword-only for the reason `map_timer` is: three data addresses in a
-        row are three chances to swap two, and every one would be plausible.
+        Keyword-only for the reason `map_compare_timer` is.
         """
         # Checked here as well as in C, for the reason `map_port` gives.
         inside = (all(0 <= address < self.data_bytes
@@ -488,7 +461,7 @@ class Cpu:
         """Give the machine a TWI on an empty bus. Call after `configure`.
 
         TWSR, TWAR, TWDR and TWCR as DATA addresses, and `vector` as a WORD
-        address. Keyword-only for the reason `map_timer` is.
+        address. Keyword-only for the reason `map_compare_timer` is.
         """
         # Checked here as well as in C, for the reason `map_port` gives.
         inside = all(0 <= register < self.data_bytes
@@ -529,7 +502,7 @@ class Cpu:
         """Make PINx read the level on each pin. Call after `configure`.
 
         All three are DATA addresses: PINx, DDRx and PORTx. Keyword-only for
-        the reason `map_timer` is.
+        the reason `map_compare_timer` is.
         """
         # Checked here as well as in C, because ctypes keeps the low 16 bits
         # of an address and C would be asked about a different one.
@@ -578,7 +551,7 @@ class Cpu:
         The registers are DATA addresses and `vector` is a WORD address.
         `write_steps` is how many instructions an erase and write takes, and
         `split_steps` how many either takes alone. The cells survive `reset`.
-        Keyword-only for the reason `map_timer` is.
+        Keyword-only for the reason `map_compare_timer` is.
         """
         # Checked here as well as in C for the reason `map_port` gives.
         inside = (
@@ -657,7 +630,7 @@ class Cpu:
 
         `miso_pin` is the PINx address of the port MISO is on, `miso_bit` its
         bit there, and `vector` a WORD address. Keyword-only for the reason
-        `map_timer` is.
+        `map_compare_timer` is.
         """
         # Checked here as well as in C for `map_port`'s reason, and the bit
         # because ctypes keeps only the low 8 of it.
@@ -744,16 +717,6 @@ class Cpu:
                 f"in {self.program_words} words of program: each must be in "
                 f"range and the pin a mapped port's"
             )
-
-    @property
-    def timer_count(self) -> int:
-        """What the counter register reads. 0 with no timer mapped.
-
-        A property beside `sreg` and `sp` rather than a `read_data` of the
-        counter's address, so a test can ask what the timer says without
-        having to know where the board put it.
-        """
-        return int(self._lib.avr_timer_count(self._handle))
 
     @property
     def interrupt_inhibited(self) -> bool:

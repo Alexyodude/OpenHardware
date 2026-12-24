@@ -79,6 +79,7 @@ def test_timer_0_goes_before_it_and_the_twi_after(uno):
     uno.write_data(board.TWCR, TWINT | TWEN | TWSTA | TWIE)
     uno.write_data(board.SPDR, 0xA5)
     uno.write_data(board.TIMSK0, 1 << board.TOV0)
+    uno.write_data(board.TCCR0B, 3)  # a count each INSTRUCTIONS_PER_TICK
     for _ in range(256 * board.INSTRUCTIONS_PER_TICK):
         step(uno)
     assert uno.read_data(board.TIFR0) & 1 << board.TOV0

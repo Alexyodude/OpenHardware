@@ -26,6 +26,9 @@ SREG, SREG_I = 0x5F, 0x80
 SMCR, SLEEP_ENABLE = 0x53, 0x01
 TWINT, TWSTA, TWIE = 0x80, 0x20, 0x01
 
+#: TCCR0B's clock select for one count each `INSTRUCTIONS_PER_TICK`.
+CLK_64 = 0b011
+
 NOP, WDR, SLEEP, RETI, RJMP_SELF = 0x0000, 0x95A8, 0x9588, 0x9518, 0xCFFF
 
 #: The time-out with WDP 0 on the `dog` fixture. Not the Uno's 256,000.
@@ -161,6 +164,7 @@ def test_an_interrupt_waiting_for_i_does_not_split_wdt_enable(cpu):
         cpu.write_program(0x100 + offset, word)
     cpu.write_program(0x200, RJMP_SELF)
     cpu.pc = 0x200
+    cpu.write_data(board.TCCR0B, CLK_64)
     step(cpu, 256 * board.INSTRUCTIONS_PER_TICK)   # timer 0 overflows
     cpu.write_data(board.TIMSK0, 1 << board.TOV0)
     eight_seconds = WDE | WDP3 | 1
@@ -252,12 +256,15 @@ def test_a_bite_starts_timer_0_again_without_an_overflow(cpu):
     cpu.write_program(0x100, RJMP_SELF)
     cpu.write_program(0, RJMP_SELF)
     cpu.pc = 0x100
+    cpu.write_data(board.TCCR0B, CLK_64)
     arm(cpu, WDE)
     steps_to_restart(cpu, overflow + 1000)
+    assert cpu.read_data(board.TCCR0B) == 0, "stopped, as at power-on"
+    cpu.write_data(board.TCCR0B, CLK_64)
     step(cpu, overflow - 1)
-    assert cpu.read_data(board.TIFR0) == 0
+    assert not cpu.read_data(board.TIFR0) & 1 << board.TOV0
     cpu.step()
-    assert cpu.read_data(board.TIFR0) == 1 << board.TOV0
+    assert cpu.read_data(board.TIFR0) & 1 << board.TOV0
 
 
 def test_a_bite_starts_timer_2_from_nothing(cpu):
@@ -452,12 +459,13 @@ def test_the_watchdog_is_taken_before_timer_0(cpu):
     cpu.write_program(0x100, RJMP_SELF)
     cpu.pc = 0x100
     cpu.write_data(board.TIMSK0, 1 << board.TOV0)
+    cpu.write_data(board.TCCR0B, CLK_64)
     cpu.write_data(board.WDTCSR, WDIE)
     step(cpu, 256 * board.INSTRUCTIONS_PER_TICK)
     cpu.write_data(SREG, SREG_I)
     cpu.step()
     assert cpu.pc == board.WDT_VECTOR
-    assert cpu.read_data(board.TIFR0) == 1 << board.TOV0, "still waiting"
+    assert cpu.read_data(board.TIFR0) & 1 << board.TOV0, "still waiting"
 
 
 def test_the_watchdog_then_timer_0_then_the_twi(cpu):
@@ -471,6 +479,7 @@ def test_the_watchdog_then_timer_0_then_the_twi(cpu):
     cpu.write_program(0x100, RJMP_SELF)
     cpu.pc = 0x100
     cpu.write_data(board.TIMSK0, 1 << board.TOV0)
+    cpu.write_data(board.TCCR0B, CLK_64)
     cpu.write_data(board.WDTCSR, WDIE)
     cpu.write_data(board.TWCR, TWINT | TWSTA | 1 << board.TWEN | TWIE)
     step(cpu, 256 * board.INSTRUCTIONS_PER_TICK)

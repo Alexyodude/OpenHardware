@@ -33,7 +33,6 @@
 
 import pytest
 
-from core.avr import abi
 from webui.boards import atmega328p as board
 
 #: One overflow: 256 counter ticks at 64 retired instructions each.
@@ -50,6 +49,9 @@ RETI = 0x9518
 SBI = 0x9A00
 CBI = 0x9800
 
+#: CS02:CS00 for clock / 64, `board.INSTRUCTIONS_PER_TICK`.
+CLOCK_64 = 0b011
+
 TOV0 = 1 << board.TOV0
 TOIE0 = 1 << board.TOIE0
 I_FLAG = 1 << 7
@@ -63,13 +65,15 @@ SPIN_WORDS = board.TIMER0_OVF_VECTOR
 
 @pytest.fixture
 def uno(cpu):
-    """The `cpu` fixture with the board installed, which is what maps a timer.
+    """The `cpu` fixture with the board installed, which is what maps a timer,
+    and clock / 64 selected, which is what Arduino's `init()` does.
 
     `conftest.py`'s fixture calls `configure` alone: the core ships without a
     timer and only a board description gives it one, which is the boundary
     `webui/boards/atmega328p.py` exists to hold.
     """
     board.install(cpu)
+    cpu.write_data(board.TCCR0B, CLOCK_64)
     return cpu
 
 
@@ -103,7 +107,7 @@ def arm(cpu) -> None:
 
 
 def test_the_counter_advances_with_retired_instructions(uno):
-    """TCNT0 is not a stored byte. It is `executed() / 64`, low eight bits."""
+    """One count for every 64 of them, at the clock Arduino chooses."""
     spin(uno)
     for _ in range(board.INSTRUCTIONS_PER_TICK * 3):
         uno.step()
@@ -126,15 +130,6 @@ def test_the_counter_is_eight_bits_and_wraps(uno):
     for _ in range(board.INSTRUCTIONS_PER_TICK * 2):
         uno.step()
     assert uno.read_data(board.TCNT0) == 2
-
-
-def test_the_property_and_the_register_agree(uno):
-    """`cpu.timer_count` and a data read of TCNT0 are the same number reached
-    two ways, and a test that used only one would not notice the other."""
-    spin(uno)
-    for _ in range(board.INSTRUCTIONS_PER_TICK * 5):
-        uno.step()
-    assert uno.timer_count == uno.read_data(board.TCNT0) == 5
 
 
 def test_the_overflow_flag_is_clear_before_the_wrap(uno):
@@ -172,74 +167,14 @@ def test_writing_zero_to_the_flag_leaves_it_alone(uno):
     assert uno.read_data(board.TIFR0) & TOV0
 
 
-def test_writing_the_counter_is_refused_rather_than_dropped(uno):
-    """The silicon allows a write to TCNT0 and this model cannot honour one,
-    because the count is derived from `executed()`.
-
-    Refusing is the loud answer. Accepting and ignoring would let a program
-    reset the counter, read back an unrelated number, and conclude its own
-    arithmetic was wrong -- the load-and-report-success failure this repository
-    ranks worst. See `core/avr/cpu.cc`.
-    """
-    with pytest.raises(abi.MemoryFault) as caught:
-        uno.write_data(board.TCNT0, 0)
-    said = str(caught.value)
-    assert "0x0046 was refused: timer 0's counter" in said
-    assert "outside" not in said
-
-
-def test_a_timer_outside_the_data_space_is_refused_with_its_numbers(uno):
-    """The step path indexes data memory without bounds checks, so the check
-    happens once at mapping time -- and the message says which value was
-    wrong, not merely that one was."""
-    with pytest.raises(abi.AbiError) as caught:
-        uno.map_timer(counter=board.TCNT0, flag=0xFFFF, enable=board.TIMSK0,
-                      bit=0, vector=board.TIMER0_OVF_VECTOR,
-                      instructions_per_tick=64)
-    assert "0xffff" in str(caught.value)
-
-
-def test_a_mapping_that_does_not_fit_is_refused_and_the_old_one_stays(uno):
-    """Most of these are what ctypes would cut to a good value."""
-    good = dict(counter=board.TCNT0, flag=board.TIFR0, enable=board.TIMSK0,
-                bit=board.TOV0, vector=board.TIMER0_OVF_VECTOR,
-                instructions_per_tick=board.INSTRUCTIONS_PER_TICK)
-    bad = [(name, value) for name in ("counter", "flag", "enable")
-           for value in (uno.data_bytes, good[name] - 0x10000,
-                         good[name] + 0x10000)]
-    bad += [("vector", value) for value in
-            (uno.program_words, good["vector"] - 0x1_0000_0000,
-             good["vector"] + 0x1_0000_0000)]
-    bad += [("bit", value) for value in
-            (8, good["bit"] - 0x100, good["bit"] + 0x100)]
-    bad += [("instructions_per_tick", value) for value in (-1, 0x1_0000_0001)]
-    for name, value in bad:
-        with pytest.raises(abi.AbiError, match="cannot map a timer"):
-            uno.map_timer(**good | {name: value})
-            pytest.fail(f"{name}={value:#x} was mapped")
-    arm(uno)
-
-
-def test_configure_drops_the_timer_and_its_interrupt(uno):
-    """A smaller space must not leave the step indexing registers outside it.
-    The same size here, so that a timer left behind is a failed test and not
-    a read past the end."""
-    uno.configure(program_words=uno.program_words, data_bytes=uno.data_bytes)
-    for register in (board.TCNT0, board.TIFR0, board.TIMSK0):
-        uno.write_data(register, 0xFF)
-        assert uno.read_data(register) == 0xFF, "a plain byte again"
-    uno.write_program(0, NOP)
-    uno.write_data(SREG, I_FLAG)
-    uno.step()
-    assert uno.pc == 1
-
-
-def test_a_zero_tick_is_refused_rather_than_dividing_by_it(uno):
-    """`timer_count` divides by this. Nothing else needs saying."""
-    with pytest.raises(abi.AbiError):
-        uno.map_timer(counter=board.TCNT0, flag=board.TIFR0,
-                      enable=board.TIMSK0, bit=0,
-                      vector=board.TIMER0_OVF_VECTOR, instructions_per_tick=0)
+def test_the_counter_goes_on_from_what_is_written_to_it(uno):
+    """A sketch that resets TCNT0 to time something counts from there."""
+    spin(uno)
+    uno.write_data(board.TCNT0, 200)
+    assert uno.read_data(board.TCNT0) == 200
+    for _ in range(board.INSTRUCTIONS_PER_TICK * 3):
+        uno.step()
+    assert uno.read_data(board.TCNT0) == 203
 
 
 def test_sbi_and_cbi_clear_only_the_flag_they_name(uno):

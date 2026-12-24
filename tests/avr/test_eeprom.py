@@ -247,6 +247,7 @@ def enable(cpu, *, eeprom: bool, timer: bool) -> None:
     """Interrupts on, and an overflow waiting whether it is enabled or not."""
     cpu.write_data(board.EECR, EERIE if eeprom else 0)
     cpu.write_data(board.TIMSK0, 1 << board.TOV0 if timer else 0)
+    cpu.write_data(board.TCCR0B, 1)  # one count an instruction
     while not cpu.read_data(board.TIFR0) & 1 << board.TOV0:
         run(cpu, NOP)
     cpu.write_data(SREG, 0x80)

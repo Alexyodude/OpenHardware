@@ -108,23 +108,13 @@ uint32_t avr_pc(const AvrCpu* cpu) { return as_handle(cpu)->cpu.pc(); }
 void avr_set_pc(AvrCpu* cpu, uint32_t value) { as_handle(cpu)->cpu.set_pc(value); }
 uint64_t avr_executed(const AvrCpu* cpu) { return as_handle(cpu)->cpu.executed(); }
 
-int avr_map_timer(AvrCpu* cpu, uint16_t counter, uint16_t flag, uint16_t enable,
-                  uint8_t bit, uint32_t vector, uint32_t instructions_per_tick) {
-    avr::Timer timer;
-    timer.counter = counter;
-    timer.flag = flag;
-    timer.enable = enable;
-    timer.bit = bit;
-    timer.vector = vector;
-    timer.instructions_per_tick = instructions_per_tick;
-    return as_handle(cpu)->cpu.map_timer(timer) ? 1 : 0;
-}
-
 int avr_map_compare_timer(AvrCpu* cpu, uint16_t counter, uint16_t control_a,
                           uint16_t control_b, uint16_t compare_a,
                           uint16_t compare_b, uint16_t flag, uint16_t enable,
                           uint32_t compare_a_vector, uint32_t compare_b_vector,
-                          uint32_t overflow_vector, const uint16_t prescalers[8]) {
+                          uint32_t overflow_vector, const uint16_t prescalers[8],
+                          uint16_t pad_a_pin, uint8_t pad_a_mask,
+                          uint16_t pad_b_pin, uint8_t pad_b_mask) {
     avr::CompareTimer timer;
     timer.counter = counter;
     timer.control_a = control_a;
@@ -139,6 +129,8 @@ int avr_map_compare_timer(AvrCpu* cpu, uint16_t counter, uint16_t control_a,
     for (int i = 0; i < 8; ++i) {
         timer.prescalers[i] = prescalers[i];
     }
+    timer.pad_a = {pad_a_pin, pad_a_mask};
+    timer.pad_b = {pad_b_pin, pad_b_mask};
     return as_handle(cpu)->cpu.map_compare_timer(timer) ? 1 : 0;
 }
 
@@ -276,11 +268,6 @@ int avr_map_pin_change(AvrCpu* cpu, uint16_t flag, uint16_t enable, uint8_t bit,
 
 int avr_interrupt_inhibited(const AvrCpu* cpu) {
     return as_handle(cpu)->cpu.interrupt_inhibited() ? 1 : 0;
-}
-
-uint8_t avr_timer_count(const AvrCpu* cpu) {
-    const avr::Cpu& core = as_handle(cpu)->cpu;
-    return core.has_timer() ? core.timer_count() : 0;
 }
 
 int avr_step(AvrCpu* cpu) {

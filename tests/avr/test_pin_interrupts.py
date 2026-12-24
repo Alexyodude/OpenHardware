@@ -166,9 +166,10 @@ def test_the_lowest_vector_goes_first(uno):
     # An overflow of timer 0, with the interrupts off.
     uno.write_data(SREG, 0)
     uno.write_data(board.TIMSK0, 1 << board.TOIE0)
+    uno.write_data(board.TCCR0B, 3)  # a count each INSTRUCTIONS_PER_TICK
     for _ in range(256 * board.INSTRUCTIONS_PER_TICK):
         uno.step()
-    assert uno.read_data(board.TIFR0) == 1 << board.TOV0
+    assert uno.read_data(board.TIFR0) & 1 << board.TOV0
 
     uno.write_data(board.EICRA, CHANGE | CHANGE << 2)
     uno.write_data(board.EIMSK, 0b11)
@@ -305,6 +306,23 @@ def test_mapping_a_vector_again_moves_it_to_the_new_pin(uno):
     assert taken(uno) == [INT0], "the new one"
 
 
+def test_an_edge_a_timer_makes_on_its_own_pad_counts(uno):
+    """Pin 3 is INT1, PCINT19 and timer 2's OC2B, so `analogWrite(3, n)` raises
+    one rising and one falling edge for each period."""
+    uno.write_data(board.DDRD, 1 << 3)
+    uno.write_data(board.OCR2B, 99)
+    uno.write_data(board.TCCR2A, 0b10_0011)  # COM2B1, and fast PWM
+    uno.write_data(board.TCCR2B, 1)          # a count for each instruction
+    for mode, edges in ((RISING, 1), (FALLING, 1), (CHANGE, 2)):
+        uno.write_data(board.EICRA, mode << 2)
+        while uno.read_data(board.TCNT2) != 10:  # clear of either edge
+            uno.step()
+        uno.write_data(board.EIFR, 0b11)
+        uno.write_data(board.EIMSK, 0b10)
+        assert taken(uno, 1024).count(INT1) == 4 * edges, mode
+        uno.write_data(board.EIMSK, 0)
+
+
 def test_a_mapping_the_core_cannot_honour_is_refused(uno):
     external = dict(flag=board.EIFR, enable=board.EIMSK, bit=0, vector=INT0,
                     pin=board.PIND, pin_bit=2, sense=board.EICRA)
@@ -347,15 +365,18 @@ def test_the_library_itself_refuses_what_is_outside_the_part(uno):
 
 
 def test_mapping_the_timer_again_moves_its_interrupt_and_no_other(uno):
-    def timer(vector: int) -> None:
-        uno.map_timer(counter=board.TCNT0, flag=board.TIFR0, enable=board.TIMSK0,
-                      bit=board.TOV0, vector=vector,
-                      instructions_per_tick=board.INSTRUCTIONS_PER_TICK)
-
-    old, new = board.TIMER0_OVF_VECTOR, board.TIMER0_OVF_VECTOR + board.VECTOR_WORDS
+    new = board.TIMER0_OVF_VECTOR + board.VECTOR_WORDS
+    pad_a, pad_b = ((board.PORTS[port][0], 1 << bit) for port, bit in
+                    (board.HEADER["6"], board.HEADER["5"]))
+    uno.map_compare_timer(
+        counter=board.TCNT0, control_a=board.TCCR0A, control_b=board.TCCR0B,
+        compare_a=board.OCR0A, compare_b=board.OCR0B, flag=board.TIFR0,
+        enable=board.TIMSK0, compare_a_vector=board.TIMER0_COMPA_VECTOR,
+        compare_b_vector=board.TIMER0_COMPB_VECTOR, overflow_vector=new,
+        prescalers=board.TIMER0_PRESCALERS, pad_a=pad_a, pad_b=pad_b)
     uno.write_data(board.TIMSK0, 1 << board.TOIE0)
-    timer(new)
-    assert taken(uno, 257 * board.INSTRUCTIONS_PER_TICK) == [new]
+    uno.write_data(board.TCCR0B, 1)  # a count for each instruction
+    assert taken(uno, 270) == [new]
     uno.write_data(board.EICRA, CHANGE)
     uno.write_data(board.EIMSK, 1)
     board.drive_gpio(uno, {D2: True})
