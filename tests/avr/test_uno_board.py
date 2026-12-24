@@ -389,6 +389,20 @@ def test_a_pin_left_out_is_let_go_and_reads_its_pull_up():
     assert not released[atmega328p.HEADER["13"]], "and PB5 has no pull-up on"
 
 
+def test_the_bus_pins_are_unknown_while_the_twi_has_them():
+    """TWEN alone takes them, whatever `DDRC` says, and gives them back."""
+    bus = ("A4", "A5", "SDA", "SCL")
+    with uno() as cpu:
+        for ddrc, port_says in ((0x00, "input"), (0x30, "low")):
+            cpu.write_data(atmega328p.PORTS["C"][1], ddrc)
+            for twcr, expected in ((1 << atmega328p.TWEN, "unknown"),
+                                   (0, port_says)):
+                cpu.write_data(atmega328p.TWCR, twcr)
+                states = atmega328p.pin_states(cpu)
+                assert {states[label] for label in bus} == {expected}
+                assert states["A3"] == "input"
+
+
 def test_a_pin_the_header_does_not_carry_is_refused_and_nothing_moves():
     """PC6 is RESET, PB6 is the crystal's, and port A is not on this part."""
     with uno() as cpu:

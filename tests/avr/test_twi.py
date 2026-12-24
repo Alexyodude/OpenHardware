@@ -81,6 +81,16 @@ def test_a_start_while_holding_the_bus_is_a_repeated_one(twi):
         assert go(twi, TWSTA) == (True, 0x10)
 
 
+def test_an_address_after_a_repeated_start_is_an_address(twi):
+    """And not a data byte, which is what follows an address to write."""
+    for byte, status in ((WRITE, 0x20), (READ, 0x48)):
+        go(twi, TWSTA)
+        go(twi, TWSTA)
+        twi.write_data(TWDR, byte)
+        assert go(twi) == (True, status)
+        go(twi, TWSTO)
+
+
 def test_a_stop_lets_the_bus_go_and_sets_no_twint(twi):
     """21.9.2: TWSTO clears itself, which `twi_stop` waits for."""
     address(twi, WRITE)
@@ -98,20 +108,22 @@ def test_a_stop_and_a_start_together_are_a_stop_and_then_a_start(twi):
 
 def test_only_writing_a_one_to_twint_moves_it_on(twi):
     """21.9.2: the flag is cleared by a one, and clearing it is what starts
-    the next operation."""
+    the next operation. A START or a STOP asked for without it waits."""
     go(twi, TWSTA)
     twi.write_data(TWDR, WRITE)
-    twi.write_data(TWCR, TWEN | TWIE)
-    assert twi.read_data(TWCR) == TWINT | TWEN | TWIE
-    assert twi.read_data(TWSR) == 0x08
+    for bit in (TWIE, TWSTA, TWSTO):
+        twi.write_data(TWCR, TWEN | bit)
+        assert twi.read_data(TWCR) == TWINT | TWEN | bit
+        assert twi.read_data(TWSR) == 0x08
 
 
 def test_turning_it_off_ends_what_was_under_way(twi):
-    """21.9.2, on TWEN. `twi_disable` leaves TWINT out of what it writes."""
-    address(twi, WRITE)
-    twi.write_data(TWCR, 0)
-    assert twi.read_data(TWCR) == 0
-    assert twi.read_data(TWSR) == 0xF8
+    """21.9.2, on TWEN, whether or not the write has TWINT in it."""
+    for value in (0, TWINT):
+        address(twi, WRITE)
+        twi.write_data(TWCR, value)
+        assert twi.read_data(TWCR) == 0
+        assert twi.read_data(TWSR) == 0xF8
     twi.write_data(TWCR, TWINT | TWSTA)
     assert twi.read_data(TWSR) == 0xF8, "off, a START does nothing"
     assert go(twi, TWSTA) == (True, 0x08)
@@ -221,6 +233,24 @@ def test_timer_0_goes_first_when_both_are_due(twi):
     twi.write_data(SREG, I_FLAG)
     twi.step()
     assert twi.pc == TWI["vector"]
+
+
+def test_a_source_with_a_higher_vector_waits_for_the_twi(twi):
+    """It is the vector that decides, and the one passed over keeps its
+    flag."""
+    twi.map_timer(counter=TCNT0, flag=TIFR0, enable=TIMSK0, bit=0,
+                  instructions_per_tick=1, vector=TWI["vector"] + 2)
+    twi.write_data(TIMSK0, 1)
+    twi.pc = 0
+    for _ in range(256):
+        if twi.pc == 100:
+            twi.pc = 0
+        twi.step()
+    go(twi, TWSTA | TWIE)
+    twi.write_data(SREG, I_FLAG)
+    twi.step()
+    assert twi.pc == TWI["vector"]
+    assert twi.read_data(TIFR0) & 1
 
 
 def test_a_twi_interrupt_already_due_ends_a_sleep(twi):

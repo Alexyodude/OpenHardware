@@ -351,9 +351,9 @@ def test_an_interrupt_already_due_still_ends_the_sleep_after_sei(cpu):
 
 def test_a_sleep_nothing_modelled_can_end_refuses(cpu):
     """**The run loop that would spin forever, stopped at the word that did
-    it.** Timer 0's overflow is the only interrupt that can, so a sleep with it
-    masked, or in one of the five other modes or the two reserved encodings,
-    cannot end.
+    it.** Timer 0's overflow is the only interrupt that can come due during a
+    sleep, so one with it masked, or in one of the five other modes or the two
+    reserved encodings, cannot end.
     """
     unwakeable = [dict(sreg=0x00), dict(timsk=0x00)]
     unwakeable += [dict(smcr=mode << 1 | SE) for mode in range(1, 8)]

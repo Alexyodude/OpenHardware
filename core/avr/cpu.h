@@ -212,14 +212,17 @@ struct Port {
 /// `endTransmission()` waits for that without a timeout, so with no TWI it
 /// never returned (OH-442).
 ///
-/// TWINT is cleared by writing a one to it and by nothing else: taking the
-/// vector leaves it set. Clearing it is what starts the next operation:
+/// Taking the vector leaves TWINT set. The program clears it by writing a one
+/// to it, which is what starts the next operation:
 ///
 ///     START                          0x08, or 0x10 while holding the bus
 ///     an address, to write           0x20, not acknowledged
 ///     an address, to read            0x48, not acknowledged
 ///     a data byte after 0x20         0x30, not acknowledged
 ///     STOP                           0xF8, and TWINT stays clear
+///
+/// After 0x48 the datasheet offers only a START or a STOP. A program that
+/// goes on to clock a byte is refused, as a write that faults.
 ///
 /// **Each operation finishes before the next instruction**, as a byte leaves
 /// `Usart`. TWBR and the prescaler are stored and change nothing.
