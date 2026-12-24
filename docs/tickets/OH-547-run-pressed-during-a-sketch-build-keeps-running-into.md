@@ -17,3 +17,5 @@ OH-528's patch has the two pieces for this: `pressLoad` switches the four button
 The fix needs `webui/static/emulator.js`, which OH-161 claims, and goes in after OH-503, OH-511 and OH-528, whose patches change the same lines.
 
 Done when a test presses Run during a build and the new board is not running afterwards, with the report saying what was built; when a build whose answer is lost says "Nothing loaded yet."; and when a build the server refuses keeps the loaded board with Run and Step enabled.
+
+**Note 2026-12-25:** OH-528's reviewer found one more way in, with the real emulator.js against a fake server. Press Stop, then Run, then Load, all while one tick is still out: the clock is then running on the new board. The queued Run, waiting for that tick in `runLoadedBoard`, wakes first and starts a new clock, and the load replaces the board under it. `pressLoad` cannot stop it, because Run was pressed before Load. It is so with and without OH-528. Test this order too.
