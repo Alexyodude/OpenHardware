@@ -27,7 +27,7 @@ Done when: the test fails without the schedule and passes with it, and a schedul
 - [x] 1. A new test in tests/webui/test_pages_workflow.py fails on master's pages.yml, which has no schedule, and on a daily or monthly cron, and passes on the edited file.
 - [x] 2. pages.yml has a weekly `schedule:` beside its tag and hand triggers, actionlint accepts it, and no job's or step's `if` has changed.
 - [x] 3. The header's "When it runs" names the weekly run and why its hour was picked, and the comment on `timeout-minutes` gives the time finished runs took.
-- [ ] 4. `python tools/checkall.py` passes in the worktree with the change.
+- [x] 4. `python tools/checkall.py` passes in the worktree with the change.
 - [x] 5. The change is on origin/master (a push with `workflow` scope).
 - [ ] 6. A scheduled run on master has built the site and run its tests, with the release and deploy jobs skipped and no artifact.
 
@@ -119,3 +119,5 @@ index 1095fdcd..be324de6 100644
 **Note 2026-12-24:** Applied on the local branch workflow-tickets, from origin/master a6575c1, OH-245 being done; the patch went on unchanged. This commit edits .github/workflows/pages.yml, which no open ticket claimed. The claim on tests/webui/test_pages_workflow.py ends in it: both files go to OH-386, next on the branch. M5 waits for the push and M6 for the first Saturday run after it.
 
 **Note 2026-12-24:** M5 is met: the change is on origin/master as 15211fc. M6 needs the first Saturday run, at 08:17 UTC: find it with gh run list -w Pages --event schedule, then check that its release and deploy jobs were skipped and that it has no artifact. Until OH-408 lands, a run on a runner that Blender's server refuses stops there and proves nothing about M6.
+
+**Note 2026-12-24:** M4 is met: python tools/checkall.py passes all 12 checks on Linux at origin/master a4e0466f, which has the change, with Python 3.14, Node 22 and both PICSimLab source clones, so none of the source checkers skipped. The tests that need a built site, Playwright or a toolchain that machine lacks skipped, as they do in the rules run. Under Ubuntu's own Node 18 the same run fails about 174 browser-script tests, because Node 18 reads the .js modules as CommonJS.
