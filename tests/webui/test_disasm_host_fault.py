@@ -5,9 +5,9 @@
 """A fault on the host while a disassembler reads the image (OH-303).
 
 `disassemble_range` in `core/cortexm0/disasm.py` and `core/riscv32/disasm.py`
-reads an instruction at a time and stops at the first read off the end of a
-region, which the binding says with `MemoryFault`. Both used to wrap the read
-in `except Exception`, which also takes the `OSError` ctypes raises for a
+reads an instruction at a time and stops at one it cannot read off the end of
+a region, which the binding says with `MemoryFault`. OH-303 found both reading
+under `except Exception`, which also takes the `OSError` ctypes raises for a
 fault inside the core's own read -- so a core that broke while being read
 showed a short listing, no fault, and a board still `running`. Neither
 binding's `read_block` raises `HostFault` today (only a step builds one); it
@@ -64,17 +64,11 @@ class Memory:
         return self.data[address:address + length]
 
 
-def host_faults(abi) -> tuple[Exception, ...]:
-    """The bare `OSError` ctypes raises around a read that faulted on the
-    host -- what reaches a disassembler today -- and the binding's own
-    `HostFault`, which `state` answers too and a read could raise later."""
-    return (OSError(READING),
-            abi.HostFault(f"faulted on the host: {READING}", 0, (), None))
-
-
 def raises_each_host_fault(disasm, abi, halfword: int, size: int) -> None:
-    """One instruction over `size` readable bytes, faulted past them."""
-    for fault in host_faults(abi):
+    """One instruction over `size` readable bytes, faulted past them: by the
+    bare `OSError` ctypes raises, and by the binding's own `HostFault`."""
+    for fault in (OSError(READING),
+                  abi.HostFault(f"faulted on the host: {READING}", 0, (), None)):
         with pytest.raises(type(fault)):
             disasm.disassemble_range(Memory(halfword, size, fault), 0, 1)
 
@@ -92,8 +86,8 @@ def test_a_read_off_the_end_of_a_region_still_ends_the_listing():
         assert [line.address for line in lines] == listed, disasm.__name__
 
 
-# Each disassembler reads twice for some instructions and each read has its
-# own `except`, so each is faulted alone. First, an instruction's first read.
+# Each disassembler has two reads, each with its own `except`, so each is
+# faulted alone. First, an instruction's first read.
 
 
 def test_a_host_fault_in_the_first_read_is_raised_on_cortexm0():

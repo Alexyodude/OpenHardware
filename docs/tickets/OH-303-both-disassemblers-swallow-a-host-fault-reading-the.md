@@ -61,7 +61,7 @@ index acf75b04..d8a4a796 100644
          text, _ = decode(word, at)
          lines.append(Line(at, 4, word, text))
 diff --git a/tests/webui/test_disasm_host_fault.py b/tests/webui/test_disasm_host_fault.py
-index fc456ad6..1567949d 100644
+index 33ff67e5..379bb680 100644
 --- a/tests/webui/test_disasm_host_fault.py
 +++ b/tests/webui/test_disasm_host_fault.py
 @@ -18,11 +18,6 @@ listing with `present: false`, a `listing` entry in `faults`, and the board
@@ -89,7 +89,7 @@ index fc456ad6..1567949d 100644
  
  class Memory:
      """A core's `read_block` over `size` bytes of one repeated halfword, and
-@@ -101,7 +90,6 @@ def test_a_host_fault_in_the_first_read_is_raised_on_cortexm0():
+@@ -95,7 +84,6 @@ def test_a_host_fault_in_the_first_read_is_raised_on_cortexm0():
      raises_each_host_fault(m0_disasm, m0_abi, MOVS, 0)
  
  
@@ -97,7 +97,7 @@ index fc456ad6..1567949d 100644
  def test_a_host_fault_in_the_first_read_is_raised_on_riscv32():
      raises_each_host_fault(rv_disasm, rv_abi, C_LI, 0)
  
-@@ -111,7 +99,6 @@ def test_a_host_fault_in_the_second_read_is_raised_on_cortexm0():
+@@ -105,7 +93,6 @@ def test_a_host_fault_in_the_second_read_is_raised_on_cortexm0():
      raises_each_host_fault(m0_disasm, m0_abi, MOVS, 2)
  
  
@@ -105,7 +105,7 @@ index fc456ad6..1567949d 100644
  def test_a_host_fault_in_the_second_read_is_raised_on_riscv32():
      """`addi a0, x0, 1`: its low half is readable, its whole word is not."""
      raises_each_host_fault(rv_disasm, rv_abi, ADDI_LOW, 2)
-@@ -147,7 +134,6 @@ def test_a_cortexm0_read_that_faults_is_the_listing_s_fault(
+@@ -141,7 +128,6 @@ def test_a_cortexm0_read_that_faults_is_the_listing_s_fault(
      state_answers_the_listing_s_fault(BOARDS[0], live_server, monkeypatch)
  
  
@@ -133,3 +133,5 @@ index fc456ad6..1567949d 100644
 **Note 2026-12-25:** Milestones for this run (tools/tickets.py has no milestone command). core/cortexm0/disasm.py is free since OH-285 landed; core/riscv32/disasm.py is still OH-161's through core/riscv32/**, so the fix comes in two halves. [ ] R1: the host-fault tests name one core each, so each half can be held on its own; with today's disassemblers all of them fail under --runxfail. [ ] R2: with core/cortexm0/disasm.py narrowed to MemoryFault, the three Cortex-M tests pass with no xfail, and widening either of its two excepts again fails one of them. [ ] R3: tests/cortexm0, tests/webui and tools/checkall.py show no failure the base does not. [ ] R4: R1 to R3 are on master. [ ] R5: the RISC-V half is in this ticket as a patch that applies to master and turns its three tests green in a clone; it lands once OH-161 gives the file up.
 
 **Note 2026-12-25:** R1, R2 and R5 ticked. R1 and R2: with core/cortexm0/disasm.py as it was, its three host-fault tests fail; narrowed, they pass with no xfail; the three RISC-V ones fail under --runxfail and are strict xfails naming OH-161. R5: the patch above applies in a clone and gives 7 passed. With both halves in, changing any one of the four excepts to Exception, or to something that misses MemoryFault, fails at least one test (8 mutations). An opus code review approved both halves; its points taken: the RISC-V word read cut off by a region's end is now tested, the helpers are smaller, and a docstring in test_board_state_fault.py that this fix made false is corrected. Its remaining point is in webui/api.py, which is OH-161's: listing_view's docstring still says riscv32 has no disasm module.
+
+**Note 2026-12-25:** R3 ticked. The whole suite in five parts, tests/cortexm0 and tests/webui among them, has no failure (its only xfails are this ticket's three and three that master already had), and so do the rows of tools/checkall.py that can run here; check_layering, check_board_contract and check_part_schemas were SKIPPED for want of a PICSimLab source, which this change does not touch. A second review approved the test edits made after the first; its wording points are in, and the patch above was made again over them and tested (21 passed, 5 skipped with tests/riscv32/test_disasm.py).
