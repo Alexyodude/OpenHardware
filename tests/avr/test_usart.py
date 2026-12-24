@@ -88,6 +88,19 @@ def test_the_status_register_still_remembers_what_was_written(uno):
     assert got & UDRE0, "the ready bits were lost"
 
 
+# --- the frame format -------------------------------------------------------
+
+
+def test_the_frame_format_comes_up_as_eight_data_bits(uno):
+    """0x06, datasheet 7810D, 19.10.4. A program that sets one bit with a read
+    and a write back stores what it read."""
+    assert uno.read_data(board.UCSR0C) == 0x06
+    uno.write_data(board.UCSR0C, 0x2E)
+    assert uno.read_data(board.UCSR0C) == 0x2E, "a program's own write is kept"
+    uno.reset()
+    assert uno.read_data(board.UCSR0C) == 0x06
+
+
 # --- transmitting -----------------------------------------------------------
 
 
@@ -213,6 +226,8 @@ def test_a_mapping_that_does_not_fit_is_refused_and_the_old_one_stays(uno):
     bad += [("enable_bit", value) for value in
             (8, board.TXEN0 - 0x100, board.TXEN0 + 0x100)]
     bad += [("ready_mask", value) for value in (-1, board.USART_READY + 0x100)]
+    # A reset writes UCSR0C, two above it.
+    bad += [("status", uno.data_bytes - 2)]
     for name, value in bad:
         with pytest.raises(abi.AbiError, match="cannot map a usart"):
             uno.map_usart(**good | {name: value})
@@ -227,6 +242,7 @@ def test_configure_drops_the_usart(uno):
     outside it. The same size here, for the reason test_timer.py gives."""
     uno.configure(program_words=uno.program_words, data_bytes=uno.data_bytes)
     assert uno.read_data(board.UCSR0A) == 0
+    assert uno.read_data(board.UCSR0C) == 0
     enable(uno)
     uno.write_data(board.UDR0, 0x41)
     assert uno.usart_output() == b""

@@ -79,7 +79,9 @@ AVR_API int avr_map_compare_timer(
 /// `data`, `status` and `control` are DATA addresses. `ready_mask` is the bits
 /// of `status` that always read set -- UDRE0 and TXC0, which is what makes
 /// Arduino's fast path fire and its `flush()` return. Returns 0 and maps
-/// nothing if any address is out of range or `enable_bit` is not 0-7.
+/// nothing if any address is out of range or `enable_bit` is not 0-7. UCSRnC is
+/// taken to be at `status` + 2, where the ATmega328P has it, and resets to
+/// eight data bits.
 AVR_API int avr_map_usart(AvrCpu* cpu, uint16_t data, uint16_t status,
                           uint16_t control, uint8_t enable_bit,
                           uint8_t ready_mask);

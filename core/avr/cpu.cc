@@ -65,6 +65,11 @@ constexpr uint8_t kEepm = 3u << kEepmShift;
 /// EEPE works in the four instructions after the one that set EEMPE.
 constexpr uint64_t kEempeSteps = 4;
 
+/// UCSRnC, counted from UCSRnA, and its initial value: UCSZn1 and UCSZn0 set,
+/// which is eight data bits (datasheet 7810D, 19.10.4).
+constexpr uint32_t kUsartFormat = 2;
+constexpr uint8_t kEightDataBits = 0x06;
+
 /// What each pin of `port` reads as an input: the level something outside
 /// drives it to, or its pull-up.
 uint8_t input_levels(const Port& port, uint8_t output) {
@@ -126,6 +131,9 @@ void Cpu::restart() {
     set_sp(static_cast<uint16_t>(data_.size() - 1));
     if (has_twi_) {
         reset_twi();
+    }
+    if (has_usart_) {
+        reset_usart();
     }
     // What is wired to a pin outlives a reset, so the pins are at some level
     // already and coming up there is not an edge.
@@ -1162,15 +1170,18 @@ bool Cpu::map_usart(const Usart& usart) {
     // `map_compare_timer` makes: `write_data` indexes `data_[usart_.control]`
     // without a bounds check and is on the path of every store a program makes.
     const uint32_t size = static_cast<uint32_t>(data_.size());
-    if (usart.data >= size || usart.status >= size || usart.control >= size ||
-        usart.enable_bit > 7) {
+    if (usart.data >= size || usart.control >= size || usart.enable_bit > 7 ||
+        usart.status + kUsartFormat >= size) {
         return false;
     }
     usart_ = usart;
     has_usart_ = true;
     usart_output_.clear();
+    reset_usart();
     return true;
 }
+
+void Cpu::reset_usart() { data_[usart_.status + kUsartFormat] = kEightDataBits; }
 
 // --- the two-wire interface --------------------------------------------------
 

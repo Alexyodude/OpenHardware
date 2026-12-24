@@ -416,6 +416,7 @@ class Cpu:
         """Give the machine a USART. Call after `configure`, which drops it.
 
         Keyword-only for the reason `map_compare_timer` is.
+        UCSRnC is taken to be at `status` + 2 and has to fit as well.
         """
         # Checked here as well as in C, for the reason `map_port` gives.
         inside = (all(0 <= address < self.data_bytes

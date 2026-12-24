@@ -214,6 +214,7 @@ def test_a_bite_keeps_memory_and_output_and_resets_the_registers(cpu):
     cpu.pc = 0x100
     cpu.write_data(board.UCSR0B, 1 << board.TXEN0)
     cpu.write_data(board.UDR0, ord("x"))
+    cpu.write_data(board.UCSR0C, 0x2E)
     cpu.write_data(0x0100, 0xA5)
     cpu.write_data(0x08F0, 0x5A)
     cpu.write_data(board.DDRB, 0xFF)
@@ -232,6 +233,7 @@ def test_a_bite_keeps_memory_and_output_and_resets_the_registers(cpu):
     assert cpu.read_data(board.PIND) & 0x04, "the wire outside is still high"
     for name in ("DDRB", "TIMSK0", "UCSR0B", "TCNT0"):
         assert cpu.read_data(getattr(board, name)) == 0, name
+    assert cpu.read_data(board.UCSR0C) == 0x06
     assert cpu.read_data(SREG) == 0
     assert cpu.sp == cpu.data_bytes - 1
 

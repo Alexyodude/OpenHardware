@@ -306,9 +306,12 @@ constexpr uint8_t kCaptureBit = 5;    //< ICF1, ICIE1
 /// `Serial.available()` answers false forever -- which is the truth, because
 /// nothing is wired to the other end. The three USART interrupts are likewise
 /// absent, and the fast path above is the reason none is needed.
+///
+/// The frame format. UCSR0C is stored, and comes up at 0x06, eight data bits,
+/// but a byte is sent whole whatever it says.
 struct Usart {
     uint16_t data = 0;        //< UDR0: a write is a byte of output
-    uint16_t status = 0;      //< UCSR0A
+    uint16_t status = 0;      //< UCSR0A, with UCSR0C two above it
     uint16_t control = 0;     //< UCSR0B, holding the transmit enable
     uint8_t enable_bit = 0;   //< TXEN0 in `control`
     uint8_t ready_mask = 0;   //< bits of `status` that always read set
@@ -933,6 +936,7 @@ private:
     void clock_io();
     void clock_watchdog();
     void reset_twi();
+    void reset_usart();
     bool write_twi_control(uint8_t value);
     bool eeprom_busy() const { return executed_ < eeprom_busy_until_; }
     bool eeprom_armed() const { return executed_ < eeprom_armed_until_; }
