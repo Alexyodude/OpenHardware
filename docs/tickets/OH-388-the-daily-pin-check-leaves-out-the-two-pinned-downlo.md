@@ -6,12 +6,6 @@ status: in-review
 priority: P2
 owner: owner
 created: '2026-12-24'
-touches:
-- tools/get_blender.py
-- tests/rules/test_get_blender.py
-- tools/check_pinned_downloads.py
-- tests/rules/test_pinned_downloads.py
-- .github/workflows/pages.yml
 ---
 
 tools/check_pinned_downloads.py (OH-379) asks every day for each pin of build_compiler.py, build_site.py and site_licences.py. Two pinned downloads a release needs are written elsewhere, so nothing asks for them between releases: the Uno's CAD archive, ARCHIVES in tools/site_models.py with its URL in tools/board_sources.py, and the Blender archive, whose URL and sha256 are in a run step of .github/workflows/pages.yml. If either stops answering or changes its bytes, that is found while releasing, which is what OH-379 is for.
@@ -26,7 +20,8 @@ Do it after OH-379 and OH-385 are done: OH-379 claims the checker and its test, 
 - [x] 2. With no network, the module fetches a pinned archive, unpacks it and prints the directory for `GITHUB_PATH`; wrong bytes stop it with nothing unpacked
 - [x] 3. A real run gets Blender 4.5.18 into an empty cache, and what it unpacked runs
 - [x] 4. `tools/check_pinned_downloads.py` asks for Blender's pin and each of `site_models.ARCHIVES`, and its test fails when either is left out (its files are OH-379's)
-- [ ] 5. `pages.yml` runs `tools/get_blender.py` in place of its own URL and sha256 (OH-245's file, and a push with GitHub's `workflow` scope)
+- [x] 5. `pages.yml` runs `tools/get_blender.py` in place of its own URL and sha256 (OH-245's file, and a push with GitHub's `workflow` scope)
+- [ ] 6. On a hosted runner, `tools/get_blender.py` gets Blender: a run of Pages and one of Pinned downloads show it
 
 **Note 2026-12-24:** Skipped, nothing changed in the code. Set back to open at P2. The ticket says to do it after OH-379 and OH-385, and both are still in progress. tools/check_pinned_downloads.py and tests/rules/test_pinned_downloads.py, which this has to edit, are claimed by OH-379 and are not on origin/master yet. .github/workflows/pages.yml, where Blender's pin is now, is claimed by OH-245 (in progress), and pushing an edit to it needs the GitHub workflow scope, which workers do not have. tools/site_models.py (OH-245) and tools/board_sources.py (OH-385) are only read for the Uno's archive. No touches are set here, because two open claims on one file fail the claim check, so nothing holds this ticket back by itself: hand it out once OH-379, OH-385 and OH-245 are done.
 
@@ -106,3 +101,7 @@ Milestone 5, once OH-245 is done, by someone whose push credential has GitHub's 
 ```
 
 **Note 2026-12-24:** Milestone 4's patch and milestone 5's line are applied on the local branch workflow-tickets, after OH-379, OH-383 and OH-386 gave up their claims; the patch went on unchanged. The checker now asks for 43 pins, about 1.4 GB with Blender, and its imports need no package. test_every_pin_written_in_the_builds_modules_is_asked_for fails with either addition taken out. On Ubuntu 24.04 the tests of this ticket and of pages.yml give 26 passed and no skip. The pins were not downloaded and the site was not built. Milestone 5 waits for the push. The vendors' git repositories OH-385 pins are still not in the daily check: they are commits, which its fetch does not fit.
+
+**Note 2026-12-24:** Milestone 5 is on master as 3e7396f, and its tests passed there in rules run 51525612038. But the Python fetch does not get Blender on a hosted runner: in Pinned downloads run 51525619100 download.blender.org answered HTTP 403 twice, 12 seconds apart. The same URL answered curl on hosted runners in Pages runs 51490078279, 51511979136 and 51519883144 (v0.1.1, 05:42 UTC), the last 38 minutes before. From a desktop it answers 206 to curl, to Python's urllib and to any User-Agent tried. So the likely cause is that the server refuses urllib's User-Agent from a hosted runner's address; one runner's address being refused is not ruled out, and only a run there can tell. Until this is settled, expect the Pages build, a release's included, to stop at 'Blender, for the part nobody publishes'. Two ways out: put curl back in that step, which is known to work and leaves the daily check red; or have build_site.fetch_pinned send a User-Agent that names this project, which is not proven. Milestone 6 added for it. The claims on pages.yml, tools/check_pinned_downloads.py and tests/rules/test_pinned_downloads.py end here, their edits being on master.
+
+**Note 2026-12-24:** The likely cause in the note above is wrong. OH-408 asked from 113 hosted runners: all 13 in AWS us-east-1 were refused, whatever the client called itself, and the 100 elsewhere were answered. So a User-Agent would not have helped, and that change was dropped before it was pushed. OH-408 moves the pin to a mirror; this ticket's claims on tools/get_blender.py and its test end here for it. Milestone 6 is met by the first runs after that.
