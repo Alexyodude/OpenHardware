@@ -2,7 +2,7 @@
 id: OH-394
 title: The site's model builder drops the licence file from the Uno's archive
 status: open
-priority: P3
+priority: P2
 created: '2026-12-24'
 ---
 
@@ -21,3 +21,5 @@ in a tree `tools/site_models.py` has filled.
 
 Waits for OH-245, which claims `tools/site_models.py` and
 `tests/rules/test_site_models.py`; claim them when that ticket is done.
+
+**Note 2026-12-24:** Skipped by the batch-oh-393 small-ticket run and raised to P2: the fix is in unpack() of tools/site_models.py and its test in tests/rules/test_site_models.py, both claimed by OH-245 (in progress), so neither can be edited now. Nothing was edited.
