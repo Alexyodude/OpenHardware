@@ -6,19 +6,27 @@
 """Fetch every pinned download of the site build into an empty cache.
 
     python tools/check_pinned_downloads.py
+    python tools/check_pinned_downloads.py --key
 
 The build asks the network for a pin only when its cache lacks the file, so on
 a machine that has built once a withdrawn download is never noticed. This gets
 each pin through the build's own fetch, which holds it to its size and sha256,
 and compiles nothing. It goes on past a failure, asks once more at the end for
-each pin that failed, and exits 1 if any failed twice, naming each. It
-downloads 1.4 GB, so it has a daily workflow of its own,
-`.github/workflows/pinned-downloads.yml`, and `checkall.py` does not run it.
+each pin that failed, and exits 1 if any failed twice, naming each. Each file
+that passed is left where the build looks for it. It downloads 1.4 GB, so it
+has a daily workflow of its own, `.github/workflows/pinned-downloads.yml`,
+and `checkall.py` does not run it.
+
+`--key` prints a name for exactly these pins, as a workflow step's output: the
+key to save the files under and restore them by, so that a server refusing the
+one runner a release lands on does not stop the release (OH-409).
 """
 
 from __future__ import annotations
 
+import argparse
 import concurrent.futures
+import hashlib
 import pathlib
 import socket
 import sys
@@ -60,6 +68,13 @@ def pins() -> list[Pin]:
         [*(pin for module in MODULES for pin in pins_in(vars(module))), *archives]))
 
 
+def cache_key() -> str:
+    """A name for these pins and no others. The compiler's files are cached by
+    name alone, so files saved for other pins could stop a build."""
+    listed = "\n".join(sorted(map(repr, pins())))
+    return f"pinned-downloads-{hashlib.sha256(listed.encode()).hexdigest()}"
+
+
 def fetch(pin: Pin) -> pathlib.Path:
     """`pin`, by the fetch the build itself uses for it."""
     if isinstance(pin, build_compiler.Pinned):
@@ -68,10 +83,15 @@ def fetch(pin: Pin) -> pathlib.Path:
 
 
 def ask(wanted: typing.Iterable[Pin]) -> dict[Pin, BaseException]:
-    """Fetch each pin into an empty cache, printing how it went, and return the
-    errors by pin."""
+    """Fetch each pin into an empty cache, printing how it went, move each that
+    passed into the build's own, and return the errors by pin."""
     failed = {}
-    with (tempfile.TemporaryDirectory(prefix="pinned-downloads-") as empty,
+    compiler_cache, site_cache = build_compiler.CACHE, build_site.CACHE
+    for cache in (compiler_cache, site_cache):
+        cache.mkdir(parents=True, exist_ok=True)
+    # Beside the build's caches, so that a file moves there whole or not at all.
+    with (tempfile.TemporaryDirectory(prefix="pinned-downloads-",
+                                      dir=site_cache.parent) as empty,
           concurrent.futures.ThreadPoolExecutor(8) as pool):
         build_compiler.CACHE = build_site.CACHE = pathlib.Path(empty)
         running = {pool.submit(fetch, pin): pin for pin in wanted}
@@ -81,10 +101,21 @@ def ask(wanted: typing.Iterable[Pin]) -> dict[Pin, BaseException]:
             print(f"FAILED {pin.url}: {exc}" if exc else f"ok     {pin.url}", flush=True)
             if exc:
                 failed[pin] = exc
+            else:
+                path = done.result()
+                path.replace((compiler_cache if isinstance(pin, build_compiler.Pinned)
+                              else site_cache) / path.name)
+    build_compiler.CACHE, build_site.CACHE = compiler_cache, site_cache
     return failed
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--key", action="store_true",
+                        help="print the cache's key as a workflow step's output, and stop")
+    if parser.parse_args(argv).key:
+        print(f"key={cache_key()}")
+        return 0
     wanted = pins()
     socket.setdefaulttimeout(SILENCE_S)
     failed = ask(wanted)

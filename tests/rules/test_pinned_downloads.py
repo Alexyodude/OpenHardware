@@ -79,7 +79,7 @@ def served(monkeypatch, tmp_path):
         def log_message(self, *args):
             pass
 
-    # main() replaces these for the life of its process; this puts them back.
+    # The build's caches, for main() to leave the files in.
     monkeypatch.setattr(build_compiler, "CACHE", tmp_path / "compiler-cache")
     monkeypatch.setattr(build_site, "CACHE", tmp_path / "site-cache")
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -92,7 +92,7 @@ def served(monkeypatch, tmp_path):
 
 def _run(monkeypatch, capsys, pins):
     monkeypatch.setattr(check_pinned_downloads, "pins", lambda: pins)
-    code = check_pinned_downloads.main()
+    code = check_pinned_downloads.main([])
     return code, capsys.readouterr().out
 
 
@@ -137,6 +137,47 @@ def test_a_file_the_builds_cache_already_holds_is_asked_for_again(
     code, _ = _run(monkeypatch, capsys, [_compiler_pin(at, "good")])
     assert code == 0
     assert asked == ["/good"]
+
+
+def test_the_build_finds_the_files_that_passed_and_only_those(served, monkeypatch, capsys):
+    """Without asking for them again, whichever of its fetches it uses."""
+    at, asked = served
+    good = [_compiler_pin(at, "good"), _compiler_pin(at, "refused-once"),
+            build_site.Pinned(f"{at}/archive", SHA256, len(BODY)),
+            site_licences.Pinned(f"{at}/licence", SHA256, len(BODY))]
+    caches = build_compiler.CACHE, build_site.CACHE
+    code, _ = _run(monkeypatch, capsys, [*good, _compiler_pin(at, "wrong")])
+    assert code == 1
+    assert (build_compiler.CACHE, build_site.CACHE) == caches
+    asked.clear()
+    for pin in good:
+        assert check_pinned_downloads.fetch(pin).read_bytes() == BODY
+    assert not asked
+    assert not (build_compiler.CACHE / "wrong").exists()
+    assert {path.name for path in build_site.CACHE.parent.iterdir()} == {
+        "compiler-cache", "site-cache"}, "the empty cache is gone"
+
+
+def _printed_key(capsys) -> str:
+    assert check_pinned_downloads.main(["--key"]) == 0
+    [line] = capsys.readouterr().out.splitlines()
+    return line
+
+
+def test_the_key_changes_with_any_pin_and_not_with_their_order(monkeypatch, capsys):
+    pins = [build_compiler.Pinned("name", "https://a.test/name", SHA256, 1),
+            build_site.Pinned("https://a.test/other", SHA256, 2)]
+    monkeypatch.setattr(check_pinned_downloads, "pins", lambda: pins)
+    key = _printed_key(capsys)
+    assert key.startswith("key=pinned-downloads-")
+    pins.reverse()
+    assert _printed_key(capsys) == key
+    for index, pin in enumerate(list(pins)):
+        for field in pin._fields:
+            pins[index] = pin._replace(**{field: "changed"})
+            assert _printed_key(capsys) != key, field
+        pins[index] = pin
+    assert _printed_key(capsys) == key
 
 
 def test_a_pin_with_a_route_of_its_own_goes_by_that_route(served, monkeypatch, capsys):

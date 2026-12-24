@@ -9,6 +9,8 @@ created: '2026-12-24'
 touches:
 - tools/site_models.py
 - tests/rules/test_site_models.py
+- tools/check_pinned_downloads.py
+- tests/rules/test_pinned_downloads.py
 ---
 
 From MOI-2581, the class behind OH-408. The Pages build downloads every pinned file from its publisher's server while it runs, and keeps none for the next build. So one server refusing the one runner a release lands on stops the release, although the same bytes were checked that morning by the daily pin check (OH-379). OH-408's case: Blender's server refuses GitHub's runners in us-east-1, about one run in nine. A second case turned up while testing OH-408's change: one runner of four could not reach ftp.gnu.org (`Network is unreachable`, 8 pins, asked for twice, run 51532344716), while the other three got the same 8 files in the same minute. OH-408 does not help there, which is why this is P2. Today's way out is to run the job again, which usually lands in another region.
