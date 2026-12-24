@@ -75,7 +75,8 @@ BOARDS_DIR = pathlib.Path(__file__).resolve().parent
 #: `contract` was missing from this set until 2026-08-25, so `described_chips()`
 #: returned a phantom chip called `CONTRACT`. Harmless while no chip is called
 #: that, and a latent lie.
-NOT_A_BOARD = frozenset({"__init__", "catalogue", "contract"})
+NOT_A_BOARD = frozenset({
+    "__init__", "catalogue", "contract", "esp32_riscv", "esp32h2_regs"})
 
 #: Instruction set per chip, and which core directory would implement it.
 #:
@@ -111,6 +112,7 @@ CHIPS: dict[str, tuple[str, str]] = {
     "ESP32-C3": ("RV32IMC", "riscv32"),
     "ESP32-C5": ("RV32IMAC + Zcb/Zcmp/Zcmt", "riscv32"),
     "ESP32-C6": ("RV32IMAC", "riscv32"),
+    "ESP32-H2": ("RV32IMAC", "riscv32"),
     "ESP32-S3": ("Xtensa LX7", "xtensa"),
     # The first ESP32, two Xtensa LX6 cores, on two non-XIAO rows of
     # tools/board_manifest.py (OH-248): Adafruit's HUZZAH32 Feather and

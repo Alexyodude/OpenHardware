@@ -69,7 +69,7 @@ def differences(a: Block, b: Block) -> list[str]          # per expanded array e
 WANTED: dict[str, tuple[str, str, str | None]]            # our name -> block, register, field, per chip
                                                           # where the vendor renamed it
 OVERRIDES: dict[tuple[str, str], tuple[int, str]]         # (chip, name) -> value, citation
-def emit(chip: str, blocks: dict[str, Block]) -> str      # only WANTED; refuses a reset the header contradicts
+def emit(chip, blocks, resets=None) -> str      # only WANTED; `resets` is header_resets(chip, idf_root); refuses one the header contradicts
                                                           # unless OVERRIDES cites one; writes the SPDX header,
                                                           # source commit, licence and sha256
 # CLI: --fetch | --compare ESP32-C6 ESP32-H2 | --write | --check (exits 3, SKIPPED, with no SVD)
@@ -119,10 +119,11 @@ reference, attenuation and full code. A chip that breaks one makes it a field.
 
 SYSTIMER at 0x6000B000 (C6 0x6000A000); SRAM 320 KB (C6 512 KB); CPU 96 MHz,
 so 6 instructions a tick (C6 10); pads GPIO0-5, 8-14, 22-27; ADC1 channels
-0-4 on GPIO1-5; `PCR_I2C0_CONF` resets to 5 (C6 1); UART0 `CLK_CONF` to
-0x03000000 (C6 0x03701000); GPIO26 and 27 reset at 40 mA. GPIO, I2C0, SYSTIMER
-and APB_SARADC are the same blocks; UART0, IO_MUX and PCR are not, and only the
-registers used here are claimed to match.
+0-4 on GPIO1-5; `PCR_I2C0_CONF` resets to 5 (C6 1); UART0 `CLK_CONF` resets
+to 0x03000000 on both, the C6's SVD saying 0x03701000 where its header and
+`esp32c6.py` have the other; GPIO26 and 27 reset at 40 mA. I2C0, SYSTIMER and
+APB_SARADC are the same blocks by `--compare`; GPIO, UART0, IO_MUX and PCR are
+not, and only the registers used here are claimed to match.
 
 **The H2's SVD is wrong once already**: it resets every `FUNC_IN_SEL_CFG` to 60,
 and `gpio_reg.h` gives 56 for I2C's 45 and 46. That is a named test. The pad

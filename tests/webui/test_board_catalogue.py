@@ -101,7 +101,8 @@ def test_a_part_code_after_a_shorter_chip_is_not_a_package():
     with pytest.raises(catalogue.CatalogueError):
         catalogue.chip_for("XIAO-ESP32-C61-DIP")
     with pytest.raises(catalogue.CatalogueError):
-        catalogue.chip_for("XIAO-ESP32-H2-SMD")
+        catalogue.chip_for("XIAO-ESP32-H21-SMD")
+    assert catalogue.chip_for("XIAO-ESP32-H2-SMD") == "ESP32-H2"
     assert catalogue.chip_for("XIAO-ESP32-DIP") == "ESP32"
     assert catalogue.chip_for("XIAO-ESP32-S3-SMD_PAD") == "ESP32-S3"
 

@@ -120,6 +120,7 @@ MIT, BSD, and Apache-2.0 are all fine now (see §0). Full list:
 | three.js 0.185.1 | MIT | **vendored** | `webui/static/scene3d.js` |
 | Pyodide 314.0.7 (CPython 3.14.2, Emscripten 5.0.3's libraries) | MPL-2.0; PSF-2.0; MIT, NCSA, Apache-2.0 WITH LLVM-exception | **redistributed** by the static site, fetched pinned, never tracked | `tools/build_site.py` (OH-238) |
 | Emscripten 5.0.3 | MIT or NCSA | installed into `third_party/emsdk` | `tools/build_site.py` compiles the cores |
+| espressif/svd at `be20aa1` | Apache-2.0 | fetched pinned, never tracked; its numbers are in `webui/boards/esp32h2_regs.py` | `tools/import_svd.py` (OH-535) |
 | Playwright 1.64.0 | Apache-2.0 | installed | `tests/webui/test_site_browser.py` |
 
 Vendoring three.js is what the offline guarantee requires — a page that fetches

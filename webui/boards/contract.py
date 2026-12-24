@@ -94,7 +94,8 @@ from webui.boards import catalogue
 BOARDS_DIR = pathlib.Path(__file__).resolve().parent
 
 #: Modules beside this one that are not board descriptions.
-NOT_A_BOARD = frozenset({"__init__", "catalogue", "contract"})
+NOT_A_BOARD = frozenset({
+    "__init__", "catalogue", "contract", "esp32_riscv", "esp32h2_regs"})
 
 
 class RuntimeContractError(Exception):
