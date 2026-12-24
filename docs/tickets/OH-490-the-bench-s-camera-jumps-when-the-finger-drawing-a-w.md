@@ -2,9 +2,14 @@
 id: OH-490
 title: The bench's camera jumps when the finger drawing a wire lifts while another
   turns the board, and a mouse with a touch throws
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-490
 created: '2026-12-24'
+touches:
+- webui/static/vendor/OrbitControls.js
+- tests/webui/test_orbit_pointers.py
+- PROVENANCE.md
 ---
 
 Found in OH-484, and there before its patch and after it. Both come from webui/static/vendor/OrbitControls.js losing count of its pointers, on the 3D bench drawn by webui/static/board3d.js.
