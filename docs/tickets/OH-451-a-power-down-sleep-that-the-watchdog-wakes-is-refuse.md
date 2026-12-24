@@ -1,7 +1,7 @@
 ---
 id: OH-451
 title: A power-down sleep that the watchdog wakes is refused on the simulated Uno
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-451
 created: '2026-12-24'
