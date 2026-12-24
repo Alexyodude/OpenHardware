@@ -497,7 +497,10 @@ export class Scene3D {
 
     const finish = async (event) => {
       if (event.pointerId !== this.drag?.pointerId) return;
-      const { anchor, pad } = this.drag;
+      const { anchor } = this.drag;
+      // A cancel is the browser taking the pointer away, not a drop: it joins
+      // nothing, whatever pin the wire is over (OH-501).
+      const pad = event.type === "pointercancel" ? null : this.drag.pad;
       this.drag = null;
       this.controls.enabled = true;
       if (event?.pointerId !== undefined && this.canvas.hasPointerCapture(event.pointerId)) {

@@ -18,3 +18,5 @@ Needs: a cancelled drag drops the wire, gives the camera back and clears the hig
 webui/static/board3d.js binds `onPointerUp` to `pointercancel` in the same way, and by reading it would leave a cancelled wire on the terminal under it. That was not run. OH-161 claims that file, so if it proves true it is a ticket of its own.
 
 Its test belongs in tests/webui/test_scene3d_drag.py.
+
+**Note 2026-12-25:** Fixed: scene3d.js takes no pad from a pointercancel, so the drag ends as a drop on bare bench does. The new node test failed before (A joined to pin 3) and passes after; the full suite passes with the cores built. A sonnet architect review approved. Not rerun in Chromium.

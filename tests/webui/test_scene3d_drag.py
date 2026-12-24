@@ -160,3 +160,14 @@ def test_only_the_pointer_that_began_a_drag_moves_or_ends_it(tmp_path):
     assert others == [moved] * 3, got
     assert got["after"][-1] == IDLE, got
     assert got["joined"] == [], got
+
+
+def test_a_cancelled_drag_joins_nothing(tmp_path):
+    """**A cancel over a header pin joined the wire to it** (OH-501): the
+    browser sends `pointercancel` when it takes a touch away, so nobody let
+    go there."""
+    got = drive(tmp_path,
+                ("pointerdown", 7, "A"), ("pointermove", 7, "P3"),
+                ("pointercancel", 7, "P3"))
+    assert got["after"][-1] == IDLE, got
+    assert got["joined"] == [], got
