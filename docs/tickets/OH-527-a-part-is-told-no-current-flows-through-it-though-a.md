@@ -2,8 +2,9 @@
 id: OH-527
 title: A part is told no current flows through it, though a stronger pin than the
   worst case gives it one
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-527
 created: '2026-12-25'
 ---
 
@@ -21,3 +22,15 @@ What to change: say a part is off, or carries nothing, only where no allowed pin
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/circuit.js and tests/webui/test_circuit.py are still OH-161's, so nothing is claimed. The change is built and tested in a copy outside the repository, over the patches waiting for those files.
+
+## Milestones
+
+- [ ] A test in tests/webui/test_circuit.py gives the bench above, pins 12 and 13 both low with 5 ohm between them: the 5 ohm is not told "off", and its reason says a stronger pin could drive a current through it. It fails on the code before
+- [ ] The same test, or one beside it, gives an LED and a part with no model between the two pins, and with OH-471 in, the pull-up bench: none is told that no current flows
+- [ ] A test gives benches that keep "off": both legs on one pad, one leg wired, and pins that no allowed drive makes differ
+- [ ] On random benches, no part is told it is off where a solve with pins at some allowed drive gives it a current
+- [ ] All of tests/webui passes with the change, over the patches it stands on and over the others waiting for the same files
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies to origin/master after the patches it stands on and its tests pass from it
