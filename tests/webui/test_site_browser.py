@@ -11,9 +11,11 @@ a sample from the toolbar, a board from an image chosen in the file picker --
 and that for a board it has no compiler for, the copy says so before anyone
 presses Build. `test_compiler_page.py` holds the boards it does build.
 
-The server here is `http.server`'s file handler and nothing else, so an
-`/api/` request answered at all was answered inside the tab: the handler has
-no such route and would say 404.
+The server here is `http.server`'s file handler, so an `/api/` request
+answered at all was answered inside the tab: the handler has no such route and
+would say 404. It adds to each file what Cloudflare Pages would by the build's
+`_headers`, so all of this runs under the site's Content-Security-Policy, and
+every test that opens the page fails if the browser reports a breach (OH-246).
 
 It skips -- by name -- without Playwright, without its Chromium, or without a
 build: `python tools/build_site.py`.
@@ -21,12 +23,15 @@ build: `python tools/build_site.py`.
 
 from __future__ import annotations
 
+import contextlib
+import fnmatch
 import functools
 import hashlib
 import http.server
 import json
 import pathlib
 import threading
+import time
 import tomllib
 import urllib.parse
 
@@ -54,26 +59,72 @@ NOT_BUILT_HERE = "Adafruit QT Py ESP32-C3"
 ON_A_BENCH = "XIAO-ESP32-S3-SMD"
 
 
-class _Quiet(http.server.SimpleHTTPRequestHandler):
+def _headers(path: str) -> dict[str, str]:
+    """What Cloudflare Pages adds to its answer for `path`, by the build's
+    `_headers`: every rule that matches, in file order, where `! Name` takes
+    away what the rules above gave and a header given twice is joined by a
+    comma. https://developers.cloudflare.com/pages/configuration/headers/"""
+    given: dict[str, str] = {}
+    matches = False
+    for line in (SITE / "_headers").read_text(encoding="utf-8").splitlines():
+        if not line.startswith(" "):
+            matches = fnmatch.fnmatchcase(path, line)
+        elif matches and line.startswith("  ! "):
+            given.pop(line[4:], None)
+        elif matches:
+            name, value = line.strip().split(": ", 1)
+            given[name] = f"{given[name]}, {value}" if name in given else value
+    return given
+
+
+class _Pages(http.server.SimpleHTTPRequestHandler):
+    """The site as Cloudflare Pages answers it. The policy also asks for a
+    report of each breach, which is how one in a Worker is heard of here."""
+
+    breaches: list[str]
+
+    def end_headers(self) -> None:
+        path = urllib.parse.urlsplit(self.path).path.removeprefix(f"/{SITE.name}")
+        for name, value in _headers(path).items():
+            if name == "Content-Security-Policy":
+                value += "; report-uri /breach"
+            self.send_header(name, value)
+        super().end_headers()
+
+    def do_POST(self) -> None:
+        report = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["csp-report"]
+        self.breaches.append(f"{report['effective-directive']} {report['blocked-uri']} "
+                             f"in {report['document-uri']}")
+        self.send_response(204)
+        self.end_headers()
+
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         pass
 
 
+@contextlib.contextmanager
+def _serving(handler):
+    """A loopback port answered by `handler`: an origin of its own."""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}/"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 @pytest.fixture(scope="module")
 def served() -> str:
-    """`build/site/` on a loopback port, as files and nothing else, and from
+    """`build/site/` on a loopback port, as files with their headers, and from
     a folder -- `/site/` -- as a host that gives it one would (OH-240): a file
     the page asks for from the root is then a request outside the site, which
     `test_no_request_leaves_the_site` sees."""
     if not (SITE / "index.html").is_file():
         pytest.skip(f"no build at {SITE}: python tools/build_site.py")
-    handler = functools.partial(_Quiet, directory=str(SITE.parent))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/{SITE.name}/"
-    server.shutdown()
-    server.server_close()
+    _Pages.breaches = []
+    with _serving(functools.partial(_Pages, directory=str(SITE.parent))) as origin:
+        yield f"{origin}{SITE.name}/"
 
 
 @pytest.fixture(scope="module")
@@ -97,15 +148,26 @@ def tab(browser, served):
     context.on("request", lambda request: asked.append(request.url))
     context.on("response", lambda response: response.status >= 400
                and refused.append(f"{response.status} {response.url}"))
+    _Pages.breaches.clear()
     page = context.new_page()
     page.goto(served)
-    page.wait_for_function(
-        "document.getElementById('inpage-status').textContent.startsWith('Ready')",
-        timeout=BOOT_MS)
+    _until(page, "document.getElementById('inpage-status').textContent.startsWith('Ready')",
+           timeout=BOOT_MS)
     page.asked = asked
     page.refused = refused
     yield page
     context.close()
+    assert _Pages.breaches == []
+
+
+def _until(page, condition: str, arg: object = None, timeout: int = 30_000) -> None:
+    """Wait for `condition`, a JavaScript expression or function, to hold.
+    `page.wait_for_function` evaluates its own in the page with `eval`, which
+    the site's policy refuses; `evaluate` is the debugger's and is not held."""
+    until = time.monotonic() + timeout / 1000
+    while not page.evaluate(condition, arg):
+        assert time.monotonic() < until, f"not so after {timeout} ms: {condition}"
+        page.wait_for_timeout(100)
 
 
 def _load_board(tab, board: str, image: pathlib.Path, base: str) -> None:
@@ -113,18 +175,16 @@ def _load_board(tab, board: str, image: pathlib.Path, base: str) -> None:
     tab.set_input_files("#board-file", str(image))
     tab.fill("#board-base", base)
     tab.click("#board-load")
-    tab.wait_for_function("!document.getElementById('board-go').disabled")
+    _until(tab, "!document.getElementById('board-go').disabled")
 
 
 def test_the_first_sample_sums_one_to_ten_in_the_page(tab):
     tab.select_option("#sample", index=0)
     tab.click("#load")
-    tab.wait_for_function(
-        "document.getElementById('counter').textContent === '0 steps'")
+    _until(tab, "document.getElementById('counter').textContent === '0 steps'")
     tab.click("#run")
-    tab.wait_for_function(
-        "document.getElementById('status').textContent.includes('halt')",
-        timeout=60_000)
+    _until(tab, "document.getElementById('status').textContent.includes('halt')",
+           timeout=60_000)
     ax = tab.evaluate("""() => [...document.querySelectorAll('#registers .reg')]
         .find((cell) => cell.querySelector('.name').textContent.toLowerCase() === 'ax')
         .querySelector('.value').textContent""")
@@ -135,9 +195,8 @@ def test_an_uploaded_rp2040_image_prints_on_the_console(tab):
     _load_board(tab, "XIAO-RP2040-DIP",
                 TESTS / "cortexm0" / "uart" / "hello.bin", "0x10000100")
     tab.click("#board-go")
-    tab.wait_for_function(
-        "document.getElementById('board-console').textContent.includes('hello, world')",
-        timeout=60_000)
+    _until(tab, "document.getElementById('board-console').textContent.includes('hello, world')",
+           timeout=60_000)
 
 
 def test_an_uploaded_uno_image_blinks_pin_13(tab):
@@ -169,9 +228,8 @@ def test_an_uploaded_uno_image_blinks_pin_13(tab):
 def test_a_board_this_copy_cannot_build_has_build_off_and_says_to_use_the_local_server(tab):
     tab.select_option("#board-pick", NOT_BUILT_HERE)
     tab.dispatch_event("#board-pick", "change")
-    tab.wait_for_function(
-        "document.getElementById('sketch-report').textContent.includes('local server')",
-        timeout=BOOT_MS)
+    _until(tab, "document.getElementById('sketch-report').textContent.includes('local server')",
+           timeout=BOOT_MS)
     assert tab.is_disabled("#sketch-build")
 
 
@@ -180,9 +238,8 @@ def test_board_in_the_address_opens_the_built_site_on_it_with_the_hand_off(tab, 
     sends; this holds that the built site carries the script."""
     assert tab.input_value("#board-pick") != ON_A_BENCH
     tab.goto(served + "?" + urllib.parse.urlencode({"board": ON_A_BENCH}))
-    tab.wait_for_function(
-        "document.getElementById('board-pins-note').textContent.endsWith("
-        f"' · {ON_A_BENCH}')", timeout=BOOT_MS)
+    _until(tab, "document.getElementById('board-pins-note').textContent.endsWith("
+           f"' · {ON_A_BENCH}')", timeout=BOOT_MS)
     assert tab.input_value("#board-pick") == ON_A_BENCH
     assert tab.is_visible("#handoff-open")
 
@@ -190,10 +247,73 @@ def test_board_in_the_address_opens_the_built_site_on_it_with_the_hand_off(tab, 
 def test_no_request_leaves_the_site(tab, served):
     tab.select_option("#sample", index=0)
     tab.click("#load")
-    tab.wait_for_function(
-        "document.getElementById('counter').textContent === '0 steps'")
+    _until(tab, "document.getElementById('counter').textContent === '0 steps'")
     assert tab.asked
     assert [url for url in tab.asked if not url.startswith(served)] == []
+
+
+#: What script that had taken over the runtime's Worker would try. Each is
+#: started from a timer, so that it runs as the Worker's own and not as the
+#: debugger's, which `eval` is allowed.
+TAKEN_OVER = """(elsewhere) => {
+    const blob = URL.createObjectURL(new Blob([''], { type: 'text/javascript' }));
+    const tries = {
+      own: () => fetch(self.location.href),
+      fetch: () => fetch(elsewhere, { mode: 'no-cors' }),
+      import: () => import(elsewhere),
+      blob: () => import(blob),
+      eval: () => (0, eval)('1'),
+    };
+    const outcome = async (name) => {
+      await new Promise((later) => setTimeout(later));
+      try { await tries[name](); return [name, 'allowed']; } catch { return [name, 'refused']; }
+    };
+    return Promise.all(Object.keys(tries).map(outcome)).then(Object.fromEntries);
+  }"""
+
+
+def test_script_in_the_runtimes_worker_reaches_no_other_origin(tab):
+    """A memory error in a core, reached from an uploaded image, may become
+    script there (OH-246). The other origin says whether it was asked."""
+    asked: list[str] = []
+
+    class Elsewhere(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            asked.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    [worker] = [each for each in tab.workers if each.url.endswith("/inpage/worker.js")]
+    with _serving(Elsewhere) as elsewhere:
+        tried = worker.evaluate(TAKEN_OVER, elsewhere)
+    assert tried.pop("own") == "allowed"
+    assert tried == dict.fromkeys(("fetch", "import", "blob", "eval"), "refused")
+    assert asked == []
+    # What `tab` asserts, that no breach was reported, rests on this: one is.
+    until = time.monotonic() + 30
+    while not any(breach.startswith("connect-src ") for breach in _Pages.breaches):
+        assert time.monotonic() < until, _Pages.breaches
+        time.sleep(0.1)
+    _Pages.breaches.clear()
+
+
+def test_a_sketch_builds_in_the_tab_for_each_kind_of_core(tab):
+    """Under the site's policy, which each compiler's own script has to be
+    let through. `test_compiler_page.py` holds what the builds do."""
+    for board in ("Arduino Uno", "XIAO-SAMD21-DIP", "XIAO-ESP32-C3-DIP"):
+        tab.select_option("#board-pick", board)
+        tab.dispatch_event("#board-pick", "change")
+        tab.fill("#sketch-source", "void setup() { pinMode(0, OUTPUT); }\nvoid loop() {}\n")
+        tab.click("#sketch-build")
+        _until(tab, "/bytes on|failed/.test("
+               "document.getElementById('sketch-report').textContent)", timeout=300_000)
+        said = tab.text_content("#sketch-report")
+        assert "bytes on" in said and board in said, said
 
 
 def test_every_file_the_page_asks_the_site_for_is_there(tab):
@@ -201,8 +321,7 @@ def test_every_file_the_page_asks_the_site_for_is_there(tab):
     ships: the page's request for it was a 404 until then."""
     tab.select_option("#sample", index=0)
     tab.click("#load")
-    tab.wait_for_function(
-        "document.getElementById('counter').textContent === '0 steps'")
+    _until(tab, "document.getElementById('counter').textContent === '0 steps'")
     assert any(url.endswith("/models/index.json") for url in tab.asked)
     assert tab.refused == []
 
@@ -254,14 +373,14 @@ def test_a_board_draws_its_model_and_the_bench_takes_a_part(tab, served):
     """By the page's own controls, and read back from the scene it drew."""
     _models()
     _load_board(tab, "Arduino Uno", TESTS / "avr" / "blink" / "blink.bin", "0x0")
-    tab.wait_for_function("""async (url) => {
+    _until(tab, """async (url) => {
         const scene = await import(url);
         return Boolean(scene.describe()?.model);
       }""", arg=f"{served}board3d.js", timeout=60_000)
     tab.click("#bench-menu > summary")
     tab.click("#bench-tree details details > summary >> nth=0")
     tab.click(".bench-part >> nth=0")
-    tab.wait_for_function("""async (url) => {
+    _until(tab, """async (url) => {
         const scene = await import(url);
         return scene.describe().parts.length === 1;
       }""", arg=f"{served}board3d.js", timeout=60_000)
@@ -288,8 +407,8 @@ def test_a_still_board_is_not_redrawn_and_a_changed_one_is(tab, served):
     _models()
     _load_board(tab, "Arduino Uno", TESTS / "avr" / "blink" / "blink.bin", "0x0")
     url = f"{served}board3d.js"
-    tab.wait_for_function("async (url) => Boolean((await import(url)).describe()?.model)",
-                          arg=url, timeout=60_000)
+    _until(tab, "async (url) => Boolean((await import(url)).describe()?.model)",
+           arg=url, timeout=60_000)
     assert tab.evaluate(STILL, url)
 
     drawn = """async ([url, act]) => {
@@ -311,5 +430,5 @@ def test_a_still_board_is_not_redrawn_and_a_changed_one_is(tab, served):
     tab.mouse.down()
     tab.mouse.move(box["x"] + 90, box["y"] + 40, steps=5)
     tab.mouse.up()
-    tab.wait_for_function("async ([url, n]) => (await import(url)).describe().draws > n",
-                          arg=[url, before], timeout=10_000)
+    _until(tab, "async ([url, n]) => (await import(url)).describe().draws > n",
+           arg=[url, before], timeout=10_000)

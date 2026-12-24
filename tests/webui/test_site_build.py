@@ -15,7 +15,9 @@ One reads a build too, where there is one:
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import html.parser
 import http.server
 import io
 import json
@@ -648,4 +650,70 @@ def test_the_site_has_a_404_page_and_its_headers_at_its_root(tmp_path, monkeypat
     build_site.build(site=tmp_path / "site", lock=tmp_path / "site.lock",
                      release_dir=tmp_path / "release")
     assert (tmp_path / "site" / "404.html").read_text(encoding="utf-8") == build_site.NOT_FOUND
-    assert (tmp_path / "site" / "_headers").read_text(encoding="utf-8") == build_site.HEADERS
+    index = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+    assert (tmp_path / "site" / "_headers").read_text(encoding="utf-8") == build_site.headers(index)
+
+
+class _InlineScripts(html.parser.HTMLParser):
+    """The text of each script a page carries itself, as a browser reads it."""
+
+    def __init__(self, page: str) -> None:
+        super().__init__()
+        self.found: list[str] = []
+        self.inside = False
+        self.feed(page)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.inside = tag == "script" and "src" not in dict(attrs)
+        if self.inside:
+            self.found.append("")
+
+    def handle_data(self, data: str) -> None:
+        if self.inside:
+            self.found[-1] += data
+
+    def handle_endtag(self, tag: str) -> None:
+        self.inside = False
+
+
+def _policies(headers: str) -> dict[str, dict[str, list[str]]]:
+    """Each rule's one Content-Security-Policy: path -> directive -> sources."""
+    policies: dict[str, dict[str, list[str]]] = {}
+    for rule in re.split(r"\n(?=/)", headers):
+        [policy] = re.findall(r"^  Content-Security-Policy: (.+)$", rule, re.MULTILINE)
+        policies[rule.split("\n")[0]] = {
+            name: sources for name, *sources in map(str.split, policy.split(";"))}
+    return policies
+
+
+def test_the_policy_runs_the_pages_own_inline_scripts_and_no_other():
+    """OH-246. A browser refuses an inline script whose exact text the policy
+    does not hash, so an edit to one that left the hash behind would ship a
+    page that does not start."""
+    index = build_site.stamp(build_site.page(EMULATOR_HTML), "1.2.3", "0" * 12)
+    inline = _InlineScripts(index).found
+    assert len(inline) == 2
+    hashes = [f"'sha256-{base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()}'"
+              for text in inline]
+    policy = _policies(build_site.headers(index))["/*"]
+    assert policy["script-src"] == ["'self'", "'wasm-unsafe-eval'", *hashes]
+    assert policy["connect-src"] == policy["worker-src"] == policy["base-uri"] == ["'self'"]
+    assert policy["object-src"] == policy["frame-ancestors"] == ["'none'"]
+
+
+def test_only_the_compilers_worker_may_run_a_blob_and_its_policy_replaces_the_pages():
+    """Two policies on one answer are both enforced, so the page's must be
+    taken away first, which `!` does only to a rule above it (Cloudflare)."""
+    headers = build_site.headers(build_site.page(EMULATOR_HTML))
+    policies = _policies(headers)
+    assert list(policies) == ["/*", "/compiler/worker.js"]
+    assert headers.split("/compiler/worker.js\n")[1].startswith("  ! Content-Security-Policy\n")
+    page, compiler = policies.values()
+    assert compiler.pop("script-src") == ["'self'", "'wasm-unsafe-eval'", "blob:"]
+    page.pop("script-src")
+    assert compiler == page
+
+
+def test_no_line_of_headers_is_longer_than_cloudflare_reads():
+    headers = build_site.headers(build_site.page(EMULATOR_HTML))
+    assert max(map(len, headers.splitlines())) <= 2000

@@ -24,7 +24,7 @@ folder this writes.
 | `openhardware.zip`    | `BUNDLE`, plus every core compiled by `wasm_cores()`   |
 | `compiler/`           | `tools/build_compiler.py` (OH-244): GCC as WebAssembly, what a build reads and its NOTICE.txt; and `webui/static/compiler/` |
 | `404.html`            | `NOT_FOUND`                                            |
-| `_headers`            | `HEADERS`                                              |
+| `_headers`            | `headers()`, with the page's Content-Security-Policy |
 
 The compiler's source is not in the site: it goes to `build/release/` as one
 archive, which belongs on the GitHub release that `compiler/NOTICE.txt` names
@@ -51,6 +51,7 @@ by hand, after checking nothing is building.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import http.client
 import json
@@ -121,15 +122,36 @@ NOT_FOUND = """<!doctype html>
 """
 
 
+#: What the page and its Workers may load, as `headers()` completes it. An
+#: uploaded image runs in a core compiled from C++, so a memory error there may
+#: become script in Pyodide's Worker, and this is what keeps such a script from
+#: sending anything to another origin (OH-246). It is a header because a Worker
+#: takes its policy from the answer it was loaded with and never from the page.
+#: `'wasm-unsafe-eval'` compiles WebAssembly and allows no `eval`; the page's
+#: `style=` attributes are what `style-src-attr` is for, and `data:` its icon.
+POLICY = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' {scripts}; "
+          "style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; "
+          "connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; "
+          "form-action 'none'; frame-ancestors 'none'")
+
 #: What Cloudflare Pages adds to every answer, in its `_headers` format, which it
 #: reads and does not serve. The page is on a subdomain of a site people sign in
 #: to, so no other page may frame it, and a file is only the type it was served
-#: as. https://developers.cloudflare.com/pages/configuration/headers/
+#: as. The compiler's Worker imports the script beside each tool from a `blob:`,
+#: which nothing else here may do; `!` takes the first rule's policy away, since
+#: two would both be enforced.
+#: https://developers.cloudflare.com/pages/configuration/headers/
 HEADERS = """/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy: {page}
+/compiler/worker.js
+  ! Content-Security-Policy
+  Content-Security-Policy: {compiler}
 """
+
+#: A script written in the page itself, which its policy names by hash.
+INLINE_SCRIPT = re.compile(r"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", re.DOTALL)
 
 
 class Pinned(typing.NamedTuple):
@@ -615,6 +637,16 @@ def stamp(html: str, release: str, built_from: str) -> str:
                         f'OpenHardware {release}, built from {built_from}.</span>')
 
 
+def headers(html: str) -> str:
+    """The site's `_headers`, where `html` is the finished `index.html`: a
+    browser runs an inline script only if the policy has its exact sha256."""
+    scripts = " ".join(
+        f"'sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}'"
+        for script in INLINE_SCRIPT.findall(html))
+    return HEADERS.format(page=POLICY.format(scripts=scripts),
+                          compiler=POLICY.format(scripts="blob:"))
+
+
 # --- what may ship, and the notices -------------------------------------------
 
 #: What the page is given when this machine has built no models, as CI has
@@ -740,10 +772,10 @@ def _write_site(site: pathlib.Path, release_dir: pathlib.Path) -> dict[str, int]
                *sorted(path for path in build_compiler.TOOLCHAIN_DIR.iterdir() if path.is_file())]
     release, built_from = version(), commit(REPO, shipped)
     print(f"  release   OpenHardware {release}, built from {built_from}")
-    (site / "index.html").write_text(stamp(page(html), release, built_from),
-                                     encoding="utf-8")
+    index = stamp(page(html), release, built_from)
+    (site / "index.html").write_text(index, encoding="utf-8")
     (site / "404.html").write_text(NOT_FOUND, encoding="utf-8")
-    (site / "_headers").write_text(HEADERS, encoding="utf-8", newline="\n")
+    (site / "_headers").write_text(headers(index), encoding="utf-8", newline="\n")
 
     runtime = pyodide_runtime(site / "pyodide")
     notice = runtime_notice(site)
