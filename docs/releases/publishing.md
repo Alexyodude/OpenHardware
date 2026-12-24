@@ -53,7 +53,7 @@ and makes its release, and the deploy job fails.
 
 ## Every release
 
-Shown for 0.1.0, the first.
+Shown for 0.1.1.
 
 ```bash
 # 1. The branch, with the release's commits. A push that changes a workflow
@@ -62,16 +62,16 @@ git push origin master
 
 # 2. The tag, which starts the workflow. The workflow refuses a tag that is
 #    not "v" and pyproject.toml's version.
-git tag -a v0.1.0 -m "OpenHardware 0.1.0"
-git push origin v0.1.0
+git tag -a v0.1.1 -m "OpenHardware 0.1.1"
+git push origin v0.1.1
 gh run list -R Alexyodude/OpenHardware -w Pages -L 3
-#    The run for v0.1.0 is listed within a few seconds; watch it by its ID:
+#    The run for v0.1.1 is listed within a few seconds; watch it by its ID:
 gh run watch -R Alexyodude/OpenHardware <run ID>
 
 # 3. The page. Its notice must end with the tag's commit and nothing after:
-git rev-parse --short=12 'v0.1.0^{commit}'
+git rev-parse --short=12 'v0.1.1^{commit}'
 #    -> open https://sim.haas-lab.com/ and read
-#       "This is OpenHardware 0.1.0, built from <those 12 digits>."
+#       "This is OpenHardware 0.1.1, built from <those 12 digits>."
 ```
 
 The workflow makes the GitHub release itself, from the notes, because the
