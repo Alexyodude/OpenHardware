@@ -30,7 +30,7 @@ Split out of OH-435. Wire is driven wholly by the TWI interrupt (libraries/Wire/
 - [x] In core/avr, a START and then an address on an empty bus set TWINT with status 0x08 and then 0x20 (0x48 for a read), a second START without a STOP reports 0x10, and a STOP clears TWSTO and does not set TWINT: tests/avr/test_twi.py passes, and fails on the core as it was.
 - [x] The TWI vector is taken when TWINT, TWIE and I are set, TWINT stays set until the program writes a one to it, and a timer 0 overflow pending at the same time goes first: tests in tests/avr/test_twi.py pass.
 - [x] A compiled Arduino sketch's Wire.beginTransmission(0x3C); Wire.endTransmission() returns 2, and a scanner over every address finishes and finds nothing: tests in tests/avr/test_arduino_sketch.py pass, and fail on the core as it was.
-- [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
+- [x] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
 
 **Note 2026-12-24:** OH-435 holds core/avr and webui/boards/atmega328p.py while it lands the input pins, and OH-436 to OH-440 wait for the same files. This ticket claims only its new test files until they are free; its core change is built on OH-435's commit in the meantime and does not land before it.
 
