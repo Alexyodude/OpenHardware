@@ -8,7 +8,7 @@ owner: worker/oh-459
 created: '2026-12-24'
 ---
 
-Found in OH-444, by its architect review. On an Uno, A4 and SDA are two labels of one pad (PC4), and so are A5 and SCL (PC5), but webui/static/circuit.js makes a net per label. Measured on OH-444's change: `analyse` given 220 ohm from 5V to A4 and another 220 ohm from SDA to GND answers `ok: true` with `{"A4":"high","SDA":"low"}`. On the board that is one divider at 2.5 V. `BoardSession.drive` in webui/api.py then refuses the whole post, because one pad is driven two ways, so every other button on the bench stops reaching the sketch as well. It only shows once OH-444 has landed, since until then the Uno has no page bench. Needs: circuit.js joins labels that name one pad before it solves, from what the server sends about pads and not from a table of names, and a wire to either label is a wire to both. Done when a test in tests/webui/test_circuit.py gives that circuit and gets one level, or the same between-levels refusal, for both labels, and it fails on the code before. Files it needs: webui/static/circuit.js and tests/webui/test_circuit.py, which OH-161 claims, so this waits for OH-161 and for OH-444.
+Found in OH-444, by its architect review. On an Uno, A4 and SDA are two labels of one pad (PC4), and so are A5 and SCL (PC5), but webui/static/circuit.js makes a net per label. Measured on OH-444's change: `analyse` given 220 ohm from 5V to A4 and another 220 ohm from SDA to GND answers `ok: true` with `{"A4":"high","SDA":"low"}`. On the board that is one divider at 2.5 V. `BoardSession.drive` in webui/api.py then refuses the whole post, because one pad is driven two ways, so every other button on the bench stops reaching the sketch as well. It only shows once OH-444 has landed, since until then the Uno has no page bench. Needs: circuit.js joins labels that name one pad before it solves, from what the server sends about pads and not from a table of names, and a wire to either label is a wire to both. Done when a test in tests/webui/test_circuit.py gives that circuit and gets one level, or the same between-levels refusal, for both labels, and it fails on the code before. Files it needs: webui/static/circuit.js and tests/webui/test_circuit.py, which OH-161 claims, so this waits for OH-161 and for OH-444. (It took seven files in the end; Where it stands, below, names them.)
 
 **Note 2026-12-24:** Skipped by the OH-455 batch run; nothing was changed. webui/static/circuit.js and tests/webui/test_circuit.py are claimed by OH-161 (in-progress). It also waits for OH-444 (blocked, none of it on origin/master), without which the Uno has no page bench.
 
@@ -25,7 +25,7 @@ Found in OH-444, by its architect review. On an Uno, A4 and SDA are two labels o
 **The change is written, reviewed and tested, and none of it is on master.** It is the patch below, over OH-444's, and this ticket is `blocked`.
 
 - OH-444, which gives the Uno its page bench, is `blocked` itself. This patch is a diff over that one and cannot go in first.
-- OH-161 claims webui/api.py, webui/static/circuit.js, webui/static/board3d.js, tests/webui/test_circuit.py, tests/webui/test_pin_view.py and tests/webui/test_bench_drive.py. OH-244 claims webui/api.py as well. Nobody claims tests/webui/test_board3d.py.
+- OH-161 claims webui/api.py, webui/static/circuit.js, webui/static/board3d.js, tests/webui/test_circuit.py, tests/webui/test_pin_view.py and tests/webui/test_bench_drive.py. Nobody claims tests/webui/test_board3d.py.
 
 ### The plan, confirmed by an opus critic
 
@@ -46,7 +46,7 @@ Found in OH-444, by its architect review. On an Uno, A4 and SDA are two labels o
 ### To land it
 
 1. Land OH-444 first, by the steps in its ticket.
-2. Check that OH-161 and OH-244 are done or no longer claim the seven files, then `tickets.py set OH-459 --touch` with all seven.
+2. Check that OH-161 is done or no longer claims these files, then `tickets.py set OH-459 --touch` with all seven.
 3. Take the patch out of this file and `git apply --3way` it. The same commit is on the local branch `oh-459-owner`, over OH-444's.
 4. `python tools/build_core.py`, then the suites and `python tools/checkall.py`.
 
