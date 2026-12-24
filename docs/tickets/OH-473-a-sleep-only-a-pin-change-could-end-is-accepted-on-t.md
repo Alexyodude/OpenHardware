@@ -2,7 +2,7 @@
 id: OH-473
 title: A sleep only a pin change could end is accepted on the simulated Uno where
   no pin can end it
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-473
 created: '2026-12-24'
