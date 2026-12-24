@@ -2,7 +2,7 @@
 id: OH-470
 title: A pad a timer toggles, or sets on a match outside PWM, reads its PORTx bit
   through PINx
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-470
 created: '2026-12-24'
@@ -780,3 +780,5 @@ index ebd2daef..2d65e2bf 100644
  **Timer 1 is the fourth**, added by OH-438 for the libraries that own it:
  `Servo` moves its pins from this timer's compare interrupt, and `TimerOne`
 ```
+
+**Note 2026-12-25:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: OH-449 is done, nobody claims core/avr/cpu.h, nobody claims core/avr/cpu.cc.
