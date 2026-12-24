@@ -44,13 +44,9 @@ touches:
 - tests/webui/esp32_timing.py
 - webui/static/board3d.js
 - webui/static/circuit.js
-- tests/webui/test_circuit.py
 - webui/static/parts.js
 - webui/devices/**
 - tests/webui/test_mcp9808.py
-- tests/webui/test_compile.py
-- webui/compile.py
-- webui/static/emulator.js
 - tests/webui/test_board_run.py
 - webui/boards/rp2350.py
 - webui/emulator_server.py
@@ -897,3 +893,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-24:** lends webui/static/board3d.js to OH-245, which stops the 3D view redrawing an unchanged board every frame; dropped from touches until that lands. No session held OH-161 when OH-245 needed it, so OH-245's session made this lend on OH-161's behalf; no other claim changed.
 
 **Note 2026-12-24:** webui/static/board3d.js is back from OH-245, which landed in 72f4a98 and is done.
+
+**Note 2026-12-25:** 2026-12-25: lends webui/compile.py, webui/static/emulator.js, tests/webui/test_compile.py and tests/webui/test_circuit.py to OH-536, which adds the ESP32-H2's compile recipe and a board that runs it; dropped from touches until OH-536 lands. OH-536 also claims one new folder under webui/arduino/variants, which this ticket's webui/arduino/** covers. No session held OH-161 when OH-536 needed them, so OH-536's session made this lend on OH-161's behalf; no other claim of OH-161's changed.
