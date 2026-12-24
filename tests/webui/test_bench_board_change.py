@@ -60,7 +60,8 @@ export async function load(url, context, next) {
 #: and then waits, for a case that sets `holdModels`. `run` has the session run
 #: a board from then on, `waiting` records how many of a board's pins requests
 #: are unanswered, `lose` has one of them fail and `refuse` has it answered 500.
-#: `drawn` waits for a board to reach the canvas.
+#: `drawn` waits for a board to reach the canvas, `latest` is `answer` for the
+#: newest request, and `shows` records the pin table's rows and the note.
 #: After each step `after` records the board on the canvas and the board of
 #: every drive posted so far.
 PROBE = r"""
@@ -76,10 +77,17 @@ const given = JSON.parse(readFileSync(CASE, "utf-8"));
 const paint = () => new Proxy({}, {
   get: (_, name) => name === "measureText" ? () => ({ width: 0 }) : () => {},
   set: () => true });
-const element = () => ({
-  textContent: "", hidden: false, value: "", dataset: {}, style: {},
-  append() {}, addEventListener() {}, setAttribute() {}, scrollIntoView() {},
-  getContext: paint });
+const element = () => {
+  let text = "";
+  const kids = [];
+  return {
+    kids, hidden: false, value: "", dataset: {}, style: {},
+    get textContent() { return text; },
+    set textContent(value) { text = value; kids.length = 0; },
+    append(...more) { kids.push(...more); },
+    addEventListener() {}, setAttribute() {}, scrollIntoView() {},
+    getContext: paint };
+};
 const found = {};
 globalThis.document = {
   getElementById: (id) => (found[id] ??= element()),
@@ -136,6 +144,15 @@ for (const [verb, what, board = runs] of given.steps) {
   if (verb === "answer") {
     held[what].shift()();
     await drawing[what].shift();
+  }
+  if (verb === "latest") {
+    held[what].pop()();
+    await drawing[what].pop();
+  }
+  if (verb === "shows") {
+    after.push({ rows: document.getElementById("board-pins-rows").kids.length,
+                 note: document.getElementById("board-pins-note").textContent });
+    continue;
   }
   if (verb === "pins") {
     held[what].shift()?.();
@@ -342,3 +359,46 @@ def test_a_first_draw_whose_pins_request_is_refused_is_asked_again(tmp_path):
         ["pins", OLD], ["drawn", OLD], poll,
     ], runs=OLD)
     assert after[-1] == {"canvas": OLD, "posted": [OLD]}, after
+
+
+def test_a_lost_pins_request_on_a_board_change_leaves_nothing_of_the_old_board(tmp_path):
+    """The old board's table and count stayed under the new pick until a poll
+    fetched again, and a stopped board is not polled (OH-541)."""
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["answer", OLD], ["shows", None],
+        ["pick", NEW], ["lose", NEW], ["shows", None],
+    ], runs=OLD)
+    assert after[2]["rows"] > 0 and OLD in after[2]["note"], after
+    assert after[-1] == {"rows": 0, "note": ""}, after
+
+
+def test_an_answer_older_than_the_one_in_hand_is_dropped(tmp_path):
+    """Two requests for one board can be out at once, and the older can end
+    last (OH-541). A late failure had the next poll draw the board again, which
+    drops the bench's wires, and a late answer from before the session ran the
+    board stopped it being painted."""
+    poll = ["poll", {"A0": "input"}]
+    for older in ("lose", "answer"):
+        after = run_page(tmp_path, [
+            ["pick", OLD], ["run", OLD], ["pick", OLD], ["latest", OLD],
+            [older, OLD], poll, ["waiting", OLD],
+        ])
+        assert after[-2] == {"canvas": OLD, "posted": [OLD]}, (older, after)
+        assert after[-1] == 0, (older, after)
+
+
+def test_a_board_picked_again_is_told_by_the_requests_it_has(tmp_path):
+    """The pick leaves a board and comes back before its first request is done
+    (OH-541). With the other board answered in between, that first answer is
+    still the only pins in hand. Held up at the model index instead, it must not
+    draw the board beside the table the pick change emptied."""
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["pick", NEW], ["answer", NEW], ["pick", OLD],
+        ["answer", OLD], ["lose", OLD], ["shows", None],
+    ])
+    assert after[4]["canvas"] == OLD and after[-1]["rows"] > 0, after
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["pins", OLD], ["pick", NEW], ["pick", OLD],
+        ["models", OLD], ["shows", None],
+    ], holdModels=True)
+    assert after[4]["canvas"] is None and after[-1]["rows"] == 0, after

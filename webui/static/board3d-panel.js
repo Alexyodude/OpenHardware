@@ -134,6 +134,9 @@ let shown = null;
 //: The board on the canvas, or null. `layout` is not it: that is set before the
 //: drawing is, while the canvas may still hold the board before.
 let onCanvas = null;
+
+//: The pick the table and the note are about.
+let about = "";
 let models = null;     // the model index, fetched once and remembered
 
 //: The newest `/api/board/state` answer, whole, because its `board` says whose
@@ -167,6 +170,10 @@ let landed = 0;
 //: How many `reload`s are waiting for a board's pins, so that a poll does not
 //: ask for the same ones again.
 let reloading = 0;
+
+//: The pins requests sent, and the newest of them answered with pins.
+let sent = 0;
+let answered = 0;
 
 //: Whether the last `reload` got no pins for the picked board, so that the
 //: next poll asks for them again (OH-512).
@@ -387,10 +394,19 @@ async function reload() {
   // **A board the picker has left comes off the canvas before anything is
   // awaited** (OH-477). A state poll that arrived while the new board's pins
   // were being fetched was solved on the old one and posted in its name, to a
-  // session that may already run the new one.
-  if (onCanvas !== null && onCanvas !== picked) {
-    scene.showBoard(null);
-    onCanvas = null;
+  // session that may already run the new one. Its table and note go with it,
+  // since the new board's answer may never come (OH-541).
+  if (about !== picked) {
+    about = picked;
+    answered = 0;
+    layout = null;
+    hideRefusal();
+    renderTable([]);
+    $(NOTE).textContent = "";
+    if (onCanvas !== null) {
+      scene.showBoard(null);
+      onCanvas = null;
+    }
     renderBench();
   }
   if (!picked) {
@@ -400,9 +416,6 @@ async function reload() {
     // error on every fresh load, reported and re-explained in two
     // handoffs. Nothing is picked, so there is nothing to ask: this is the
     // 400 handler's exact outcome without the doomed round-trip.
-    layout = null;
-    hideRefusal();
-    renderTable([]);
     // **The waiting sentence goes on the note line** (OH-168). The
     // caption under the canvas was removed with the geometry sentences it
     // carried, and this one is not about geometry: it is the only place
@@ -414,6 +427,7 @@ async function reload() {
     return;
   }
   let response, view;
+  const mine = ++sent;
   reloading += 1;
   try {
     response = await fetch(
@@ -427,7 +441,11 @@ async function reload() {
   }
   // Nor is an answer for a board picked before drawn over a later pick's.
   if (pick() !== picked) return;
+  // Nor is one asked before the pins in hand: a late failure had the next poll
+  // draw the board again, which drops the bench's wires (OH-541).
+  if (mine < answered) return;
   unfetched = !view;
+  if (view) answered = mine;
   // No answer at all: the panel keeps what it has drawn until one comes.
   if (view === undefined) return;
   if (!response.ok) {
@@ -479,7 +497,9 @@ async function reload() {
   const model = (await modelIndex()).boards?.[view.board] ?? null;
 
   const drawn = await renderer();
-  if (pick() !== picked) return;
+  // `layout` has moved on where the pick left and came back, or a later answer
+  // replaced this one (OH-541).
+  if (pick() !== picked || layout !== view) return;
   if (drawn) {
     drawn.showBoard(view, model);
     onCanvas = view.board;
