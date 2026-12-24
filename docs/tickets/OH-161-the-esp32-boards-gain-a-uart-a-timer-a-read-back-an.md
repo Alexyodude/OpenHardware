@@ -56,6 +56,8 @@ touches:
 - core/riscv32/**
 - tests/riscv32/**
 - tests/webui/test_pin_view.py
+- webui/static/board3d.js
+- tests/webui/test_bench_drive.py
 ---
 
 A sketch on an ESP32 board here can set a pin high and wait; it cannot print, time, read a pin, or talk to anything. That is the whole API, and it is honest about it -- every absence carries a hint naming the modelling decision (OH-138) -- but the decisions are now the gap.
@@ -889,3 +891,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-24:** lends webui/static/board3d.js to OH-384, which draws flat pad marks and names on a board with no 3D model; dropped from touches until OH-384 lands. No session held OH-161 when OH-384 needed it, so OH-384's session made this lend on OH-161's behalf; no other claim of OH-161's changed.
 
 **Note 2026-12-24:** lends tests/webui/test_bench_drive.py to OH-384 as well: its stand-in page needs a canvas now that a board without a model draws its pad names. Dropped from touches until OH-384 lands, by OH-384's session on OH-161's behalf; no other claim changed.
+
+**Note 2026-12-24:** webui/static/board3d.js and tests/webui/test_bench_drive.py are back: OH-384 landed in d7488b4 and is done.
