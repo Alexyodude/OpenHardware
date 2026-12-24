@@ -1162,11 +1162,18 @@ def socket_geometry(spec: ModelledSocket) -> dict[str, object]:
     }
 
 
+def fetch_command(pcb: pathlib.Path) -> str:
+    """The command that fetches `pcb`, as the composition that draws from it says."""
+    from tools.compose_board_3d import COMPOSITIONS
+
+    return next(c.fetch_with for c in COMPOSITIONS if c.layout == pcb)
+
+
 def build_socket(spec: ModelledSocket, check: bool) -> int:
     print(f"{spec.name}:")
     if not spec.pcb.is_file():
         print(f"  SKIPPED: {spec.pcb} is not fetched. Run: "
-              f"python tools/compose_board_3d.py")
+              f"{fetch_command(spec.pcb)}")
         return 3
     plan = socket_geometry(spec)
     cited = {key: value for key, (value, _why) in spec.cited.items()}
@@ -1309,7 +1316,7 @@ def build_slab(spec: ModelledSlab, check: bool) -> int:
     print(f"{spec.name}:")
     if not spec.pcb.is_file():
         print(f"  SKIPPED: {spec.pcb} is not fetched. Run: "
-              f"python tools/compose_board_3d.py")
+              f"{fetch_command(spec.pcb)}")
         return 3
     plan = slab_geometry(spec)
     length, width, height = plan["stated"]
@@ -1455,7 +1462,7 @@ def build_pack(spec: ModelledPack, check: bool) -> int:
     print(f"{spec.name}:")
     if not spec.pcb.is_file():
         print(f"  SKIPPED: {spec.pcb} is not fetched. Run: "
-              f"python tools/compose_board_3d.py --board XIAO-RP2350-DIP")
+              f"{fetch_command(spec.pcb)}")
         return 3
     plan = pack_geometry(spec)
     cited = {key: value for key, (value, _why) in spec.cited.items()}
