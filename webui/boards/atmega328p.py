@@ -83,10 +83,11 @@ else it does not model.
 ## What is deliberately absent
 
 Timer 1 (OH-438), timer 2 and with it `tone` (OH-436), timer 0's
-compare-match interrupts and every PWM output (OH-437), USART reception, the
-ADC (OH-440), the EEPROM (OH-441), `Wire` (OH-442), SPI (OH-443), pin
-interrupts (OH-446) and the watchdog (OH-439). Same growth rule the other two
-boards keep: a peripheral is added when a real image needs it and not before
+compare-match interrupts, the PWM waveform (`pin_duties` reads timer 0's duty
+from its registers, and nothing here toggles a pin), USART reception, the ADC
+(OH-440), the EEPROM (OH-441), `Wire` (OH-442), SPI (OH-443), pin interrupts
+(OH-446) and the watchdog (OH-439). Same growth rule the other two boards
+keep: a peripheral is added when a real image needs it and not before
 -- timer 0 is
 here because a real image spun forever without it, and USART0's transmitter is
 here because a real image printed into a register nothing read.
@@ -106,8 +107,9 @@ at the instruction, because nothing here could end it.
 Here the rule bites differently, because a missing peripheral on this core
 does not fault -- it reads zero. `TCCR0A` and `TCCR0B` are the live example:
 Arduino's `init()` writes a prescaler into them and this model never reads it
-back, taking `INSTRUCTIONS_PER_TICK` as given. A sketch that chose a different
-prescaler would be believed and ignored.
+back to count by, taking `INSTRUCTIONS_PER_TICK` as given. A sketch that chose
+a different prescaler would be believed and ignored. `pin_duties` does read
+both, for the waveform they ask for and not for its speed.
 """
 
 from __future__ import annotations
@@ -213,6 +215,26 @@ TCCR0A_IO, TCCR0A = 0x24, 0x44
 TCCR0B_IO, TCCR0B = 0x25, 0x45
 TCNT0_IO, TCNT0 = 0x26, 0x46
 TIMSK0 = 0x6E
+
+#: Timer 0's two compare registers, as **data** addresses. From
+#: `iom328p.h:247,257`: `#define OCR0A _SFR_IO8(0x27)` and
+#: `#define OCR0B _SFR_IO8(0x28)`.
+OCR0A_IO, OCR0A = 0x27, 0x47
+OCR0B_IO, OCR0B = 0x28, 0x48
+
+#: The waveform mode is `WGM02:WGM01:WGM00`, and its top bit is in the other
+#: register: `WGM00 0` and `WGM01 1` in TCCR0A (`iom328p.h:222-223`), `WGM02 3`
+#: in TCCR0B (233). The clock select is TCCR0B's low three bits (230-232).
+WGM0_LOW_MASK = 0b11
+WGM02 = 3
+CS0_MASK = 0b111
+
+#: Two more ways to stop timer 0. `PRR _SFR_MEM8(0x64)` with `PRTIM0 5`
+#: (`iom328p.h:370,375`) shuts it down. `GTCCR _SFR_IO8(0x23)` with `TSM 7` and
+#: `PSRSYNC 0` (216-219) holds its prescaler in reset.
+PRR, PRTIM0 = 0x64, 5
+GTCCR_IO, GTCCR = 0x23, 0x43
+PRESCALER_HELD = (1 << 7) | (1 << 0)
 
 #: The other two timers' control register A, for `TIMER_PINS` below. Neither
 #: timer is MODELLED -- nothing here counts -- and these are read only to find
@@ -519,11 +541,11 @@ USART_PINS: dict[str, int] = {"0": RXEN0, "1": TXEN0}
 #: 2026-08-26: `analogWrite(3, 128)` leaves `DDRD` 0b00001000, `PORTD`
 #: 0b00000000 and `TCCR2A` 0b00100001, `COM2B1` set.
 #:
-#: **`unknown` is the answer and a duty cycle is not.** `core/avr` models no
-#: PWM, and this repository's four states already have the word for "this
-#: model cannot say". Reporting a waveform would need a peripheral nobody has
-#: asked for; reporting `low` is the confident wrong answer this ranks below a
-#: loud one. OH-71.
+#: **`unknown` is the answer about the LEVEL.** `core/avr` models no compare
+#: output, and this repository's four states already have the word for "this
+#: model cannot say"; reporting `low` is the confident wrong answer this ranks
+#: below a loud one. OH-71. How long the pad is high is another question, and
+#: `pin_duties` answers it for the two pads of timer 0.
 #:
 #: **Which pad belongs to which output is the vendor's own table**, not a
 #: recollection: `digital_pin_to_timer_PGM` in
@@ -539,6 +561,12 @@ TIMER_PINS: dict[str, tuple[int, int]] = {
     "11": (TCCR2A, COM_A_MASK),   # OC2A, PB3
 }
 
+#: label -> the compare register behind that pad and the position of its COM
+#: bits in TCCR0A. Timer 0's two pads only: timers 1 and 2 are not modelled.
+DUTY_PINS: dict[str, tuple[int, int]] = {
+    "5": (OCR0B, 4),    # OC0B, COM0B1:0
+    "6": (OCR0A, 6),    # OC0A, COM0A1:0
+}
 
 
 class Cpu(typing.Protocol):
@@ -687,6 +715,47 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
             continue
         states[label] = "high" if cpu.read_data(output) & mask else "low"
     return states
+
+
+def pin_duties(cpu: Cpu) -> dict[str, tuple[int, int]]:
+    """How much of each PWM period a pad is high: label -> (high, period).
+
+    Both numbers are timer counts, so `analogWrite(6, 128)` is `(129, 256)`.
+    `pin_states` still calls the pad `unknown`, because a duty is not a level.
+
+    **What the registers ask of the part, and nothing here counts it out.** So
+    it holds at any prescaler, and a new `OCR0x` is reported at once where the
+    part waits for the next period. The datasheet
+    (ATmega328P, 7810D, sections 14.7.3 and 14.7.4) fixes the waveform from the
+    mode, `OCR0x` and the COM bits. Fast PWM (mode 3) sets the pad at zero and
+    clears it on the match, `OCR0x + 1` counts later, of 256. Phase-correct PWM
+    (mode 1) counts up and back down, `OCR0x` of 255. COM 3 inverts either.
+
+    **A pad with no entry has no duty this can state**: an input, a pad COM
+    leaves to its port or toggles, a mode that is not PWM to 0xFF, or a timer
+    that is stopped or clocked from the T0 pin.
+    """
+    control = cpu.read_data(TCCR0A)
+    clock = cpu.read_data(TCCR0B)
+    mode = (control & WGM0_LOW_MASK) | (clock >> WGM02 & 1) << 2
+    select = clock & CS0_MASK
+    held = cpu.read_data(GTCCR) & PRESCALER_HELD == PRESCALER_HELD
+    # Select 1 is the undivided clock, which does not go through the prescaler.
+    running = select == 1 or (2 <= select <= 5 and not held)
+    if mode not in (1, 3) or not running or cpu.read_data(PRR) & 1 << PRTIM0:
+        return {}
+    duties: dict[str, tuple[int, int]] = {}
+    for label, (compare, shift) in DUTY_PINS.items():
+        port, bit = HEADER[label]
+        com = control >> shift & 0b11
+        if com < 2 or not cpu.read_data(PORTS[port][1]) & 1 << bit:
+            continue
+        high, period = cpu.read_data(compare), 255
+        if mode == 3:
+            high, period = high + 1, 256
+        duties[label] = (high if com == 2 else period - high, period)
+    return duties
+
 
 def baud_rate(cpu: Cpu) -> int:
     """The baud rate the program asked for, from UBRR0 and U2X0.
