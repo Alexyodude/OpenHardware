@@ -8,7 +8,6 @@ created: '2026-12-24'
 touches:
 - webui/static/emulator.js
 - webui/static/board3d-panel.js
-- webui/emulator_server.py
 ---
 
 Found while fixing OH-479, by reading the code; not reproduced. levels() in webui/static/board3d-panel.js paints a state poll on the drawn board when read_levels, taken at the last /api/board/pins fetch, is true. /api/board/state carries no board identity, so where the session's board changes without this page fetching again (a load from a second tab, or the picker changed while a load is in flight, until the reload at the end of that load) the new board's levels are painted by pin name, solved and posted in the old board's name, and POST /api/board/drive answers 400. A fix would have the state name its board and levels() compare it with the drawn one; webui/static/emulator.js hands only state.pins and state.devices to levels(). Acceptance: a test shows a state poll of another board posts nothing for a drawn board whose pins were fetched while it ran.
