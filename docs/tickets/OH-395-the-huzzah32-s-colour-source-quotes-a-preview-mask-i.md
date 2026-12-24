@@ -2,8 +2,9 @@
 id: OH-395
 title: The HUZZAH32's colour source quotes a preview mask its board file does not
   have
-status: open
+status: in-progress
 priority: P2
+owner: oh-395-worker
 created: '2026-12-24'
 ---
 
@@ -22,5 +23,12 @@ does not have.
 
 Waits for OH-199, which claims `tools/compose_board_3d.py`; claim it when that
 ticket is done.
+
+## Milestones
+
+- [ ] A test fails on the code as it is, because the HUZZAH32's `colour_source` quotes a value its board file does not have.
+- [ ] With the fix, the HUZZAH32's `colour_source` says its file states no preview mask, its colour is still `BOARD_MASK`, and a board whose file carries `0xC8008000` still quotes it.
+- [ ] The whole of `tests/rules/test_compose_board_3d.py` fails nothing new, with the published boards' sources fetched and with `third_party/` empty.
+- [ ] The change is on master, under a claim on `tools/compose_board_3d.py` that no other open ticket holds.
 
 **Note 2026-12-24:** Skipped by the batch-oh-393 small-ticket run and raised to P2: the sentence is written by manifest_composition() in tools/compose_board_3d.py, which OH-199 (in progress) claims, so it cannot be landed now. Nothing was edited. tests/rules/test_compose_board_3d.py was unclaimed when read (OH-392 is done).
