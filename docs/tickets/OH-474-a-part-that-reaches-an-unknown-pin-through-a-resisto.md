@@ -66,6 +66,8 @@ Both are older than this patch and stay after it. OH-482: the bench note gives a
 
 **Note 2026-12-24:** Waits for OH-161 to give back its files. The branch is `oh-474-owner` at 6c8abf49. Files: webui/static/circuit.js and tests/webui/test_circuit.py.
 
+**Note 2026-12-24:** Landing came back once, after this ticket had landed. `tickets.py check` refused the commit that files OH-482, because without `OH_TICKET` it reads the ticket held from `.omc/current-ticket`, which said OH-474. With `OH_TICKET=OH-482` it passes. Nothing in the patch changed.
+
 ## The patch
 
 ```diff
