@@ -1,0 +1,10 @@
+---
+id: OH-470
+title: A pad a timer toggles, or sets on a match outside PWM, reads its PORTx bit
+  through PINx
+status: open
+priority: P3
+created: '2026-12-24'
+---
+
+Left out of OH-449, whose change computes the pad's level from the count in the PWM modes with COM 2 or 3, on timers 0 and 2. Two uses of the compare output still read the PORTx bit through PINx: a toggle (COM 01), in normal and CTC modes and on OC0A and OC2A in PWM modes 5 and 7, and a set or clear on match (COM 2 or 3) in normal and CTC modes. Neither can be computed from the count, because the level depends on what earlier matches did, so they need a latched OCnx bit per pad that the tick writes, as the silicon has. The same latch would give the exact level after a program writes OCRnx, TCNTn or the mode inside a period, which OH-449 computes as if the new values had always held, and FOCnx in the non-PWM modes. Done when a pad at COM 01 in CTC reads as a square wave of 2 * (OCRnA + 1) ticks through PINx, COM 2 and 3 in CTC read low and high after the first match, and the PWM tests in tests/avr/test_compare_output.py still pass. Arduino's analogWrite and tone use none of these; a sketch that sets the registers itself does. Take it after OH-449. Files it needs: core/avr/{cpu.h,cpu.cc}, not claimed here because the tickets queued before it hold them.
