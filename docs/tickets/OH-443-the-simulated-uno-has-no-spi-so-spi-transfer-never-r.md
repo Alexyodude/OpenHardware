@@ -21,3 +21,5 @@ Split out of OH-435. SPI.transfer writes SPDR and spins on SPIF in SPSR (librari
 - [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
 
 **Note 2026-12-24:** OH-435 holds core/avr and webui/boards/atmega328p.py while it lands the input pins. This ticket claims only its new test files until they are free; its core change is built on OH-435's commit in the meantime and does not land before it.
+
+**Note 2026-12-24:** OH-435 is done. The change is written on top of it and tested in a copy, and waits for its files: OH-445 holds core/avr/cpu.cc, OH-437 webui/boards/atmega328p.py, and OH-442 the rest of core/avr with tests/avr/test_ports.py. It is claimed, rebased and landed here once they are free.
