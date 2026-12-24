@@ -1,9 +1,12 @@
 ---
 id: OH-397
 title: A composer test downloads the newstroke font from its author's wiki
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-397
 created: '2026-12-24'
+touches:
+- tests/rules/test_compose_board_3d.py
 ---
 
 `test_a_board_not_fetched_is_skipped_and_the_rest_still_compose` in `tests/rules/test_compose_board_3d.py` calls `compose.main` with only `compose.compose` stood in for. In a tree where the font is not fetched, `main` then downloads it for real, from https://vovanium.ru, into the checkout's `third_party/newstroke`. So the first run of that file in a fresh checkout depends on the network, waits up to `FETCH_TIMEOUT_S` for a silent server, and skips a different number of tests from the second.
