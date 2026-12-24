@@ -136,6 +136,16 @@ A session is identified by `$OH_SESSION_ID`, then `$CLAUDE_SESSION_ID`, then
 `$CLAUDE_CODE_SESSION_ID` (the one Claude Code's shell exports), then its parent
 pid.
 
+The guard asks in the same order, with the hook payload's `session_id` where
+`$CLAUDE_CODE_SESSION_ID` stands. Under Claude Code neither of the first two
+needs setting. A hook gets Claude Code's own environment, so if you do set one,
+set it there, before starting `claude`, to a name no other session has: a fixed
+value in a settings file's `env` block gives every session that reads it the same
+name. One set inside a shell command, by `export` or in front of `tickets start`,
+locks the ticket under a name the guard never sees, and it refuses your own
+writes. To give such a claim back, run `tickets.py stop` under the same name,
+then `start` without it.
+
 **Locks never expire.** A lock cannot tell a crashed session from one that is
 thinking, and a claim that quietly lapses is worse than one you have to take
 deliberately. If a session is genuinely gone:

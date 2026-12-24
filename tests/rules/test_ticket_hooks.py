@@ -168,6 +168,21 @@ def test_the_guard_asks_under_the_session_id_the_ticket_was_claimed_under(
     a guard asking under the payload's id refused the holder (OH-403)."""
     _claimed_pair(tmp_path, monkeypatch)
     monkeypatch.setenv("OH_SESSION_ID", "set-by-hand")
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "outranked")
+    T.take("OH-1", T.session_id())
+
+    assert G.decide(_write("mine.py")) == (True, "")
+    allowed, reason = G.decide(_write("theirs.py"))
+    assert not allowed and "OH-2" in reason, reason
+
+
+def test_the_guard_asks_under_claude_session_id_where_the_claim_did(
+        tmp_path, monkeypatch):
+    """`tickets start` reads `CLAUDE_SESSION_ID` second, and a guard that read
+    the payload's id ahead of it refused the holder (OH-406)."""
+    _claimed_pair(tmp_path, monkeypatch)
+    monkeypatch.delenv("OH_SESSION_ID", raising=False)
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "set-in-settings")
     T.take("OH-1", T.session_id())
 
     assert G.decide(_write("mine.py")) == (True, "")
@@ -176,23 +191,25 @@ def test_the_guard_asks_under_the_session_id_the_ticket_was_claimed_under(
 
 
 def test_the_guard_still_refuses_a_ticket_another_session_holds(tmp_path, monkeypatch):
-    """With `OH_SESSION_ID` set and without, naming a held ticket is no claim."""
+    """With either variable set and with neither, naming a held ticket is no
+    claim."""
     _claimed_pair(tmp_path, monkeypatch)
     T.take("OH-1", "someone-else")
 
-    for by_hand in ("set-by-hand", None):
-        if by_hand:
-            monkeypatch.setenv("OH_SESSION_ID", by_hand)
-        else:
-            monkeypatch.delenv("OH_SESSION_ID", raising=False)
+    for variable in ("OH_SESSION_ID", "CLAUDE_SESSION_ID", None):
+        monkeypatch.delenv("OH_SESSION_ID", raising=False)
+        monkeypatch.delenv("CLAUDE_SESSION_ID", raising=False)
+        if variable:
+            monkeypatch.setenv(variable, "set-by-hand")
         allowed, reason = G.decide(_write("mine.py"))
         assert not allowed and "held by someone-else" in reason, reason
 
 
 def test_without_the_variable_the_guard_asks_under_the_payloads_id(tmp_path, monkeypatch):
-    """The other variables do not outrank the id the hook is handed."""
+    """`CLAUDE_CODE_SESSION_ID` does not outrank the id the hook is handed."""
     _claimed_pair(tmp_path, monkeypatch)
     monkeypatch.delenv("OH_SESSION_ID", raising=False)
+    monkeypatch.delenv("CLAUDE_SESSION_ID", raising=False)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "from-the-environment")
     T.take("OH-1", "claude-codes-own")
 
