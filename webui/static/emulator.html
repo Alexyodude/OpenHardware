@@ -210,13 +210,11 @@
   </section>
 
   <section class="panel" id="sketch">
-    <h2>Write a sketch <span class="note">POST /api/board/compile</span></h2>
+    <h2>Write a sketch <span class="note">Arduino</span></h2>
     <div class="prose">
-      <p>Type an Arduino sketch and build it here. <strong>The server chooses
-        the compiler, the flags and the linker script from the board</strong>
-        — the request carries only this text and a board name, because a
-        request that could add a compiler flag could run anything on the
-        machine serving this page.</p>
+      <p>Type an Arduino sketch and build it here. <strong>The board you
+        picked decides the compiler, its flags and the linker script</strong>;
+        a sketch cannot change them.</p>
       <p><code>#include &lt;Arduino.h&gt;</code> is added for you if you leave
         it out, exactly as the Arduino IDE does. Only boards with a build
         recipe can be built for; the rest still load a compiled image above.</p>

@@ -55,7 +55,7 @@ async function boot() {
 boot().then(
   () => postMessage({
     type: "ready",
-    text: "Ready: nothing you load leaves this tab.",
+    text: "Ready: everything runs in this tab. Only Run on a real board sends your sketch out.",
   }),
   (error) => postMessage({ type: "failed", error: String(error) }),
 );
