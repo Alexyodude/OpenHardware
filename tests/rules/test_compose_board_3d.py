@@ -39,6 +39,7 @@ import pathlib
 import re
 import struct
 import sys
+import types
 import urllib.request
 from fractions import Fraction
 from unittest import mock
@@ -1789,7 +1790,7 @@ def test_every_components_legs_land_on_the_board():
         if component is None:
             continue
         if component.slug not in cache:
-            cache[component.slug] = compose.component_mesh(
+            cache[component.slug] = _mesh(
                 component, compose.DEFLECTION)
         mesh, _box = cache[component.slug]
         put = compose.place(mesh, element, component.turn,
@@ -2485,7 +2486,7 @@ def test_a_through_hole_components_legs_land_on_its_own_pads():
         if component is None or not element.pads_of("thru_hole"):
             continue
         if component.slug not in cache:
-            cache[component.slug] = compose.component_mesh(
+            cache[component.slug] = _mesh(
                 component, compose.DEFLECTION)
         mesh, _box = cache[component.slug]
         put = compose.place(mesh, element, component.turn,
@@ -2560,7 +2561,7 @@ def test_every_component_lands_where_the_vendor_drew_its_body():
         if component is None:
             continue
         if component.slug not in cache:
-            cache[component.slug] = compose.component_mesh(
+            cache[component.slug] = _mesh(
                 component, compose.DEFLECTION)
         mesh, _box = cache[component.slug]
         put = compose.place(mesh, element, component.turn,
@@ -2661,6 +2662,7 @@ def test_compose_refuses_a_board_whose_part_faces_the_wrong_way(monkeypatch):
     """
     pytest.importorskip("OCP", reason="OpenCASCADE is needed to tessellate")
     _uno_whole()
+    monkeypatch.setattr(compose, "component_mesh", _mesh)
     wrong = tuple(
         dataclasses.replace(component, turn=90.0)
         if component.package == "POWERSUPPLY_DC-21MM" else component
@@ -2734,7 +2736,7 @@ def test_each_component_box_actually_contains_its_component():
         if component is None:
             continue
         if component.slug not in cache:
-            cache[component.slug] = compose.component_mesh(
+            cache[component.slug] = _mesh(
                 component, compose.DEFLECTION)
         mesh, _box = cache[component.slug]
         put = compose.place(mesh, element, component.turn,
@@ -4338,7 +4340,7 @@ def test_a_pin_header_is_the_same_part_turned_round():
     element = board.element("IOH")
     component = next(c for c in compose.CORRESPONDENCE
                      if c.package == element.package)
-    mesh, _box = compose.component_mesh(component, 0.05)
+    mesh, _box = _mesh(component, 0.05)
     moved = compose.half_turn_moves(mesh, element, component.turn,
                                     spec.thickness_mm, centre)
     assert moved == 0.0, (
@@ -4378,7 +4380,7 @@ def test_the_dip_is_turned_the_way_arduino_draw_their_own_notch():
     element = board.element("ZU4")
     component = next(c for c in compose.CORRESPONDENCE
                      if c.package == "DIL28-3")
-    mesh, _box = compose.component_mesh(component, 0.05)
+    mesh, _box = _mesh(component, 0.05)
     misses = compose.mark_turns(element, mesh, spec.thickness_mm, centre)
     assert misses is not None, "the DIP's notch no longer decides its turn"
     best = min((miss, turn) for turn, miss in misses.items())
@@ -4577,6 +4579,10 @@ def test_a_diodes_band_lies_along_its_land_at_the_pad_its_vendor_names_the_catho
         for element, component in _drawn(spec, board):
             if component.library != "Diode_SMD" or len(element.pads) != 2:
                 continue
+            absent = _row_missing(component)
+            if absent:
+                unfetched.extend(n for n in absent if n not in unfetched)
+                continue
             if component.slug not in cache:
                 cache[component.slug] = compose.component_mesh(component, 0.05)
             mesh, _box = cache[component.slug]
@@ -4605,7 +4611,7 @@ def test_a_diodes_band_lies_along_its_land_at_the_pad_its_vendor_names_the_catho
                     f"{component.turn:.0f} puts its band at pad A")
             checked.append((spec.board, element.name))
     if not checked:
-        pytest.skip(f"SKIPPED: no diode on a fetched board; not fetched: {unfetched}")
+        pytest.skip(f"SKIPPED: no diode checked; not fetched: {unfetched}")
     if unfetched:
         pytest.skip(f"checked {len(checked)} diodes; not fetched: {unfetched}")
 
@@ -4687,7 +4693,7 @@ def test_the_unos_d2_and_d3_model_has_the_size_bourns_states_for_the_part():
     rows = {row for element, row in _drawn(uno, compose.read_layout(uno.layout))
             if element.name in ("D2", "D3")}
     assert len(rows) == 1, f"D2 and D3 are drawn from {len(rows)} rows: {rows}"
-    mesh, _box = compose.component_mesh(rows.pop(), 0.05)
+    mesh, _box = _mesh(rows.pop(), 0.05)
 
     def extent(values):
         return max(values) - min(values)
@@ -4725,7 +4731,7 @@ def test_the_turn_nothing_can_see_is_counted_rather_than_passed_over():
     element = board.element("CHG0")
     component = next(c for c in compose.CORRESPONDENCE
                      if c.package == element.package)
-    mesh, _box = compose.component_mesh(component, 0.05)
+    mesh, _box = _mesh(component, 0.05)
     put = compose.place(mesh, element, component.turn, spec.thickness_mm, centre)
     assert compose.turn_unseen(element, mesh, put, component.turn,
                                spec.thickness_mm, centre), (
@@ -4756,7 +4762,7 @@ def test_the_barrel_jack_is_not_counted_because_silk_already_refuses_it():
     element = board.element("X1")
     component = next(c for c in compose.CORRESPONDENCE
                      if c.package == element.package)
-    mesh, _box = compose.component_mesh(component, 0.05)
+    mesh, _box = _mesh(component, 0.05)
     put = compose.place(mesh, element, component.turn, spec.thickness_mm, centre)
     assert not compose.turn_unseen(element, mesh, put, component.turn,
                                    spec.thickness_mm, centre)
@@ -4776,6 +4782,7 @@ def test_compose_refuses_a_part_turned_away_from_the_pin_one_marker(monkeypatch)
     """
     pytest.importorskip("OCP", reason="OpenCASCADE is needed to tessellate")
     _uno_whole()
+    monkeypatch.setattr(compose, "component_mesh", _mesh)
     wrong = tuple(
         dataclasses.replace(component, turn=270.0)
         if component.package == "DIL28-3" else component
@@ -5370,14 +5377,10 @@ def test_the_module_lands_on_the_body_its_vendor_drew():
     board = compose.read_layout(spec.layout)
     module = board.element("U1")
     component = compose.correspondence_for(module)
-    step = compose.cached(component, component.url, ".step")
-    if not step.is_file():
-        pytest.skip("SKIPPED: the module's STEP is not fetched; run "
-                    "tools/compose_board_3d.py")
     pads = [pad for name in spec.headers for pad in board.element(name).pads]
     centre = ((min(p.x_mm for p in pads) + max(p.x_mm for p in pads)) / 2,
               (min(p.y_mm for p in pads) + max(p.y_mm for p in pads)) / 2)
-    mesh, _box = compose.component_mesh(component, compose.DEFLECTION)
+    mesh, _box = _mesh(component, compose.DEFLECTION)
     assert isinstance(mesh, compose.OverPads), (
         "the module arrives without where its own pads are"
     )
@@ -8183,6 +8186,17 @@ def test_a_body_code_is_not_a_lead_count():
     assert compose._leads("QFN32G-0.5-5X5MM", compose._VENDOR_LEADS) == 32
 
 
+def _row_missing(row) -> list[str]:
+    """The files reading this row needs and that are not on disk, by name."""
+    if row.modelled:
+        wanted = [compose.MODELLED / f"{row.model}.obj"]
+    else:
+        wanted = [compose.cached(row, row.url, ".step")]
+        if row.footprint is not None:
+            wanted.append(compose.cached(row, row.footprint, ".kicad_mod"))
+    return [path.name for path in wanted if not path.is_file()]
+
+
 def _inputs_missing(spec, board) -> list[str]:
     """The fetched files `compose` would read for this board and cannot find:
     a model it would otherwise download, one tools/model_from_datasheet.py
@@ -8191,18 +8205,60 @@ def _inputs_missing(spec, board) -> list[str]:
     if board.kicad_text and compose.newstroke_font() is None:
         missing.append(f"the newstroke font ({compose.FETCH_FONT})")
     statements = compose.statements_for(spec)
-    for element in board.elements:
+    elements = list(board.elements)
+    if spec.dip_headers:  # `compose` draws these too, and no file places them
+        elements += compose.dip_header_elements(
+            [pad for name in spec.headers for pad in board.element(name).pads])
+    for element in elements:
         row, _why = compose.drawn_from(element, statements)
         if row is None:
             continue
-        if row.modelled:
-            wanted = [compose.MODELLED / f"{row.model}.obj"]
-        else:
-            wanted = [compose.cached(row, row.url, ".step")]
-            if row.footprint is not None:
-                wanted.append(compose.cached(row, row.footprint, ".kicad_mod"))
-        missing += [path.name for path in wanted if not path.is_file()]
+        missing += _row_missing(row)
     return sorted(set(missing))
+
+
+def _mesh(component, deflection, real=compose.component_mesh):
+    """`compose.component_mesh`, skipping by name where it would download a
+    model or read one that is not built (OH-402).
+
+    It can stand in for that function, for a test of a refusal `compose` may
+    make ahead of a part that is not cached: skipping before it runs would
+    lose the test. `real` is bound here so the stand-in does not call itself.
+    """
+    absent = _row_missing(component)
+    if absent:
+        pytest.skip(f"SKIPPED: {', '.join(absent)} not fetched or built. Run: "
+                    f"python tools/compose_board_3d.py --check fetches, "
+                    f"python tools/model_from_datasheet.py builds")
+    return real(component, deflection)
+
+
+def test_a_model_that_is_not_cached_skips_by_name_and_is_not_asked_for(
+        tmp_path, monkeypatch):
+    """A test that meshes a row skips, naming the file, rather than download
+    it (OH-402)."""
+    monkeypatch.setattr(compose, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(compose, "MODELLED", tmp_path / "modelled")
+    fetched = next(r for r in compose.CORRESPONDENCE if not r.modelled)
+    built = next(r for r in compose.CORRESPONDENCE if r.modelled)
+    for row, name in ((fetched, compose.cached(fetched, fetched.url, ".step").name),
+                      (built, f"{built.model}.obj")):
+        with pytest.raises(pytest.skip.Exception) as skipped:
+            _mesh(row, 0.05)
+        assert name in str(skipped.value)
+
+
+def test_a_dip_boards_header_model_is_one_of_its_inputs(tmp_path, monkeypatch):
+    """`compose` draws two header rows no file places, so a test guarded by
+    `_inputs_missing` needs their model counted, or it downloads it (OH-402)."""
+    monkeypatch.setattr(compose, "CACHE", tmp_path)
+    spec = next(s for s in compose.COMPOSITIONS if s.dip_headers)
+    pads = [types.SimpleNamespace(x_mm=x, y_mm=y)
+            for x in (-7.62, 7.62) for y in (-7.0, 7.0)]
+    board = types.SimpleNamespace(
+        elements=[], kicad_text=False,
+        element=lambda name: types.SimpleNamespace(pads=pads))
+    assert any("PinHeader_1x07" in name for name in _inputs_missing(spec, board))
 
 
 def test_the_manifest_boards_compose_under_test(capsys):
@@ -8403,7 +8459,7 @@ def test_a_manufacturers_model_sits_on_the_board_whatever_its_z():
         z = [m.offset[2] for m in kicad_reader._models_of(tree)
              if pathlib.PurePosixPath(m.path).stem == component.model]
         lifted += any(value != 0.0 for value in z)
-        _mesh, box = compose.component_mesh(component, compose.DEFLECTION)
+        _, box = compose.component_mesh(component, compose.DEFLECTION)
         assert abs(box.zmin) < 0.05, (
             f"{component.model}'s lowest point is {box.zmin:.3f} mm from its "
             f"own z = 0, so resting that on the board is not right either"
