@@ -6,6 +6,9 @@ status: in-review
 priority: P2
 owner: owner
 created: '2026-12-24'
+touches:
+- tests/webui/test_pages_workflow.py
+- .github/workflows/pages.yml
 ---
 
 Filed from MOI-2554. Some steps of `.github/workflows/pages.yml` run only on a v* tag: all of the `release` and `deploy` jobs, and two in `build` with their own `if: github.ref_type == 'tag'`. Each first runs while a release is being made. `tests/webui/test_pages_workflow.py` runs the release step with stand-ins, but nothing ran "The domain answers with this site" before v0.1.0. Its author had planned for a passing error with `curl --retry 3`. Nobody tried that against the error this host gives, a 522, which that curl does not retry, and run 51412199538 failed on a good site (OH-386). haas-lab twice had the related gap, a single network try failing a deploy (HAAS-1513, HAAS-1624).
@@ -31,7 +34,7 @@ Done when: the test fails when a new `run:` step that needs a tag is added, in `
 - [x] 1. A test lists every `run:` step of pages.yml that needs a tag, and fails when one is added to `build`, `release` or `deploy` that no test there runs and no named exception covers.
 - [x] 2. "The tag names the version pyproject.toml states" is run by a test: it passes on the tag that matches and fails on one that does not.
 - [x] 3. The release step's download is run with the real curl against a local server: one 522 and one transfer cut off half way both recover, and each fails the test on master's `curl | sha256sum`.
-- [x] 4. The Blender download has `--retry-all-errors`, and actionlint finds nothing in the edited pages.yml that it does not find in master's.
+- [ ] 4. The Blender download is asked for again when it fails for a moment: OH-416, milestone 2, since OH-388 replaced curl there with `build_site.fetch_pinned`.
 - [x] 5. `python tools/checkall.py` passes with the change, but for the claims of OH-245 and OH-383 on the two files.
 - [ ] 6. The change is on origin/master (after OH-386's patch, by a push with `workflow` scope).
 
@@ -352,3 +355,5 @@ index 233ed3b0..d75a60f9 100644
  
  def test_requests_that_fail_once_with_522_do_not_fail_the_deploy(tmp_path):
 ```
+
+**Note 2026-12-24:** The patch is applied on the local branch workflow-tickets on top of 3e7396f, without its Blender hunk: OH-388 replaced that step. The rest went on unchanged, at offsets of 4 and 11 lines. Milestone 4 is reworded and unticked: the retry is now OH-416's. actionlint, which it also named, was not run on the edited file here. On Ubuntu 24.04 with curl 8.5.0, tests/webui/test_pages_workflow.py gives 18 passed; taking --retry-all-errors off the release step's download fails test_a_download_that_fails_once_does_not_stop_the_deploy, and a new step in deploy fails test_every_step_that_needs_a_tag_is_run_here.

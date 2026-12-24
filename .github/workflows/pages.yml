@@ -225,7 +225,9 @@ jobs:
       # A draft until the source is on it. Source already there is left alone,
       # because a site may be pointing at it: if it is not this build's, the
       # step fails before a draft is made public, and nothing deploys. The
-      # last line has no token, so it sees what a visitor would.
+      # download has no token, so it sees what a visitor would. It goes to a
+      # file, because a pipe would keep the first part of a transfer that was
+      # cut off and tried again.
       - name: Put the source on the release
         shell: bash
         env:
@@ -248,7 +250,8 @@ jobs:
           notice=build/site/compiler/NOTICE.txt
           url=$(grep -o 'https://.*-compiler-source\.tar$' "$notice")
           sha256=$(sed -n 's/^ *sha256 //p' "$notice")
-          curl -fsSL --retry 5 "$url" | sha256sum --check <(echo "$sha256  -")
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/source.tar" "$url"
+          echo "$sha256  $RUNNER_TEMP/source.tar" | sha256sum --check
 
   deploy:
     needs: release
