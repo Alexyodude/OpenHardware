@@ -36,19 +36,26 @@ def _zip(members: dict[str, bytes]) -> bytes:
     return out.getvalue()
 
 
-def test_an_archive_lands_its_board_files_and_nothing_else(tmp_path):
-    data = _zip({"cad/board.brd": b"b", "../../up.sch": b"s", "cad/run.py": b"x"})
+def test_an_archive_lands_its_board_files_its_licence_and_nothing_else(tmp_path):
+    """The licence is the file the source's row was read from: without it
+    `test_a_licence_read_from_a_fetched_file_is_in_that_file` fails in a tree
+    this filled (OH-394)."""
+    licence = board_sources.source("arduino-uno").licence.file
+    data = _zip({"cad/board.brd": b"b", "../../up.sch": b"s", "cad/run.py": b"x",
+                 f"cad/{licence}": b"l", f"__MACOSX/cad/._{licence}": b"m"})
     dest = tmp_path / "deep" / "er" / "uno"
-    site_models.unpack(data, Pin(len(data), hashlib.sha256(data).hexdigest()), dest)
+    site_models.unpack(data, Pin(len(data), hashlib.sha256(data).hexdigest()), dest,
+                       licence)
     landed = sorted(path.relative_to(tmp_path).as_posix()
                     for path in tmp_path.rglob("*") if path.is_file())
-    assert landed == ["deep/er/uno/board.brd", "deep/er/uno/up.sch"]
+    assert landed == [f"deep/er/uno/{licence}", "deep/er/uno/board.brd",
+                      "deep/er/uno/up.sch"]
 
 
 def test_an_archive_that_is_not_the_pinned_one_lands_nothing(tmp_path):
     data = _zip({"board.brd": b"b"})
     with pytest.raises(SystemExit, match="is pinned"):
-        site_models.unpack(data, Pin(len(data), "0" * 64), tmp_path / "uno")
+        site_models.unpack(data, Pin(len(data), "0" * 64), tmp_path / "uno", "")
     assert not (tmp_path / "uno").exists()
 
 

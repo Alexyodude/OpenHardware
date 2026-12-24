@@ -57,8 +57,8 @@ def boards() -> dict[str, str]:
             if isinstance(row, site_licences.Ships)}
 
 
-def unpack(data: bytes, pin: Pin, dest: pathlib.Path) -> None:
-    """The board files in a pinned archive, flat into `dest`."""
+def unpack(data: bytes, pin: Pin, dest: pathlib.Path, licence: str) -> None:
+    """The board files in a pinned archive and its `licence` file, flat into `dest`."""
     got = Pin(len(data), hashlib.sha256(data).hexdigest())
     if got != pin:
         raise SystemExit(f"{dest.name}: the archive is {got}, and {pin} is pinned")
@@ -66,7 +66,7 @@ def unpack(data: bytes, pin: Pin, dest: pathlib.Path) -> None:
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         for member in archive.namelist():
             name = pathlib.PurePosixPath(member).name
-            if name.endswith((".brd", ".sch")):
+            if name.endswith((".brd", ".sch")) or name == licence:
                 (dest / name).write_bytes(archive.read(member))
 
 
@@ -97,7 +97,7 @@ def main() -> int:
             with urllib.request.urlopen(source.fetch.url,
                                         timeout=FETCH_TIMEOUT_S) as response:
                 data = response.read(ARCHIVES[name].size + 1)
-            unpack(data, ARCHIVES[name], source.dest(REPO))
+            unpack(data, ARCHIVES[name], source.dest(REPO), source.licence.file)
         else:
             _run("get_board_sources.py", name)
         for part in MODELLED.get(name, ()):
