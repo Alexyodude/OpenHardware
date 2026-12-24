@@ -993,6 +993,8 @@ export function mount(canvas) {
   // always PCF; what was wrong was the line saying otherwise, and a test that
   // asserted the string rather than the behaviour agreed with it.
   view.renderer.shadowMap.type = THREE.PCFShadowMap;
+  // `redraw` asks for new shadows when something that casts one changed.
+  view.renderer.shadowMap.autoUpdate = false;
 
   view.scene = new THREE.Scene();
   view.scene.background = view.palette.ground;
@@ -1056,6 +1058,9 @@ export function mount(canvas) {
 
   resize();
   window.addEventListener("resize", resize);
+  // A restored context comes back blank, and nothing in the scene says so.
+  canvas.addEventListener("webglcontextrestored", forgetDrawn);
+  forgetDrawn();
   animate();
 }
 
@@ -1065,6 +1070,8 @@ function resize() {
   const width = canvas.clientWidth || 1;
   const height = canvas.clientHeight || 1;
   view.renderer.setSize(width, height, false);
+  // Setting a canvas's size clears it, even to the size it already was.
+  forgetDrawn();
   view.camera.aspect = width / height;
   view.camera.updateProjectionMatrix();
 }
@@ -1100,7 +1107,71 @@ function animate(now = 0) {
     updateTube(wire.mesh.geometry, wire.rope, WIRE_RADIUS);
   }
   view.controls.update();
+  redraw();
+}
+
+/** Make the next `redraw` draw, whatever it finds. */
+function forgetDrawn() {
+  view.drawnShape = [];
+  view.drawnLook = [];
+}
+
+/**
+ * Draw the scene if it is not what the canvas already shows.
+ *
+ * **A still board used to be drawn sixty times a second, and the emulator
+ * shares the tab with it** (OH-245). Measured 2026-12-24 on the Uno's model,
+ * with WebGL in software on four cores: 114,000 instructions a second against
+ * 436,000 with no model.
+ *
+ * **Read from the scene, not announced by whoever changed it.** A dozen
+ * functions here move, colour, show or hide something, and one that forgot to
+ * say so would leave a stale picture. Reading every object costs far less
+ * than drawing them.
+ *
+ * Two lists, because shadows are most of a drawing's cost and only `shape`
+ * can move one: a pin changing colour or a turning camera reuses them.
+ */
+function redraw() {
+  const shape = [];
+  const look = [...view.scene.background.toArray(),
+                ...view.camera.position.toArray(), ...view.camera.quaternion.toArray(),
+                ...view.camera.projectionMatrix.elements];
+  view.scene.traverseVisible((object) => {
+    // A mesh that casts nothing -- a lit lamp -- moves no shadow by changing.
+    const into = object.isMesh && !object.castShadow ? look : shape;
+    into.push(object.id, object.position.x, object.position.y, object.position.z,
+               object.quaternion.x, object.quaternion.y, object.quaternion.z,
+               object.quaternion.w, object.scale.x, object.scale.y, object.scale.z,
+               object.geometry?.id ?? 0);
+    if (object.isLight) look.push(object.intensity, ...object.color.toArray());
+    for (const material of [object.material ?? []].flat()) {
+      look.push(material.id, material.version, material.opacity,
+                material.map?.id ?? 0, material.map?.version ?? 0,
+                material.emissiveIntensity ?? 0);
+      if (material.color) look.push(material.color.r, material.color.g, material.color.b);
+      if (material.emissive) {
+        look.push(material.emissive.r, material.emissive.g, material.emissive.b);
+      }
+    }
+  });
+  // A wire is the one geometry rewritten in place, so its rope is what moved.
+  for (const wire of view.wires) for (const x of wire.rope.position) shape.push(x);
+
+  const moved = differs(shape, view.drawnShape);
+  if (!moved && !differs(look, view.drawnLook)) return;
+  view.renderer.shadowMap.needsUpdate = moved;
   view.renderer.render(view.scene, view.camera);
+  // Kept at what the SHADOWS were drawn from, so a slow drift adds up there too.
+  if (moved) view.drawnShape = shape;
+  view.drawnLook = look;
+}
+
+/** Whether two lists of numbers differ by more than anyone could see. Always
+ *  against what was last DRAWN, so a slow drift adds up and is drawn. */
+function differs(now, drawn) {
+  return now.length !== drawn.length
+    || now.some((value, i) => Math.abs(value - drawn[i]) > 1e-4);
 }
 
 /**
@@ -1167,7 +1238,8 @@ function castShadows(box, centre) {
 
   view.scene.traverse((object) => {
     if (!object.isMesh) return;
-    object.castShadow = true;
+    // Not a lamp: it lies on the vendor's own LED, whose shadow is there already.
+    object.castShadow = !object.userData.lamp;
     object.receiveShadow = true;
   });
 }
@@ -2113,6 +2185,7 @@ function placeLeds(parts) {
     // own part, and anything drawn over it -- the theme's `--line`, which is
     // what this box was -- would hide the one sourced thing there.
     mesh.visible = false;
+    mesh.userData.lamp = true;
     mesh.position.set(...[0, 1, 2].map(
       (axis) => (solid.min[axis] + solid.max[axis]) / 2));
     view.model.add(mesh);
@@ -2247,6 +2320,7 @@ export function dispose() {
   if (!view.renderer) return;
   cancelAnimationFrame(view.frame);
   window.removeEventListener("resize", resize);
+  view.renderer.domElement.removeEventListener("webglcontextrestored", forgetDrawn);
   clearBench({ parts: true });
   clearBoard();
   // The prefiltered environment is a render target's texture and is nobody
@@ -2373,6 +2447,8 @@ export function describe() {
   return {
     camera: vecArray(view.camera.position),
     target: vecArray(view.controls.target),
+    // How many times the scene has been drawn: a still one stops (OH-245).
+    draws: view.renderer.info.render.frame,
     // **How many pads are the vendor's own pin rather than an invisible
     // collider.** OH-95 replaced a drawn cylinder with carved geometry, and
     // "the cylinders are hidden" and "the pins were found" are two different

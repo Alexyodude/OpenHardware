@@ -1336,7 +1336,9 @@ def test_the_scene_casts_shadows_and_everything_in_it_takes_part():
     # not cast, and set in the SAME one place, which is what this checks.
     assert "light.castShadow = sample.casts !== false;" in source
     fit = source.split("function castShadows(box, centre) {", 1)[1].split("\n}", 1)[0]
-    assert "object.castShadow = true;" in fit
+    # Everything casts but a lit lamp, which lies on the LED that already does.
+    assert "object.castShadow = !object.userData.lamp;" in fit
+    assert stripped(source).count("userData.lamp = true") == 1
     assert "object.receiveShadow = true;" in fit
     assert "view.scene.traverse" in fit, (
         "the flags are set on named objects rather than on whatever is in the "

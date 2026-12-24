@@ -277,3 +277,50 @@ def test_a_board_draws_its_model_and_the_bench_takes_a_part(tab, served):
         return scene.describe().parts.length === 1;
       }""", arg=f"{served}board3d.js", timeout=60_000)
     assert tab.refused == []
+
+
+#: Whether the scene goes a second and a half without being drawn, within a
+#: minute: a first draw is slow where WebGL is software.
+STILL = """async (url) => {
+    const scene = await import(url);
+    const until = performance.now() + 60000;
+    while (performance.now() < until) {
+      const from = scene.describe().draws;
+      await new Promise((done) => setTimeout(done, 1500));
+      if (from > 0 && scene.describe().draws === from) return true;
+    }
+    return false;
+  }"""
+
+
+def test_a_still_board_is_not_redrawn_and_a_changed_one_is(tab, served):
+    """A board drawn every frame took three quarters of the emulator's speed
+    where WebGL is software (OH-245); one never redrawn shows a stale board."""
+    _models()
+    _load_board(tab, "Arduino Uno", TESTS / "avr" / "blink" / "blink.bin", "0x0")
+    url = f"{served}board3d.js"
+    tab.wait_for_function("async (url) => Boolean((await import(url)).describe()?.model)",
+                          arg=url, timeout=60_000)
+    assert tab.evaluate(STILL, url)
+
+    drawn = """async ([url, act]) => {
+        const scene = await import(url);
+        const frame = () => new Promise(requestAnimationFrame);
+        const from = scene.describe().draws;
+        if (act === 'pin') scene.setLevels({ 13: 'high' });
+        if (act === 'theme') document.documentElement.style.setProperty('--ground', '#123456');
+        if (act === 'theme') scene.refreshTheme();
+        if (act === 'size') window.dispatchEvent(new Event('resize'));
+        await frame(); await frame(); await frame();
+        return scene.describe().draws - from;
+      }"""
+    for act in ("pin", "theme", "size"):
+        assert tab.evaluate(drawn, [url, act]) > 0, act
+    box = tab.locator("canvas").first.bounding_box()
+    before = tab.evaluate("async (url) => (await import(url)).describe().draws", url)
+    tab.mouse.move(box["x"] + 20, box["y"] + 20)
+    tab.mouse.down()
+    tab.mouse.move(box["x"] + 90, box["y"] + 40, steps=5)
+    tab.mouse.up()
+    tab.wait_for_function("async ([url, n]) => (await import(url)).describe().draws > n",
+                          arg=[url, before], timeout=10_000)
