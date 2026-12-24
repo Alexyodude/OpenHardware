@@ -2,8 +2,9 @@
 id: OH-408
 title: 'Blender''s own server refuses GitHub''s runners in us-east-1, so the Pages
   build and the daily pin check fail there: pin a mirror'
-status: open
+status: in-progress
 priority: P2
+owner: oh-408-worktree
 created: '2026-12-24'
 ---
 
@@ -86,3 +87,11 @@ index 0f1ae34..562ec19 100644
  
  
 ```
+
+## Milestones
+
+- [ ] 1. The mirror's archive, downloaded whole today, has the pinned size and sha256, and the mirror's copy of Blender's checksum file lists that sha256
+- [ ] 2. The patch in this ticket applies to origin/master, and the tests of tests/rules/test_get_blender.py and tests/rules/test_pinned_downloads.py pass with it
+- [ ] 3. The new test fails when the pin's URL goes back to download.blender.org
+- [ ] 4. `tools/get_blender.py` with the patch gets Blender from the mirror into an empty cache, and what it unpacked runs and says 4.5.18
+- [ ] 5. The patch is on origin/master (needs OH-388 closed: it claims both files)
