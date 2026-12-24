@@ -1,8 +1,9 @@
 ---
 id: OH-460
 title: The page's bench has no push button, so a person wires an input by hand
-status: open
+status: in-progress
 priority: P3
+owner: worker/oh-455-batch
 created: '2026-12-24'
 ---
 
