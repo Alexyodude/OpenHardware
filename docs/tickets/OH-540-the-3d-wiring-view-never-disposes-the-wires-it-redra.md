@@ -1,7 +1,7 @@
 ---
 id: OH-540
 title: The 3D wiring view never disposes the wires it redraws
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-530
 created: '2026-12-25'
