@@ -42,7 +42,7 @@ Found in OH-485's design review, then reproduced by running board3d-panel.js and
 - **tests/webui** fails nothing its base does not. The stand-in renderer in tests/webui/test_board3d.py had to gain `sessionLeft`; two tests failed without it.
 - **In Chromium**, against a throwaway server with the Feather drawn, a second client taking the session and Step pressed on the page. Before: wiring A1 to GND posted for the Feather (400), picking the Uno posted for the Feather (400), and nothing was posted when the session came back. After: no post, no post, and one post (200).
 - `tools/check_layering.py`, `check_board_contract.py` and `check_part_schemas.py` skip for want of a PICSimLab source checkout; the licence, delta, banned-symbol and board-claim checks pass.
-- **Reviewed** by an opus reviewer who did not write it: approved, with nothing blocking. It approved e70682af itself, the commit below.
+- **Reviewed** by an opus reviewer who did not write it: approved, with nothing blocking. It approved e70682af; 0343a039, the commit below, is the same diff moved onto master once OH-487 had landed, and tests/webui was run again on it.
 
 ### What it does not cover
 
@@ -58,8 +58,8 @@ Found in OH-485's design review, then reproduced by running board3d-panel.js and
 
 ### To land it
 
-1. Check that OH-161 no longer claims webui/static/board3d.js and that OH-487, whose two commits the patch was made over, is on master, then `tickets.py set OH-499 --touch webui/static/board3d.js webui/static/board3d-panel.js tests/webui/test_bench_board_change.py tests/webui/test_board3d.py`.
-2. Cherry-pick e70682af, the last commit of the local branch `oh-499-owner`, or take the patch out of this file and `git apply --3way` it.
+1. Check that OH-161 no longer claims webui/static/board3d.js, then `tickets.py set OH-499 --touch webui/static/board3d.js webui/static/board3d-panel.js tests/webui/test_bench_board_change.py tests/webui/test_board3d.py`.
+2. Cherry-pick 0343a039, the last commit of the local branch `oh-499-owner`, or take the patch out of this file and `git apply --3way` it.
 3. Run tests/webui, then `python tools/checkall.py`.
 
 ## The patch
@@ -296,4 +296,4 @@ index 7897eb47..645b651b 100644
      Object.entries(levels).filter(([, level]) => level !== "open").sort(),
 ```
 
-**Note 2026-12-25:** Blocked, waiting for OH-161 to give up webui/static/board3d.js and for OH-487 to land. The fix is finished and approved: branch `oh-499-owner`, commit e70682af, also the patch above. Files: webui/static/board3d.js, webui/static/board3d-panel.js, tests/webui/test_bench_board_change.py, tests/webui/test_board3d.py. The steps are under "To land it".
+**Note 2026-12-25:** Blocked, waiting only for OH-161 to give up webui/static/board3d.js; OH-487 has landed. The fix is finished and approved: branch `oh-499-owner`, commit 0343a039, also the patch above, which applies to master at 2d34abb8. Files: webui/static/board3d.js, webui/static/board3d-panel.js, tests/webui/test_bench_board_change.py, tests/webui/test_board3d.py. The steps are under "To land it".
