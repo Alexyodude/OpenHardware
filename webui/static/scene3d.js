@@ -140,6 +140,9 @@ export class Scene3D {
   }
 
   _build(model) {
+    // A wire being drawn holds a pin, and maybe a pad, that are about to be
+    // replaced, so a drop would join the old ones (OH-508).
+    const cut = this._endDrag();
     for (const child of [...this.world.children]) {
       if (child !== this.wires) this.world.remove(child);
     }
@@ -264,6 +267,8 @@ export class Scene3D {
           : `${modelled} modelled, ${flat} shown as textured board${flat === 1 ? "" : "s"} (no model yet)`,
       );
     }
+    // Last, so the line above does not hide why the wire is gone.
+    if (cut) this.onNote("cancelled — the board or its parts changed under the wire");
   }
 
   // --- per-frame values -----------------------------------------------------
@@ -497,19 +502,11 @@ export class Scene3D {
 
     const finish = async (event) => {
       if (event.pointerId !== this.drag?.pointerId) return;
-      const { anchor } = this.drag;
+      const drag = this._endDrag();
+      const { anchor } = drag;
       // A cancel is the browser taking the pointer away, not a drop: it joins
       // nothing, whatever pin the wire is over (OH-501).
-      const pad = event.type === "pointercancel" ? null : this.drag.pad;
-      this.drag = null;
-      this.controls.enabled = true;
-      if (event?.pointerId !== undefined && this.canvas.hasPointerCapture(event.pointerId)) {
-        this.canvas.releasePointerCapture(event.pointerId);
-      }
-      anchor.tint.material.color.setHex(
-        anchor.wiredTo ? COLOUR.anchorWired : COLOUR.anchor,
-      );
-      this._drawWires();
+      const pad = event.type === "pointercancel" ? null : drag.pad;
 
       if (!pad) {
         this.onNote("cancelled — nothing was changed");
@@ -529,6 +526,23 @@ export class Scene3D {
       event.stopPropagation();
       await this.onDisconnect(anchor);
     });
+  }
+
+  /** Let go of the wire being drawn, joining nothing: the pointer is released,
+   *  the pin unlit and the camera turns again. What was being drawn, or null. */
+  _endDrag() {
+    const drag = this.drag;
+    if (!drag) return null;
+    this.drag = null;
+    this.controls.enabled = true;
+    if (this.canvas.hasPointerCapture(drag.pointerId)) {
+      this.canvas.releasePointerCapture(drag.pointerId);
+    }
+    drag.anchor.tint.material.color.setHex(
+      drag.anchor.wiredTo ? COLOUR.anchorWired : COLOUR.anchor,
+    );
+    this._drawWires();
+    return drag;
   }
 
   // --- housekeeping ---------------------------------------------------------

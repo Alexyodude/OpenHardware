@@ -36,9 +36,12 @@ export async function resolve(specifier, context, next) {
 
 #: Two part pins, A and B, behind three header pins, and `steps` of
 #: `[event, pointer, place]`. A place is a pin's name, or "bench" for bare
-#: bench. What each step left: the pin being wired and where its wire's loose
-#: end is, the pointers the canvas holds, whether the camera turns, and the
-#: pins highlighted. `joined` is every wire the page asked for.
+#: bench. An "update" step hands `update()` a model instead: the "same" one as
+#: before, or one with "fewer" parts, which rebuilds the scene. `ghosts` is how
+#: many loose wires each step left drawn. What each step left: the pin being
+#: wired and where its wire's loose end is, the pointers the canvas holds,
+#: whether the camera turns, and the pins highlighted. `joined` is every wire
+#: the page asked for.
 PROBE = r"""
 import { register } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -65,7 +68,18 @@ const scene = Object.assign(Object.create(Scene3D.prototype), {
   camera: new THREE.PerspectiveCamera(45, 800 / 600, 0.5, 800),
   raycaster: new THREE.Raycaster(), pointer: new THREE.Vector2(),
   wires: new THREE.Group(), anchors: [], pads: [], glowing: [],
+  world: new THREE.Group(), pinmap: null, topology: "",
+  _texture: () => null,  // the board's artwork is fetched over HTTP
 });
+scene.world.add(scene.wires);
+
+const part = { index: 0, name: "part", drawable: false, inputs: [],
+               anchors: [{ label: "A" }, { label: "B" }] };
+const same = { board: "uno", width: 100, height: 100, regions: [], parts: [part] };
+const models = { same, fewer: { ...same, parts: [] } };
+scene._build = () => {};  // the pins below stand for what `same` built
+scene.update(same);
+delete scene._build;
 scene.camera.position.set(0, 60, 0.1);
 scene.camera.lookAt(0, 0, 0);
 scene.camera.updateMatrixWorld(true);
@@ -91,11 +105,16 @@ for (const { pad, mesh, world } of header.userData.pins) {
 }
 scene._bindPointer();
 
-const after = [];
+const after = [], ghosts = [];
 for (const [type, pointerId, place] of JSON.parse(STEPS)) {
-  const at = places[place].clone().project(scene.camera);
-  canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
-    pointerId, button: 0, clientX: (at.x + 1) * 400, clientY: (1 - at.y) * 300 }));
+  if (type === "update") {
+    scene.update(models[place]);
+  } else {
+    const at = places[place].clone().project(scene.camera);
+    canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
+      pointerId, button: 0, clientX: (at.x + 1) * 400, clientY: (1 - at.y) * 300 }));
+  }
+  ghosts.push(scene.wires.children.filter((w) => w.userData.kind === "ghost").length);
   after.push({
     wiring: scene.drag && scene.drag.anchor.label,
     end: scene.drag && scene.drag.to.toArray(),
@@ -104,7 +123,7 @@ for (const [type, pointerId, place] of JSON.parse(STEPS)) {
                       .map((a) => a.label),
   });
 }
-console.log(JSON.stringify({ after, joined }));
+console.log(JSON.stringify({ after, ghosts, joined }));
 """
 
 IDLE = {"wiring": None, "end": None, "held": [], "turns": True, "lit": []}
@@ -171,3 +190,25 @@ def test_a_cancelled_drag_joins_nothing(tmp_path):
                 ("pointercancel", 7, "P3"))
     assert got["after"][-1] == IDLE, got
     assert got["joined"] == [], got
+
+
+def test_a_rebuild_ends_the_drag_and_joins_nothing(tmp_path):
+    """**A drop after the parts changed joined the pins the rebuild had
+    replaced** (OH-508): `update` built the scene again and left the drag
+    holding the old pin and the old pad."""
+    got = drive(tmp_path,
+                ("pointerdown", 7, "A"), ("pointermove", 7, "P3"),
+                ("update", 0, "fewer"),
+                ("pointerup", 7, "P3"), ("pointermove", 7, "P1"))
+    assert got["ghosts"] == [0, 1, 0, 0, 0], got
+    assert got["after"][2:] == [IDLE] * 3, got
+    assert got["joined"] == [], got
+
+
+def test_an_update_that_rebuilds_nothing_leaves_the_drag(tmp_path):
+    """The page calls `update` on every poll, so a wire has to outlast one."""
+    got = drive(tmp_path,
+                ("pointerdown", 7, "A"), ("pointermove", 7, "P3"),
+                ("update", 0, "same"), ("pointerup", 7, "P3"))
+    assert got["after"][2] == got["after"][1], got
+    assert got["joined"] == [["A", 3]], got
