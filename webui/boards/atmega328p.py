@@ -31,9 +31,9 @@ table -- the one board in the catalogue that is not a Seeed XIAO.
 `install(cpu)` calls `configure(program_words, data_bytes)` and then maps the
 three peripherals below. There is no `add_region`, because there are no
 regions: an AVR has exactly two address spaces, both starting at zero, and the
-only thing a board chooses is how big each is. A Cortex-M0+ board must place flash (0x00000000 on a SAMD21,
-0x10000000 on an RP2040) because that part is genuinely a decision; here it
-is not.
+only thing a board chooses is how big each is. A Cortex-M0+ board must place
+flash (0x00000000 on a SAMD21, 0x10000000 on an RP2040) because that part is
+genuinely a decision; here it is not.
 
 **The data space is one span and not three.** 0x0000-0x001F is the register
 file, 0x0020-0x00FF is the IO window, and SRAM starts at `RAMSTART` 0x0100 --
