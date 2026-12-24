@@ -639,7 +639,7 @@ def test_a_third_sentence_says_when_there_is_no_program_at_all():
     # `/api/board/pins` already decides it and decides it WITH the identity
     # check, which is the assertion below.
     levels = stripped(panel.split("function levels", 1)[1].split("\n}", 1)[0])
-    assert "read_levels" not in levels, (
+    assert not re.search(r"read_levels\s*=[^=]", levels), (
         "a state poll marks whatever layout is on screen as having levels, "
         "and it cannot know which board they came from"
     )

@@ -144,7 +144,9 @@ console.log(JSON.stringify(after));
 NEW_STATE = {"A0": "input", "A1": "input", "13": "high"}
 
 
-def run_page(directory: pathlib.Path, steps: list, **case) -> list:
+def run_page(directory: pathlib.Path, steps: list, runs=None, **case) -> list:
+    """Run `steps` on a page whose session runs the board `runs`: its pins
+    are answered with levels read, the other board's without."""
     node = shutil.which("node")
     if node is None:
         pytest.skip("no node on PATH; the panel is the page's own JS "
@@ -156,7 +158,8 @@ def run_page(directory: pathlib.Path, steps: list, **case) -> list:
     hooks.write_text(HOOKS, encoding="utf-8")
     script.write_text(PROBE, encoding="utf-8")
     listing.write_text(json.dumps({"steps": steps, **case, "layouts": {
-        board: api.pad_view(board, api.description_for(board), None)
+        board: api.pad_view(board, api.description_for(board),
+                            {} if board == runs else None)
         for board in (OLD, NEW)}}), encoding="utf-8")
     done = subprocess.run([node, str(script), str(STATIC), str(hooks), str(listing)],
                           capture_output=True, text=True, check=False, timeout=120)
@@ -172,9 +175,22 @@ def test_a_state_that_arrives_before_the_new_boards_pins_posts_nothing(tmp_path)
         ["pick", NEW], ["poll", NEW_STATE],
         ["answer", NEW], ["poll", NEW_STATE],
         ["pick", OLD], ["answer", OLD], ["poll", {"A0": "input"}],
-    ])
+    ], runs=OLD)
     assert after[1]["canvas"] == OLD, after
     assert after[5] == {"canvas": NEW, "posted": []}, after
+    assert after[-1] == {"canvas": OLD, "posted": [OLD]}, after
+
+
+def test_a_state_poll_posts_nothing_for_a_board_the_session_does_not_run(tmp_path):
+    """The picker does not stop the clock: with the new board running, the old
+    one is picked and drawn, and the running board's polls go on arriving
+    under a pin name the two share (OH-479). The old board states input
+    thresholds, so one painted input is enough for a post. The last step, on a
+    page whose session does run it, shows the same poll posts there."""
+    poll = ["poll", {"A0": "input"}]
+    after = run_page(tmp_path, [["pick", OLD], ["answer", OLD], poll], runs=NEW)
+    assert after[-1] == {"canvas": OLD, "posted": []}, after
+    after = run_page(tmp_path, [["pick", OLD], ["answer", OLD], poll], runs=OLD)
     assert after[-1] == {"canvas": OLD, "posted": [OLD]}, after
 
 

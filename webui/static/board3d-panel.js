@@ -515,26 +515,24 @@ function levels(pins, devices, duties) {
   served = devices ?? {};
   if (!layout) return;
   if (!pins) return;
-  // **A poll does NOT mark the layout as having levels**, and an earlier
-  // draft of OH-164 did exactly that -- which was wrong, because this
-  // function has no idea which board the levels belong to. `/api/board/state`
-  // carries no board identity, the picker does not stop the clock, and the
-  // page is a module that can be showing board B while the session runs
-  // board A. Marking on arrival made B claim a program was running on it.
+  // **A board the session does not run is not painted** (OH-479).
+  // `/api/board/state` carries no board identity and the picker does not stop
+  // the clock, so the page can be drawing board B while the session runs board
+  // A. Painted by pin name, A's levels were then solved on B's pads and posted
+  // in B's name, which the server refuses.
   //
-  // Nothing is needed here instead: `/api/board/pins` already decides it, and
-  // it decides it WITH the identity check this function cannot make -- see
-  // `emulator_server.py`, which returns `pin_view` only when
-  // `session.board == asked` and `pad_view(..., None)` otherwise. Loading
-  // firmware calls `reload()` immediately (`emulator.js`), so the answer is
-  // re-fetched at exactly the moment it changes.
+  // `/api/board/pins` decides it, with the identity check this function cannot
+  // make -- see `emulator_server.py`, which returns `pin_view` only when
+  // `session.board == asked` and `pad_view(..., None)` otherwise -- and
+  // `read_levels` is its answer. **A poll reads that answer and never sets
+  // it** (OH-164): marking B on arrival made it claim a program was running.
+  // Loading firmware calls `reload()` (`emulator.js`), so the answer is
+  // re-fetched at the moment it changes.
   //
-  // **The cost is one stale frame**, which is worth knowing and is not worth
-  // the marking: `loadBoardImage` paints the state one line before it calls
-  // `reload()`, and does not await it, so a board just loaded can show "no
-  // program running" for a round trip. A wrong frame, not a wrong resting
-  // state -- and the marking traded it for a wrong resting state on whatever
-  // board happened to be on screen.
+  // **The cost is one stale frame**: `loadBoardImage` paints the state one line
+  // before it calls `reload()`, and does not await it, so that first paint is
+  // skipped and `reload()` draws the board with its levels a round trip later.
+  if (!layout.read_levels) return;
   for (const pad of layout.pads) {
     pad.state = pins[pad.pin] ?? "unknown";
     pad.duty = duties?.[pad.pin];
