@@ -5,7 +5,6 @@ status: open
 priority: P3
 created: '2026-12-25'
 touches:
-- webui/static/emulator.js
 - webui/static/board3d-panel.js
 - tests/webui/test_bench_board_change.py
 ---
