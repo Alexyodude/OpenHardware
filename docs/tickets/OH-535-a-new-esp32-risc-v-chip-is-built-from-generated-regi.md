@@ -76,3 +76,5 @@ comments in `clock.js` and `emulator.js` to point at every module that has one,
 those comments are about boards a page can load, and OH-161 holds
 `emulator.js`. The board's ticket adds `CPU_HZ = CHIP.cpu_hz` and the pointers;
 the plan says so.
+
+**Note 2026-12-25:** At 3150da8a: tools/checkall.py passes all 12 checks, 3 of them SKIPPED for want of a PICSimLab source checkout. An opus architect approved every acceptance criterion after one rejection, which was an edit to OH-536's ticket file since taken out. The cleanup pass found no dead names and changed nothing. Two follow-ups get tickets of their own: a WRITE that stops at a NACK with ACK checking disabled, and docs/esp-idf-reference.md not listing components/soc/esp32h2.
