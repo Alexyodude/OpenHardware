@@ -2,8 +2,9 @@
 id: OH-468
 title: 'Two EEPROM behaviours no test holds: EE_READY before the TWI, and a refused
   sleep during a write'
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-468
 created: '2026-12-24'
 touches:
 - tests/avr/test_eeprom.py
