@@ -17,11 +17,15 @@ tools/site_models.py (OH-245) builds the 10 board models and 7 bench parts sim.h
 
 ## Milestones
 
-- [ ] Every git repository a published board model is drawn from names a 40-hex commit in `tools/board_sources.py`: a test derived from `tools/site_licences.py`'s shipped rows fails when one is missing.
-- [ ] `tools/get_board_sources.py` checks out exactly that commit, in a new clone and in an existing one at another commit, after the vendor has pushed: tests over local repositories fail without it.
-- [ ] A fetch is refused when the licence file at the fetched commit does not hold the words the row quotes, and all nine published git sources fetch and pass it for real.
-- [ ] Every KiCad STEP is fetched at one commit, and `tools/import_3d_model.py --parts` refuses a LICENSE.md that is not the one read at it: the composer's and the parts' URLs name the commit, and every one of them exists there.
-- [ ] Every download in `tools/import_3d_model.py` passes a timeout: a test fails on one that does not.
-- [ ] `tools/site_models.py` builds the boards and parts from the pins alone, except what needs Blender.
+- [x] Every git repository a published board model is drawn from names a 40-hex commit in `tools/board_sources.py`: a test derived from `tools/site_licences.py`'s shipped rows fails when one is missing.
+- [x] `tools/get_board_sources.py` checks out exactly that commit, in a new clone and in an existing one at another commit, after the vendor has pushed: tests over local repositories fail without it.
+- [x] A fetch is refused when the licence file at the fetched commit does not hold the words the row quotes, and all nine published git sources fetch and pass it for real.
+- [x] Every KiCad STEP is fetched at one commit, and `tools/import_3d_model.py --parts` refuses a LICENSE.md that is not the one read at it: the composer's and the parts' URLs name the commit, and every one of them exists there.
+- [x] Every download in `tools/import_3d_model.py` passes a timeout: a test fails on one that does not.
+- [x] `tools/site_models.py` builds the boards and parts from the pins alone, except what needs Blender.
 
 **Note 2026-12-24:** OH-378 claimed tests/webui/test_site_build.py first, so this ticket gave it up; nothing here needs it. tools/compose_board_3d.py is OH-199's and tools/site_licences.py is OH-245's, so neither is edited: the composer takes KiCad's commit from `KICAD_3D`, and its own three downloads without a timeout go to a follow-up ticket.
+
+**Note 2026-12-24:** Fixed in one commit on branch oh-385. Checked for real on 2026-12-24: all 15 git sources fetch with the new code, the nine published ones at their pins; all 76 KiCad STEP URLs the composer and the parts name answer 200 at the commit; import_3d_model.py --parts builds the seven parts. Every mutation of the fix tried, eleven, fails a test. Left for follow-ups because other tickets hold the files: compose_board_3d.py's three downloads without a timeout and its cache not keyed by KiCad's commit (OH-199), and site_licences.py's library link (OH-245).
+
+**Note 2026-12-24:** tools/site_models.py's main(), with the Uno left out because this machine has no Blender, fetched nine boards at their pins, composed them and built the seven parts; its last check then named only Arduino-Uno.glb as absent. Two of the nine first failed to compose and passed on a retry: one on a DNS failure, the other's error was not kept.
