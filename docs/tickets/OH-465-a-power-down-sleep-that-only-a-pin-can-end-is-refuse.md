@@ -1,8 +1,9 @@
 ---
 id: OH-465
 title: A power-down sleep that only a pin can end is refused on the simulated Uno
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-465
 created: '2026-12-24'
 touches:
 - tests/avr/test_pin_wake.py
