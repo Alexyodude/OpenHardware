@@ -1,0 +1,41 @@
+---
+id: OH-392
+title: Five tests fail once the published boards' sources are fetched
+status: open
+priority: P2
+created: '2026-12-24'
+touches:
+- tests/rules/test_compose_board_3d.py
+---
+
+Some tests skip while `third_party/` is empty, which is how CI and a fresh
+worktree run them. Fetch the sources of the published boards and they run, and
+fail. Found under OH-385; each failed the same way on the code before it.
+
+In `tests/rules/test_compose_board_3d.py`:
+
+1. `test_a_manifest_boards_colour_is_read_where_its_file_states_one` expects a
+   `soldermaskcolor` in the HUZZAH32's `.brd`, which states none.
+2. `test_each_body_adafruit_substitutes_stands_where_adafruit_put_it` and
+   `test_nothing_else_on_adafruits_two_boards_stands_off_adafruits_own_placement`
+   import `TDF_LabelSequence` from `OCP.TDF`. OCP 8.0.1.1, which
+   `pip install cadquery-ocp` gave on 2026-12-24, has no such name.
+   `ocp_collections()` in `tools/import_3d_model.py` handles both versions.
+3. `test_every_composed_boards_text_is_lettered_or_refused_by_name` asserts that
+   a XIAO's source was fetched, so it fails where only other KiCad boards were.
+
+In `tools/site_models.py`, which OH-245 claims:
+
+4. `unpack()` keeps the `.brd` and `.sch` of the Uno's archive and drops
+   `License.txt`, so
+   `test_a_licence_read_from_a_fetched_file_is_in_that_file` in
+   `tests/rules/test_board_sources.py` fails in a tree that script has run in.
+
+Four more in the first file fail there only for want of the Uno's USB-B mesh,
+which Blender builds, and the HUZZAH32's placements are OH-322's.
+
+Done when both files pass with the nine git boards of `BOARD_MODELS` fetched
+and with `third_party/` empty, apart from what OH-322 covers and what needs
+Blender.
+
+Item 4 waits for OH-245; claim `tools/site_models.py` when that ticket is done.
