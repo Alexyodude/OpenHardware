@@ -2,8 +2,9 @@
 id: OH-418
 title: Four tests of modelled parts still pass having checked nothing where no board
   file is fetched
-status: open
+status: in-progress
 priority: P3
+owner: oh-418-worker
 created: '2026-12-24'
 touches:
 - tests/rules/test_compose_board_3d.py
