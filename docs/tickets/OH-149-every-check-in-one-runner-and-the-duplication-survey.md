@@ -14,6 +14,7 @@ touches:
 - docs/research/board-sources/render.py
 - docs/research/board-sources/survey.md
 - tools/facts_store.json
+- CLAUDE.md
 ---
 
 uvx nodeengine scaffolded tools/stale.py, tools/checkall.py and tools/viewer.html. This ticket does what the scaffold asks: survey what this repository states in more than one place (tools/DUPLICATION.md), name one source per relationship, rewrite checkall.py's table to run this repo's real checkers plus a new facts check for prose counts nothing currently watches, and break every row on purpose before believing it.
