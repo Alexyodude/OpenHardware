@@ -8,6 +8,7 @@ created: '2026-12-25'
 touches:
 - webui/static/vendor/OrbitControls.js
 - tests/webui/test_orbit_pointers.py
+- PROVENANCE.md
 ---
 
 Found in the review of OH-490, in webui/static/vendor/OrbitControls.js. All three were there before its change and are there after it.
