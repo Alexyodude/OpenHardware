@@ -2,7 +2,7 @@
 id: OH-408
 title: 'Blender''s own server refuses GitHub''s runners in us-east-1, so the Pages
   build and the daily pin check fail there: pin a mirror'
-status: blocked
+status: open
 priority: P2
 owner: oh-408-worktree
 created: '2026-12-24'
@@ -99,3 +99,5 @@ index 0f1ae349..ae332c36 100644
 **Note 2026-12-24:** Milestones 1 to 4 checked on a Linux desktop. The mirror's archive is 377,791,068 bytes with the pinned sha256, and the mirror's blender-4.5.18.sha256 lists the same. With the patch the two test files give 13 passed; with the old URL the new test fails. tools/get_blender.py got Blender into an empty cache in 54 seconds and what it unpacked says 4.5.18. An Opus critic approved the diff. One change to the patch above: its comment no longer says Blender lists this mirror, because nobody here has read that list. The same commit is on the local branch oh-408-owner. A test gap that was there before: test_pages_gets_the_pinned_blender_and_no_other reads run steps only, so a uses: step that installs another Blender passes it.
 
 **Note 2026-12-24:** Blocked, not landed: OH-388 is still in-review under owner and claims tools/get_blender.py and tests/rules/test_get_blender.py, so the claim check would refuse the change. All five of OH-388's changes are on master (3e7396f9), its milestone 5 included, though that box is not ticked. Closing it is its owner's call. Once it is done, apply the patch above, run the two test files, tick milestone 5 and land.
+
+**Note 2026-12-25:** Open again: nothing holds the two files any more. OH-388 dropped its claims on them in f0915c5f, four minutes after this was blocked, and tickets.py owner says both are unclaimed. Do not wait for OH-388 to be done: its milestone 6 needs this change on master first. The commit on the local branch oh-408-owner (dc4bc5b4) applies to master e7f84ab6 without a conflict, and there tests/rules/test_get_blender.py and tests/rules/test_pinned_downloads.py give 16 passed; with the old URL the new test fails. The failure came back meanwhile: attempt 1 of Pages run 51598999857 on b0dfb4f stopped on it, on a runner in us-east-1. What is left is milestone 5. From MOI-2621.
