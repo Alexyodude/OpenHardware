@@ -284,7 +284,7 @@ SUPPLY: dict[str, object] = {
             "the one that binds first"
         ),
         "absolute_amps": (
-            "there is not one. DS40001882L Table 37-2 on page 906 gives "
+            "there is not one. DS40001882L Table 37-2 on page 907 gives "
             "absolute maxima per VDD and GND PIN, and its note 1 reads "
             "`Maximum source current is 46mA and maximum sink current is 65mA "
             "per cluster` -- a group of GPIOs, not a pin"

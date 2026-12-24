@@ -307,3 +307,10 @@ def test_the_rp2040s_peripherals_are_not_at_home_on_this_board(board):
     for address in (0xD0000000, 0x4000C000):
         with pytest.raises(MemoryFault):
             board.read_word(address)
+
+
+def test_the_absolute_maximum_table_is_cited_to_the_page_it_is_on():
+    """DS40001882L's Table 37-2, and the note 1 the citation quotes, are on
+    page 907. Page 906 is the page before (OH-530)."""
+    cited = samd21.SUPPLY["cited"]["absolute_amps"]
+    assert "DS40001882L Table 37-2 on page 907 " in cited
