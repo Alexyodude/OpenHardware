@@ -1,7 +1,7 @@
 ---
 id: OH-442
 title: The simulated Uno has no TWI, so Wire hangs at its first transmission
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-442
 created: '2026-12-24'
@@ -39,3 +39,5 @@ Split out of OH-435. Wire is driven wholly by the TWI interrupt (libraries/Wire/
 **Note 2026-12-24:** The change is written and in review. OH-436 (timer 2) edits the same core files and has agreed to land after this one and take the next ABI number.
 
 **Note 2026-12-24:** OH-445 is done and OH-437 let go of the board file, so both are claimed here and the change is rebased onto them. The whole suite passes on it, and so does every checker of tools/checkall.py except check_layering, check_board_contract and check_part_schemas, which say SKIPPED because no PICSimLab source is on this machine. An empty bus is all this models: a simulated device to find on it is still a further step.
+
+**Note 2026-12-24:** Landing came back once, after the code was already on origin/master: the push that sets this ticket done stopped at tests/rules/test_build_core.py, because the rebase had rewritten core/avr/cpu.h after libavr was built. No code was at fault. `python tools/build_core.py` after each rebase clears it. The reviewer also ran the three checkers that skip on this machine against a fresh PICSimLab clone (7a863de), and all three pass.
