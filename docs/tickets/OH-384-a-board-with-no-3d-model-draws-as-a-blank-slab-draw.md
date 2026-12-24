@@ -2,7 +2,7 @@
 id: OH-384
 title: 'A board with no 3D model draws as a blank slab: draw each pad as a flat, named
   mark that carries its state'
-status: in-progress
+status: done
 priority: P1
 created: '2026-12-24'
 touches:
@@ -20,3 +20,5 @@ Seen on the live site, sim.haas-lab.com, 2026-12-24: XIAO-ESP32-C3-SMD and Ardui
 Wanted: on a board with no model, each pad is a FLAT mark on the board's face (the underside's on the underside) at the vendor's position, with its label beside it, in the pad's state colour. Not a cylinder, and nothing drawn once a model is placed. The board files record positions and no pad sizes, so every mark on a face is the same size. No caption says so: OH-168 removed the caption under the board at the owner's request.
 
 Verify: in a real browser, a board with no model shows its marks and labels in both themes, a running blink changes D-pin marks, a wire still starts from a pad, and a board whose model loads shows none of the marks.
+
+**Note 2026-12-24:** landed in d7488b4. Affected suites pass (bench_drive, board_led, board3d, pad_labels, site_build); the full run's other 4 failures were vendor files missing from the worktree. Not yet on sim.haas-lab.com: that needs a 0.1.1 release. board3d.js and test_bench_drive.py go back to OH-161.
