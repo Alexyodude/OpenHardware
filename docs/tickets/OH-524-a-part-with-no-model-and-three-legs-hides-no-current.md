@@ -2,7 +2,7 @@
 id: OH-524
 title: A part with no model and three legs hides no current through its third leg
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -10,3 +10,5 @@ Found in OH-516 by its reviewer, and it comes with that patch: before it, a part
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Skipped by batch-oh-524 and set P2, nothing changed. The fix is in webui/static/circuit.js and its test in tests/webui/test_circuit.py, both claimed by OH-161 (in-progress); no unclaimed file can hold either. It also stands on OH-516's and OH-517's patches, which are not on master.
