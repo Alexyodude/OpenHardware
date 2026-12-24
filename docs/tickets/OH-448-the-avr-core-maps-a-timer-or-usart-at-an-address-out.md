@@ -8,6 +8,11 @@ created: '2026-12-24'
 touches:
 - tests/avr/test_timer.py
 - tests/avr/test_usart.py
+- tests/avr/test_timer1.py
+- core/avr/abi.py
+- core/avr/cpu.cc
+- core/avr/cpu.h
+- core/avr/abi.h
 ---
 
 Found by the review of OH-435. In core/avr/abi.py, map_timer and map_usart pass their addresses to ctypes as c_uint16, which keeps the low 16 bits before core/avr/cpu.cc checks them. Measured 2026-12-24: map_timer(counter=0x10046, ...) and map_usart(data=0x100C6, ...) are both accepted, and map 0x46 and 0xC6. OH-435 fixed the same thing in map_port and drive_port by checking in Python first. Second, by reading only: Cpu::configure drops the mapped ports but not the timer or the USART, whose addresses index data_ without a further check, so configuring a smaller data space after map_timer would read and write past its end. No board does either today. Done when both calls raise AbiError for an address outside the data space, and configure forgets the timer and the USART, each with a test in tests/avr. Files it needs: core/avr/abi.py, core/avr/cpu.cc and a test under tests/avr.
@@ -26,3 +31,5 @@ Found by the review of OH-435. In core/avr/abi.py, map_timer and map_usart pass 
 **Note 2026-12-24:** The fix is written and tested in a scratch copy at 7239fba and waits for OH-438: the binding checks every argument of `map_timer` and `map_usart`, `Cpu::configure` clears both, and four new tests fail without it. On this PC tests/avr is red on untouched master for reasons that are not this ticket's: two tests by OH-461 and the four of test_tone.py by OH-462. The last milestone reads against that.
 
 **Note 2026-12-24, after OH-438:** OH-438 is done, and OH-441 claimed the core files next (10921d9), before this ticket did, so this one waits for OH-441. It is not in the landing order OH-436 records. It asks for one short turn when OH-441 is done, whenever the files are free then: the change is about ten lines in core/avr/abi.py and `Cpu::configure`, with comments, and moves no ABI version. Timer 1 has neither fault: `map_timer16` checks its addresses in Python first and `configure` drops it.
+
+**Note 2026-12-24, after OH-441:** OH-441 is done and has given the core files back, so this ticket has them for its one short turn. A correction to the note above: `map_timer16` checks its addresses in Python but not its four vectors, so a vector of a good value plus 2^32 was cut to the good one and mapped. Measured with a new case in tests/avr/test_timer1.py, and fixed here with the rest.
