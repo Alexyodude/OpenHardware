@@ -1,0 +1,12 @@
+---
+id: OH-403
+title: ticket_guard.py ignores OH_SESSION_ID when the hook payload names a session
+status: open
+priority: P3
+created: '2026-12-24'
+touches:
+- tools/ticket_guard.py
+- tests/rules/test_ticket_hooks.py
+---
+
+tools/ticket_guard.py line 83 reads the hook payload's session_id before tickets.session_id(), which puts OH_SESSION_ID first. A session that claimed a ticket under a hand-set OH_SESSION_ID holds its lock under that name, and the guard, asking under Claude Code's own id, refuses that session's writes as another holder's. Found by the reviewer of OH-398 by reading the code; not reproduced through a live hook. A test would take a ticket under one OH_SESSION_ID, hand the guard a payload with another session_id, and expect the write to the ticket's own file to be let through.
