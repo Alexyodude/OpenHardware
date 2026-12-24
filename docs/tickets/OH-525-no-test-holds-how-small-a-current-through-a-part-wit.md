@@ -1,8 +1,9 @@
 ---
 id: OH-525
 title: No test holds how small a current through a part with no model may be ignored
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-525
 created: '2026-12-25'
 ---
 
@@ -14,3 +15,15 @@ Found in OH-516 by its reviewer; the line is OH-488's. `noMinimum` in webui/stat
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] A new test in tests/webui/test_circuit.py gives a bench where the part with no model carries between 1e-7 and 1e-4 A and the part beside it must be given no current and no minimum; it passes with the patch and fails with the floor in `noMinimum` at 1e-4
+- [ ] The bench of the first note (a pull-up through 1 ohm with a buzzer with no model across it) tells no "at least" over OH-471, in a test that fails on the code before
+- [ ] A part with no model that carries nothing, a leg on nothing or a diode in series that is off, still hides nothing, and the tests of OH-488, OH-486 and OH-516 still pass
+- [ ] On random benches with a part with no model, no "at least" and no "destroyed" is left that some value tried for that part makes false, counted before and after
+- [ ] The change applies over the patches it stands on and over the others waiting for the same files, failing nothing there that they do not already fail
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies after the patches it stands on and its tests pass from it
+
+**Note 2026-12-25:** Taken. webui/static/circuit.js and tests/webui/test_circuit.py are still OH-161's, so nothing is claimed. The change is built and tested in a copy outside the repository, over the patches waiting for those files.
