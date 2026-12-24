@@ -1,7 +1,7 @@
 ---
 id: OH-487
 title: A load whose state fetch fails leaves the board the session runs unpainted
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-487
 created: '2026-12-24'
@@ -19,7 +19,7 @@ Found in OH-479's review. levels() in webui/static/board3d-panel.js paints nothi
 - [x] The ticket's own sequence, run in a page against a throwaway server (bad watch box, Load refused, watch box fixed, Run), paints the pin table
 - [x] Every suite and every row of `python tools/checkall.py` passes with the change, or fails only where its base does
 - [x] An opus reviewer who did not write the change approves it
-- [ ] The change is on origin/master
+- [x] The change is on origin/master
 
 **Note 2026-12-24:** Waits for OH-161: the fix needs webui/static/emulator.js, which OH-161 (in-progress) claims, so the claim check refuses it here. Add it with tickets.py set OH-487 --touch once OH-161 is done.
 
