@@ -2,7 +2,7 @@
 id: OH-468
 title: 'Two EEPROM behaviours no test holds: EE_READY before the TWI, and a refused
   sleep during a write'
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-468
 created: '2026-12-24'
