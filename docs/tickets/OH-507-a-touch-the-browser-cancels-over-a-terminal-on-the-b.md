@@ -14,3 +14,6 @@ Needs: a cancelled drag discards the wire, gives the camera back and joins nothi
 Files it needs: webui/static/board3d.js and tests/webui/test_board3d.py. OH-161 claims board3d.js now, so touches is empty and this waits for it.
 
 **Note 2026-12-25:** Skipped by batch OH-506..511. The pointercancel binding, the handler and the wire being dragged are all inside webui/static/board3d.js, which OH-161 (in progress) claims, so no change in an unclaimed file can discard the wire. Take this after OH-161 gives the file back; see OH-475 and OH-484, whose waiting patches change the same handlers.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
