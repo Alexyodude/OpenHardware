@@ -319,3 +319,5 @@ index dfcd58ba..95e0fed4 100644
      };
      const blindWords = "on a node that a part with no published model, or " +
 ```
+
+**Note 2026-12-25:** No blocker MOI can check, per MOI's blocked sweep: it may be stale, but MOI cannot confirm it: All four milestones are checked, including the bench test that fails on the old code, the MCP9808 supply case, the unchanged-reading case, and applying over OH-474 on origin/master. The ticket names no commit, so this is inferred from the checked milestones. The sweep rechecks it on 2027-01-01; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
