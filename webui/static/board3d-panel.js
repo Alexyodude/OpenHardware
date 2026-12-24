@@ -130,6 +130,10 @@ let layout = null;     // the last /api/board/pins answer
 //: Which board was last brought into view, so it is brought once and not on
 //: every poll. See `reload`, which is called on a timer while a board runs.
 let shown = null;
+
+//: The board on the canvas, or null. `layout` is not it: that is set before the
+//: drawing is, while the canvas may still hold the board before.
+let onCanvas = null;
 let models = null;     // the model index, fetched once and remembered
 
 //: The parts on the board's I2C bus as the last state poll described them,
@@ -368,7 +372,17 @@ async function reload() {
   // Read from the DOM rather than passed in, because all four callers would
   // otherwise have to agree on it -- and a caller that forgot would silently
   // ask about a different board than the one on screen.
-  const picked = document.getElementById("board-pick")?.value ?? "";
+  const pick = () => document.getElementById("board-pick")?.value ?? "";
+  const picked = pick();
+  // **A board the picker has left comes off the canvas before anything is
+  // awaited** (OH-477). A state poll that arrived while the new board's pins
+  // were being fetched was solved on the old one and posted in its name, to a
+  // session that may already run the new one.
+  if (onCanvas !== null && onCanvas !== picked) {
+    scene.showBoard(null);
+    onCanvas = null;
+    renderBench();
+  }
   if (!picked) {
     // **The cold page used to ask about no board in particular** (OH-142)
     // and collect the 400 the server deliberately answers -- one console
@@ -390,6 +404,9 @@ async function reload() {
   }
   const response = await fetch(
     `/api/board/pins?board=${encodeURIComponent(picked)}`);
+  const view = response.ok ? await response.json() : null;
+  // Nor is an answer for a board picked before drawn over a later pick's.
+  if (pick() !== picked) return;
   if (!response.ok) {
     // **It used to set `layout` and return, saying nothing at all.** The canvas
     // kept its 300 x 150 default, the caption kept whatever it last held, and
@@ -410,7 +427,6 @@ async function reload() {
     $(CANVAS).hidden = true;
     return;
   }
-  const view = await response.json();
   if (!view.present) {
     // The same sentence the console pane uses for a board with no UART, and
     // for the same reason: an empty table reads as a program that has driven
@@ -440,7 +456,11 @@ async function reload() {
   const model = (await modelIndex()).boards?.[view.board] ?? null;
 
   const drawn = await renderer();
-  if (drawn) drawn.showBoard(view, model);
+  if (pick() !== picked) return;
+  if (drawn) {
+    drawn.showBoard(view, model);
+    onCanvas = view.board;
+  }
   renderBench();
 
   // **Bring it into view the first time it is drawn, and only then.**

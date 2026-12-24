@@ -1,0 +1,200 @@
+# OpenHardware — nothing is posted for a board the page has left (OH-477).
+#
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 the OpenHardware authors. See LICENSE.
+#
+# The panel draws the picked board only once its pins have been fetched, and a
+# state poll or a later answer can arrive inside that wait. These run
+# `board3d-panel.js` and `board3d.js` themselves under node, with the test
+# deciding the order their requests are answered in.
+
+import json
+import pathlib
+import shutil
+import subprocess
+
+import pytest
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+STATIC = REPO / "webui" / "static"
+OLD = "Adafruit Feather ESP32-C6"
+NEW = "Arduino Uno"
+
+#: The page's import map and its one root-absolute import, and the probe's
+#: handle on `view` and on the chain of drives in flight.
+HOOKS = r"""
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+
+let root = null;
+export async function initialize(data) { root = data.static; }
+
+const MAP = { "three": "vendor/three.module.js",
+              "three/addons/controls/OrbitControls.js": "vendor/OrbitControls.js",
+              "/board3d.js": "board3d.js" };
+
+export async function resolve(specifier, context, next) {
+  if (specifier in MAP) {
+    return { url: pathToFileURL(path.join(root, MAP[specifier])).href,
+             shortCircuit: true };
+  }
+  return next(specifier, context);
+}
+
+export async function load(url, context, next) {
+  if (!url.endsWith(".js")) return next(url, context);
+  const result = await next(url, { ...context, format: "module" });
+  if (!url.endsWith("/board3d.js")) return result;
+  const text = new TextDecoder().decode(result.source);
+  return { ...result, shortCircuit: true,
+           source: text + "\nexport const __probe = { view, settled: () => posting };\n" };
+}
+"""
+
+#: `steps` is a list of `[verb, argument]`: `pick` chooses a board as the
+#: picker's listener does, `answer` answers that board's oldest pins request and
+#: waits for the drawing it was for, and `poll` hands the panel a state.
+#: `pins` answers without waiting, and `models` answers the held model index
+#: and then waits, for a case that sets `holdModels`.
+#: After each step `after` records the board on the canvas and the board of
+#: every drive posted so far.
+PROBE = r"""
+import { register } from "node:module";
+import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+const [STATIC, HOOKS, CASE] = process.argv.slice(2);
+register(pathToFileURL(HOOKS).href, { data: { static: STATIC } });
+const given = JSON.parse(readFileSync(CASE, "utf-8"));
+
+const paint = () => new Proxy({}, {
+  get: (_, name) => name === "measureText" ? () => ({ width: 0 }) : () => {},
+  set: () => true });
+const element = () => ({
+  textContent: "", hidden: false, value: "", dataset: {}, style: {},
+  append() {}, addEventListener() {}, setAttribute() {}, scrollIntoView() {},
+  getContext: paint });
+const found = {};
+globalThis.document = {
+  getElementById: (id) => (found[id] ??= element()),
+  createElement: element, addEventListener() {}, activeElement: null };
+globalThis.window = { addEventListener() {} };
+
+const posted = [];
+const held = {};
+let models = null;
+globalThis.fetch = async (url, options = {}) => {
+  if (url === "/models/index.json") {
+    const index = { ok: true, json: async () => ({ boards: {} }) };
+    if (!given.holdModels) return index;
+    return new Promise((answer) => { models = () => answer(index); });
+  }
+  if (url === "/api/board/drive") {
+    posted.push(JSON.parse(options.body).board);
+    return { ok: true, json: async () => ({}) };
+  }
+  const asked = new URL(url, "http://page").searchParams.get("board");
+  return new Promise((answer) => (held[asked] ??= []).push(
+    () => answer({ ok: true, json: async () => given.layouts[asked] })));
+};
+
+const load = (name) => import(pathToFileURL(path.join(STATIC, name)).href);
+const THREE = await load("vendor/three.module.js");
+const { view, settled } = (await load("board3d.js")).__probe;
+view.renderer = { capabilities: { getMaxAnisotropy: () => 1 } };
+view.scene = new THREE.Scene();
+view.camera = new THREE.PerspectiveCamera();
+view.controls = { target: new THREE.Vector3(), update() {} };
+view.bench = new THREE.Group();
+view.scene.add(view.bench);
+const grey = new THREE.Color(0.5, 0.5, 0.5);
+view.palette = { surface: grey, line: grey, halt: grey, ground: grey,
+                 states: { unknown: grey, high: grey, low: grey, input: grey } };
+await load("board3d-panel.js");
+
+const drawing = {};
+const after = [];
+for (const [verb, what] of given.steps) {
+  if (verb === "pick") {
+    document.getElementById("board-pick").value = what;
+    (drawing[what] ??= []).push(window.boardPins.reload());
+  }
+  if (verb === "answer") {
+    held[what].shift()();
+    await drawing[what].shift();
+  }
+  if (verb === "pins") {
+    held[what].shift()();
+    await new Promise(setImmediate);
+  }
+  if (verb === "models") {
+    models();
+    await drawing[what].shift();
+  }
+  if (verb === "poll") window.boardPins.levels(what);
+  await settled();
+  after.push({ canvas: view.board?.userData.board ?? null, posted: [...posted] });
+}
+console.log(JSON.stringify(after));
+"""
+
+#: A state of the new board's session: two pins it shares a name with the old
+#: board's, both inputs, so a bench solved on the old one has inputs to state.
+NEW_STATE = {"A0": "input", "A1": "input", "13": "high"}
+
+
+def run_page(directory: pathlib.Path, steps: list, **case) -> list:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("no node on PATH; the panel is the page's own JS "
+                    "and needs one to run")
+    from webui import api
+    hooks = directory / "hooks.mjs"
+    script = directory / "probe.mjs"
+    listing = directory / "case.json"
+    hooks.write_text(HOOKS, encoding="utf-8")
+    script.write_text(PROBE, encoding="utf-8")
+    listing.write_text(json.dumps({"steps": steps, **case, "layouts": {
+        board: api.pad_view(board, api.description_for(board), None)
+        for board in (OLD, NEW)}}), encoding="utf-8")
+    done = subprocess.run([node, str(script), str(STATIC), str(hooks), str(listing)],
+                          capture_output=True, text=True, check=False, timeout=120)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def test_a_state_that_arrives_before_the_new_boards_pins_posts_nothing(tmp_path):
+    """A built sketch paints its state before the new board's pins are in.
+    The last three steps show the same page does post for the board it is on."""
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["answer", OLD],
+        ["pick", NEW], ["poll", NEW_STATE],
+        ["answer", NEW], ["poll", NEW_STATE],
+        ["pick", OLD], ["answer", OLD], ["poll", {"A0": "input"}],
+    ])
+    assert after[1]["canvas"] == OLD, after
+    assert after[5] == {"canvas": NEW, "posted": []}, after
+    assert after[-1] == {"canvas": OLD, "posted": [OLD]}, after
+
+
+def test_an_answer_for_a_board_picked_before_is_not_drawn(tmp_path):
+    """The pins of the board picked first arrive after those of the board
+    picked second: the first load's board must not come back over it."""
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["pick", NEW],
+        ["answer", NEW], ["answer", OLD],
+        ["poll", NEW_STATE],
+    ])
+    assert after[-1] == {"canvas": NEW, "posted": []}, after
+
+
+def test_a_board_left_while_the_model_index_loads_is_not_drawn(tmp_path):
+    """The first load has its pins and is still waiting on the model index
+    when the picker moves on: it must not draw the board it was asked for."""
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["pins", OLD],
+        ["pick", NEW], ["models", OLD],
+        ["poll", NEW_STATE],
+    ], holdModels=True)
+    assert after[-1] == {"canvas": None, "posted": []}, after
