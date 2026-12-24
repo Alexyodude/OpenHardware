@@ -1,0 +1,9 @@
+---
+id: OH-451
+title: A power-down sleep that the watchdog wakes is refused on the simulated Uno
+status: open
+priority: P3
+created: '2026-12-24'
+---
+
+Found in OH-439, which models the watchdog. The common low-power sketch sets WDIE, sleeps in SLEEP_MODE_PWR_DOWN and wakes every few seconds on WDT_vect. core/avr/exec.cc still refuses every sleep mode but idle as unimplemented, loudly, so that sketch stops at its first sleep. In power-down the watchdog keeps running and the IO clock does not, so timer 0 and with it millis() must stand still while the part sleeps; an idle sleep advances both. Done when a compiled sketch that sleeps in SLEEP_MODE_PWR_DOWN and wakes on WDT_vect prints a line per wake, millis() has not counted the time asleep, and a power-down with nothing to wake it is still refused. Files it needs: core/avr/cpu.h, core/avr/cpu.cc, core/avr/exec.cc and a new test under tests/avr. It builds on OH-439, so it starts after OH-439 lands.
