@@ -1,8 +1,9 @@
 ---
 id: OH-510
 title: The bench says nothing when a pull-up holds a chip's pad above its own supply
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-510
 created: '2026-12-25'
 ---
 
@@ -23,3 +24,14 @@ OH-161 claims `webui/static/circuit.js`, `tests/webui/test_circuit.py` and ESP32
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. OH-161 still claims `webui/static/circuit.js`, `webui/static/board3d.js`, `tests/webui/test_circuit.py` and the three ESP32 board modules, so nothing is claimed here. The change is built and tested in a copy outside the repository, and its patch goes into this ticket. `tools/tickets/tickets.mjs` is not in the repository; `tools/tickets.py` is what is used, and the milestones are written by hand.
+
+## Milestones
+
+- [ ] Each board module with a `SUPPLY` states the highest voltage its datasheet lets a pad be held at, cited to the edition, table and page it was read in, or says in `cited` that there is none, shown by a test that fails on the code before
+- [ ] A 3.3 V board with 4.7k from an input pad to 5V gets a bench note that names the pad, the voltage it is held at and the 3.6 V the ESP32-C3 publishes, and the same for each line of an MCP9808's bus, shown by tests that fail on the code before
+- [ ] A pad at or under the figure, a pad held through a part with no model, and a chip that publishes no figure each get no such note, shown by tests
+- [ ] tests/webui/test_circuit.py passes with the change, and every other suite and checker fails only where its base does
+- [ ] A reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies over the ones it waits for and its tests pass from it
