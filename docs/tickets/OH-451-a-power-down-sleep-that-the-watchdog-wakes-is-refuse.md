@@ -1,7 +1,7 @@
 ---
 id: OH-451
 title: A power-down sleep that the watchdog wakes is refused on the simulated Uno
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-451
 created: '2026-12-24'
@@ -36,3 +36,5 @@ It waits for OH-448, OH-440 and OH-439, in that order as they stand now; it can 
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken again. OH-448, OH-440, OH-439 and OH-446 are done, so what it waited for holds. OH-449, taken today, claims core/avr/{cpu.h,cpu.cc}, webui/boards/atmega328p.py and tests/avr/test_timer.py and is landing now; this change is rebased onto its commit meanwhile and claims those files, and core/avr/exec.cc, when they are free.
