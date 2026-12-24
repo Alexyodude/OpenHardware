@@ -323,6 +323,28 @@ def test_an_edge_a_timer_makes_on_its_own_pad_counts(uno):
         uno.write_data(board.EIMSK, 0)
 
 
+def test_a_write_to_a_stopped_timer_that_moves_its_pad_is_an_edge(uno):
+    """Each register that decides OC2B's level, with no tick to show the change
+    later. Fails if the core looks at its pins only when a timer ticks."""
+    uno.write_data(board.DDRD, 1 << 3)
+    uno.write_data(board.EICRA, CHANGE << 2)
+    uno.write_data(board.PCMSK2, 1 << 3)
+    for name, register, value in (("TCCR2A", board.TCCR2A, 0b11_0011),
+                                  ("OCR2B", board.OCR2B, 5),
+                                  ("TCNT2", board.TCNT2, 200)):
+        uno.write_data(board.TCCR2A, 0b10_0011)  # COM2B1, and fast PWM
+        uno.write_data(board.OCR2B, 99)
+        uno.write_data(board.TCNT2, 10)          # the pad is high
+        uno.step()
+        uno.write_data(board.EIFR, 0b11)
+        uno.write_data(board.PCIFR, 0b111)
+        uno.step()
+        assert flags(uno) == (0, 0), "nothing moved"
+        uno.write_data(register, value)
+        uno.step()
+        assert flags(uno) == (0b10, 0b100), name
+
+
 def test_a_mapping_the_core_cannot_honour_is_refused(uno):
     external = dict(flag=board.EIFR, enable=board.EIMSK, bit=0, vector=INT0,
                     pin=board.PIND, pin_bit=2, sense=board.EICRA)

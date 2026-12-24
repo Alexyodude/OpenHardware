@@ -40,7 +40,7 @@ AVR_API void avr_configure(AvrCpu* cpu, uint32_t program_words, uint32_t data_by
 AVR_API uint32_t avr_program_words(const AvrCpu* cpu);
 AVR_API uint32_t avr_data_bytes(const AvrCpu* cpu);
 
-/// Give the machine a 16-bit timer. Call AFTER `avr_configure`, which resets.
+/// Give the machine a 16-bit timer. Call AFTER `avr_configure`, which drops it.
 ///
 /// `registers` is the DATA address of TCCRnA, and the rest of the block --
 /// TCCRnB, TCCRnC, TCNTn, ICRn, OCRnA, OCRnB -- follows it as it does on every
