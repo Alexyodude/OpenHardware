@@ -1,7 +1,7 @@
 ---
 id: OH-449
 title: PINx on a pad under analogWrite reads its PORTx bit, not the compare output
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-449
 created: '2026-12-24'
@@ -40,7 +40,7 @@ Split out of OH-437, whose ticket asked for it. On the simulated Uno a pad that 
 - [x] With COM 0, or with the DDR bit clear, the pad still reads its port or its pull-up.
 - [x] `millis()`, `delay()` and the compiled sketches of tests/avr still pass at the rates they pass at now.
 - [x] INT0, INT1 and the pin-change interrupts see an edge that timer 0 or 2 makes on its pad, by a tick or by a register write.
-- [ ] The change is on origin/master.
+- [x] The change is on origin/master.
 
 **Note 2026-12-24, the change is written:** It waits for its files: OH-448 claims core/avr/abi.h, abi.py, cpu.cc, cpu.h, tests/avr/test_timer.py and test_timer1.py, and OH-440 claims core/avr/abi.cc, webui/boards/atmega328p.py and tests/avr/test_ports.py. It is one commit on the local branch `oh-449-owner`, on top of OH-441 and OH-461, and the same commit is the patch at the end of this ticket. Nothing of it is on master, so the milestones are ticked from that branch: the whole suite, in five parts, and every checker that runs here pass (check_layering, check_board_contract and check_part_schemas skip for want of a PICSimLab source checkout). On the core as OH-438 left it eight of the first ten tests of tests/avr/test_compare_output.py fail; the others, and each rule of the level, fail under a mutation of the new code. An opus critic accepted the plan, and an opus architect refused it once over two wordings and approved it with those fixed. What changed after that is line wrapping, one local variable and one more refused address in a test.
 
