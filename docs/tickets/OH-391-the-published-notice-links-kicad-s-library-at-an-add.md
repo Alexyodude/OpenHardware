@@ -1,7 +1,7 @@
 ---
 id: OH-391
 title: The published NOTICE links KiCad's library at an address that answers 404
-status: in-progress
+status: blocked
 priority: P1
 owner: oh-391-worker
 created: '2026-12-24'
@@ -41,5 +41,168 @@ when that ticket is done.
 - [ ] 2. A test fails when a shipped board pinned to a commit is listed without it
 - [ ] 3. A part at another commit than the pinned one is refused, by a test
 - [ ] 4. The library's address in a NOTICE that `build_site.models()` wrote answers 200
-- [ ] 5. `tests/webui/test_site_build.py` builds its part's address from `KICAD_3D`, and passes with `tools/site_licences.py` both as it is and fixed
+- [x] 5. `tests/webui/test_site_build.py` builds its part's address from `KICAD_3D`, and passes with `tools/site_licences.py` both as it is and fixed
 - [ ] 6. The change to `tools/site_licences.py` and its test is on master (OH-245's files)
+
+## The change, ready to apply
+
+Every milestone but the fifth is in this diff, and gets its tick when it is on
+master. The diff waits for OH-245, which claims both files. That ticket's last
+note says its work has landed and nobody is on it, so what is missing is that
+it be closed, or lend the two files. A worker may do neither for another
+ticket. **Once it has, and before the next `v*` tag**, on a branch with nothing
+uncommitted:
+
+```bash
+git fetch origin && git rebase origin/master
+python tools/tickets.py start OH-391
+python tools/tickets.py set OH-391 --status in-progress --touch tools/site_licences.py tests/rules/test_site_licences.py
+sed -n '/^```diff$/,/^```$/p' docs/tickets/OH-391-*.md | sed '1d;$d' | git apply --index
+git add docs/tickets
+python -m pytest -q tests/rules/test_site_licences.py tests/webui/test_site_build.py
+OH_TICKET=OH-391 python tools/check_ticket_claims.py --staged
+```
+
+If the diff no longer applies, OH-245 or another ticket has changed those files
+since 572d3f04: redo it by hand from the milestones.
+
+Checked in a scratch clone on 2026-12-24: the two test files pass, three tests
+fail on the file as it is on master, and `tools/checkall.py` passes, with the
+three PICSimLab rows skipped. The part test also fails when the source check is
+widened to the whole library or loses its closing slash. A NOTICE written by
+`build_site.models()` from the seven parts `tools/import_3d_model.py --parts`
+built names an address that answers 200; the one on master answers 404.
+
+```diff
+diff --git a/tests/rules/test_site_licences.py b/tests/rules/test_site_licences.py
+index 0f5f8ee..264c779 100644
+--- a/tests/rules/test_site_licences.py
++++ b/tests/rules/test_site_licences.py
+@@ -13,13 +13,12 @@ from __future__ import annotations
+ 
+ import pytest
+ 
+-from tools import board_sources, build_site, site_licences
++from tools import board_sources, build_site, import_3d_model, site_licences
+ 
+-KICAD = site_licences.KICAD_PACKAGES3D
+ UNO = {"file": "/models/Arduino-Uno.glb", "source": "Arduino's own EAGLE board file"}
+ RP2040 = {"file": "/models/RP2040.glb", "source": "https://files.seeedstudio.com/..."}
+ LED = {"file": "/models/parts/LED_D3_0mm.glb",
+-       "source": f"{KICAD}-/raw/master/LED_THT.3dshapes/LED_D3.0mm.step"}
++       "source": f"{import_3d_model.KICAD_3D}/LED_THT.3dshapes/LED_D3.0mm.step"}
+ 
+ 
+ def index(boards: dict[str, dict], parts: list[dict] = ()) -> dict:
+@@ -109,6 +108,15 @@ def test_a_part_from_outside_kicads_library_is_refused():
+         site_licences.select(index({}, [elsewhere]), ["parts/LED_D3_0mm.glb"])
+ 
+ 
++def test_a_part_from_another_commit_of_kicads_library_is_refused():
++    """The licence was read at the pinned one (OH-385)."""
++    pinned = import_3d_model.KICAD_3D
++    for other in (pinned.rsplit("/", 1)[0] + "/" + "0" * 40, pinned + "0"):
++        elsewhere = {**LED, "source": LED["source"].replace(pinned, other)}
++        with pytest.raises(site_licences.UnlistedModel, match=f"not {pinned}/:"):
++            site_licences.select(index({}, [elsewhere]), ["parts/LED_D3_0mm.glb"])
++
++
+ def test_an_index_naming_a_model_that_is_not_on_disk_is_refused():
+     with pytest.raises(site_licences.UnlistedModel, match="Arduino-Uno.glb"):
+         site_licences.select(index({"Arduino Uno": UNO}), [])
+@@ -138,6 +146,35 @@ def test_a_parts_only_notice_says_what_was_done_to_each_part_and_claims_no_board
+     assert site_licences.CC_BY_SA_4 in notice
+ 
+ 
++def test_the_notice_links_kicads_library_at_its_page_and_names_the_commit():
++    """A raw address with no file after it answers 404 (OH-391)."""
++    selection = site_licences.select(index({}, [LED]), ["parts/LED_D3_0mm.glb"])
++    notice = site_licences.model_notice(selection, {})
++    library, commit = import_3d_model.KICAD_3D.split("/-/raw/")
++    assert f"component meshes from {library} at commit {commit}, " in notice
++
++
++def test_the_notice_names_the_commit_of_every_board_file_pinned_to_one():
++    """So a reader finds the files the licence was read beside (OH-391)."""
++    shipped = {name: row for name, row in site_licences.BOARD_MODELS.items()
++               if isinstance(row, site_licences.Ships)}
++    selection = site_licences.select(
++        index({name: {"file": f"/models/{name}"} for name in shipped}), list(shipped))
++    notice = site_licences.model_notice(
++        selection, dict.fromkeys(site_licences.NOTICE_TEXTS, "text"))
++    sources = {source.name: source.fetch for source in board_sources.SOURCES}
++    unpinned = []
++    for name, row in shipped.items():
++        [line] = [line for line in notice.splitlines() if f"`{name}`" in line]
++        fetch = sources[row.source]
++        if fetch.commit:
++            assert f"{fetch.url} at commit {fetch.commit}, " in line
++        else:
++            assert "commit" not in line
++            unpinned.append(name)
++    assert unpinned == ["Arduino-Uno.glb"]
++
++
+ def test_a_shipped_board_drawing_an_mit_part_without_its_notice_is_refused():
+     """What a model draws is cited in its own entry; a SparkFun board that
+     took an Adafruit part would otherwise ship without Adafruit's notice."""
+diff --git a/tools/site_licences.py b/tools/site_licences.py
+index 46fa0cb..a05b98f 100644
+--- a/tools/site_licences.py
++++ b/tools/site_licences.py
+@@ -69,9 +69,10 @@ MODELS = REPO / "webui" / "static" / "models"
+ SHIPPED_AS = "CC BY-SA 4.0"
+ CC_BY_SA_4 = "https://creativecommons.org/licenses/by-sa/4.0/"
+ 
+-#: Where `models/parts/` comes from: a part from anywhere else is refused.
+-#: Read from the importer, which CLAUDE.md names as that URL's one home.
+-KICAD_PACKAGES3D = import_3d_model.KICAD_3D.removesuffix("-/raw/master")
++#: KiCad's library, as a page a reader can open, and the commit
++#: `models/parts/` is from. Read from the importer, which CLAUDE.md names as
++#: that URL's one home.
++KICAD_PACKAGES3D, _, KICAD_COMMIT = import_3d_model.KICAD_3D.partition("/-/raw/")
+ 
+ 
+ #: The licences, as `tools/board_sources.py` names them, a board file may be
+@@ -324,10 +325,11 @@ def select(index: dict[str, object], on_disk: list[str]) -> Selection:
+         if not entries:
+             continue
+         for entry in entries:
+-            if not str(entry["source"]).startswith(KICAD_PACKAGES3D):
++            # At the pinned commit, whose licence is the one that was read.
++            if not str(entry["source"]).startswith(f"{import_3d_model.KICAD_3D}/"):
+                 raise UnlistedModel(
+                     f"models/{_file(entry)} is from {entry['source']}, not "
+-                    f"{KICAD_PACKAGES3D}: no licence for it is recorded here")
++                    f"{import_3d_model.KICAD_3D}/: no licence for it is recorded here")
+         libraries[library] = entries
+ 
+     selected = {**index, "boards": boards, "parts": {**parts, "libraries": libraries}}
+@@ -359,18 +361,20 @@ def model_notice(selection: Selection, texts: dict[str, str]) -> str:
+     sources = {source.name: source for source in board_sources.SOURCES}
+     for name, row in sorted(selection.shipped.items()):
+         source = sources[row.source]
++        at = f" at commit {source.fetch.commit}" if source.fetch.commit else ""
+         lines.append(f"* `{name}`: from {source.vendor}'s board file, "
+-                     f"{source.fetch.url}, {source.licence.name}.")
++                     f"{source.fetch.url}{at}, {source.licence.name}.")
+         lines.extend(f"  It also draws parts out of {key}, under the MIT licence "
+                      f"below." for key in row.notices)
+     parts = [entry for entries in selection.index["parts"]["libraries"].values()
+              for entry in entries]
+     if parts:
+-        lines += ["", f"`parts/` holds component meshes from {KICAD_PACKAGES3D}, "
+-                      f"{COMPONENTS.split(': ')[1]}, published here under "
+-                      f"[{SHIPPED_AS}]({CC_BY_SA_4}). Changes were made: each is "
+-                      "KiCad's STEP file named below, tessellated into a glTF mesh "
+-                      "by OpenHardware's tools/import_3d_model.py.", ""]
++        lines += ["", f"`parts/` holds component meshes from {KICAD_PACKAGES3D} "
++                      f"at commit {KICAD_COMMIT}, {COMPONENTS.split(': ')[1]}, "
++                      f"published here under [{SHIPPED_AS}]({CC_BY_SA_4}). "
++                      "Changes were made: each is KiCad's STEP file named below, "
++                      "tessellated into a glTF mesh by OpenHardware's "
++                      "tools/import_3d_model.py.", ""]
+         lines += [f"* `{_file(entry)}`: {entry['source']}" for entry in parts]
+     named = sorted({key for row in selection.shipped.values() for key in row.notices})
+     for key in named:
+```
