@@ -3,7 +3,7 @@ id: OH-529
 title: A part beside a resistor or a trimmer is told at least a current that their
   tolerance could lower
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -14,3 +14,5 @@ Measured under node on the Uno supply the tests use, with an LED (2.2 V, 30 ohm)
 `leastAmps` already solves the bench again with the other pins and diodes at the end that leaves less, so the same can be asked of the other resistors. One that could leave less at either end gets no figure. A resistor has no direction of its own, so which end leaves less depends on the voltages and not only on the wiring. The bottom of each band has to reach circuit.js too, as `leastOhms` does for an LED (tools/import_3d_model.py, then `electricalOf` in webui/static/parts.js).
 
 Done when a test in tests/webui/test_circuit.py gives an LED beside a resistor and one beside a trimmer, claims no more than the low end leaves, and fails on the code before; and a fuzz over the tolerance bands finds no false "at least", with the count before the change beside it. Take it after OH-515. Files it needs: webui/static/circuit.js, webui/static/parts.js and tests/webui/test_circuit.py, which OH-161 claims now, and tools/import_3d_model.py with tests/rules/test_import_3d_model.py. So touches is empty and this waits for OH-161.
+
+**Note 2026-12-25:** Skipped by the batch-oh-524 worker, no code changed. The reason above still holds: in-progress OH-161 claims webui/static/circuit.js, webui/static/parts.js and tests/webui/test_circuit.py, and OH-515, which this goes after, is still blocked.
