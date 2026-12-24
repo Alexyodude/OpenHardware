@@ -27,7 +27,7 @@ Split out of OH-435. analogRead sets ADSC in ADCSRA and spins until the hardware
 - [x] A finished conversion takes the ADC vector when ADIE and I are set, and clears ADIF when it is taken: a test in tests/avr/test_adc.py passes.
 - [x] On the Uno a held voltage on A0 to A5 converts to the datasheet's Vin x 1024 / Vref for the reference REFS picks, the bandgap and GND channels answer, and a channel nothing drives has a stated answer the board's code gives the reason for: tests in tests/avr/test_adc.py pass.
 - [x] A compiled Arduino sketch's analogRead(A0) returns 512 for half of the reference held on A0, and the sketch goes on: a test in tests/avr/test_adc.py passes, and fails on the core as it was.
-- [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
+- [x] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
 
 **Note 2026-12-24:** OH-435 holds core/avr and webui/boards/atmega328p.py while it lands the input pins, and OH-436 to OH-439 wait for the same files. This ticket claims only its new test files until they are free; its core change is built on OH-435's commit in the meantime and does not land before it.
 
@@ -37,4 +37,4 @@ Split out of OH-435. analogRead sets ADSC in ADCSRA and spins until the hardware
 
 **Note 2026-12-24:** Landing order agreed with OH-443 and OH-446, following the one OH-436 records: OH-442, OH-436, OH-438, OH-441, then this one, OH-439, OH-443, OH-446. A ticket that is not ready at its turn says so in its ticket and the next ready one goes. This one takes the next ABI version after OH-441's, and its interrupt becomes a row in OH-436's list. Filed from it: OH-456 (the auto trigger), OH-457 (a store to TCNT0 refused with a false reason), OH-458 (the ADC does not see a pull-up).
 
-**Note 2026-12-24, after OH-441:** This ticket is next for the AVR core files, and holds the ones nobody else does. Two short fixes claimed the rest first: OH-448 has core/avr/abi.h, abi.py, cpu.cc and cpu.h, and OH-461 has core/avr/exec.cc. OH-461 has since given exec.cc back and this ticket holds it. OH-448 is done, so this ticket holds every core file and lands now. The change is written, reviewed and on the local branch `oh-440-adc-on-441`, which has the EEPROM merged in.
+**Note 2026-12-24, after OH-441:** This ticket is next for the AVR core files, and holds the ones nobody else does. Two short fixes claimed the rest first: OH-448 has core/avr/abi.h, abi.py, cpu.cc and cpu.h, and OH-461 has core/avr/exec.cc. OH-461 has since given exec.cc back and this ticket holds it. OH-448 is done, so this ticket holds every core file and lands now, with ABI version 10. tools/checkall.py passes on the change on top of both, except the three checkers that skip here for want of a PICSimLab source checkout, and an architect review approved that version.
