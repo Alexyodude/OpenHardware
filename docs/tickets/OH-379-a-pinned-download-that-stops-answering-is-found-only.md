@@ -6,8 +6,6 @@ status: in-review
 priority: P2
 owner: owner
 created: '2026-12-23'
-touches:
-- .github/workflows/pinned-downloads.yml
 ---
 
 Filed from MOI-2547. The instance is the 403 on framework-cmsis-atmel that stopped Pages run 51273453969 (OH-378). The site build fetches about 1 GB from 41 pinned URLs on other people's servers, and nothing asks whether they still answer. fetch_pinned only goes to the network when third_party/compiler-cache lacks the file, so on a machine that has built once a dead URL is never asked for again. The rules workflow runs on every push but never fetches a pin. The one build that starts with an empty cache is Pages, which runs on a release tag or by hand, so a withdrawn download is found while releasing.
@@ -114,3 +112,5 @@ index 72d76ea1..4bbfbced 100644
 ```
 
 **Note 2026-12-24:** The workflow and its test are applied on the local branch workflow-tickets, from origin/master a6575c1; the patch went on unchanged. tests/rules/test_pinned_downloads.py gives 8 passed there. tools/check_pinned_downloads.py and its test go to OH-388, which adds two pins to them, so this ticket's claims on them end in this commit. M6 waits for the push and a run of the workflow.
+
+**Note 2026-12-24:** The first run on master, 51525619100 on 3e7396f, failed: 42 of the 43 pins answered, PlatformIO's among them, and Blender's (OH-388) got HTTP 403 from download.blender.org both times, 12 seconds apart. Milestone 6 stays open until that is settled in OH-388 and a run passes. This ticket's claim on .github/workflows/pinned-downloads.yml ends here: the workflow is on master.
