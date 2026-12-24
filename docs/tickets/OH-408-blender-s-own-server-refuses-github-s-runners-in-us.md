@@ -4,7 +4,7 @@ title: 'Blender''s own server refuses GitHub''s runners in us-east-1, so the Pag
   build and the daily pin check fail there: pin a mirror'
 status: open
 priority: P2
-owner: oh-408-worktree
+owner: session/c422a8ea
 created: '2026-12-24'
 ---
 
@@ -101,3 +101,5 @@ index 0f1ae349..ae332c36 100644
 **Note 2026-12-24:** Blocked, not landed: OH-388 is still in-review under owner and claims tools/get_blender.py and tests/rules/test_get_blender.py, so the claim check would refuse the change. All five of OH-388's changes are on master (3e7396f9), its milestone 5 included, though that box is not ticked. Closing it is its owner's call. Once it is done, apply the patch above, run the two test files, tick milestone 5 and land.
 
 **Note 2026-12-25:** Open again: nothing holds the two files any more. OH-388 dropped its claims on them in f0915c5f, four minutes after this was blocked, and tickets.py owner says both are unclaimed. Do not wait for OH-388 to be done: its milestone 6 needs this change on master first. The commit on the local branch oh-408-owner (dc4bc5b4) applies to master e7f84ab6 without a conflict, and there tests/rules/test_get_blender.py and tests/rules/test_pinned_downloads.py give 16 passed; with the old URL the new test fails. The failure came back meanwhile: attempt 1 of Pages run 51598999857 on b0dfb4f stopped on it, on a runner in us-east-1. What is left is milestone 5. From MOI-2621.
+
+**Note 2026-12-25:** The owner line now names the session that blocked this, c422a8ea, instead of oh-408-worktree. That run is over and left nothing unlanded. MOI counts an ended worker on another machine as still holding an open ticket unless the owner line names its session, so under the old name this ticket would not have been handed out. From MOI-2621.
