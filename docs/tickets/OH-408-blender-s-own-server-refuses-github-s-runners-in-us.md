@@ -2,10 +2,13 @@
 id: OH-408
 title: 'Blender''s own server refuses GitHub''s runners in us-east-1, so the Pages
   build and the daily pin check fail there: pin a mirror'
-status: open
+status: in-progress
 priority: P2
-owner: session/c422a8ea
+owner: session/b506e193
 created: '2026-12-24'
+touches:
+- tools/get_blender.py
+- tests/rules/test_get_blender.py
 ---
 
 From MOI-2581. The daily check of the pinned downloads failed in its first run on master (51525619100, 3e7396f): download.blender.org answered 403 twice for the Blender archive, and the other 42 pins were fine. The Pages build makes the same fetch, so a release stops at the same place when it lands on such a runner.
