@@ -41,9 +41,38 @@ is the next ticket.
 
 ## Milestones
 
-- [ ] 1. `tools/import_svd.py` reads Espressif's pinned C6 and H2 files, and a flipped offset, field, reset and a `derivedFrom` are each caught by a named test
-- [ ] 2. The H2's register facts are generated, and `--check` and a test hold each to ESP-IDF v5.5's headers, the wrong `FUNC_IN_SEL_CFG` resets included
-- [ ] 3. `webui/boards/esp32_riscv.py` on the C6's facts makes the same `install` calls as `esp32c6.py`
-- [ ] 4. The two agree on real cores in registers, results and error text, given the same pins, volts, I2C traffic and refusals
-- [ ] 5. The ESP32-H2 is in the catalogue, runs code on the RV32 core, and refuses an absent pad (GPIO6) by name
-- [ ] 6. `tools/checkall.py` and the full pytest pass, or fail only where master does
+- [x] 1. `tools/import_svd.py` reads Espressif's pinned C6 and H2 files, and a flipped offset, field, reset and a `derivedFrom` are each caught by a named test
+- [x] 2. The H2's register facts are generated, and `--check` and a test hold each to ESP-IDF v5.5's headers, the wrong `FUNC_IN_SEL_CFG` resets included
+- [x] 3. `webui/boards/esp32_riscv.py` on the C6's facts makes the same `install` calls as `esp32c6.py`
+- [x] 4. The two agree on real cores in registers, results and error text, given the same pins, volts, I2C traffic and refusals
+- [x] 5. The ESP32-H2 is in the catalogue, runs code on the RV32 core, and refuses an absent pad (GPIO6) by name
+- [x] 6. `tools/checkall.py` and the full pytest pass, or fail only where master does
+
+**Note 2026-12-25:** Built. `tools/checkall.py` passes: 12 rows, 3 of them
+SKIPPED for want of a PICSimLab source checkout, and the full pytest among the
+rest. 23 mutants of the importer, the shared module and the H2 were each caught
+by a named test, and so were two that Codex added. No sketch has run on an
+ESP32-H2 here and no board of one can be loaded: that is OH-536.
+
+**Note 2026-12-25:** Worked as a duel by hand: `moi-duel` is not installed here,
+so Codex's half was three `codex exec -s read-only` runs.
+- Round 1, the approach: proceed with changes. Taken: H2 tests with literal
+  addresses that do not lean on the C6, sources beside the I2C and matrix
+  constants, GPIO27's `3*` reset, pads held as a set and not a range. Refused:
+  an 8 MiB flash window. The TRM (4.3.3.1), `soc.h` and the linker script all
+  give 16 MiB, and Codex agreed on its second reading.
+- Round 2, the diff: six findings, four fixed. The importer dropped a
+  peripheral's own `resetValue` without a word, checked SCL's input reset and
+  not SDA's, two H2 tests passed with a wrong pad reset and a doubled ADC gain,
+  and the plan said the GPIO blocks match when `--compare` lists differences.
+- Two are not fixed here. The H2's `PCR_I2C0_CONF` has a read-only READY bit
+  the core cannot hold; that is written beside the mapping. And a WRITE stops
+  at a NACK even with ACK checking off, which `esp32c6.py` does too, so both
+  change together in a ticket of their own.
+- Round 3 checked those replies; its last four points are fixed.
+
+**Note 2026-12-25:** `esp32h2.py` has no `CPU_HZ`. `test_clock.py` asks the
+comments in `clock.js` and `emulator.js` to point at every module that has one,
+those comments are about boards a page can load, and OH-161 holds
+`emulator.js`. The board's ticket adds `CPU_HZ = CHIP.cpu_hz` and the pointers;
+the plan says so.
