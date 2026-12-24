@@ -2,7 +2,7 @@
 id: OH-522
 title: Five more places where a row or a note rests on a destroyed part and does not
   say so
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-522
 created: '2026-12-25'
@@ -572,3 +572,5 @@ index 3abe1635..477655c1 100644
  
  /**
 ```
+
+**Note 2026-12-25:** Reopened by MOI's blocked sweep: MOI's decider made the decision it waited on: Bound it: per circuit, solve every open/short/intact mix only while that circuit holds at most MOST_FAILED destroyed parts (a small named constant, as the patch already has it). Above the bound, keep the existing all-together and each-alone solves and have the affected live rows and notes say plainly that not every mix of failures was tried, and never latch a live part as destroyed on such a circuit (A per-circuit bound caps the 3^k cost, matches the patch in progress, stays honest above the limit, and is reversible by changing one constant) (question: For destroyed parts that failed in different ways (some short, some open), should the bench bound how many destroyed parts it mixes, or use another method? Mixing every combination costs 3^k solves for k destroyed parts, as OH-522 item 2 notes).
