@@ -26,3 +26,6 @@ On 3,000 random benches with up to four pulled pads, each solved again at every 
 What to change: first decide whether two pads of one chip may differ, from what each board's datasheet says, and write that down where the range is. If they may, a part gets "at least" only where every mix of the pulled pads leaves it that much, and otherwise the wording OH-520 added ("its current depends on the pull-up, so none is claimed"). Trying every mix of ends doubles the solves with each pulled pad, so tie it to the pads that reach the part, or find the least one pad at a time as OH-515 does for typical pins. The test is the bench above, which must fail on the code before, and one that keeps its figure: a part from one pulled pad to GND with nothing else on that pad.
 
 The files are `webui/static/circuit.js` and `tests/webui/test_circuit.py`, which OH-161 claims today, so they are named here and not in `touches`.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
