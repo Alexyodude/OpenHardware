@@ -2,7 +2,7 @@
 id: OH-416
 title: A run of Pages that publishes nothing can cancel a waiting release, and build_site.fetch_pinned
   asks only once
-status: in-progress
+status: done
 priority: P2
 owner: owner
 created: '2026-12-24'
@@ -29,7 +29,7 @@ The push needs a credential with GitHub's `workflow` scope.
 - [x] 2. Against a local server that fails once, `build_site.fetch_pinned` gets the file after a 503, a cut-off reply and a timeout, and the test fails without the retry. Wrong bytes and a 404 are asked for once, and a failure that lasts names the URL.
 - [x] 3. No step of `rules.yml` needs the token, its permissions are `contents: read`, and its checkout keeps no credentials.
 - [x] 4. Both comments say 1.4 GB.
-- [ ] 5. The change is on origin/master and the rules run on it passes.
+- [x] 5. The change is on origin/master and the rules run on it passes.
 
 ## The patch
 
@@ -188,3 +188,5 @@ index e9dde062..088041e7 100644
 **Note 2026-12-24:** Landing came back: the workflow half was not pushed, because this machine's GitHub token has the scopes gist, read:org and repo but not workflow, without which GitHub refuses a push that edits .github/workflows/ (OH-375). So the patch above is the owner's to push. The retry, its tests and the 1.4 GB in tools/check_pinned_downloads.py are on master, and this ticket gives up its claims with this note. After the push: tick milestones 1, 3 and 4, and 5 once the rules run on it has passed.
 
 **Note 2026-12-24:** The patch is applied and pushed from the owner's PC, whose credential has the workflow scope. Milestones 1, 3 and 4 are done; 5 waits for the rules run on it.
+
+**Note 2026-12-24:** The workflow half is on master as d087ff6, and the rules run on it passed.
