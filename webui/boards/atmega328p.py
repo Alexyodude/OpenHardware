@@ -77,8 +77,8 @@ whatever was on it. `map_port` in `core/avr` answers for them now, and
 **A pad the USART, a timer or the TWI holds is still read from its port.** The
 pads in `USART_PINS`, `TIMER_PINS` and `TWI_PINS` are `unknown` to `pin_states`
 once a peripheral has them, and a program reading `PINx` there gets the port's
-answer instead, because the core has no level for them. `core/avr/cpu.h`'s `Port` lists what
-else it does not model.
+answer instead, because the core has no level for them. `core/avr/cpu.h`'s
+`Port` lists what else it does not model.
 
 **The TWI is the last**, added by OH-442. `Wire` waits for its interrupt
 without a timeout, so with none the first `endTransmission()` never returned.

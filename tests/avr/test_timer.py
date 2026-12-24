@@ -1,4 +1,4 @@
-# OpenHardware — timer 0, and the one interrupt this core delivers.
+# OpenHardware — timer 0, and the overflow interrupt it raises.
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
@@ -335,7 +335,7 @@ def test_reti_protects_one_instruction_the_same_way(uno):
     """`reti` restores I and must protect the next instruction too.
 
     Asserted on the machine's own inhibit rather than on a re-entry, because
-    with one interrupt source a re-entry cannot be arranged: the flag is
+    with timer 0 alone a re-entry cannot be arranged: the flag is
     cleared on the way in, so the next one is 16,384 instructions away. An ISA
     rule nothing can assert is an ISA rule that quietly rots, which is what
     `Cpu.interrupt_inhibited` is for.

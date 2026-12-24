@@ -56,6 +56,21 @@ def address(cpu, byte: int) -> tuple[bool, int]:
     return go(cpu)
 
 
+def overflow_timer_0(cpu, vector: int) -> None:
+    """Map timer 0 with its interrupt on, and run it until it overflows. In
+    step with the counter: one instruction to a tick."""
+    cpu.map_timer(counter=TCNT0, flag=TIFR0, enable=TIMSK0, bit=0,
+                  instructions_per_tick=1, vector=vector)
+    cpu.write_data(TIMSK0, 1)
+    cpu.pc = 0
+    for _ in range(256):
+        if cpu.pc == 100:
+            cpu.pc = 0
+        cpu.step()
+    cpu.pc = 0
+    assert cpu.read_data(TIFR0) & 1
+
+
 # --- what each operation answers ---------------------------------------------
 
 
@@ -214,18 +229,9 @@ def test_taking_the_vector_leaves_twint_set(twi):
 
 def test_timer_0_goes_first_when_both_are_due(twi):
     """The lower vector is the higher priority, and the one passed over is
-    still due. In step with the counter: one instruction to a tick."""
-    twi.map_timer(counter=TCNT0, flag=TIFR0, enable=TIMSK0, bit=0,
-                  instructions_per_tick=1, vector=TIMER_VECTOR)
-    twi.write_data(TIMSK0, 1)
-    twi.pc = 0
-    for _ in range(256):
-        if twi.pc == 100:
-            twi.pc = 0
-        twi.step()
-    assert twi.read_data(TIFR0) & 1
+    still due."""
+    overflow_timer_0(twi, TIMER_VECTOR)
     go(twi, TWSTA | TWIE)
-    twi.pc = 0
     twi.write_data(SREG, I_FLAG)
     twi.step()
     assert twi.pc == TIMER_VECTOR
@@ -238,14 +244,7 @@ def test_timer_0_goes_first_when_both_are_due(twi):
 def test_a_source_with_a_higher_vector_waits_for_the_twi(twi):
     """It is the vector that decides, and the one passed over keeps its
     flag."""
-    twi.map_timer(counter=TCNT0, flag=TIFR0, enable=TIMSK0, bit=0,
-                  instructions_per_tick=1, vector=TWI["vector"] + 2)
-    twi.write_data(TIMSK0, 1)
-    twi.pc = 0
-    for _ in range(256):
-        if twi.pc == 100:
-            twi.pc = 0
-        twi.step()
+    overflow_timer_0(twi, TWI["vector"] + 2)
     go(twi, TWSTA | TWIE)
     twi.write_data(SREG, I_FLAG)
     twi.step()
