@@ -52,7 +52,7 @@ Found by OH-487's reviewer, in a page. Load a board, run it, then press Load aga
 - [x] An opus reviewer who did not write the change approves it
 - [x] The change is on origin/master, or, while OH-161 claims its file, the patch in this ticket applies to origin/master and its tests pass from it
 
-**Note 2026-12-25:** Landing came back once: four tests of tests/webui/test_editor.py failed in a fresh clone that had no built cores. After `python tools/build_core.py` there, all 33 pass.
+**Note 2026-12-25:** Landing came back twice. Four tests of tests/webui/test_editor.py failed in a fresh clone that had no built cores. After `python tools/build_core.py` there, all 33 pass. Then the claim check refused OH-511 and OH-512 in one push with this ticket, so each was landed alone under its own id.
 
 **Note 2026-12-25:** Written, tested and approved by an opus reviewer who did not write it; it waits only for OH-161, which claims webui/static/emulator.js. The commit is 593b359b on the local branch `oh-503-owner`: webui/static/emulator.js, webui/static/board3d-panel.js (a comment) and tests/webui/test_refused_state_load.py. The same patch is below; it was applied to origin/master at 91fceba6 from this file and its tests passed. The two things the reviewer found beside it are OH-511 and OH-512.
 
