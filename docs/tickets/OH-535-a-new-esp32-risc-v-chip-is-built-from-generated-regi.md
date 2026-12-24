@@ -2,7 +2,7 @@
 id: OH-535
 title: A new ESP32 RISC-V chip is built from generated register facts and one shared
   behaviour module, tried on the ESP32-H2
-status: in-progress
+status: done
 priority: P1
 owner: worker/oh-535
 created: '2026-12-25'
