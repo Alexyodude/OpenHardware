@@ -72,6 +72,8 @@ from __future__ import annotations
 import dataclasses
 import enum
 
+from core.cortexm0.abi import MemoryFault
+
 #: Register names, indexed. `sp`, `lr` and `pc` rather than r13-r15, which is
 #: how objdump spells them and how anyone reading a stack frame thinks.
 REGISTERS = (
@@ -1624,7 +1626,8 @@ def disassemble_range(
 
     Reads halfword by halfword rather than a block, so a listing that runs off
     the end of a region stops there instead of failing whole -- the pane wants
-    what it can show, not an exception.
+    what it can show, not an exception. Only `MemoryFault` says that: a core
+    that faulted on the host while being read is the caller's to report.
     """
     lines: list[Line] = []
     at = address
@@ -1632,11 +1635,11 @@ def disassemble_range(
     for _ in range(count):
         try:
             first = int.from_bytes(cpu.read_block(at, 2), "little")
-        except Exception:  # noqa: BLE001 - any fault means "nothing more to show"
+        except MemoryFault:  # nothing more to show
             break
         try:
             second = int.from_bytes(cpu.read_block(at + 2, 2), "little")
-        except Exception:  # noqa: BLE001 - a pair at the very end of a region
+        except MemoryFault:  # a pair at the very end of a region
             second = None
         text, width = decode(first, at, second, profile, block.next_condition())
         block.saw(first, width)
