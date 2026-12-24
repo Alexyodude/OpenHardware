@@ -197,6 +197,41 @@ def test_a_timer_outside_the_data_space_is_refused_with_its_numbers(uno):
     assert "0xffff" in str(caught.value)
 
 
+def test_a_mapping_that_does_not_fit_is_refused_and_the_old_one_stays(uno):
+    """Most of these are what ctypes would cut to a good value."""
+    good = dict(counter=board.TCNT0, flag=board.TIFR0, enable=board.TIMSK0,
+                bit=board.TOV0, vector=board.TIMER0_OVF_VECTOR,
+                instructions_per_tick=board.INSTRUCTIONS_PER_TICK)
+    bad = [(name, value) for name in ("counter", "flag", "enable")
+           for value in (uno.data_bytes, good[name] - 0x10000,
+                         good[name] + 0x10000)]
+    bad += [("vector", value) for value in
+            (uno.program_words, good["vector"] - 0x1_0000_0000,
+             good["vector"] + 0x1_0000_0000)]
+    bad += [("bit", value) for value in
+            (8, good["bit"] - 0x100, good["bit"] + 0x100)]
+    bad += [("instructions_per_tick", value) for value in (-1, 0x1_0000_0001)]
+    for name, value in bad:
+        with pytest.raises(abi.AbiError, match="cannot map a timer"):
+            uno.map_timer(**good | {name: value})
+            pytest.fail(f"{name}={value:#x} was mapped")
+    arm(uno)
+
+
+def test_configure_drops_the_timer_and_its_interrupt(uno):
+    """A smaller space must not leave the step indexing registers outside it.
+    The same size here, so that a timer left behind is a failed test and not
+    a read past the end."""
+    uno.configure(program_words=uno.program_words, data_bytes=uno.data_bytes)
+    for register in (board.TCNT0, board.TIFR0, board.TIMSK0):
+        uno.write_data(register, 0xFF)
+        assert uno.read_data(register) == 0xFF, "a plain byte again"
+    uno.write_program(0, NOP)
+    uno.write_data(SREG, I_FLAG)
+    uno.step()
+    assert uno.pc == 1
+
+
 def test_a_zero_tick_is_refused_rather_than_dividing_by_it(uno):
     """`timer_count` divides by this. Nothing else needs saying."""
     with pytest.raises(abi.AbiError):

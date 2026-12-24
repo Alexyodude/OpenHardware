@@ -39,7 +39,7 @@ AVR_API void avr_configure(AvrCpu* cpu, uint32_t program_words, uint32_t data_by
 AVR_API uint32_t avr_program_words(const AvrCpu* cpu);
 AVR_API uint32_t avr_data_bytes(const AvrCpu* cpu);
 
-/// Give the machine timer 0. Call AFTER `avr_configure`, which resets.
+/// Give the machine timer 0. Call AFTER `avr_configure`, which drops it.
 ///
 /// Flat parameters rather than a struct pointer, so the Python binding is
 /// ctypes scalars and nothing has to agree about a layout across the boundary
@@ -53,7 +53,7 @@ AVR_API int avr_map_timer(AvrCpu* cpu, uint16_t counter, uint16_t flag,
                           uint16_t enable, uint8_t bit, uint32_t vector,
                           uint32_t instructions_per_tick);
 
-/// Give the machine a 16-bit timer. Call AFTER `avr_configure`, which resets.
+/// Give the machine a 16-bit timer. Call AFTER `avr_configure`, which drops it.
 ///
 /// `registers` is the DATA address of TCCRnA, and the rest of the block --
 /// TCCRnB, TCCRnC, TCNTn, ICRn, OCRnA, OCRnB -- follows it as it does on every
@@ -81,7 +81,7 @@ AVR_API int avr_map_compare_timer(
     uint32_t compare_a_vector, uint32_t compare_b_vector,
     uint32_t overflow_vector, const uint16_t prescalers[8]);
 
-/// Give the machine a USART. Call AFTER `avr_configure`, which resets.
+/// Give the machine a USART. Call AFTER `avr_configure`, which drops it.
 ///
 /// `data`, `status` and `control` are DATA addresses. `ready_mask` is the bits
 /// of `status` that always read set -- UDRE0 and TXC0, which is what makes

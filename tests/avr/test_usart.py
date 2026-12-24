@@ -201,3 +201,32 @@ def test_a_usart_outside_the_data_space_is_refused_with_its_numbers(uno):
         uno.map_usart(data=0xFFFF, status=board.UCSR0A, control=board.UCSR0B,
                       enable_bit=board.TXEN0, ready_mask=board.USART_READY)
     assert "0xffff" in str(caught.value)
+
+
+def test_a_mapping_that_does_not_fit_is_refused_and_the_old_one_stays(uno):
+    """Most of these are what ctypes would cut to a good value."""
+    good = dict(data=board.UDR0, status=board.UCSR0A, control=board.UCSR0B,
+                enable_bit=board.TXEN0, ready_mask=board.USART_READY)
+    bad = [(name, value) for name in ("data", "status", "control")
+           for value in (uno.data_bytes, good[name] - 0x10000,
+                         good[name] + 0x10000)]
+    bad += [("enable_bit", value) for value in
+            (8, board.TXEN0 - 0x100, board.TXEN0 + 0x100)]
+    bad += [("ready_mask", value) for value in (-1, board.USART_READY + 0x100)]
+    for name, value in bad:
+        with pytest.raises(abi.AbiError, match="cannot map a usart"):
+            uno.map_usart(**good | {name: value})
+            pytest.fail(f"{name}={value:#x} was mapped")
+    enable(uno)
+    uno.write_data(board.UDR0, 0x41)
+    assert uno.usart_output() == b"A"
+
+
+def test_configure_drops_the_usart(uno):
+    """A smaller space must not leave a store indexing the control register
+    outside it. The same size here, for the reason test_timer.py gives."""
+    uno.configure(program_words=uno.program_words, data_bytes=uno.data_bytes)
+    assert uno.read_data(board.UCSR0A) == 0
+    enable(uno)
+    uno.write_data(board.UDR0, 0x41)
+    assert uno.usart_output() == b""

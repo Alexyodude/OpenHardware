@@ -580,10 +580,13 @@ def test_an_address_or_a_vector_out_of_range_maps_nothing(cpu):
     cpu.configure(program_words=board.PROGRAM_WORDS, data_bytes=board.DATA_BYTES)
     bad = [
         dict(registers=board.DATA_BYTES - 11),   # the last register hangs off
-        dict(registers=0x10000 + board.TCCR1A),  # ctypes would cut this short
         dict(flag=board.DATA_BYTES),
         dict(enable=board.DATA_BYTES),
     ] + [{name: board.PROGRAM_WORDS} for name in MAPPING if name.endswith("vector")]
+    # What ctypes would cut to a good value.
+    for name, good in MAPPING.items():
+        cut = 0x1_0000_0000 if name.endswith("vector") else 0x10000
+        bad += [{name: good - cut}, {name: good + cut}]
     for change in bad:
         with pytest.raises(abi.AbiError):
             cpu.map_timer16(**{**MAPPING, **change})

@@ -266,18 +266,21 @@ class Cpu:
         vector: int,
         instructions_per_tick: int,
     ) -> None:
-        """Give the machine timer 0. Call after `configure`, which resets.
+        """Give the machine timer 0. Call after `configure`, which drops it.
 
         Keyword-only, because six integers in a row is six chances to swap two
         of them and every one would be a plausible address. `counter`, `flag`
         and `enable` are DATA addresses and `vector` is a WORD address -- the
         two spaces overlap on this machine, so neither name is a default.
         """
-        ok = self._lib.avr_map_timer(
-            self._handle, counter, flag, enable, bit, vector,
-            instructions_per_tick,
-        )
-        if not ok:
+        # Checked here as well as in C, for the reason `map_port` gives.
+        inside = (all(0 <= address < self.data_bytes
+                      for address in (counter, flag, enable))
+                  and 0 <= bit <= 7 and 0 <= vector < self.program_words
+                  and 0 < instructions_per_tick <= 0xFFFFFFFF)
+        if not inside or not self._lib.avr_map_timer(
+                self._handle, counter, flag, enable, bit, vector,
+                instructions_per_tick):
             raise AbiError(
                 f"cannot map a timer with counter=0x{counter:04x}, "
                 f"flag=0x{flag:04x}, enable=0x{enable:04x} in "
@@ -346,10 +349,12 @@ class Cpu:
         follows. `flag` and `enable` are DATA addresses too, and the vectors
         are WORD addresses. Keyword-only for the reason `map_timer` is.
         """
-        # Checked here as well as in C, because ctypes keeps the low 16 bits
-        # of an address and C would be asked about a different one.
-        inside = all(0 <= address < self.data_bytes
-                     for address in (registers, flag, enable))
+        # Checked here as well as in C, for the reason `map_port` gives.
+        inside = (all(0 <= address < self.data_bytes
+                      for address in (registers, flag, enable))
+                  and all(0 <= vector < self.program_words for vector in (
+                      capture_vector, compare_a_vector, compare_b_vector,
+                      overflow_vector)))
         if not inside or not self._lib.avr_map_timer16(
                 self._handle, registers, flag, enable, capture_vector,
                 compare_a_vector, compare_b_vector, overflow_vector):
@@ -371,19 +376,22 @@ class Cpu:
         enable_bit: int,
         ready_mask: int,
     ) -> None:
-        """Give the machine a USART. Call after `configure`, which resets.
+        """Give the machine a USART. Call after `configure`, which drops it.
 
         Keyword-only for the reason `map_timer` is: three data addresses in a
         row are three chances to swap two, and every one would be plausible.
         """
-        ok = self._lib.avr_map_usart(
-            self._handle, data, status, control, enable_bit, ready_mask
-        )
-        if not ok:
+        # Checked here as well as in C, for the reason `map_port` gives.
+        inside = (all(0 <= address < self.data_bytes
+                      for address in (data, status, control))
+                  and 0 <= enable_bit <= 7 and 0 <= ready_mask <= 0xFF)
+        if not inside or not self._lib.avr_map_usart(
+                self._handle, data, status, control, enable_bit, ready_mask):
             raise AbiError(
                 f"cannot map a usart with data=0x{data:04x}, "
                 f"status=0x{status:04x}, control=0x{control:04x} in "
-                f"{self.data_bytes} bytes of data, enable_bit={enable_bit}"
+                f"{self.data_bytes} bytes of data, enable_bit={enable_bit}, "
+                f"ready_mask=0x{ready_mask:02x}"
             )
 
     def usart_output(self) -> bytes:

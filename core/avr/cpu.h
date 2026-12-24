@@ -473,7 +473,7 @@ public:
 
     // --- the timers, and the interrupts they raise ------------------------
 
-    /// Give this machine timer 0. Call after `configure`, which resets.
+    /// Give this machine timer 0. Call after `configure`, which drops it.
     ///
     /// Returns false and maps nothing if any address is outside the sized
     /// space, the bit is not a bit, the tick is zero, or the vector is outside
@@ -532,7 +532,7 @@ public:
 
     // --- the transmitter --------------------------------------------------
 
-    /// Give this machine a USART. Call after `configure`, which resets.
+    /// Give this machine a USART. Call after `configure`, which drops it.
     ///
     /// Returns false and maps nothing if any address is outside the sized
     /// space or the enable bit is not a bit -- same contract as `map_timer`

@@ -110,12 +110,13 @@ void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
     // flash with 0xFF, arriving here as a word rather than a byte.
     program_.assign(program_words, 0xFFFF);
     data_.assign(data_bytes, 0);
-    // The ports, timers 1 and 2, the TWI and the EEPROM were checked against
-    // the old size, and `data_` is indexed through them without checking again
-    // -- by `reset`, below, too.
+    // Everything mapped was checked against the old size, and `data_` is
+    // indexed through it without checking again -- by `reset`, below, too.
     ports_.clear();
+    has_timer_ = false;
     has_timer16_ = false;
     has_compare_timer_ = false;
+    has_usart_ = false;
     has_twi_ = false;
     cells_.clear();
     list_interrupts();
