@@ -2,8 +2,9 @@
 id: OH-519
 title: The 3D wiring view draws no existing wires when it is built, and keeps a removed
   part's
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-512
 created: '2026-12-25'
 touches:
 - webui/static/scene3d.js
