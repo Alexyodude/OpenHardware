@@ -59,7 +59,8 @@ export async function load(url, context, next) {
 #: `pins` answers without waiting, and `models` answers the held model index
 #: and then waits, for a case that sets `holdModels`. `run` has the session run
 #: a board from then on, `waiting` records how many of a board's pins requests
-#: are unanswered, and `lose` has one of them fail.
+#: are unanswered, `lose` has one of them fail and `refuse` has it answered 500.
+#: `drawn` waits for a board to reach the canvas.
 #: After each step `after` records the board on the canvas and the board of
 #: every drive posted so far.
 PROBE = r"""
@@ -103,9 +104,12 @@ globalThis.fetch = async (url, options = {}) => {
   if (url === "/api/board/state") return { ok: true, json: async () => state };
   const asked = new URL(url, "http://page").searchParams.get("board");
   const view = (asked === runs ? given.running : given.idle)[asked];
-  return new Promise((answer, refuse) => (held[asked] ??= []).push((lost) => lost
-    ? refuse(new TypeError("Failed to fetch"))
-    : answer({ ok: true, json: async () => structuredClone(view) })));
+  return new Promise((answer, refuse) => (held[asked] ??= []).push((how) => {
+    if (how === "lost") return refuse(new TypeError("Failed to fetch"));
+    const json = async () => structuredClone(view);
+    return answer(how === "refused" ? { ok: false, status: 500, json }
+                                    : { ok: true, json });
+  }));
 };
 
 const load = (name) => import(pathToFileURL(path.join(STATIC, name)).href);
@@ -145,8 +149,18 @@ for (const [verb, what, board = runs] of given.steps) {
     state = { board, pins: what, devices: {} };
     await window.boardPins.levels(state.pins, state.devices);
   }
+  if (verb === "drawn") {
+    // A retry has no `pick` to await, and its drawing outlasts one tick.
+    for (let tries = 0; tries < 200
+         && view.board?.userData.board !== what; tries += 1) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  }
   if (verb === "run") runs = what;
-  if (verb === "lose") held[what].shift()(true);
+  if (verb === "lose" || verb === "refuse") {
+    held[what].shift()(verb === "lose" ? "lost" : "refused");
+    await new Promise(setImmediate);
+  }
   if (verb === "waiting") {
     after.push(held[what].length);
     continue;
@@ -297,4 +311,34 @@ def test_a_poll_whose_pins_request_fails_leaves_the_next_poll_to_ask_again(tmp_p
         ["pick", OLD], ["answer", OLD], ["run", OLD],
         poll, ["lose", OLD], poll, ["pins", OLD], poll,
     ])
+    assert after[-1] == {"canvas": OLD, "posted": [OLD]}, after
+
+
+def test_a_reload_whose_pins_request_fails_posts_to_the_new_session_later(tmp_path):
+    """A load calls `reload()` once, and `emulator.js` catches nothing, so a
+    lost or refused answer was the end of it: the new session was never told
+    what the bench drives (OH-512). The next poll asks again, once however many
+    arrive before the answer, and the bench is posted once."""
+    poll = ["poll", {"A0": "input"}]
+    for failure in ("lose", "refuse"):
+        after = run_page(tmp_path, [
+            ["pick", OLD], ["answer", OLD], poll,
+            ["pick", OLD], [failure, OLD],
+            poll, poll, ["waiting", OLD],
+            ["pins", OLD], poll, poll, ["waiting", OLD],
+        ], runs=OLD)
+        assert after[4] == {"canvas": OLD, "posted": [OLD]}, (failure, after)
+        assert after[7] == 1, (failure, after)
+        assert after[10] == {"canvas": OLD, "posted": [OLD, OLD]}, (failure, after)
+        assert after[11] == 0, (failure, after)
+
+
+def test_a_first_draw_whose_pins_request_is_refused_is_asked_again(tmp_path):
+    """With no board drawn yet the poll had no layout to work from and returned
+    before it asked for anything (OH-512)."""
+    poll = ["poll", {"A0": "input"}]
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["refuse", OLD], poll,
+        ["pins", OLD], ["drawn", OLD], poll,
+    ], runs=OLD)
     assert after[-1] == {"canvas": OLD, "posted": [OLD]}, after

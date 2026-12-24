@@ -168,6 +168,10 @@ let landed = 0;
 //: ask for the same ones again.
 let reloading = 0;
 
+//: Whether the last `reload` got no pins for the picked board, so that the
+//: next poll asks for them again (OH-512).
+let unfetched = false;
+
 /** Rebuild the bench, but not under a pointer that is down: in Chrome a
  *  field's "change" fires inside the focus change that a press caused. */
 function rebuildSoon() {
@@ -390,6 +394,7 @@ async function reload() {
     renderBench();
   }
   if (!picked) {
+    unfetched = false;
     // **The cold page used to ask about no board in particular** (OH-142)
     // and collect the 400 the server deliberately answers -- one console
     // error on every fresh load, reported and re-explained in two
@@ -414,11 +419,17 @@ async function reload() {
     response = await fetch(
       `/api/board/pins?board=${encodeURIComponent(picked)}`);
     view = response.ok ? await response.json() : null;
+  } catch (error) {
+    // Not thrown on: `emulator.js` catches nothing after a load (OH-512).
+    console.warn(`Could not fetch the board's pins: ${error}`);
   } finally {
     reloading -= 1;
   }
   // Nor is an answer for a board picked before drawn over a later pick's.
   if (pick() !== picked) return;
+  unfetched = !view;
+  // No answer at all: the panel keeps what it has drawn until one comes.
+  if (view === undefined) return;
   if (!response.ok) {
     // **It used to set `layout` and return, saying nothing at all.** The canvas
     // kept its 300 x 150 default, the caption kept whatever it last held, and
@@ -540,6 +551,9 @@ function renderCount() {
  * painted, or a slow server would leave the board unpainted.
  */
 async function levels() {
+  // **Before `layout` is asked for**: a refused answer leaves it null, and the
+  // session may run the new board all the same (OH-512).
+  if (unfetched && !reloading) reload().catch(() => {});
   if (!layout) return;
   const mine = ++asked;
   let state;
