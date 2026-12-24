@@ -25,10 +25,24 @@ Found in OH-461. Every workflow here runs on Ubuntu, so tools/build_core.py's Wi
 
 The workers' GitHub token has no `workflow` scope, so this is the owner's to push. It is also the one commit of the local branch `oh-466-owner` in the OpenHardware checkout on MOI's Linux machine.
 
-1. Save the block below to a file, `git apply` it from the repository root, and run `python -m pytest -q tests/rules/test_windows_cores_workflow.py`. Commit both files and push them to master. The push starts the "Windows cores" run, which should be green: that is milestone 4, and OH-461's last one.
+1. Save the block below as `/tmp/oh466.diff`. Then, from a clean checkout:
+
+   ```bash
+   git fetch origin
+   git switch --detach origin/master
+   git apply /tmp/oh466.diff
+   python -m pytest -q tests/rules/test_windows_cores_workflow.py
+   git add .github/workflows/windows-cores.yml tests/rules/test_windows_cores_workflow.py
+   git commit -m "ci: build the cores with MSVC and run their suites on Windows (OH-466)"
+   git push origin HEAD:master
+   gh run list --workflow windows-cores.yml
+   ```
+
+   The push starts the "Windows cores" run. Green is milestone 4, and OH-461's last one.
 2. For milestone 5, put the old block back on a branch and push it. This push needs no `workflow` scope, so once the workflow is on master a worker can do it too:
 
    ```bash
+   git fetch origin
    git switch -c msvc-old-multiply origin/master
    git show e88b9d6f -- core/avr/exec.cc | git apply -R --3way
    git commit -am "test: the multiply block MSVC gets wrong, to see Windows cores go red (OH-466)"
@@ -150,4 +164,4 @@ index 00000000..525321d5
 
 **Note 2026-12-24:** Nothing here has run on Windows. On Linux `actionlint` finds nothing, the five suites pass with pytest as the only package (1286 passed, 113 skipped, each for a toolchain, oracle or corpus that is absent), and the new test fails for each of 17 ways of breaking the workflow. With the sign taken out of both operands, which is what MSVC did, tests/avr fails in the three tests named above. The cores have changed since anybody is known to have built them on Windows, so a red first run may be a real fault and not the workflow's.
 
-**Note 2026-12-24:** An Opus critic approved the patch and had two changes made. It runs on `windows-2022`, because that image has Visual Studio 2022, whose MSVC 19.44 OH-461 saw go wrong; `windows-2025` now has Visual Studio 2026 with a compiler nobody has tried the fault on. And a step fails unless CMake says the compiler was MSVC: `CXX: cl` is there because CMake with Ninja looks for `c++` and `g++` first.
+**Note 2026-12-24:** An Opus critic approved the patch and had two changes made. It runs on `windows-2022`, because that image has Visual Studio 2022, whose MSVC 19.44 OH-461 saw go wrong. `windows-2025` now has Visual Studio 2026; OH-461 saw the fault in that one's 19.50 and 19.51 too, but the image's exact compiler version was not found. And a step fails unless CMake says the compiler was MSVC: `CXX: cl` is there because CMake with Ninja looks for `c++` and `g++` first.
