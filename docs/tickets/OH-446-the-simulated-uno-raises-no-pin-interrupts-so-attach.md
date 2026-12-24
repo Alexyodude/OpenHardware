@@ -15,10 +15,14 @@ Found while planning OH-435, which gave the simulated Uno input pins. attachInte
 
 ## Milestones
 
-- [ ] In core/avr, an edge on INT0 or INT1 sets its EIFR flag as EICRA asks (either edge, falling, rising), the vector is taken once when EIMSK and I allow it, and the low-level setting asks for as long as the pin is low without latching a flag: tests/avr/test_pin_interrupts.py passes, and fails on the core as it was.
-- [ ] A change on a pin PCMSK0 to PCMSK2 picks sets its port's PCIFR flag and takes its port's vector, a masked pin does neither, and requests waiting together are taken in vector order, pins before timer 0: tests in tests/avr/test_pin_interrupts.py pass.
-- [ ] An edge the program makes itself on an output pin counts as one from outside does, and a pin interrupt wakes a sleeping program: tests in tests/avr/test_pin_interrupts.py pass.
-- [ ] A compiled Arduino sketch's FALLING handler on pin 2 runs once for one falling edge and not for a rising one: a test in tests/avr/test_pin_interrupts.py passes with avr-g++ present, and fails on the core as it was.
+- [x] In core/avr, an edge on INT0 or INT1 sets its EIFR flag as EICRA asks (either edge, falling, rising), the vector is taken once when EIMSK and I allow it, and the low-level setting asks for as long as the pin is low without latching a flag: tests/avr/test_pin_interrupts.py passes, and fails on the core as it was.
+- [x] A change on a pin PCMSK0 to PCMSK2 picks sets its port's PCIFR flag and takes its port's vector, a masked pin does neither, and requests waiting together are taken in vector order, pins before timer 0: tests in tests/avr/test_pin_interrupts.py pass.
+- [x] An edge the program makes itself on an output pin counts as one from outside does, and a pin interrupt wakes a sleeping program: tests in tests/avr/test_pin_interrupts.py pass.
+- [x] A compiled Arduino sketch's FALLING handler on pin 2 runs once for one falling edge and not for a rising one: a test in tests/avr/test_pin_interrupts.py passes with avr-g++ present, and fails on the core as it was.
 - [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
 
 **Note 2026-12-24:** Taken. OH-435 holds core/avr and webui/boards/atmega328p.py while it lands the input pins, so this ticket claims only its new test files until then; its core change is built on OH-435's commit in the meantime and does not land before it.
+
+**Note 2026-12-24:** OH-435 is done and the change is written and tested on top of it (branch oh-446, not on master). It waits for its files: OH-445 holds core/avr/cpu.cc, OH-437 webui/boards/atmega328p.py, and OH-442 core/avr/{cpu.h,exec.cc,abi.h,abi.cc,abi.py} with tests/avr/test_ports.py and tests/avr/test_datasheet_edges.py.
+
+**Note 2026-12-24:** An opus critic confirmed the plan: one list of interrupts in vector order, which timer 0's overflow joins, and every flag in it write-one-to-clear. Milestones 1 to 4 ticked: tests/avr/test_pin_interrupts.py passes on the change and every test in it fails on the core without it. For whoever lands second, this or OH-445: EIFR, PCIFR and EIMSK are in reach of `sbi` and `cbi` as TIFR0 is, so its single-bit write has to cover every flag register in the list and not only the timer's. Not shown: that SoftwareSerial receives. Its delays count cycles, and this core charges one per instruction.
