@@ -6,9 +6,6 @@ status: in-review
 priority: P2
 owner: owner
 created: '2026-12-24'
-touches:
-- tests/webui/test_pages_workflow.py
-- .github/workflows/pages.yml
 ---
 
 Filed from MOI-2554. Some steps of `.github/workflows/pages.yml` run only on a v* tag: all of the `release` and `deploy` jobs, and two in `build` with their own `if: github.ref_type == 'tag'`. Each first runs while a release is being made. `tests/webui/test_pages_workflow.py` runs the release step with stand-ins, but nothing ran "The domain answers with this site" before v0.1.0. Its author had planned for a passing error with `curl --retry 3`. Nobody tried that against the error this host gives, a 522, which that curl does not retry, and run 51412199538 failed on a good site (OH-386). haas-lab twice had the related gap, a single network try failing a deploy (HAAS-1513, HAAS-1624).
@@ -357,3 +354,5 @@ index 233ed3b0..d75a60f9 100644
 ```
 
 **Note 2026-12-24:** The patch is applied on the local branch workflow-tickets on top of 3e7396f, without its Blender hunk: OH-388 replaced that step. The rest went on unchanged, at offsets of 4 and 11 lines. Milestone 4 is reworded and unticked: the retry is now OH-416's. actionlint, which it also named, was not run on the edited file here. On Ubuntu 24.04 with curl 8.5.0, tests/webui/test_pages_workflow.py gives 18 passed; taking --retry-all-errors off the release step's download fails test_a_download_that_fails_once_does_not_stop_the_deploy, and a new step in deploy fails test_every_step_that_needs_a_tag_is_run_here.
+
+**Note 2026-12-24:** Lets go of .github/workflows/pages.yml and tests/webui/test_pages_workflow.py, which OH-416 edits next: this ticket's change to both is committed. Left: milestone 4, OH-416's, and milestone 6, the push.
