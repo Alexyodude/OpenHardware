@@ -52,7 +52,6 @@ touches:
 - webui/compile.py
 - webui/static/emulator.js
 - tests/webui/test_board_run.py
-- webui/static/board3d.js
 - webui/boards/rp2350.py
 - webui/emulator_server.py
 - core/riscv32/**
@@ -887,3 +886,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-03:** takes back webui/api.py from OH-230, which is done.
 
 **Note 2026-12-03:** tests/webui/test_pin_view.py back from OH-248, which landed in 731dd5e.
+
+**Note 2026-12-24:** lends webui/static/board3d.js to OH-384, which draws flat pad marks and names on a board with no 3D model; dropped from touches until OH-384 lands. No session held OH-161 when OH-384 needed it, so OH-384's session made this lend on OH-161's behalf; no other claim of OH-161's changed.
