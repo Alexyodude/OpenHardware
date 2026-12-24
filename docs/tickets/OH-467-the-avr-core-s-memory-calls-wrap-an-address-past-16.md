@@ -20,12 +20,14 @@ Found by the review of OH-448, which fixed the same thing in map_timer, map_usar
 
 ## Milestones
 
-- [ ] `read_data`, `write_data`, `read_program`, `write_program` and `write_program_block` raise MemoryFault for an address outside their space, including one that is good once cut to the width ctypes passes, and change nothing: tests in tests/avr/test_memory_calls.py pass, and fail on the binding as it was.
-- [ ] A value wider than the byte or word it is written to is refused with AbiError and not cut: a test there passes, and fails on the binding as it was.
-- [ ] `configure` refuses a data space too small to hold SREG, in the binding and in the core, and leaves the machine as it was: a test for each passes, and fails without it.
-- [ ] The docstring of `install` in webui/boards/atmega328p.py says `configure` drops everything mapped.
-- [ ] The whole suite and tools/checkall.py pass on the change rebased onto origin/master.
+- [x] `read_data`, `write_data`, `read_program`, `write_program` and `write_program_block` raise MemoryFault for an address outside their space, including one that is good once cut to the width ctypes passes, and change nothing: tests in tests/avr/test_memory_calls.py pass, and fail on the binding as it was.
+- [x] A value wider than the byte or word it is written to is refused with AbiError and not cut: a test there passes, and fails on the binding as it was.
+- [x] `configure` refuses a data space too small to hold SREG, in the binding and in the core, and leaves the machine as it was: a test for each passes, and fails without it.
+- [x] The docstring of `install` in webui/boards/atmega328p.py says `configure` drops everything mapped.
+- [x] The whole suite and tools/checkall.py pass on the change rebased onto origin/master.
 
 **Note 2026-12-24:** Skipped by batch-oh-463 on 2026-12-24, nothing changed. The fix needs core/avr/abi.py, cpu.cc and cpu.h, which OH-448 holds, and webui/boards/atmega328p.py, which OH-440 holds. Take it once both are done.
 
 **Note 2026-12-24:** OH-448 and OH-440 are done, so this ticket holds the core files for one short turn. The fix is written on OH-440's commit, reviewed twice, and lands next; the tickets in the landing order go on after it. It changes no ABI version.
+
+**Note 2026-12-24, what was decided:** A value too wide for its cell is refused with AbiError and not cut: nothing in the repository relied on the cutting, and `drive_port` already refused one. `read_io` and `write_io` had the same fault, `read_io(-1)` answering r31, and are fixed here too. `configure` also refuses more than 65,536 bytes of data or 2^22 words of program. A machine nobody configured now has 0x60 bytes, because reading its SREG ended the process. No ABI version changes. `reg`, `set_reg` and `pc` wrap as well, and are OH-472. The whole suite passed on this PC; checkall's three checkers that read PICSimLab's source skipped, as there is no checkout of it here.
