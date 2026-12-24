@@ -2,8 +2,9 @@
 id: OH-410
 title: build_socket says to run the composer for a board file the composer does not
   fetch
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-407
 created: '2026-12-24'
 touches:
 - tools/model_from_datasheet.py
