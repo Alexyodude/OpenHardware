@@ -2,8 +2,9 @@
 id: OH-508
 title: A part set that changes while a wire is being drawn in the 3D wiring view leaves
   the drag holding the old pin
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-506
 created: '2026-12-25'
 touches:
 - webui/static/scene3d.js
