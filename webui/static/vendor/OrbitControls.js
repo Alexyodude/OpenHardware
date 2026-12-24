@@ -1559,8 +1559,9 @@ function onPointerDown( event ) {
 	if ( this._isTrackingPointer( event ) ) return;
 
 	// OpenHardware (OH-490): only a finger's place is recorded, so a finger that
-	// joins a held mouse is left out. A gesture of two needs both places.
-	if ( event.pointerType === 'touch' && this._pointers.length > 0 && this._pointerPositions[ this._pointers[ 0 ] ] === undefined ) return;
+	// joins a held mouse is left out. A gesture of two needs both places. The
+	// mouse need not have come first (OH-513).
+	if ( event.pointerType === 'touch' && this._pointers.some( ( id ) => this._pointerPositions[ id ] === undefined ) ) return;
 
 	//
 
@@ -1672,6 +1673,10 @@ function onPointerUp( event ) {
 }
 
 function onMouseDown( event ) {
+
+	// OpenHardware (OH-513): a press that starts no drag still ends a finger's,
+	// whose next move would take the mouse, with no place, for a second finger.
+	this.state = _STATE.NONE;
 
 	let mouseAction;
 

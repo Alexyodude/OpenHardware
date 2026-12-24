@@ -18,3 +18,5 @@ Found in the review of OH-502, in webui/static/vendor/OrbitControls.js. Both wer
 2. A finger, then a mouse button, then a second finger: the state becomes none and the mouse turns nothing. OH-490's filter in onPointerDown looks only at the first pointer's place.
 
 Needs: nothing thrown in 1, and the mouse still turns the board in 2. Done when a test does each and fails on the code before.
+
+**Note 2026-12-25:** Fixed in webui/static/vendor/OrbitControls.js: a mouse press ends a finger's drag before it starts its own, and a finger is left out while any held pointer is a mouse, not only the first. The two new tests in tests/webui/test_orbit_pointers.py fail on the file before. Checked under node with that harness, not in a browser.

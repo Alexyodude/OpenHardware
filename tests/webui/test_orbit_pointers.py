@@ -169,6 +169,31 @@ for (const [name, button] of [["turn", 0], ["zoom", 1], ["pan", 2]]) {
   seen.clickAmongFingers = travel(() => move(4, "mouse", 600));
 }
 
+{  // A finger is down, the right button is pressed where panning is off, and the
+   // finger moves; then the button lifts (OH-513).
+  const { travel, down, move, up } = bench();
+  down(1, "touch", 100);
+  const step = travel(() => move(1, "touch", 101));
+  down(2, "mouse", 400, 2);
+  const before = errors.length;
+  const held = travel(() => move(1, "touch", 150));
+  up(2, "mouse", 400);
+  const after = travel(() => move(1, "touch", 151));
+  seen.rightPressOverFinger = { step, held, after, thrown: errors.slice(before) };
+}
+
+{  // A finger is down, a mouse is pressed, and a second finger lands (OH-513).
+  const { travel, down, move, up } = bench();
+  down(1, "touch", 100);
+  down(2, "mouse", 400);
+  down(3, "touch", 600);
+  const mouse = travel(() => move(2, "mouse", 401));
+  const second = travel(() => move(3, "touch", 650));
+  up(2, "mouse", 401);
+  const first = travel(() => move(1, "touch", 101));
+  seen.secondFingerAfterMouse = { mouse, second, first };
+}
+
 console.log(JSON.stringify({ ...seen, errors }));
 """
 
@@ -234,3 +259,22 @@ def test_a_mouse_lifted_among_fingers_takes_its_drag_with_it(seen):
     """Nothing else ends it with three fingers down, so a button that starts no
     drag turned the board from where the last one stopped (OH-502)."""
     assert seen["clickAmongFingers"] == 0
+
+
+def test_a_right_press_over_a_finger_throws_nothing(seen):
+    """Panning is off, so the press started no drag and left the finger's state,
+    and the finger's next move read the mouse's place (OH-513)."""
+    got = seen["rightPressOverFinger"]
+    assert got["thrown"] == [], got
+    assert got["held"] == 0, got
+    # The finger has the board again once the button lifts.
+    assert got["after"] == pytest.approx(got["step"], rel=0.01), got
+
+
+def test_a_second_finger_does_not_take_the_board_from_a_mouse_pressed_after_the_first(seen):
+    """Only the first pointer was asked for its place, so the second finger
+    joined, and three pointers have no gesture (OH-513)."""
+    got = seen["secondFingerAfterMouse"]
+    assert got["mouse"] > 0, got
+    assert got["second"] == 0, got
+    assert got["first"] > 0, got
