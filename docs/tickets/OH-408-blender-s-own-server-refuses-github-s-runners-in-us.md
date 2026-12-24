@@ -2,7 +2,7 @@
 id: OH-408
 title: 'Blender''s own server refuses GitHub''s runners in us-east-1, so the Pages
   build and the daily pin check fail there: pin a mirror'
-status: in-progress
+status: blocked
 priority: P2
 owner: oh-408-worktree
 created: '2026-12-24'
@@ -28,7 +28,7 @@ IT WAITS on OH-388, which is in review and claims both files. OH-388's own chang
 
 ```diff
 diff --git a/tests/rules/test_get_blender.py b/tests/rules/test_get_blender.py
-index 61450c7..a41c57e 100644
+index 61450c72..a41c57eb 100644
 --- a/tests/rules/test_get_blender.py
 +++ b/tests/rules/test_get_blender.py
 @@ -9,9 +9,9 @@ from __future__ import annotations
@@ -69,7 +69,7 @@ index 61450c7..a41c57e 100644
 -            "  | sha256sum --check\n") in run
 +    assert run.strip() == 'python tools/get_blender.py "$RUNNER_TEMP" >> "$GITHUB_PATH"'
 diff --git a/tools/get_blender.py b/tools/get_blender.py
-index 0f1ae34..562ec19 100644
+index 0f1ae349..ae332c36 100644
 --- a/tools/get_blender.py
 +++ b/tools/get_blender.py
 @@ -27,9 +27,11 @@ if str(REPO) not in sys.path:
@@ -77,9 +77,9 @@ index 0f1ae34..562ec19 100644
  from tools.build_site import Pinned  # noqa: E402
  
 -#: The sha256 is the one Blender publishes beside it, in blender-4.5.18.sha256.
-+#: From a mirror Blender lists, at Berkeley: download.blender.org answers some of
-+#: GitHub's runners with a browser challenge, 403 (those in AWS us-east-1, seen
-+#: 2026-12-24). The sha256 is the one Blender publishes, in blender-4.5.18.sha256.
++#: From Berkeley's mirror: download.blender.org answers some of GitHub's runners
++#: with a browser challenge, 403 (those in AWS us-east-1, seen 2026-12-24). The
++#: sha256 is the one Blender publishes, in blender-4.5.18.sha256.
  BLENDER = Pinned(
 -    "https://download.blender.org/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz",
 +    "https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz",
@@ -90,8 +90,12 @@ index 0f1ae34..562ec19 100644
 
 ## Milestones
 
-- [ ] 1. The mirror's archive, downloaded whole today, has the pinned size and sha256, and the mirror's copy of Blender's checksum file lists that sha256
-- [ ] 2. The patch in this ticket applies to origin/master, and the tests of tests/rules/test_get_blender.py and tests/rules/test_pinned_downloads.py pass with it
-- [ ] 3. The new test fails when the pin's URL goes back to download.blender.org
-- [ ] 4. `tools/get_blender.py` with the patch gets Blender from the mirror into an empty cache, and what it unpacked runs and says 4.5.18
+- [x] 1. The mirror's archive, downloaded whole today, has the pinned size and sha256, and the mirror's copy of Blender's checksum file lists that sha256
+- [x] 2. The patch in this ticket applies to origin/master, and the tests of tests/rules/test_get_blender.py and tests/rules/test_pinned_downloads.py pass with it
+- [x] 3. The new test fails when the pin's URL goes back to download.blender.org
+- [x] 4. `tools/get_blender.py` with the patch gets Blender from the mirror into an empty cache, and what it unpacked runs and says 4.5.18
 - [ ] 5. The patch is on origin/master (needs OH-388 closed: it claims both files)
+
+**Note 2026-12-24:** Milestones 1 to 4 checked on a Linux desktop. The mirror's archive is 377,791,068 bytes with the pinned sha256, and the mirror's blender-4.5.18.sha256 lists the same. With the patch the two test files give 13 passed; with the old URL the new test fails. tools/get_blender.py got Blender into an empty cache in 54 seconds and what it unpacked says 4.5.18. An Opus critic approved the diff. One change to the patch above: its comment no longer says Blender lists this mirror, because nobody here has read that list. The same commit is on the local branch oh-408-owner. A test gap that was there before: test_pages_gets_the_pinned_blender_and_no_other reads run steps only, so a uses: step that installs another Blender passes it.
+
+**Note 2026-12-24:** Blocked, not landed: OH-388 is still in-review under owner and claims tools/get_blender.py and tests/rules/test_get_blender.py, so the claim check would refuse the change. All five of OH-388's changes are on master (3e7396f9), its milestone 5 included, though that box is not ticked. Closing it is its owner's call. Once it is done, apply the patch above, run the two test files, tick milestone 5 and land.
