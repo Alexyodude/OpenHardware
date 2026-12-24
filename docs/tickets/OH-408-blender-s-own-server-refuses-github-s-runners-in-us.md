@@ -2,7 +2,7 @@
 id: OH-408
 title: 'Blender''s own server refuses GitHub''s runners in us-east-1, so the Pages
   build and the daily pin check fail there: pin a mirror'
-status: in-progress
+status: done
 priority: P2
 owner: session/b506e193
 created: '2026-12-24'
@@ -97,7 +97,7 @@ index 0f1ae349..ae332c36 100644
 - [x] 2. The patch in this ticket applies to origin/master, and the tests of tests/rules/test_get_blender.py and tests/rules/test_pinned_downloads.py pass with it
 - [x] 3. The new test fails when the pin's URL goes back to download.blender.org
 - [x] 4. `tools/get_blender.py` with the patch gets Blender from the mirror into an empty cache, and what it unpacked runs and says 4.5.18
-- [ ] 5. The patch is on origin/master (needs OH-388 closed: it claims both files)
+- [x] 5. The patch is on origin/master (needs OH-388 closed: it claims both files)
 
 **Note 2026-12-24:** Milestones 1 to 4 checked on a Linux desktop. The mirror's archive is 377,791,068 bytes with the pinned sha256, and the mirror's blender-4.5.18.sha256 lists the same. With the patch the two test files give 13 passed; with the old URL the new test fails. tools/get_blender.py got Blender into an empty cache in 54 seconds and what it unpacked says 4.5.18. An Opus critic approved the diff. One change to the patch above: its comment no longer says Blender lists this mirror, because nobody here has read that list. The same commit is on the local branch oh-408-owner. A test gap that was there before: test_pages_gets_the_pinned_blender_and_no_other reads run steps only, so a uses: step that installs another Blender passes it.
 
@@ -109,3 +109,5 @@ index 0f1ae349..ae332c36 100644
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Landed on master as 3a117202. OH-388 had already dropped its claims on both files. Before landing, tools/get_blender.py fetched the archive from the mirror into an empty cache in 48 seconds, the sha256 matched, and what it unpacked says 4.5.18; tools/checkall.py passed; with the old URL the new test fails.
