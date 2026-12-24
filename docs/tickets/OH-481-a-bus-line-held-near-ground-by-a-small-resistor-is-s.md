@@ -49,7 +49,7 @@ Found in OH-476, with that fix applied. `readDevices` in webui/static/circuit.js
 
 ### What it does not do
 
-- A sensor on 5 V asks 3.5 V of a bus the chip pulls to 3.3 V. That level is not held against the line, so the sensor is still a device, as before.
+- A sensor on 5 V asks 3.5 V of a bus the chip pulls to 3.3 V. That level is not held against the line, so the sensor is still a device, as before. That is OH-493. A sensor with too low a supply, such as 0 V, is also still a device, as before; that is OH-492.
 - The pull-up is the typical one, the only figure published for these boards, so close to the level the answer is an estimate. The reason says "typical".
 - With both lines held, only SDA is named.
 
