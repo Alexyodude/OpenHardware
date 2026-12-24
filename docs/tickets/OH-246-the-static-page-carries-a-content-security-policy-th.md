@@ -1,9 +1,14 @@
 ---
 id: OH-246
 title: The static page carries a Content-Security-Policy that Pyodide still runs under
-status: open
+status: in-progress
 priority: P2
+owner: 7f6b1a85
 created: '2026-10-16'
+touches:
+- tools/build_site.py
+- tests/webui/test_site_build.py
+- tests/webui/test_site_browser.py
 ---
 
 From the security review of the static site (OH-243, 2026-10-16), LOW. The hosted page shares the origin https://alexyodude.com with the owner's root site and StoryToVideo's OAuth pages. Uploaded firmware runs in C++ cores inside Pyodide's wasm memory, so a memory-safety bug in a core could become arbitrary Python, then arbitrary JS in the Worker at that origin: no DOM, but same-origin requests and IndexedDB. Defence in depth: a meta CSP in the built index.html, e.g. default-src 'self'; script-src 'self' 'wasm-unsafe-eval' plus hashes of the import map and the inline module; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'. It has to be tested under Pyodide, whose loader may need more. A subdomain would separate the origin outright, but that is a DNS change and the owner's decision. The same review also suggested pinning the workflow's actions to commit SHAs and installing pip packages with --require-hashes; rules.yml pins by tag too, so that is a repository-wide choice rather than this page's. Verify: test_site_browser's samples and boards pass with the CSP in the page, and a test asserts the built page carries it. Claims tools/build_site.py and its tests when taken; OH-243 holds them now.
@@ -16,3 +21,14 @@ From the security review of the static site (OH-243, 2026-10-16), LOW. The hoste
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. The site is on Cloudflare Pages at https://sim.haas-lab.com/ now, an origin of its own, and Cloudflare reads `_headers`; `HEADERS` in tools/build_site.py already sends a three-directive policy with every file. Asked today, the live inpage/worker.js answers with it. So the policy goes in that header, which a Worker does obey, and not in a meta tag alone, which it does not.
+
+## Milestones
+
+- [ ] A build writes a `_headers` whose Content-Security-Policy has script-src hashes equal to the sha256 of each inline script in the index.html beside it, held by a test that needs no build
+- [ ] In Chromium, with the built `_headers` sent, the page and Pyodide's Worker start and tests/webui/test_site_browser.py passes with no policy violation reported
+- [ ] With the same headers, the compiler's Worker builds the Uno's, the XIAO SAMD21's and the XIAO ESP32-C3's sketches in the tab
+- [ ] A test shows script inside the Pyodide Worker is refused a request to another origin, and it fails on the old headers
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master with the full checks run
