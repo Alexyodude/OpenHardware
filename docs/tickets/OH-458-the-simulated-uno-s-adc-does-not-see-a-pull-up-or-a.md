@@ -1,8 +1,9 @@
 ---
 id: OH-458
 title: The simulated Uno's ADC does not see a pull-up or a pad the sketch drives
-status: open
+status: in-progress
 priority: P3
+owner: worker/oh-455-batch
 created: '2026-12-24'
 ---
 
