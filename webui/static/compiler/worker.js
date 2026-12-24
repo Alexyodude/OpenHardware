@@ -55,10 +55,23 @@ async function sha256(bytes) {
   return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function fetchBytes(path) {
-  const response = await fetch(new URL(path, HERE), { cache: "no-cache" });
+/**
+ * The bytes of compiler/`path`, asked for once more if the connection drops,
+ * before the answer or partway through it. An HTTP error status is an answer,
+ * and is reported at once.
+ */
+async function fetchBytes(path, retry = true) {
+  let response;
+  let bytes;
+  try {
+    response = await fetch(new URL(path, HERE), { cache: "no-cache" });
+    if (response.ok) bytes = await response.arrayBuffer();
+  } catch (error) {
+    if (retry) return fetchBytes(path, false);
+    throw new Error(`compiler/${path} could not be fetched, tried twice: ${error.message}`);
+  }
   if (!response.ok) throw new Error(`compiler/${path} answered HTTP ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
+  return new Uint8Array(bytes);
 }
 
 /** Whether `bytes` are the file manifest.json says `path` is; and if not, why not. */

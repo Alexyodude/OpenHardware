@@ -25,6 +25,7 @@ site: `python tools/build_site.py`, which builds the compiler into it.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import hashlib
 import http.server
@@ -108,18 +109,27 @@ class _Server(http.server.ThreadingHTTPServer):
     request_queue_size = 64
 
 
+@contextlib.contextmanager
+def _serving(handler):
+    """The site's URL on a loopback port of its own, answered by `handler`."""
+    server = _Server(("127.0.0.1", 0), functools.partial(handler, directory=str(SITE.parent)))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}/{SITE.name}/"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 @pytest.fixture(scope="module")
 def served() -> str:
     """The site on a loopback port, as files and nothing else, from a folder
     as GitHub Pages serves it (OH-240)."""
     if not (SITE / "compiler" / "manifest.json").is_file():
         pytest.skip(f"no site with a compiler at {SITE}: python tools/build_site.py")
-    server = _Server(("127.0.0.1", 0), functools.partial(_Quiet, directory=str(SITE.parent)))
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/{SITE.name}/"
-    server.shutdown()
-    server.server_close()
+    with _serving(_Quiet) as url:
+        yield url
 
 
 #: Headless Chromium draws WebGL in software unless told it may use the GPU,
@@ -522,6 +532,74 @@ def test_a_failed_manifest_fetch_is_tried_again_on_the_next_press(fresh, served)
     _open(fresh, served)
     _press(fresh, "document.getElementById('sketch-report').textContent.includes('HTTP 503')")
     assert _press(fresh, BUILT).endswith("bytes on Arduino Uno, entered at 0x00000000. Press Run.")
+
+
+def _asked_for(page, path: str) -> int:
+    return sum(url.endswith(f"/compiler/{path}") for url in page.asked)
+
+
+def test_a_compiler_file_whose_fetch_is_dropped_once_is_fetched_again(fresh, served):
+    answers: list[str] = []
+
+    # Not `times=1`: that takes the route away while the second fetch is on its
+    # way, and Playwright may then never report it.
+    def drops_the_first(route) -> None:
+        answers.append("whole" if answers else "dropped")
+        if answers == ["dropped"]:
+            route.abort()
+        else:
+            route.continue_()
+
+    fresh.context.route("**/compiler/avr/tools/avr-as.mjs", drops_the_first)
+    _open(fresh, served)
+    assert "bytes on" in _press(fresh, ENDED)
+    assert answers == ["dropped", "whole"]
+
+
+def test_a_compiler_file_whose_fetch_is_dropped_twice_fails_the_build_by_name(fresh, served):
+    path = "avr/tools/avr-as.mjs"
+    fresh.context.route(f"**/compiler/{path}", lambda route: route.abort())
+    _open(fresh, served)
+    assert _press(fresh, ENDED) == (f"the compiler in this tab failed: compiler/{path} could "
+                                    "not be fetched, tried twice: Failed to fetch")
+    assert _asked_for(fresh, path) == 2
+
+
+def test_a_compiler_file_answered_with_an_http_error_is_not_asked_for_again(fresh, served):
+    path = "avr/tools/avr-as.mjs"
+    fresh.context.route(f"**/compiler/{path}",
+                        lambda route: route.fulfill(status=503, body="busy"))
+    _open(fresh, served)
+    assert _press(fresh, ENDED) == (
+        f"the compiler in this tab failed: compiler/{path} answered HTTP 503")
+    assert _asked_for(fresh, path) == 1
+
+
+def test_a_connection_that_closes_partway_through_a_compiler_file_is_tried_again(fresh, served):
+    """Through a server of its own: no route handler can break off a body."""
+    path = "avr/tools/avr-as.mjs"
+    answers: list[str] = []
+
+    class Closes(_Quiet):
+        def do_GET(self) -> None:
+            if not self.path.endswith(f"/compiler/{path}"):
+                super().do_GET()
+                return
+            answers.append("cut" if not answers else "whole")
+            if answers[-1] == "whole":
+                super().do_GET()
+                return
+            body = (SITE / "compiler" / path).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body[:len(body) // 2])
+
+    with _serving(Closes) as url:
+        _open(fresh, url)
+        assert "bytes on" in _press(fresh, ENDED)
+    assert answers == ["cut", "whole"]
 
 
 def test_a_plan_from_another_build_than_the_manifest_is_refused(fresh, served):
