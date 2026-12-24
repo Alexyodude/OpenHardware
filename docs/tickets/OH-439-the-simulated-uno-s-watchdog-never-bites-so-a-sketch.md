@@ -9,6 +9,10 @@ created: '2026-12-24'
 touches:
 - tests/avr/test_watchdog.py
 - tests/avr/arduino/watchdog.cpp
+- core/avr/exec.cc
+- core/avr/abi.cc
+- tests/avr/test_ports.py
+- tests/avr/test_datasheet_edges.py
 ---
 
 Split out of OH-435. wdr executes, but WDTCSR (0x60) is a plain byte, so wdt_enable(WDTO_15MS) followed by for(;;) spins forever, where the part resets. Needs: the timeout from the WDP bits measured in this model's virtual time, the WDCE timed change sequence, a reset that keeps program memory and SRAM (Cpu::reset() clears both, and refills flash with 0xFFFF, so it is not that call), WDRF set in MCUSR, and the WDIE interrupt mode or a loud refusal of it. Done when a compiled sketch that prints a line, enables the watchdog and hangs prints that line a second time and finds WDRF set, and one that calls wdt_reset() in time does not. Files it needs: core/avr/{cpu.h,cpu.cc,exec.cc,abi.h,abi.cc,abi.py}, webui/boards/atmega328p.py and a new test under tests/avr.
@@ -34,3 +38,5 @@ Split out of OH-435. wdr executes, but WDTCSR (0x60) is a plain byte, so wdt_ena
 **Note 2026-12-24:** The change is written, tested and reviewed on top of OH-436, and waits for the core files behind OH-438, OH-441 and OH-440. The current version is 6aadbdaa, at the tip of the local branch oh-439; anyone building on it (OH-452) should take that one, as the earlier 9e55fcb4 is superseded. tests/avr passes with it, 212 tests. Filed from its review: OH-464, UCSR0C at reset.
 
 **Note 2026-12-24:** The current commit is f23da159 on the local branch oh-439, joined onto OH-441's EEPROM and OH-461; it replaces 9ec40628. ABI version 10, and tests/avr has 286 passed. A restart leaves an EEPROM write under way to finish, as sections 7.4 and 7.6.3 of the datasheet say. An opus architect approved 9ec40628; the joined version is reviewed again before it lands. It still waits for OH-448 and OH-440, and takes the next ABI version after theirs.
+
+**Note 2026-12-24:** OH-440 is done, so it is this ticket's turn in the landing order once OH-467 lands its short change to the core files. Until then this ticket claims the files it needs that nobody holds, and the change is being fitted over OH-448 and OH-440.
