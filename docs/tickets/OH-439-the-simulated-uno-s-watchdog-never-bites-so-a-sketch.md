@@ -15,10 +15,16 @@ Split out of OH-435. wdr executes, but WDTCSR (0x60) is a plain byte, so wdt_ena
 
 ## Milestones
 
-- [ ] In core/avr, a mapped watchdog bites only after the timeout its WDP bits ask for, counted from the last `wdr`, and WDTCSR changes only through the WDCE timed sequence: tests/avr/test_watchdog.py passes, and fails on the core as it was.
-- [ ] The bite restarts the program at the reset vector with WDRF set in MCUSR and the watchdog still running, keeps program memory, SRAM and what the USART has sent, and puts the IO registers back to their reset values: tests in tests/avr/test_watchdog.py pass.
-- [ ] With WDIE set the time-out takes the WDT vector instead, and with WDE set as well the next one resets, or that mode is refused out loud: tests in tests/avr/test_watchdog.py pass.
-- [ ] A compiled Arduino sketch that prints a line, enables the watchdog and hangs prints that line a second time and finds WDRF set, and one that calls `wdt_reset()` in time does not: tests/avr/test_watchdog.py passes with avr-g++ present, and fails on the core as it was.
+- [x] In core/avr, a mapped watchdog bites only after the timeout its WDP bits ask for, counted from the last `wdr`, and WDTCSR changes only through the WDCE timed sequence: tests/avr/test_watchdog.py passes, and fails on the core as it was.
+- [x] The bite restarts the program at the reset vector with WDRF set in MCUSR and the watchdog still running, keeps program memory, SRAM and what the USART has sent, and puts the IO registers back to their reset values: tests in tests/avr/test_watchdog.py pass.
+- [x] With WDIE set the time-out takes the WDT vector instead, and with WDE set as well the next one resets, or that mode is refused out loud: tests in tests/avr/test_watchdog.py pass.
+- [x] A compiled Arduino sketch that prints a line, enables the watchdog and hangs prints that line a second time and finds WDRF set, and one that calls `wdt_reset()` in time does not: tests/avr/test_watchdog.py passes with avr-g++ present, and fails on the core as it was.
 - [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
 
 **Note 2026-12-24:** Taken. OH-435 holds core/avr and webui/boards/atmega328p.py while it lands the input pins, so this ticket claims only its new test files until then; its core change is built on top of OH-435's in the meantime and does not land before it. tools/tickets.py has no milestone command, so the milestones are the list above.
+
+**Note 2026-12-24:** The plan an opus critic confirmed: a Watchdog mapped on the core by address, counting instructions from the last wdr; WDTCSR written only through the timed sequence; one restart() shared by a new machine and the bite; the interrupt mode modelled, not refused. Its required change: a store to SREG that sets I must protect the next instruction as sei does, or a handler splits wdt_enable.
+
+**Note 2026-12-24:** OH-435 is done and the change is written and tested on top of it. It waits for its files: OH-445 holds core/avr/cpu.cc, OH-437 webui/boards/atmega328p.py, and OH-442 core/avr/{cpu.h,exec.cc,abi.h,abi.cc,abi.py} with tests/avr/test_ports.py and tests/avr/test_datasheet_edges.py.
+
+**Note 2026-12-24:** Milestones 1 to 4 ticked: tests/avr/test_watchdog.py passes on the change (commit on branch oh-439, not on master), and its compiled-sketch test fails on the core without it, which prints the line once only. Filed from this work: OH-451, power-down sleep, and OH-452, what Optiboot does at start.
