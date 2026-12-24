@@ -256,3 +256,6 @@ index 6cf242dd..5f1c7c81 100644
 ```
 
 **Note 2026-12-24:** Reopened by MOI's blocked sweep: what it waited on holds: OH-438 is done.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
