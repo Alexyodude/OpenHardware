@@ -2,7 +2,7 @@
 id: OH-286
 title: m4_oracle's fixtures are not byte-stable across zlib builds, though _dump says
   they are
-status: in-progress
+status: done
 priority: P2
 owner: session/oh-286
 created: '2026-12-03'
@@ -34,3 +34,5 @@ Found 2026-12-03 under OH-272 (it needs tools/m4_oracle.py, which OH-272 holds u
 **Note 2026-12-25:** Milestones 1 to 3 of the last list are done. `m4_oracle._dump` writes through `fixture_gz.dump` and prints `unchanged` or `wrote`. 1. The renamed test_m4_oracle_leaves_an_unchanged_fixture_alone_and_says_so passes with no xfail marker and fails with the old `_dump` body put back. 2. Regenerated on zlib 1.3, whose own compression of all four fixtures differs from the committed bytes: fp_vectors, traces and groups printed `unchanged` and git showed no diff. vectors printed `wrote`, and rightly: its JSON has really changed (5293 cases committed, 9064 drawn), because OH-285 taught the disassembler more mnemonics and the draw follows it. The file that run wrote was then regenerated on zlib 1.4, whose compression of it differs: `unchanged`, same sha256. So the committed vectors.json.gz still shows a diff when regenerated, for a reason that is not zlib. It is left as it was, because the core's vector test fails on the new draw; a follow-up ticket has the evidence. 3. The comments on `_dump` and on the groups now say that the file is left alone. An architect (sonnet) approved the diff.
 
 **Note 2026-12-25:** Milestone 4, first half: every checkall row passes with pytest split into five parts (3 rows SKIPPED for want of PICSimLab source, as on master). The landing is the other half.
+
+**Note 2026-12-25:** Milestone 4 done: landed on origin/master as 3ed6c2e4.
