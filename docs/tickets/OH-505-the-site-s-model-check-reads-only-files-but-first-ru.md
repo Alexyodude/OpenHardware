@@ -2,8 +2,9 @@
 id: OH-505
 title: 'The site''s model check reads only files, but first runs in Pages: run it
   on every push over placeholder models'
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-505
 created: '2026-12-25'
 touches:
 - tests/webui/test_site_build.py
@@ -36,3 +37,15 @@ Turned down: moving the check into site_models.missing(), which runs for real on
 Done when: with the old count put back, `placeholders` fails with 15 against 14 without Playwright or a built site; with today's comparison it passes and `built` skips by name; and the next Pages run shows `built` passed and not skipped.
 
 From MasterOrchInfinity's MOI-2613.
+
+**Note 2026-12-25:** Taken. Both files are free and claimed here.
+
+## Milestones
+
+- [ ] With the old count put back, the `placeholders` run fails with 15 boards against 14 files, without Playwright and without a built site
+- [ ] With today's comparison `placeholders` passes and `built` skips by name on a checkout with no build
+- [ ] `built` passes on a build/site/models the real build_site.models() wrote, fails when a model or a part is taken out of it, and skips by name when the build carries no models
+- [ ] No check is lost: tests/webui/test_site_browser.py keeps the tests that draw, and test_site_build.py passes and imports nothing from it
+- [ ] The checkers and the full pytest fail only where origin/master does
+- [ ] A reviewer who did not write the change approves it
+- [ ] A Pages run by hand on master, which publishes nothing, with the change in it shows `built` passed and not skipped
