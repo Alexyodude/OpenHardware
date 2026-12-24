@@ -13,6 +13,11 @@ touches:
 - core/avr/abi.cc
 - tests/avr/test_ports.py
 - tests/avr/test_datasheet_edges.py
+- core/avr/cpu.h
+- core/avr/cpu.cc
+- core/avr/abi.h
+- core/avr/abi.py
+- webui/boards/atmega328p.py
 ---
 
 Split out of OH-435. wdr executes, but WDTCSR (0x60) is a plain byte, so wdt_enable(WDTO_15MS) followed by for(;;) spins forever, where the part resets. Needs: the timeout from the WDP bits measured in this model's virtual time, the WDCE timed change sequence, a reset that keeps program memory and SRAM (Cpu::reset() clears both, and refills flash with 0xFFFF, so it is not that call), WDRF set in MCUSR, and the WDIE interrupt mode or a loud refusal of it. Done when a compiled sketch that prints a line, enables the watchdog and hangs prints that line a second time and finds WDRF set, and one that calls wdt_reset() in time does not. Files it needs: core/avr/{cpu.h,cpu.cc,exec.cc,abi.h,abi.cc,abi.py}, webui/boards/atmega328p.py and a new test under tests/avr.
@@ -42,3 +47,5 @@ Split out of OH-435. wdr executes, but WDTCSR (0x60) is a plain byte, so wdt_ena
 **Note 2026-12-24:** OH-440 is done, so it is this ticket's turn in the landing order once OH-467 lands its short change to the core files. Until then this ticket claims the files it needs that nobody holds, and the change is being fitted over OH-448 and OH-440.
 
 **Note 2026-12-24:** The current commit is a916b257 on the local branch oh-439, joined onto OH-448 and OH-440's ADC; it replaces f23da159. ABI version 11, and tests/avr has 333 passed. A restart drops an ADC conversion and keeps what is held on the pads. It goes after OH-467 and then OH-457, as agreed with OH-457's worker, and is being reviewed again meanwhile.
+
+**Note 2026-12-24:** OH-457 is done, so this ticket now holds the core files, for as long as the last tests, the review and the landing take. OH-443 is next.
