@@ -16,19 +16,17 @@ Needs `cadquery-ocp`, and Blender for a board in `MODELLED`.
 
 from __future__ import annotations
 
-import hashlib
-import io
 import json
 import pathlib
 import subprocess
 import sys
-import urllib.request
 import zipfile
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from tools import board_sources, compose_board_3d, import_3d_model, site_licences
+from tools import (
+    board_sources, build_site, compose_board_3d, import_3d_model, site_licences)
 from tools.board_sources import Pin
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -45,8 +43,6 @@ ARCHIVES = {
 #: that is missing here.
 MODELLED = {"arduino-uno": ("USB_B_PN61729",)}
 
-FETCH_TIMEOUT_S = 60
-
 
 def boards() -> dict[str, str]:
     """Each source a shipped model is composed from, and its board's name."""
@@ -57,13 +53,10 @@ def boards() -> dict[str, str]:
             if isinstance(row, site_licences.Ships)}
 
 
-def unpack(data: bytes, pin: Pin, dest: pathlib.Path, licence: str) -> None:
-    """The board files in a pinned archive and its `licence` file, flat into `dest`."""
-    got = Pin(len(data), hashlib.sha256(data).hexdigest())
-    if got != pin:
-        raise SystemExit(f"{dest.name}: the archive is {got}, and {pin} is pinned")
+def unpack(path: pathlib.Path, dest: pathlib.Path, licence: str) -> None:
+    """The board files in an archive and its `licence` file, flat into `dest`."""
     dest.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+    with zipfile.ZipFile(path) as archive:
         for member in archive.namelist():
             name = pathlib.PurePosixPath(member).name
             if name.endswith((".brd", ".sch")) or name == licence:
@@ -94,10 +87,10 @@ def main() -> int:
     for name, board in boards().items():
         source = board_sources.source(name)
         if name in ARCHIVES:
-            with urllib.request.urlopen(source.fetch.url,
-                                        timeout=FETCH_TIMEOUT_S) as response:
-                data = response.read(ARCHIVES[name].size + 1)
-            unpack(data, ARCHIVES[name], source.dest(REPO), source.licence.file)
+            pin = ARCHIVES[name]
+            path = build_site.fetch_pinned(
+                build_site.Pinned(source.fetch.url, pin.sha256, pin.size))
+            unpack(path, source.dest(REPO), source.licence.file)
         else:
             _run("get_board_sources.py", name)
         for part in MODELLED.get(name, ()):
