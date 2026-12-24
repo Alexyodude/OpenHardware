@@ -2,7 +2,7 @@
 id: OH-490
 title: The bench's camera jumps when the finger drawing a wire lifts while another
   turns the board, and a mouse with a touch throws
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-490
 created: '2026-12-24'
