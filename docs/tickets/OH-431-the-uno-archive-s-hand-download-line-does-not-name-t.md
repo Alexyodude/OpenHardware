@@ -2,8 +2,9 @@
 id: OH-431
 title: The Uno archive's hand-download line does not name the board and schematic
   files to extract
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-421
 created: '2026-12-24'
 touches:
 - tools/board_sources.py
