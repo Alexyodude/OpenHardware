@@ -23,10 +23,14 @@ Found in OH-465, on its local branch with OH-446's pin interrupts under it. In i
 
 ## Milestones
 
-- [ ] An idle sleep whose only enabled interrupt is a pin change with an empty mask is refused at the instruction, and the test of it fails with the mask test taken out of `Cpu::can_be_raised`
-- [ ] Bit 7 of PCMSK1 reads zero after 0xFF is written, while PCMSK0 and PCMSK2 keep all eight bits, and the test of it fails on the core as it was
-- [ ] An idle sleep with PCIE1 enabled and PCMSK1 written 0x80 is refused at the instruction, and the test of it fails on the core as it was
-- [ ] A last bit outside 0 to 7 is refused by the binding and by the library itself
-- [ ] The whole pytest suite and every checker that runs here pass on the change rebased onto origin/master
+- [x] An idle sleep whose only enabled interrupt is a pin change with an empty mask is refused at the instruction, and the test of it fails with the mask test taken out of `Cpu::can_be_raised`
+- [x] Bit 7 of PCMSK1 reads zero after 0xFF is written, while PCMSK0 and PCMSK2 keep all eight bits, and the test of it fails on the core as it was
+- [x] An idle sleep with PCIE1 enabled and PCMSK1 written 0x80 is refused at the instruction, and the test of it fails on the core as it was
+- [x] A last bit outside 0 to 7 is refused by the binding and by the library itself
+- [x] The whole pytest suite and every checker that runs here pass on the change rebased onto origin/master
 
 **Note 2026-12-24:** Taken. OH-446 landed with the mask test already in Cpu::can_be_raised, and with test_a_sleep_no_watched_pin_could_end_is_refused, so the first case is answered on master. What is left is bit 7 of PCMSK1: map_pin_change has to be told the highest bit its mask has, which changes the C ABI and so needs core/avr/abi.py, which OH-472 holds. Bit 6 of PCMSK1 and bits 6 and 7 of PCMSK0 exist on the part and read back there, and a sleep on one halts there too, so they stay as they are. pin_can_wake is OH-465's and is not on master; it is to ask can_be_raised when it lands.
+
+**Note 2026-12-24:** Done on the branch. `map_pin_change` takes `last_bit`, the highest bit the mask register has: 7 for ports B and D, 6 for port C. The core keeps the bits past it at zero, so PCMSK1 = 0x80 names no pin and the sleep is refused by the test already in Cpu::can_be_raised. The C ABI goes from 14 to 15. Each of these was seen to fail its test when taken out of a copy: the mask in Cpu::write_data, watches_nothing in Cpu::can_be_raised, the 6 in the board's table, and the range check in abi.py and in cpu.cc. An opus architect read the change apart from its author and approved it. It noted that mapping a mask over a byte already written does not cut that byte until the next write, which the board cannot reach because `install` configures first. Every part of pytest passes, with the tests whose toolchain or corpus is absent skipped. check_layering, check_board_contract and check_part_schemas skip without a PICSimLab source checkout, and the other checkers pass.
+
+For OH-465: Cpu::pin_can_wake is to ask can_be_raised when it lands. Any waiting branch that bumps the AVR ABI has to go past 15, because two equal bumps merge without a conflict.
