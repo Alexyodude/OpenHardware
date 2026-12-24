@@ -2,7 +2,7 @@
 id: OH-435
 title: The simulated Uno has no timer 1 or 2, no PWM and no input pins, so tone, analogWrite
   and digitalRead do nothing
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-435
 created: '2026-12-24'
