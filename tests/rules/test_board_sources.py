@@ -511,6 +511,18 @@ def test_the_hand_download_line_says_which_file_to_extract(tmp_path):
     assert f"extract XIAO STM32C5.kicad_pcb from it to {layout}" in str(caught.value)
 
 
+def test_the_uno_hand_download_line_names_the_board_and_the_schematic(tmp_path):
+    """OH-431. The composer reads the board file and the schematic out of the
+    one zip, and names this command when either of them is absent."""
+    row = source("arduino-uno")
+    with pytest.raises(SourceError) as caught:
+        fetch(row, tmp_path)
+    for name in ("UNO-TH_Rev3e.brd", "UNO-TH_Rev3e.sch"):
+        assert f"extract {name} from it to {row.dest(tmp_path) / name}." in str(
+            caught.value
+        )
+
+
 # --- the fetch itself ------------------------------------------------------
 
 
