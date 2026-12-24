@@ -149,3 +149,5 @@ index 7c6dc030..5c76b4e8 100644
  
      total = 0
 ```
+
+**Note 2026-12-24:** Waiting on OH-199, per MOI's blocked sweep: MOI's decider chose to wait (The ticket itself says to land the finished patch once OH-199 lets go of tools/compose_board_3d.py, so waiting avoids borrowing a claimed file or changing the guard). The sweep reopens it once OH-199 is done, and rechecks it on 2026-12-31.
