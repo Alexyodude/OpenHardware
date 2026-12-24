@@ -42,12 +42,14 @@ From MasterOrchInfinity's MOI-2613.
 
 **Note 2026-12-25:** Written. One change from the plan above: subtests in one test, not a fixture with two parameters. CLAUDE.md and tools/inventory.py keep every test here one `def` to one collected test, and no test is parametrised. pytest's own `subtests` (in 9.0.2, which rules.yml and pages.yml both pin) still names each source, and its `SUBSKIPPED[built]` line is matched by the `grep -q SKIPPED` in the Pages step. Shown without Playwright: the old count fails on `placeholders` with 15 against 14; today's passes and `built` skips by name. On a build/site/models written by build_site.models() from placeholders, `built` passes, fails with a board file, a part or an index row taken out, and skips by name with an empty index.
 
+**Note 2026-12-25:** Reviewed and tested. An opus architect that did not write it approved it, having failed `built` five ways on a models folder of its own. On b327c62e every suite passes (the pytest row run in five parts) and every checker passes, but for the three that want a PICSimLab source checkout and say SKIPPED. What is left after the landing is the Pages run; the ticket is done only once that shows `built` passed.
+
 ## Milestones
 
 - [x] With the old count put back, the `placeholders` run fails with 15 boards against 14 files, without Playwright and without a built site
 - [x] With today's comparison `placeholders` passes and `built` skips by name on a checkout with no build
 - [x] `built` passes on a build/site/models the real build_site.models() wrote, fails when a model or a part is taken out of it, and skips by name when the build carries no models
-- [ ] No check is lost: tests/webui/test_site_browser.py keeps the tests that draw, and test_site_build.py passes and imports nothing from it
-- [ ] The checkers and the full pytest fail only where origin/master does
-- [ ] A reviewer who did not write the change approves it
+- [x] No check is lost: tests/webui/test_site_browser.py keeps the tests that draw, and test_site_build.py passes and imports nothing from it
+- [x] The checkers and the full pytest fail only where origin/master does
+- [x] A reviewer who did not write the change approves it
 - [ ] A Pages run by hand on master, which publishes nothing, with the change in it shows `built` passed and not skipped
