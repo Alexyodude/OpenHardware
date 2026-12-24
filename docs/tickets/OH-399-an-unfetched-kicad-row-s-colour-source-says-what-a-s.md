@@ -110,3 +110,5 @@ index 7c6dc030..c43cad81 100644
          # **A KiCad 5 file has no stackup to name one in** (OH-198): KiCad
          # 5.1's writer puts `(thickness ...)` in `(general ...)` and writes
 ```
+
+**Note 2026-12-24:** Waiting on the owner, per MOI's blocked sweep: Decide whether OH-399 may borrow tools/compose_board_3d.py while OH-199 still claims it, since the patch waits on that permission. It is on the To do list as blocked-openhardware-64049d-OH-399; ticking it done there reopens this ticket.
