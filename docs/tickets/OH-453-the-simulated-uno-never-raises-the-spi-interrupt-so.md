@@ -2,7 +2,7 @@
 id: OH-453
 title: The simulated Uno never raises the SPI interrupt, so ISR(SPI_STC_vect) does
   not run
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-453
 created: '2026-12-24'
