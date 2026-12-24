@@ -1276,12 +1276,16 @@ def test_every_modelled_slab_agrees_with_the_outline_the_vendor_drew():
     from tools import model_from_datasheet
 
     assert model_from_datasheet.SLABS, "nothing is modelled as a slab"
+    missing = []
     for spec in model_from_datasheet.SLABS:
         if not spec.pcb.is_file():
+            missing.append(spec.pcb)
             continue
         plan = model_from_datasheet.slab_geometry(spec)
         assert plan["apart"] <= model_from_datasheet.NAMED_BODY_TOLERANCE_MM, spec
         assert plan["height"] > 0.0, spec
+    if missing:
+        _skip_naming(missing)
 
 
 def test_a_package_that_states_no_height_is_not_modelled_as_a_slab():
@@ -2232,8 +2236,10 @@ def test_the_modelled_receptacle_is_the_length_the_vendor_states():
     from tools import model_from_datasheet
 
     assert model_from_datasheet.SOCKETS, "no receptacle is modelled"
+    missing = []
     for spec in model_from_datasheet.SOCKETS:
         if not spec.pcb.is_file():
+            missing.append(spec.pcb)
             continue
         plan = model_from_datasheet.socket_geometry(spec)
         length, width, height = plan["stated"]
@@ -2246,6 +2252,8 @@ def test_the_modelled_receptacle_is_the_length_the_vendor_states():
             f"3.28 and 3.31 mm over the shell, so this is the same part."
         )
         assert plan["apart"] <= model_from_datasheet.NAMED_BODY_TOLERANCE_MM
+    if missing:
+        _skip_naming(missing)
 
 
 def test_the_receptacles_contacts_are_named_by_the_standard():
@@ -2259,8 +2267,10 @@ def test_the_receptacles_contacts_are_named_by_the_standard():
     """
     from tools import model_from_datasheet
 
+    missing = []
     for spec in model_from_datasheet.SOCKETS:
         if not spec.pcb.is_file():
+            missing.append(spec.pcb)
             continue
         plan = model_from_datasheet.socket_geometry(spec)
         assert len(plan["designations"]) == model_from_datasheet.SPEC_CONTACTS
@@ -2269,6 +2279,8 @@ def test_the_receptacles_contacts_are_named_by_the_standard():
             f"USB 2.0 Type-C receptacle lands its sixteen contacts on twelve"
         )
         assert plan["posts"], "a receptacle with no hole has nothing to anchor on"
+    if missing:
+        _skip_naming(missing)
 
 
 def test_a_footprint_that_draws_no_body_is_refused_rather_than_guessed():
@@ -2359,8 +2371,10 @@ def test_the_receptacle_faces_the_way_its_own_tails_say():
     """
     from tools import model_from_datasheet
 
+    missing = []
     for spec in model_from_datasheet.SOCKETS:
         if not spec.pcb.is_file():
+            missing.append(spec.pcb)
             continue
         plan = model_from_datasheet.socket_geometry(spec)
         front, back = plan["front_face"], plan["back_face"]
@@ -2374,6 +2388,8 @@ def test_the_receptacle_faces_the_way_its_own_tails_say():
             f"mouth, which is {abs(back - front):.3f} mm from the back face "
             f"they were clipped to. The socket is facing into the board."
         )
+    if missing:
+        _skip_naming(missing)
 
 
 def test_the_modelled_receptacles_are_drawn_and_marked_as_modelled():
@@ -4275,11 +4291,51 @@ def test_a_usb_c_socket_with_a_file_missing_skips_by_name(monkeypatch, tmp_path)
 def _skip_naming(missing):
     """Skip a socket test by the files it could not read."""
     pytest.skip(
-        f"SKIPPED: not there: {', '.join(map(str, missing))}; run python "
+        f"SKIPPED: not there: {', '.join(dict.fromkeys(map(str, missing)))}; run python "
         f"tools/compose_board_3d.py (tools/get_board_sources.py <board> says "
         f"where a board file it does not fetch comes from), then python "
         f"tools/model_from_datasheet.py"
     )
+
+
+def test_a_modelled_part_test_names_the_board_files_it_did_not_read(
+        monkeypatch, tmp_path):
+    """With no board file fetched, four tests passed having asserted nothing
+    (OH-418). Stand-in files and geometry, so this runs with nothing fetched.
+    """
+    from tools import model_from_datasheet
+
+    specs = [types.SimpleNamespace(package=name, pcb=tmp_path / f"{name}.kicad_pcb")
+             for name in ("there", "gone")]
+    specs[0].pcb.touch()
+    read = []
+
+    def geometry(plan):
+        return lambda spec: read.append(spec.package) or plan
+
+    monkeypatch.setattr(model_from_datasheet, "slab_geometry",
+                        geometry({"apart": 0.0, "height": 1.0}))
+    monkeypatch.setattr(model_from_datasheet, "socket_geometry", geometry({
+        "stated": (8.9, 7.3, 3.2), "apart": 0.0,
+        "designations": [None] * model_from_datasheet.SPEC_CONTACTS,
+        "contacts": [{"x": (5.0, 6.0)}] * 12, "posts": [None],
+        "body": {"x": (0.0, 5.0)}, "front_face": 0.0, "back_face": 5.0}))
+    checks = (
+        ("SLABS", test_every_modelled_slab_agrees_with_the_outline_the_vendor_drew),
+        ("SOCKETS", test_the_modelled_receptacle_is_the_length_the_vendor_states),
+        ("SOCKETS", test_the_receptacles_contacts_are_named_by_the_standard),
+        ("SOCKETS", test_the_receptacle_faces_the_way_its_own_tails_say),
+    )
+    for table, check in checks:
+        #: The absent one first: the check must go on past it.
+        monkeypatch.setattr(model_from_datasheet, table, specs[::-1])
+        read.clear()
+        with pytest.raises(pytest.skip.Exception) as skipped:
+            check()
+        said = str(skipped.value)
+        assert str(specs[1].pcb) in said, (check.__name__, said)
+        assert str(specs[0].pcb) not in said, (check.__name__, said)
+        assert read == ["there"], check.__name__
 
 
 def test_rounding_the_shell_did_not_move_the_part():
