@@ -1,7 +1,7 @@
 ---
 id: OH-440
 title: The simulated Uno has no ADC, so a sketch hangs in its first analogRead
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-440
 created: '2026-12-24'
