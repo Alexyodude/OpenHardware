@@ -2,8 +2,9 @@
 id: OH-447
 title: Following the Uno's hand-download line leaves out License.txt, and the licence
   test then fails
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-447-worker
 created: '2026-12-24'
 touches:
 - tools/board_sources.py
