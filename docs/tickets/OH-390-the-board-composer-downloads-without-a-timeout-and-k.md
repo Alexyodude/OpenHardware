@@ -24,9 +24,9 @@ holds that file.
 Done when a test fails for any `urlopen` in the file without a timeout, and
 another shows that a changed `KICAD_3D` commit fetches a KiCad model afresh.
 
-Waits for OH-199, which claims `tools/compose_board_3d.py`; claim it when that
-ticket is done.
-The tests belong in `tests/rules/test_compose_board_3d.py`.
+Waits for OH-199, which claims `tools/compose_board_3d.py`, and OH-392, which
+claims `tests/rules/test_compose_board_3d.py`, where the tests belong; claim both
+when those tickets are done.
 
 ## Milestones
 
@@ -66,7 +66,8 @@ separate fault in the same two files, found while testing this.
 
 Each tree fetches its KiCad models once more afterwards, because the cached name
 now carries a key of the URL. The files under the old names stay in the gitignored
-cache and are not read.
+cache, and the composer does not read them. The two importer tests that sweep
+every `component-*.step` in the cache still do.
 
 ## The patch
 
