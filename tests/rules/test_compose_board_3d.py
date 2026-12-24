@@ -4199,12 +4199,39 @@ def test_the_usb_c_shell_is_an_obround_and_not_a_box():
                 f"square and it is not a Type-C"
             )
     if missing:
-        pytest.skip(
-            f"SKIPPED: not there: {', '.join(map(str, missing))}; run python "
-            f"tools/compose_board_3d.py (tools/get_board_sources.py <board> says "
-            f"where a board file it does not fetch comes from), then python "
-            f"tools/model_from_datasheet.py"
-        )
+        _skip_naming(missing)
+
+
+def test_a_socket_geometry_test_names_what_it_did_not_check(monkeypatch, tmp_path):
+    """With nothing fetched it passed, having asserted nothing (OH-411).
+
+    Stand-in files and a stand-in mesh, so this runs with nothing fetched.
+    """
+    from tools import model_from_datasheet
+
+    specs = [types.SimpleNamespace(name=name, pcb=tmp_path / f"{name}.kicad_pcb")
+             for name in ("built", "unbuilt")]
+    specs[0].pcb.touch()
+    (tmp_path / "built.obj").touch()
+    steel = model_from_datasheet.SOCKET_COLOURS["shell"][0]
+    mesh = types.SimpleNamespace(
+        groups={steel: ([0.0, 0.0, 1.5, 0.0, 9.0, 1.5],)})
+    read = []
+    monkeypatch.setattr(compose, "MODELLED", tmp_path)
+    monkeypatch.setattr(compose, "read_obj", lambda made: (
+        read.append(made.name) or mesh, types.SimpleNamespace(zmax=3.0)))
+    monkeypatch.setattr(model_from_datasheet, "socket_geometry",
+                        lambda spec: {"stated": (9.0, 7.0, 3.0), "body": {"y": (0.0, 9.0)}})
+    #: The unbuilt one first: the check must go on past it.
+    monkeypatch.setattr(model_from_datasheet, "SOCKETS", specs[::-1])
+
+    with pytest.raises(pytest.skip.Exception) as skipped:
+        test_rounding_the_shell_did_not_move_the_part()
+    said = str(skipped.value)
+    assert str(specs[1].pcb) in said, said
+    assert str(tmp_path / "unbuilt.obj") in said, said
+    assert str(specs[0].pcb) not in said, said
+    assert read == ["built.obj"], "the socket that is there was not checked"
 
 
 def test_a_usb_c_socket_with_a_file_missing_skips_by_name(monkeypatch, tmp_path):
@@ -4245,6 +4272,16 @@ def test_a_usb_c_socket_with_a_file_missing_skips_by_name(monkeypatch, tmp_path)
         gone.touch()
 
 
+def _skip_naming(missing):
+    """Skip a socket test by the files it could not read."""
+    pytest.skip(
+        f"SKIPPED: not there: {', '.join(map(str, missing))}; run python "
+        f"tools/compose_board_3d.py (tools/get_board_sources.py <board> says "
+        f"where a board file it does not fetch comes from), then python "
+        f"tools/model_from_datasheet.py"
+    )
+
+
 def test_rounding_the_shell_did_not_move_the_part():
     """The bounding box is what every other check measures.
 
@@ -4255,9 +4292,12 @@ def test_rounding_the_shell_did_not_move_the_part():
     """
     from tools import model_from_datasheet
 
+    missing = []
     for spec in model_from_datasheet.SOCKETS:
         made = compose.MODELLED / f"{spec.name}.obj"
-        if not (made.is_file() and spec.pcb.is_file()):
+        absent = [path for path in (spec.pcb, made) if not path.is_file()]
+        if absent:
+            missing += absent
             continue
         plan = model_from_datasheet.socket_geometry(spec)
         # **The Description's first two numbers are in no fixed order**: the
@@ -4293,6 +4333,8 @@ def test_rounding_the_shell_did_not_move_the_part():
             f"{spec.name}'s shell is {drawn:.3f} mm wide and its vendor's "
             f"Description says {width}"
         )
+    if missing:
+        _skip_naming(missing)
 
 
 # --- a half turn, and the parts nothing could see one on (OH-106) ------------
