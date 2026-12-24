@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 4
+#define AVR_ABI_VERSION 5
 
 typedef struct AvrCpu AvrCpu;
 
@@ -72,6 +72,21 @@ AVR_API int avr_map_usart(AvrCpu* cpu, uint16_t data, uint16_t status,
 /// the length first and reads second rather than guessing a buffer size --
 /// the arrangement `cortexm0_stream` already uses.
 AVR_API uint32_t avr_usart_output(const AvrCpu* cpu, uint8_t* out, uint32_t max);
+
+/// Make `pin` read the level on each of a port's pins. Call AFTER
+/// `avr_configure`, which drops every port.
+///
+/// All three are DATA addresses: PINx, DDRx and PORTx. Returns 0 and maps
+/// nothing if one is out of range or two are the same. Mapping a `pin` that
+/// is mapped already replaces it and forgets what was driving it.
+AVR_API int avr_map_port(AvrCpu* cpu, uint16_t pin, uint16_t direction,
+                         uint16_t output);
+
+/// Hold the pins set in `driven` at their bits of `levels`, and let go of
+/// every other pin of that port. Survives `avr_reset`. Returns 0 if `pin` is
+/// not a mapped port's.
+AVR_API int avr_drive_port(AvrCpu* cpu, uint16_t pin, uint8_t driven,
+                           uint8_t levels);
 
 /// 1 while an interrupt cannot be taken on the next step because `sei` or
 /// `reti` just ran. A property of the machine and not an implementation

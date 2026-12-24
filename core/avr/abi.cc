@@ -126,6 +126,14 @@ uint32_t avr_usart_output(const AvrCpu* cpu, uint8_t* out, uint32_t max) {
     return length;
 }
 
+int avr_map_port(AvrCpu* cpu, uint16_t pin, uint16_t direction, uint16_t output) {
+    return as_handle(cpu)->cpu.map_port(pin, direction, output) ? 1 : 0;
+}
+
+int avr_drive_port(AvrCpu* cpu, uint16_t pin, uint8_t driven, uint8_t levels) {
+    return as_handle(cpu)->cpu.drive_port(pin, driven, levels) ? 1 : 0;
+}
+
 int avr_interrupt_inhibited(const AvrCpu* cpu) {
     return as_handle(cpu)->cpu.interrupt_inhibited() ? 1 : 0;
 }

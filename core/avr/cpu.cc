@@ -42,6 +42,9 @@ void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
     // flash with 0xFF, arriving here as a word rather than a byte.
     program_.assign(program_words, 0xFFFF);
     data_.assign(data_bytes, 0);
+    // The ports were checked against the old size, and `read_data` indexes
+    // `data_` through them without checking again.
+    ports_.clear();
     reset();
 }
 
@@ -84,6 +87,17 @@ bool Cpu::read_data(uint16_t address, uint8_t& out) const {
         // Nothing is wired to the receiver, so there is nothing to read.
         if (address == usart_.data) {
             out = 0;
+            return true;
+        }
+    }
+    for (const Port& port : ports_) {
+        if (address == port.pin) {
+            const uint8_t direction = data_[port.direction];
+            const uint8_t output = data_[port.output];
+            // What an input sees: the driven level, or its pull-up.
+            const uint8_t input = static_cast<uint8_t>(
+                (port.levels & port.driven) | (output & ~port.driven));
+            out = static_cast<uint8_t>((output & direction) | (input & ~direction));
             return true;
         }
     }
@@ -134,6 +148,12 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
             usart_output_.push_back(value);
         }
         return true;
+    }
+    for (const Port& port : ports_) {
+        if (address == port.pin) {
+            data_[port.output] ^= value;
+            return true;
+        }
     }
     if (address >= data_.size()) {
         note_fault(address, false);
@@ -211,6 +231,56 @@ bool Cpu::map_usart(const Usart& usart) {
     has_usart_ = true;
     usart_output_.clear();
     return true;
+}
+
+// --- the ports ---------------------------------------------------------------
+
+bool Cpu::map_port(uint16_t pin, uint16_t direction, uint16_t output) {
+    const uint32_t size = static_cast<uint32_t>(data_.size());
+    if (pin >= size || direction >= size || output >= size ||
+        pin == direction || pin == output || direction == output) {
+        return false;
+    }
+    Port port;
+    port.pin = pin;
+    port.direction = direction;
+    port.output = output;
+    for (Port& mapped : ports_) {
+        if (mapped.pin == pin) {
+            mapped = port;
+            return true;
+        }
+    }
+    ports_.push_back(port);
+    return true;
+}
+
+bool Cpu::drive_port(uint16_t pin, uint8_t driven, uint8_t levels) {
+    for (Port& port : ports_) {
+        if (port.pin == pin) {
+            port.driven = driven;
+            port.levels = levels;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Cpu::write_bit(uint16_t address, uint8_t bit, bool on) {
+    const uint8_t mask = static_cast<uint8_t>(1u << bit);
+    for (const Port& port : ports_) {
+        if (address == port.pin) {
+            return on ? write_data(address, mask) : true;
+        }
+    }
+    // Every other register is read and written back whole. That is wrong for
+    // one of them: `sbi` on TIFR0 should clear the flag it names, and this
+    // also clears a pending TOV0 (OH-445).
+    uint8_t value = 0;
+    if (!read_data(address, value)) {
+        return false;
+    }
+    return write_data(address, static_cast<uint8_t>(on ? value | mask : value & ~mask));
 }
 
 }  // namespace avr

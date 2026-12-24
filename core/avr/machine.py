@@ -297,15 +297,12 @@ def readable(cpu: Cpu, address: int, length: int) -> bool:
 def is_register(cpu: Cpu, address: int) -> bool:
     """Is `address` a memory-mapped register rather than bulk memory?
 
-    **Always false, and that is a claim rather than a stub.** This core models
-    no peripheral registers at all: DDRB and PORTB are storage in the data
-    space like every other byte, which is why `tests/avr/test_blink.py` watches
-    a blink by reading data address 0x25. There is nothing here that `read`
-    cannot reach, so the `words=` hint the Arm path gives would send a caller
-    somewhere that is not better.
-
-    It will stop being always-false the day this core grows a timer or a UART,
-    and that day it becomes the same question `core/cortexm0` answers.
+    **Always false, and that is a claim rather than a stub.** The timer's
+    counter, the USART's status and the ports' PINx are answered by a
+    peripheral and not by storage, but they are answered a byte at a time at
+    ordinary data addresses, by the same call `read` makes. There is nothing
+    here that `read` cannot reach, so the `words=` hint the Arm path gives
+    would send a caller somewhere that is not better.
     """
     return False
 

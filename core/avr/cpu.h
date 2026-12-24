@@ -164,6 +164,39 @@ struct Usart {
     uint8_t ready_mask = 0;   //< bits of `status` that always read set
 };
 
+/// One port's pads: what its input register answers.
+///
+/// ## The level on the pin, not a byte of storage
+///
+/// PINx is not a latch a program writes. It is what the pad is at: the port's
+/// own PORTx bit where DDRx makes it an output, and whatever is wired to the
+/// pin where it does not. An input with nothing wired to it reads high if its
+/// pull-up is on, which on this part is PORTx set while DDRx is clear.
+///
+/// **An input with neither reads low, and the silicon does not promise that.**
+/// A floating pin reads noise. Zero is this repository's answer because
+/// `rules/determinism.md` forbids the honest one, so a sketch that only works
+/// because a floating pin happened to read low works here too.
+///
+/// Writing a one to a PINx bit toggles that PORTx bit, and a zero does
+/// nothing: the datasheet's "Toggling the Pin".
+///
+/// ## What is not modelled
+///
+/// - A pad that a timer or the USART has taken over still reads its PORTx and
+///   DDRx here. TXD reads as the port left it, not as the byte going out.
+/// - MCUCR's PUD bit, which turns every pull-up off at once.
+/// - The synchronizer, which makes a pin read one clock after it changed.
+/// - Which bits are bonded to a pin. PC7 does not exist on the part, and a
+///   board that drives it here is believed.
+struct Port {
+    uint16_t pin = 0;         //< PINx, as a DATA address
+    uint16_t direction = 0;   //< DDRx: set is an output
+    uint16_t output = 0;      //< PORTx: the level driven, or the pull-up
+    uint8_t driven = 0;       //< pins something outside is driving
+    uint8_t levels = 0;       //< and what it drives them to
+};
+
 class Cpu {
 public:
     Cpu();
@@ -287,6 +320,32 @@ public:
     /// other never saw.
     const std::vector<uint8_t>& usart_output() const { return usart_output_; }
 
+    // --- the ports --------------------------------------------------------
+
+    /// Give this machine a port. Call after `configure`, which drops them.
+    ///
+    /// Returns false and maps nothing if any address is outside the sized
+    /// space or two of the three are the same. Mapping a PINx that is mapped
+    /// already replaces it, and forgets what was driving it.
+    bool map_port(uint16_t pin, uint16_t direction, uint16_t output);
+
+    /// Say what is wired to a mapped port: for each bit set in `driven`, that
+    /// pin is held at its bit of `levels`. A bit clear in `driven` is a pin
+    /// with nothing on it, so this is a whole statement and not an edit.
+    ///
+    /// It survives `reset`, unlike the Arm and RISC-V cores' input levels: the
+    /// wire is outside the chip, and resetting the chip does not unplug it.
+    ///
+    /// Returns false if `pin` is not a mapped PINx.
+    bool drive_port(uint16_t pin, uint8_t driven, uint8_t levels);
+
+    /// Set or clear one bit of an IO register, as `sbi` and `cbi` do.
+    ///
+    /// Not a read and a write at the call site, because on PINx that is a
+    /// different instruction: reading the port and writing it back with one
+    /// more bit set would toggle every pin that was high.
+    bool write_bit(uint16_t address, uint8_t bit, bool on);
+
     /// Instructions retired. The other cores grew this for a timer; here it is
     /// the only way a test can say how far a program got — and, with a timer
     /// mapped, it is also the clock, so a step spent asleep counts too.
@@ -320,6 +379,8 @@ private:
     Usart usart_;
     bool has_usart_ = false;
     std::vector<uint8_t> usart_output_;
+
+    std::vector<Port> ports_;
 
     // `mutable` because the read path is const and a fault address is a
     // diagnostic rather than state the program can see — the same reasoning

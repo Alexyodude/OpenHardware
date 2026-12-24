@@ -34,7 +34,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 4
+ABI_VERSION = 5
 
 #: Must match avr::StepResult.
 OK = 0
@@ -120,6 +120,14 @@ _SIGNATURES = {
     "avr_usart_output": (
         [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint32],
         ctypes.c_uint32,
+    ),
+    "avr_map_port": (
+        [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16],
+        ctypes.c_int,
+    ),
+    "avr_drive_port": (
+        [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint8, ctypes.c_uint8],
+        ctypes.c_int,
     ),
     "avr_interrupt_inhibited": ([ctypes.c_void_p], ctypes.c_int),
     "avr_program_words": ([ctypes.c_void_p], ctypes.c_uint32),
@@ -295,6 +303,30 @@ class Cpu:
         buffer = (ctypes.c_uint8 * length)()
         self._lib.avr_usart_output(self._handle, buffer, length)
         return bytes(buffer)
+
+    def map_port(self, *, pin: int, direction: int, output: int) -> None:
+        """Make PINx read the level on each pin. Call after `configure`.
+
+        All three are DATA addresses: PINx, DDRx and PORTx. Keyword-only for
+        the reason `map_timer` is.
+        """
+        if not self._lib.avr_map_port(self._handle, pin, direction, output):
+            raise AbiError(
+                f"cannot map a port with pin=0x{pin:04x}, "
+                f"direction=0x{direction:04x}, output=0x{output:04x} in "
+                f"{self.data_bytes} bytes of data: each must be inside it and "
+                f"no two the same"
+            )
+
+    def drive_port(self, pin: int, *, driven: int, levels: int) -> None:
+        """Hold the pins set in `driven` at their bits of `levels`.
+
+        `pin` is the PINx address the port was mapped by. A bit clear in
+        `driven` is a pin with nothing on it, so each call says everything
+        that is wired to the port. It survives `reset`.
+        """
+        if not self._lib.avr_drive_port(self._handle, pin, driven, levels):
+            raise AbiError(f"no port is mapped with pin=0x{pin:04x}")
 
     @property
     def timer_count(self) -> int:

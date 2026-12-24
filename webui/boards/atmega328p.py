@@ -9,7 +9,7 @@ The third board here and the first that is not Arm, which makes it the one
 worth reading against the other two. `webui/boards/rp2040.py` and `samd21.py`
 are 400 and 230 lines of memory-mapped registers; this is half that, and almost
 none of it is registers. That difference is the architecture and not an
-omission -- see "One peripheral, and why only one" below.
+omission -- see "Three peripherals, and why only three" below.
 
 ## Where these numbers come from
 
@@ -28,10 +28,10 @@ table -- the one board in the catalogue that is not a Seeed XIAO.
 
 ## Two spaces, sized rather than mapped
 
-`install(cpu)` calls `configure(program_words, data_bytes)` and then maps one
-peripheral. There is no `add_region`, because there are no regions: an AVR has
-exactly two address spaces, both starting at zero, and the only thing a board
-chooses is how big each is. A Cortex-M0+ board must place flash (0x00000000 on a SAMD21,
+`install(cpu)` calls `configure(program_words, data_bytes)` and then maps the
+three peripherals below. There is no `add_region`, because there are no
+regions: an AVR has exactly two address spaces, both starting at zero, and the
+only thing a board chooses is how big each is. A Cortex-M0+ board must place flash (0x00000000 on a SAMD21,
 0x10000000 on an RP2040) because that part is genuinely a decision; here it
 is not.
 
@@ -41,7 +41,7 @@ but they are consecutive addresses in one space, and `lds r0, 0x0025` reads
 PORTB exactly as `in r0, 0x05` does. Modelling them separately would invent a
 boundary the instruction set does not have.
 
-## One peripheral, and why only one
+## Three peripherals, and why only three
 
 `rp2040.py` and `samd21.py` both spend most of their length on `map_register`
 and `map_alias`, and this file has neither. On this part it mostly does not
@@ -55,39 +55,39 @@ pins added nine constants and no mapping at all, because `DDRC`, `PORTC`,
 is quoted beside them. A board on either Arm part would have needed the
 registers built first.
 
-**Two peripherals are the exception, and each is exactly one call.** `TCNT0` cannot be a
-stored byte -- it has to answer something different each time it is read, or
-`delay()` never returns. OH-59 measured that: with the instruction set
+**Three peripherals are the exception.** `TCNT0` cannot be a stored byte -- it
+has to answer something different each time it is read, or `delay()` never
+returns. OH-59 measured that: with the instruction set
 complete, a stock Arduino Blink reached `loop()`, drove PB5 high, and then
 spun in `micros()` forever. So `core/avr` grew a counter and the one interrupt
 it raises, and this file is where the addresses for them are written down.
 
-**USART0 is the other**, added by OH-63 for the same reason: a
+**USART0 is another**, added by OH-63 for the same reason: a
 `Serial.println` sketch wrote into a data register that stored the byte and
 told nobody. See `core/avr/cpu.h`'s `Timer` and `Usart` for what each models
 and what neither does.
 
-**Where that stops being true, and it does:** `PINB`, `PINC` and `PIND` read
-the *electrical level on the pins*, so on a pin driven as an output each
-follows its `PORTx`, and on a pin driven as an input it follows whatever is
-wired to it. This model returns the stored zero. That is a wrong answer rather
-than a fault, which is the failure class this repository ranks worst -- and
-unlike `samd21.py`, which could leave its `PORT_IN` unmapped so a read faults
-instead of lying, there is nothing to unmap here: every byte of the data space
-exists.
+**The three ports are the last**, added by OH-435. `PINB`, `PINC` and `PIND`
+read the *electrical level on the pins*: a pin driven as an output follows its
+`PORTx`, and an input follows whatever is wired to it, or its pull-up. They
+used to be stored zeroes, so `digitalRead` answered low about every pin
+whatever was on it. `map_port` in `core/avr` answers for them now, and
+`drive_gpio` below says what is wired to the header.
 
-So it is written down instead. All three are exported below so a test can name
-them, `test_reading_the_input_register_is_not_yet_modelled` pins the
-limitation rather than the behaviour, and the fix -- a mirror of `PORTx`
-masked by `DDRx` -- needs a mapping mechanism this core does not have. Nothing
-has read any of the three yet; the day something does, that is the first claim
-to re-check.
+**A pad the USART or a timer holds is still read from its port.** The pads in
+`USART_PINS` and `TIMER_PINS` are `unknown` to `pin_states` once a peripheral
+has them, and a program reading `PINx` there gets the port's answer instead,
+because the core has no level for them. `core/avr/cpu.h`'s `Port` lists what
+else it does not model.
 
 ## What is deliberately absent
 
-Timers 1 and 2, timer 0's compare-match interrupts and PWM outputs, USART
-reception, the ADC, the EEPROM, the watchdog. Same growth rule the other two boards keep: a
-peripheral is added when a real image needs it and not before -- timer 0 is
+Timer 1 (OH-438), timer 2 and with it `tone` (OH-436), timer 0's
+compare-match interrupts and every PWM output (OH-437), USART reception, the
+ADC (OH-440), the EEPROM (OH-441), `Wire` (OH-442), SPI (OH-443), pin
+interrupts (OH-446) and the watchdog (OH-439). Same growth rule the other two
+boards keep: a peripheral is added when a real image needs it and not before
+-- timer 0 is
 here because a real image spun forever without it, and USART0's transmitter is
 here because a real image printed into a register nothing read.
 
@@ -166,6 +166,8 @@ STACK_TOP = RAMEND
 #: left `DDRD` at 0b10001000 and `DDRC` at 0b00000001 -- correct, because on
 #: this part they were already bytes of the data space that store what is
 #: written to them. The gap OH-70 closed was a label table, not a peripheral.
+#: That holds for the six the sketch writes. The three it reads, `PIN{B,C,D}`,
+#: needed a peripheral, which OH-435 added.
 PINB_IO, PINB = 0x03, 0x23
 DDRB_IO, DDRB = 0x04, 0x24
 PORTB_IO, PORTB = 0x05, 0x25
@@ -178,7 +180,7 @@ PIND_IO, PIND = 0x09, 0x29
 DDRD_IO, DDRD = 0x0A, 0x2A
 PORTD_IO, PORTD = 0x0B, 0x2B
 
-#: Port letter -> its direction and output registers, in that order.
+#: Port letter -> its input, direction and output registers, in that order.
 #:
 #: **The letter is the key rather than an index**, unlike `samd21.py`'s
 #: `PORTA`/`PORTB` integers, and the difference is that this part's ports are
@@ -187,12 +189,10 @@ PORTD_IO, PORTD = 0x0B, 0x2B
 #: makes `PIN_NAMES` a one-line derivation and a `HEADER` row read as its own
 #: documentation: `("D", 7)` is PD7 and needs no lookup to check.
 #:
-#: `PIN{B,C,D}` are deliberately not here. Nothing reads them, and the section
-#: below says what happens when something does.
-PORTS: dict[str, tuple[int, int]] = {
-    "B": (DDRB, PORTB),
-    "C": (DDRC, PORTC),
-    "D": (DDRD, PORTD),
+PORTS: dict[str, tuple[int, int, int]] = {
+    "B": (PINB, DDRB, PORTB),
+    "C": (PINC, DDRC, PORTC),
+    "D": (PIND, DDRD, PORTD),
 }
 
 #: Timer 0, as **data** addresses. From `iom328p.h:141,221,229,237,438`:
@@ -542,12 +542,11 @@ TIMER_PINS: dict[str, tuple[int, int]] = {
 
 
 class Cpu(typing.Protocol):
-    """What this module needs of a core, which is two calls.
+    """What this module needs of a core.
 
-    Still narrower than either Arm board's protocol by every mapping method:
-    `rp2040.py` needs seven and this needs one, because on this part almost
+    Narrower than either Arm board's protocol, because on this part almost
     every register really is a byte of the data space that stores what was
-    written to it. The exception is the one below.
+    written to it. The exceptions are the `map_` calls below.
     """
 
     def configure(self, program_words: int, data_bytes: int) -> None: ...
@@ -556,11 +555,13 @@ class Cpu(typing.Protocol):
     def map_usart(self, *, data: int, status: int, control: int,
                   enable_bit: int, ready_mask: int) -> None: ...
     def usart_output(self) -> bytes: ...
+    def map_port(self, *, pin: int, direction: int, output: int) -> None: ...
+    def drive_port(self, pin: int, *, driven: int, levels: int) -> None: ...
     def read_data(self, address: int) -> int: ...
 
 
 def install(cpu: Cpu) -> None:
-    """Size both address spaces, and give the machine timer 0.
+    """Size both address spaces, and map timer 0, USART0 and the ports.
 
     **Postcondition, and `core/avr/machine.py` depends on it:** `configure`
     resets the machine -- data zeroed, program filled with the erased word
@@ -568,9 +569,9 @@ def install(cpu: Cpu) -> None:
     this and enters afterwards, so the order is install, load, enter, and
     reversing the first two would erase the image.
 
-    **The timer is mapped after `configure` and not before**, for the same
-    reason: `configure` resets, and a reset before a mapping is a mapping that
-    survives while a reset after one is a mapping that does not need to.
+    **Everything is mapped after `configure` and not before.** The core checks
+    each address against the size `configure` gave it, and `configure` drops
+    the ports.
     """
     cpu.configure(program_words=PROGRAM_WORDS, data_bytes=DATA_BYTES)
     cpu.map_timer(
@@ -588,6 +589,37 @@ def install(cpu: Cpu) -> None:
         enable_bit=TXEN0,
         ready_mask=USART_READY,
     )
+    for pin, direction, output in PORTS.values():
+        cpu.map_port(pin=pin, direction=direction, output=output)
+
+
+def drive_gpio(
+    cpu: Cpu, levels: typing.Mapping[tuple[str, int], bool]
+) -> None:
+    """Hold the pins in `levels` at those levels from outside the chip.
+
+    Keyed by the port letter and bit that `HEADER` gives a label, so a caller
+    writes `HEADER["2"]`. Not by the label, because `A4` and `SDA` are one pad
+    and a caller could then drive it high and low in one call.
+
+    A whole statement, not an edit: a pin left out of `levels` is no longer
+    driven, and reads its pull-up or low. A pin that is not on the header is
+    refused.
+
+    Named `drive_gpio` and not `drive_pins` because `webui/api.py` offers a
+    board's `drive_pins` to the page, and the page's bench needs more than
+    this board states yet (OH-444).
+    """
+    unknown = set(levels) - set(HEADER.values())
+    if unknown:
+        raise ValueError(f"no header pin of the Uno is {sorted(unknown)}")
+    for letter, (pin, _, _) in PORTS.items():
+        driven = high = 0
+        for (port, bit), level in levels.items():
+            if port == letter:
+                driven |= 1 << bit
+                high |= bool(level) << bit
+        cpu.drive_port(pin, driven=driven, levels=high)
 
 
 def uart0_output(cpu: Cpu) -> bytes:
@@ -616,7 +648,7 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
     the pull-up" for an input, so reading it without `DDRx` reports a pull-up
     as a driven high -- a plausible, wrong answer of exactly the kind this
     repository ranks below a loud one. `input` is as far as this can honestly
-    go, because this model has no pulls and nothing is wired to the far end.
+    go: what is on the pin is the far end's doing and not the program's.
 
     **A pad the USART has taken is `unknown` and not `input`**, which is the
     one place this function looks at something that is not a port. See
@@ -646,7 +678,7 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
         if enable is not None and control & (1 << enable):
             states[label] = "unknown"
             continue
-        direction, output = PORTS[port]
+        _, direction, output = PORTS[port]
         if not cpu.read_data(direction) & mask:
             states[label] = "input"
             continue

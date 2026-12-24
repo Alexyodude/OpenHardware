@@ -618,15 +618,9 @@ StepResult step(Cpu& cpu) {
     if ((encoding & 0xFF00) == 0x9A00) {
         const uint8_t a = (encoding >> 3) & 0x1F;
         const uint8_t bit = encoding & 0x07;
-        uint8_t value = 0;
-        if (!cpu.read_data(static_cast<uint16_t>(kIoBase + a), value)) {
-            return StepResult::MemoryFault;
-        }
-        if (!cpu.write_data(static_cast<uint16_t>(kIoBase + a),
-                            static_cast<uint8_t>(value | (1u << bit)))) {
-            return StepResult::MemoryFault;
-        }
-        return StepResult::Ok;
+        return cpu.write_bit(static_cast<uint16_t>(kIoBase + a), bit, true)
+                   ? StepResult::Ok
+                   : StepResult::MemoryFault;
     }
 
     // --- cbi A, b -- 1001 1000 AAAA Abbb ----------------------------------
@@ -637,15 +631,9 @@ StepResult step(Cpu& cpu) {
     if ((encoding & 0xFF00) == 0x9800) {
         const uint8_t a = (encoding >> 3) & 0x1F;
         const uint8_t bit = encoding & 0x07;
-        uint8_t value = 0;
-        if (!cpu.read_data(static_cast<uint16_t>(kIoBase + a), value)) {
-            return StepResult::MemoryFault;
-        }
-        if (!cpu.write_data(static_cast<uint16_t>(kIoBase + a),
-                            static_cast<uint8_t>(value & ~(1u << bit)))) {
-            return StepResult::MemoryFault;
-        }
-        return StepResult::Ok;
+        return cpu.write_bit(static_cast<uint16_t>(kIoBase + a), bit, false)
+                   ? StepResult::Ok
+                   : StepResult::MemoryFault;
     }
 
     // --- sbic / sbis A, b -- 1001 1001 / 1001 1011 AAAA Abbb --------------

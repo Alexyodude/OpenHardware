@@ -36,6 +36,7 @@
 # below says it does. It reaches the standard the RP2040 and SAMD21 met: a real
 # compiled image, watched.
 
+import contextlib
 import itertools
 import pathlib
 
@@ -153,7 +154,7 @@ def test_the_memory_window_shows_the_data_space_at_the_datasheet_addresses():
     assert len(window["bytes"]) == 64
     assert window["bytes"][atmega328p.DDRB] & LED, "DDRB at 0x24, PB5 an output"
     assert window["bytes"][atmega328p.PORTB] & LED, "PORTB at 0x25, PB5 driven"
-    assert window["bytes"][atmega328p.PINB] == 0, "PINB at 0x23, and not modelled"
+    assert window["bytes"][atmega328p.PINB] & LED, "PINB at 0x23, PB5 reads back"
 
 
 def test_the_window_is_the_data_space_and_not_the_program_one():
@@ -318,28 +319,89 @@ def test_write_refuses_an_odd_program_address_rather_than_truncating():
     assert "odd program address" in str(caught.value)
 
 
-# --- what this board does not model, said out loud ---------------------------
+# --- the header's input registers (OH-435) -----------------------------------
 
 
-def test_reading_the_input_register_is_not_yet_modelled():
-    """`PINB` reads the electrical level on the pins, so on PB5 driven high it
-    should read high. This model returns the stored zero.
+@contextlib.contextmanager
+def uno():
+    """The board installed on a bare core, with no program."""
+    abi = pytest.importorskip("core.avr.abi")
+    with abi.Cpu() as cpu:
+        atmega328p.install(cpu)
+        yield cpu
 
-    Pinned as the limitation it is rather than left to be discovered. Unlike
-    `webui/boards/samd21.py`, which leaves its `PORT_IN` unmapped so a read
-    faults instead of lying, there is nothing to unmap here -- every byte of an
-    AVR's data space exists. The fix is a mirror of `PORTB` masked by `DDRB`,
-    which needs a mapping mechanism `core/avr` does not have.
 
-    When that lands, this test fails, and the failure is the notification.
+def header_levels(cpu) -> dict[tuple[str, int], bool]:
+    """What PINx reads for every pad the header carries."""
+    return {
+        (port, bit): bool(cpu.read_data(atmega328p.PORTS[port][0]) & (1 << bit))
+        for port, bit in atmega328p.HEADER.values()
+    }
+
+
+def test_an_output_reads_back_the_level_it_drives():
+    """PINB follows PB5 through the blink, both ways.
+
+    This was `test_reading_the_input_register_is_not_yet_modelled`, which
+    pinned PINB at zero so that modelling it would be noticed.
     """
     needs_core()
     with load() as session:
-        watch_led(session)
-        assert session.cpu.read_data(atmega328p.PORTB) & LED, "PB5 is driven high"
-        assert session.cpu.read_data(atmega328p.PINB) & LED == 0, (
-            "and PINB still reads zero, which is wrong on real silicon"
-        )
+        seen = set()
+        for _ in range(BUDGET):
+            session.step()
+            if not session.cpu.read_data(atmega328p.DDRB) & LED:
+                continue
+            driven = session.cpu.read_data(atmega328p.PORTB) & LED
+            assert session.cpu.read_data(atmega328p.PINB) & LED == driven
+            seen.add(driven)
+    assert seen == {0, LED}, "the LED was seen both on and off"
+
+
+def test_every_header_pin_reads_what_drives_it_and_no_other_pin_moves():
+    """One pin wired at a time, low with every pull-up on and then high with
+    them all off, so a neighbour held by mistake shows as well as a pin wired
+    to the wrong bit or port."""
+    pads = set(atmega328p.HEADER.values())
+    with uno() as cpu:
+        for pad in pads:
+            for level in (False, True):
+                for _, _, output in atmega328p.PORTS.values():
+                    cpu.write_data(output, 0x00 if level else 0xFF)
+                atmega328p.drive_gpio(cpu, {pad: level})
+                expected = {other: not level for other in pads} | {pad: level}
+                assert header_levels(cpu) == expected, (pad, level)
+
+
+def test_a_pin_left_out_is_let_go_and_reads_its_pull_up():
+    """`drive_gpio` says everything that is wired, across all three ports."""
+    button = atmega328p.HEADER["2"]
+    with uno() as cpu:
+        cpu.write_data(atmega328p.PORTD, 1 << button[1])
+        atmega328p.drive_gpio(
+            cpu, {button: False, atmega328p.HEADER["13"]: True})
+        pressed = header_levels(cpu)
+        assert not pressed[button], "a button to ground beats the pull-up"
+        assert pressed[atmega328p.HEADER["13"]]
+        atmega328p.drive_gpio(cpu, {})
+        released = header_levels(cpu)
+    assert released[button], "nothing holds it, so the pull-up does"
+    assert not released[atmega328p.HEADER["13"]], "and PB5 has no pull-up on"
+
+
+def test_a_pin_the_header_does_not_carry_is_refused_and_nothing_moves():
+    """PC6 is RESET, PB6 is the crystal's, and port A is not on this part."""
+    with uno() as cpu:
+        held = {atmega328p.HEADER["2"]: True}
+        atmega328p.drive_gpio(cpu, held)
+        before = header_levels(cpu)
+        for missing in (("C", 6), ("B", 6), ("A", 0), "2"):
+            with pytest.raises(ValueError):
+                atmega328p.drive_gpio(cpu, {missing: True})
+            assert header_levels(cpu) == before, missing
+
+
+# --- what this board does not model, said out loud ---------------------------
 
 
 def test_the_core_has_no_disassembler_and_the_listing_says_so():

@@ -59,6 +59,7 @@ SERIAL = HERE / "arduino" / "serial.cpp"
 PINS = HERE / "arduino" / "pins.cpp"
 PINS_PWM = HERE / "arduino" / "pwm.cpp"
 MATHS = HERE / "arduino" / "maths.cpp"
+INPUTS = HERE / "arduino" / "inputs.cpp"
 
 #: The board, spelled as `webui/boards/catalogue.py`'s `IRREGULAR` spells it.
 BOARD = "Arduino Uno"
@@ -258,6 +259,12 @@ def pwm_sketch() -> tuple[bytes, dict[str, int]]:
 def maths_sketch() -> tuple[bytes, dict[str, int]]:
     """Division, `map`, `random`, floats: OH-430. `WMath.cpp` holds the two."""
     return compile_sketch(MATHS, (*SERIAL_SOURCES, "WMath.cpp"))
+
+
+@pytest.fixture(scope="module")
+def inputs_sketch() -> tuple[bytes, dict[str, int]]:
+    """`digitalRead` four ways: OH-435. `wiring_shift.c` holds `shiftIn`."""
+    return compile_sketch(INPUTS, (*SERIAL_SOURCES, "wiring_shift.c"))
 
 
 def entered(image: bytes, symbols: dict[str, int], budget: int = BUDGET) -> dict:
@@ -633,28 +640,66 @@ def test_a_pin_the_usart_has_taken_is_unknown_and_not_input(serial_sketch):
     assert state["2"] == "input", "PD2 is untouched and PORTD still answers"
 
 
-def test_the_input_registers_of_the_new_ports_are_not_modelled_either(pins_sketch):
-    """`PINC` and `PIND` inherit `PINB`'s limitation exactly, pinned here
-    because the pads that reach them are new.
+def test_the_input_registers_read_back_what_the_sketch_drives(pins_sketch):
+    """PINC and PIND, on the pads this sketch drives high.
 
-    Each reads the electrical level on the pins, so on PD7 driven high `PIND`
-    bit 7 should read high. This model returns the stored zero -- a wrong
-    answer rather than a fault, and there is nothing to unmap, because every
-    byte of an AVR's data space exists. `test_reading_the_input_register_is_
-    not_yet_modelled` in `tests/avr/test_uno_board.py` says the same of `PINB`.
-
-    When the mirror lands, this fails, and the failure is the notification.
+    This was `test_the_input_registers_of_the_new_ports_are_not_modelled_
+    either`, which pinned both at zero.
     """
     image, _ = pins_sketch
     with api.load_firmware(BOARD, image, base=0) as session:
         for _ in range(BUDGET):
             session.step()
-        assert session.cpu.read_data(atmega328p.PORTD) & (1 << 7), "PD7 is high"
-        assert session.cpu.read_data(atmega328p.PORTC) & (1 << 0), "PC0 is high"
-        assert session.cpu.read_data(atmega328p.PIND) == 0, (
-            "and PIND still reads zero, which is wrong on real silicon"
+        for pin, output, name in ((atmega328p.PIND, atmega328p.PORTD, "PD"),
+                                  (atmega328p.PINC, atmega328p.PORTC, "PC")):
+            driven = session.cpu.read_data(output)
+            assert driven, f"the sketch drives a pin of {name} high"
+            assert session.cpu.read_data(pin) == driven, name
+
+
+# --- reading a pin (OH-435) --------------------------------------------------
+
+
+def test_digitalread_reports_a_wire_a_pull_up_and_the_sketchs_own_output(inputs_sketch):
+    """Pin 2 is an INPUT and pin 3 an INPUT_PULLUP, copied to 13 and 12. Pin 7
+    is an output the sketch drives high, reads, and copies to 8.
+    """
+    image, _ = inputs_sketch
+    two, three = atmega328p.HEADER["2"], atmega328p.HEADER["3"]
+    with api.load_firmware(BOARD, image, base=0) as session:
+        def outputs(wired: dict) -> tuple[str, str, str]:
+            atmega328p.drive_gpio(session.cpu, wired)
+            for _ in range(BUDGET):
+                session.step()
+            state = api.pin_levels(session.runtime, session.cpu)
+            return state["13"], state["12"], state["8"]
+
+        assert outputs({}) == ("low", "high", "high"), "nothing wired"
+        assert outputs({two: True, three: False}) == ("high", "low", "high"), (
+            "a level on 2 and a pressed button on 3"
         )
-        assert session.cpu.read_data(atmega328p.PINC) == 0, "and so does PINC"
+        assert outputs({two: False, three: True}) == ("low", "high", "high")
+
+
+def test_shiftin_returns_the_byte_clocked_in(inputs_sketch):
+    """A shift register on 5 and 6: the next bit goes out on each rising edge
+    of the clock, most significant first, as the sketch asked for."""
+    image, _ = inputs_sketch
+    data = atmega328p.HEADER["5"]
+    clock = 1 << atmega328p.HEADER["6"][1]
+    sent = 0b10110010
+    bits = [bool(sent >> shift & 1) for shift in range(7, -1, -1)]
+    with api.load_firmware(BOARD, image, base=0) as session:
+        was = 0
+        for _ in range(BUDGET):
+            session.step()
+            now = session.cpu.read_data(atmega328p.PORTD) & clock
+            if now and not was and bits:
+                atmega328p.drive_gpio(session.cpu, {data: bits.pop(0)})
+            was = now
+        printed = atmega328p.uart0_output(session.cpu)
+    assert not bits, "the sketch clocked eight bits"
+    assert printed == f"{sent}\r\n".encode()
 
 
 def test_a_pwm_pad_reports_unknown_rather_than_the_level_port_holds(pwm_sketch):
