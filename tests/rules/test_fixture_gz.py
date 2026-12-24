@@ -12,9 +12,7 @@ zlib 1.3 and 1.4 do with the same level.
 
 import gzip
 
-import pytest
-
-from tools import fixture_gz
+from tools import fixture_gz, m4_oracle
 
 PAYLOAD = {"cases": [{"n": n, "word": f"{n * 2654435761 % 2**32:08x}"} for n in range(2000)],
            "layout": {"code": 0x20001000}}
@@ -69,18 +67,15 @@ def test_the_text_is_canonical():
     assert fixture_gz.encode({"b": 1, "a": [1, 2]}) == b'{"a":[1,2],"b":1}'
 
 
-# raises=AssertionError: a renamed or re-signed `_dump` must fail here, not
-# keep xfailing on an AttributeError and leave the tripwire silent.
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "OH-286: m4_oracle._dump still calls gzip.compress directly. It switches to "
-    "fixture_gz.dump once tools/m4_oracle.py is free of OH-297's claim, and this "
-    "marker goes then: under strict it fails as soon as the switch lands."))
-def test_m4_oracle_leaves_an_unchanged_fixture_alone(tmp_path):
-    from tools import m4_oracle
-
+def test_m4_oracle_leaves_an_unchanged_fixture_alone_and_says_so(tmp_path, capsys):
     path = tmp_path / "vectors.json.gz"
     before = other_build(PAYLOAD)
     path.write_bytes(before)
 
     m4_oracle._dump(path, PAYLOAD)
     assert path.read_bytes() == before
+    assert capsys.readouterr().out == f"unchanged {path}\n"
+
+    m4_oracle._dump(path, {**PAYLOAD, "layout": {}})
+    assert path.read_bytes() != before
+    assert capsys.readouterr().out == f"wrote {path}\n"

@@ -81,8 +81,6 @@ from __future__ import annotations
 
 import argparse
 import collections
-import gzip
-import json
 import pathlib
 import random
 import struct
@@ -93,6 +91,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from core.cortexm0.disasm import Profile, decode  # noqa: E402
+from tools import fixture_gz  # noqa: E402
 
 OUT = REPO / "tests" / "cortexm0" / "m4"
 
@@ -1103,8 +1102,8 @@ def generate_fp_literal(attempts: int = 4_000, per_form: int = FP_PER_FORM,
 # page that can be read, a start that is not the page's first byte.
 #
 # They go to their own fixture, `groups.json.gz`, so adding a group leaves
-# `vectors.json.gz` byte for byte as it was, and each group draws from its own
-# seed, so adding one leaves every other group's cases as they were too.
+# `vectors.json.gz` alone, and each group draws from its own seed, so adding
+# one leaves every other group's cases as they were too.
 
 
 def code_byte(address: int) -> int:
@@ -1681,10 +1680,11 @@ def versions() -> dict[str, str]:
 
 
 def _dump(path: pathlib.Path, payload: object) -> None:
-    # mtime=0 so the gzip header carries no timestamp: the same inputs give the
-    # same bytes, and a regeneration that changed nothing shows no diff.
-    text = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()
-    path.write_bytes(gzip.compress(text, mtime=0))
+    # A regeneration that changed nothing shows no diff because the file is left
+    # alone when its decompressed JSON is unchanged, not because the compressor
+    # repeats itself: deflate's bytes differ from one zlib build to the next.
+    wrote = fixture_gz.dump(path, payload)
+    print(f"{'wrote' if wrote else 'unchanged'} {path}")
 
 
 def _report(stats: dict, survey: bool) -> None:
@@ -1720,7 +1720,6 @@ def main(argv: list[str] | None = None) -> int:
         _report(stats, args.survey)
         if not args.survey:
             _dump(OUT / "vectors.json.gz", {**header, "cases": cases})
-            print(f"wrote {OUT / 'vectors.json.gz'}")
     if "fp_vectors" in only:
         cases, stats = generate_fp()
         _report(stats, args.survey)
@@ -1729,10 +1728,8 @@ def main(argv: list[str] | None = None) -> int:
         cases += literal
         if not args.survey:
             _dump(OUT / "fp_vectors.json.gz", {**header, "cases": cases})
-            print(f"wrote {OUT / 'fp_vectors.json.gz'}")
     if "traces" in only and not args.survey:
         _dump(OUT / "traces.json.gz", {**header, "images": image_traces()})
-        print(f"wrote {OUT / 'traces.json.gz'}")
     if "groups" in only and not args.survey:
         write_groups(header)
     return 0
@@ -1747,7 +1744,6 @@ def write_groups(header: dict) -> None:
         for form, seen in sorted(groups[name]["parted"].items()):
             print(f"    {form}: {({k: v for k, v in seen.items() if k != 'first'})}")
     _dump(OUT / "groups.json.gz", {**header, "psr": GROUP_PSR, "groups": groups})
-    print(f"wrote {OUT / 'groups.json.gz'}")
 
 
 if __name__ == "__main__":
