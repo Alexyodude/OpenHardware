@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 12
+#define AVR_ABI_VERSION 13
 
 typedef struct AvrCpu AvrCpu;
 
@@ -173,6 +173,30 @@ AVR_API int avr_map_spi(AvrCpu* cpu, uint16_t control, uint16_t status,
 
 /// Every byte the SPI has sent, read the way `avr_usart_output` is.
 AVR_API uint32_t avr_spi_output(const AvrCpu* cpu, uint8_t* out, uint32_t max);
+
+/// Make a pin raise INT0 or INT1. Call AFTER `avr_map_port` for its port;
+/// `avr_configure` drops both.
+///
+/// `flag`, `enable` and `bit` are EIFR, EIMSK and the interrupt's bit in both.
+/// `vector` is a WORD address. `pin` is the port's PINx and `pin_bit` the pin.
+/// `sense` is EICRA, whose two bits from `2 * bit` up choose the low level,
+/// either edge, a falling edge or a rising one. Returns 0 and maps nothing if
+/// an address is out of range, `pin` is no mapped port's, `pin_bit` is not 0-7
+/// or `bit` not 0-3. Mapping a vector this or `avr_map_pin_change`
+/// has mapped already replaces it.
+AVR_API int avr_map_external_interrupt(AvrCpu* cpu, uint16_t flag,
+                                       uint16_t enable, uint8_t bit,
+                                       uint32_t vector, uint16_t pin,
+                                       uint8_t pin_bit, uint16_t sense);
+
+/// Make either edge on some of a port's pins raise its pin change interrupt.
+///
+/// `flag`, `enable` and `bit` are PCIFR, PCICR and the port's bit in both, and
+/// `mask` is the PCMSKn that names the pins watched. Otherwise as above, with
+/// `bit` 0-7.
+AVR_API int avr_map_pin_change(AvrCpu* cpu, uint16_t flag, uint16_t enable,
+                               uint8_t bit, uint32_t vector, uint16_t pin,
+                               uint16_t mask);
 
 /// 1 while an interrupt cannot be taken on the next step because `sei`, `reti`
 /// or a store to SREG just set I. A property of the machine and not an

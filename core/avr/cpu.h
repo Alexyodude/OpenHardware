@@ -143,6 +143,9 @@ struct Interrupt {
     /// EEPROM ready's is false because it has no flag: it asks for as long as
     /// it is enabled and no write is under way, so `flag` is the enable bit.
     bool vector_clears = true;
+    /// The entry of `pin_interrupts_` this came from, or -1. A low level is due
+    /// without a flag, so the pin has to be asked.
+    int pin = -1;
 };
 
 /// Timer 0: an 8-bit counter in the data space, and its overflow interrupt.
@@ -345,6 +348,43 @@ struct Port {
     uint16_t output = 0;      //< PORTx: the level driven, or the pull-up
     uint8_t driven = 0;       //< pins something outside is driving
     uint8_t levels = 0;       //< and what it drives them to
+    uint8_t seen = 0;         //< what the pins were last at, to see an edge by
+};
+
+/// An interrupt a pin raises, mapped after the port it watches.
+///
+/// There are two kinds. An `Edge` one, INT0 or INT1, watches one pin, and the
+/// two bits of EICRA from `2 * bit` up say what counts: 0 is the pin being
+/// low, 1 either edge, 2 a falling edge and 3 a rising one. A `Change` one,
+/// PCINT0 to PCINT2, watches the pins of a port its PCMSKn names, and either
+/// edge on any of them counts.
+///
+/// **An edge sets the flag whether or not the interrupt is enabled**, and
+/// whoever made it: the datasheet gives a program that drives its own pin as
+/// the way to raise one from software.
+///
+/// **A low level sets no flag.** INTFn reads zero in that mode, and the
+/// interrupt is due for as long as the pin is low, so a handler that returns
+/// to a pin still held low runs again.
+///
+/// ## What is not modelled
+///
+/// - How long a level or pulse must last to be noticed. Every edge is.
+/// - A flag that changing EICRA or a PCMSKn sets by itself, which the
+///   datasheet warns of for EICRA.
+/// - The pads `Port` above says it does not model: an edge a timer, the
+///   USART or the SPI makes on a pad it has taken over raises nothing.
+struct PinInterrupt {
+    enum class Kind : uint8_t { Edge, Change };
+
+    Kind kind = Kind::Edge;
+    uint16_t flag = 0;     //< EIFR or PCIFR, as a DATA address
+    uint16_t enable = 0;   //< EIMSK or PCICR
+    uint8_t bit = 0;       //< this interrupt's bit, the same in both
+    uint32_t vector = 0;   //< the handler, as a WORD address
+    uint16_t pin = 0;      //< PINx of the port watched
+    uint8_t pin_bit = 0;   //< `Edge`: the pin watched
+    uint16_t select = 0;   //< EICRA, or the PCMSKn
 };
 
 /// The two-wire interface, as a master on a bus with nothing on it.
@@ -689,17 +729,27 @@ public:
     /// enable is outside the data space, or a vector outside program memory.
     bool map_timer16(const Timer16& timer);
 
+    /// Give this machine a pin interrupt. Call after `map_port`, for the port
+    /// it watches; `configure` drops both.
+    ///
+    /// Returns false and maps nothing if any address is outside the sized
+    /// space, `pin` is no mapped port, a bit is not a bit, or the vector is
+    /// outside program memory. Mapping a vector this has mapped already
+    /// replaces it.
+    bool map_pin_interrupt(const PinInterrupt& interrupt);
+
     /// True when something modelled could interrupt: SREG's I is set, and an
-    /// enabled source is pending, has a clock that will bring it round, is an
-    /// ADC that is on, because `sleep` starts a conversion on one, or is EEPROM
-    /// ready, because the write holding it back always ends.
+    /// enabled source is pending, has a clock that will bring it round, watches
+    /// a pin, is an ADC that is on, because `sleep` starts a conversion on one,
+    /// or is EEPROM ready, because the write holding it back always ends.
     bool interrupt_possible() const;
 
     /// The source whose vector the next step must take instead of the next
-    /// instruction, or null. Its flag is set, its enable is set, and SREG's I
-    /// is set. All three, which is the ordering a program relies on when it
-    /// clears I around a read of a shared counter. EEPROM ready has no flag: its
-    /// enable stands in for one, and it waits for a write under way to end.
+    /// instruction, or null. Its flag is set or its pin held low, its enable is
+    /// set, and SREG's I is set. All three, which is the ordering a program
+    /// relies on when it clears I around a read of a shared counter. EEPROM
+    /// ready has no flag: its enable stands in for one, and it waits for a write
+    /// under way to end.
     const Interrupt* pending_interrupt() const;
 
     /// Clear the source's flag when its vector is taken, where the hardware does,
@@ -880,6 +930,24 @@ private:
     bool start_conversion(uint8_t control);
     void refuse_adc(const std::string& why) const;
 
+    /// The level on each of a port's pins, which is what its PINx reads.
+    uint8_t pin_levels(const Port& port) const;
+
+    /// Look at a port's pins again, and flag what their edges raise.
+    void note_pins(Port& port);
+
+    /// What an INTn's two bits of EICRA say.
+    uint8_t mode(const PinInterrupt& interrupt) const;
+
+    /// True while an INTn is in low level mode, and while its pin is low too.
+    bool level_mode(const PinInterrupt& interrupt) const;
+    bool held_low(const PinInterrupt& interrupt) const;
+
+    /// True for a pin change interrupt whose mask names no pin.
+    bool watches_nothing(const PinInterrupt& interrupt) const;
+
+    const Port* find_port(uint16_t pin) const;
+
     std::vector<uint16_t> program_;
     std::vector<uint8_t> data_ = std::vector<uint8_t>(kSmallestData);
     uint32_t pc_ = 0;
@@ -922,10 +990,13 @@ private:
     };
     Timer16State timer16_state_;
 
-    /// Every mapped peripheral's sources, lowest vector first.
+    /// The pin interrupts, as they were mapped.
+    std::vector<PinInterrupt> pin_interrupts_;
+
+    /// Those and every mapped peripheral's sources, lowest vector first.
     std::vector<Interrupt> interrupts_;
 
-    /// Rebuild `interrupts_` from the peripherals that are mapped.
+    /// Rebuild `interrupts_` from what is mapped.
     void list_interrupts();
     /// Instructions per tick of timer 2 as its clock select bits stand; zero
     /// when they stop it.
@@ -942,9 +1013,9 @@ private:
     void load_timer16_compares();
     void write_timer16(uint16_t offset, uint8_t value);
     void tick_timer16();
-    /// Whether anything running will ever set this source's flag. EEPROM ready
-    /// has neither a flag nor a clock, and is always true: a write under way
-    /// always ends.
+    /// Whether anything running, or a pin, could ever raise this source. EEPROM
+    /// ready has neither a flag nor a clock, and is always true: a write under
+    /// way always ends.
     bool can_be_raised(const Interrupt& source) const;
 
     bool inhibit_ = false;

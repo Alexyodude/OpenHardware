@@ -36,7 +36,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 12
+ABI_VERSION = 13
 
 #: Must match avr::StepResult.
 OK = 0
@@ -194,6 +194,16 @@ _SIGNATURES = {
     "avr_spi_output": (
         [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint32],
         ctypes.c_uint32,
+    ),
+    "avr_map_external_interrupt": (
+        [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint8,
+         ctypes.c_uint32, ctypes.c_uint16, ctypes.c_uint8, ctypes.c_uint16],
+        ctypes.c_int,
+    ),
+    "avr_map_pin_change": (
+        [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint8,
+         ctypes.c_uint32, ctypes.c_uint16, ctypes.c_uint16],
+        ctypes.c_int,
     ),
     "avr_interrupt_inhibited": ([ctypes.c_void_p], ctypes.c_int),
     "avr_program_words": ([ctypes.c_void_p], ctypes.c_uint32),
@@ -664,6 +674,67 @@ class Cpu:
     def spi_output(self) -> bytes:
         """Every byte the SPI has sent, read as `usart_output` is."""
         return self._sent(self._lib.avr_spi_output)
+
+    def map_external_interrupt(
+        self,
+        *,
+        flag: int,
+        enable: int,
+        bit: int,
+        vector: int,
+        pin: int,
+        pin_bit: int,
+        sense: int,
+    ) -> None:
+        """Make one pin raise INT0 or INT1. Call after its port's `map_port`.
+
+        `flag`, `enable`, `pin` and `sense` are DATA addresses -- EIFR, EIMSK,
+        PINx and EICRA -- and `vector` is a WORD address.
+        """
+        self._map_interrupt(
+            self._lib.avr_map_external_interrupt,
+            data=(flag, enable, pin, sense), bits=(bit, pin_bit),
+            vector=vector,
+            arguments=(flag, enable, bit, vector, pin, pin_bit, sense),
+        )
+
+    def map_pin_change(
+        self,
+        *,
+        flag: int,
+        enable: int,
+        bit: int,
+        vector: int,
+        pin: int,
+        mask: int,
+    ) -> None:
+        """Make a port's pins raise its pin change interrupt, either edge.
+
+        `mask` is the PCMSKn that names the pins watched, `flag` and `enable`
+        are PCIFR and PCICR, and the rest is `map_external_interrupt`'s.
+        """
+        self._map_interrupt(
+            self._lib.avr_map_pin_change,
+            data=(flag, enable, pin, mask), bits=(bit,), vector=vector,
+            arguments=(flag, enable, bit, vector, pin, mask),
+        )
+
+    def _map_interrupt(self, call, *, data: tuple[int, ...],
+                       bits: tuple[int, ...], vector: int,
+                       arguments: tuple[int, ...]) -> None:
+        # The bounds are checked here for `map_port`'s reason: ctypes would
+        # hand C a different number.
+        inside = (all(0 <= address < self.data_bytes for address in data)
+                  and all(0 <= bit <= 7 for bit in bits)
+                  and 0 <= vector < self.program_words)
+        if not inside or not call(self._handle, *arguments):
+            raise AbiError(
+                f"cannot map an interrupt with data addresses "
+                f"{', '.join(f'0x{address:04x}' for address in data)} in "
+                f"{self.data_bytes} bytes, bits {bits}, vector=0x{vector:04x} "
+                f"in {self.program_words} words of program: each must be in "
+                f"range and the pin a mapped port's"
+            )
 
     @property
     def timer_count(self) -> int:

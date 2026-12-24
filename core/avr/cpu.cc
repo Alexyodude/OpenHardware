@@ -126,6 +126,11 @@ void Cpu::restart() {
     if (has_twi_) {
         reset_twi();
     }
+    // What is wired to a pin outlives a reset, so the pins are at some level
+    // already and coming up there is not an edge.
+    for (Port& port : ports_) {
+        port.seen = pin_levels(port);
+    }
 }
 
 void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
@@ -142,6 +147,7 @@ void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
     // Everything mapped was checked against the old size, and `data_` is
     // indexed through it without checking again -- by `reset`, below, too.
     ports_.clear();
+    pin_interrupts_.clear();
     has_timer_ = false;
     has_timer16_ = false;
     has_compare_timer_ = false;
@@ -205,14 +211,9 @@ bool Cpu::read_data(uint16_t address, uint8_t& out) const {
         out = static_cast<uint8_t>(address == adc_.data ? shown : shown >> 8);
         return true;
     }
-    for (const Port& port : ports_) {
-        if (address == port.pin) {
-            const uint8_t direction = data_[port.direction];
-            const uint8_t output = data_[port.output];
-            const uint8_t input = input_levels(port, output);
-            out = static_cast<uint8_t>((output & direction) | (input & ~direction));
-            return true;
-        }
+    if (const Port* port = find_port(address)) {
+        out = pin_levels(*port);
+        return true;
     }
     if (in_timer16(address)) {
         const uint16_t offset = static_cast<uint16_t>(address - timer16_.registers);
@@ -360,22 +361,23 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
         constexpr uint8_t kSending = kSpiEnable | kSpiMaster;
         if ((data_[spi_.control] & kSending) == kSending) {
             spi_output_.push_back(value);
-            uint8_t levels = 0;
-            for (const Port& port : ports_) {
-                if (port.pin == spi_.miso_pin) {
-                    levels = input_levels(port, data_[port.output]);
-                }
-            }
+            const Port& port = *find_port(spi_.miso_pin);
+            const uint8_t levels = input_levels(port, data_[port.output]);
             data_[address] = (levels & (1u << spi_.miso_bit)) ? 0xFF : 0x00;
             data_[spi_.status] |= kSpiComplete;
         }
         return true;
     }
-    for (const Port& port : ports_) {
+    for (Port& port : ports_) {
         if (address == port.pin) {
             data_[port.output] ^= value;
-            return true;
+        } else if (address == port.direction || address == port.output) {
+            data_[address] = value;
+        } else {
+            continue;
         }
+        note_pins(port);
+        return true;
     }
     if (has_twi_) {
         if (address == twi_.control) {
@@ -420,6 +422,13 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
         return false;
     }
     data_[address] = value;
+    // INTFn is always clear in low level mode, so going into it drops an edge
+    // that was waiting.
+    for (const PinInterrupt& interrupt : pin_interrupts_) {
+        if (address == interrupt.select && level_mode(interrupt)) {
+            data_[interrupt.flag] &= static_cast<uint8_t>(~(1u << interrupt.bit));
+        }
+    }
     return true;
 }
 
@@ -757,6 +766,12 @@ void Cpu::list_interrupts() {
         const uint8_t mask = static_cast<uint8_t>(1u << bit);
         interrupts_.push_back({flag, mask, enable, mask, vector, true});
     };
+    for (size_t i = 0; i < pin_interrupts_.size(); ++i) {
+        const PinInterrupt& pin = pin_interrupts_[i];
+        const uint8_t mask = static_cast<uint8_t>(1u << pin.bit);
+        interrupts_.push_back({pin.flag, mask, pin.enable, mask, pin.vector, true,
+                               static_cast<int>(i)});
+    }
     if (has_timer_) {
         add_timer_event(timer_.flag, timer_.enable, timer_.bit, timer_.vector);
     }
@@ -803,8 +818,9 @@ const Interrupt* Cpu::pending_interrupt() const {
         if (eeprom_busy() && source.flag == eeprom_.control) {
             continue;
         }
-        if ((data_[source.flag] & source.flag_mask) &&
-            (data_[source.enable] & source.enable_mask)) {
+        if ((data_[source.enable] & source.enable_mask) &&
+            ((data_[source.flag] & source.flag_mask) ||
+             (source.pin >= 0 && held_low(pin_interrupts_[source.pin])))) {
             return &source;
         }
     }
@@ -827,6 +843,9 @@ bool Cpu::can_be_raised(const Interrupt& source) const {
         // conversion.
         return (data_[adc_.control] & kAdcEnable) != 0;
     }
+    if (source.pin >= 0) {
+        return !watches_nothing(pin_interrupts_[source.pin]);
+    }
     // A TWI operation ends before the next instruction, so one that is not
     // pending now is not under way either. EEPROM ready has neither a flag nor a
     // clock, and falls through to true, because a write under way always ends.
@@ -846,6 +865,29 @@ bool Cpu::interrupt_possible() const {
         }
     }
     return false;
+}
+
+bool Cpu::map_pin_interrupt(const PinInterrupt& interrupt) {
+    // Checked once here, for the reason `map_timer` gives.
+    const uint32_t size = static_cast<uint32_t>(data_.size());
+    if (interrupt.flag >= size || interrupt.enable >= size ||
+        interrupt.select >= size || interrupt.vector >= program_.size() ||
+        interrupt.bit > 7 || interrupt.pin_bit > 7 ||
+        find_port(interrupt.pin) == nullptr) {
+        return false;
+    }
+    if (interrupt.kind == PinInterrupt::Kind::Edge && interrupt.bit > 3) {
+        return false;  // `select` has two bits for each of four interrupts
+    }
+    pin_interrupts_.erase(
+        std::remove_if(pin_interrupts_.begin(), pin_interrupts_.end(),
+                       [&interrupt](const PinInterrupt& old) {
+                           return old.vector == interrupt.vector;
+                       }),
+        pin_interrupts_.end());
+    pin_interrupts_.push_back(interrupt);
+    list_interrupts();
+    return true;
 }
 
 void Cpu::acknowledge_interrupt(const Interrupt& source) {
@@ -1039,6 +1081,52 @@ bool Cpu::sleep() {
     return true;
 }
 
+uint8_t Cpu::mode(const PinInterrupt& interrupt) const {
+    return data_[interrupt.select] >> (2 * interrupt.bit) & 3;
+}
+
+bool Cpu::level_mode(const PinInterrupt& interrupt) const {
+    return interrupt.kind == PinInterrupt::Kind::Edge && mode(interrupt) == 0;
+}
+
+bool Cpu::held_low(const PinInterrupt& interrupt) const {
+    return level_mode(interrupt) &&
+           (find_port(interrupt.pin)->seen & (1u << interrupt.pin_bit)) == 0;
+}
+
+bool Cpu::watches_nothing(const PinInterrupt& interrupt) const {
+    return interrupt.kind == PinInterrupt::Kind::Change && data_[interrupt.select] == 0;
+}
+
+void Cpu::note_pins(Port& port) {
+    const uint8_t now = pin_levels(port);
+    const uint8_t changed = now ^ port.seen;
+    port.seen = now;
+    if (changed == 0) {
+        return;
+    }
+    for (const PinInterrupt& interrupt : pin_interrupts_) {
+        if (interrupt.pin != port.pin) {
+            continue;
+        }
+        uint8_t raising = 0;  // the edges, of those that happened, that count
+        if (interrupt.kind == PinInterrupt::Kind::Change) {
+            raising = changed & data_[interrupt.select];
+        } else {
+            const uint8_t edge = changed & static_cast<uint8_t>(1u << interrupt.pin_bit);
+            switch (mode(interrupt)) {
+                case 1: raising = edge; break;
+                case 2: raising = edge & static_cast<uint8_t>(~now); break;
+                case 3: raising = edge & now; break;
+                default: break;  // a low level raises no flag; see `held_low`
+            }
+        }
+        if (raising != 0) {
+            data_[interrupt.flag] |= static_cast<uint8_t>(1u << interrupt.bit);
+        }
+    }
+}
+
 // --- the transmitter ---------------------------------------------------------
 
 bool Cpu::map_usart(const Usart& usart) {
@@ -1162,6 +1250,7 @@ bool Cpu::map_port(uint16_t pin, uint16_t direction, uint16_t output) {
     port.pin = pin;
     port.direction = direction;
     port.output = output;
+    port.seen = pin_levels(port);
     for (Port& mapped : ports_) {
         if (mapped.pin == pin) {
             mapped = port;
@@ -1177,6 +1266,7 @@ bool Cpu::drive_port(uint16_t pin, uint8_t driven, uint8_t levels) {
         if (port.pin == pin) {
             port.driven = driven;
             port.levels = levels;
+            note_pins(port);
             return true;
         }
     }
@@ -1259,12 +1349,10 @@ void Cpu::write_eeprom_control(uint8_t value) {
 
 bool Cpu::map_spi(const Spi& spi) {
     const uint32_t size = static_cast<uint32_t>(data_.size());
-    const bool mapped = std::any_of(
-        ports_.begin(), ports_.end(),
-        [&](const Port& port) { return port.pin == spi.miso_pin; });
     if (spi.control >= size || spi.status >= size || spi.data >= size ||
         spi.control == spi.status || spi.control == spi.data ||
-        spi.status == spi.data || !mapped || spi.miso_bit > 7) {
+        spi.status == spi.data || spi.miso_bit > 7 ||
+        find_port(spi.miso_pin) == nullptr) {
         return false;
     }
     spi_ = spi;
@@ -1282,12 +1370,26 @@ void Cpu::spi_data_accessed() {
     }
 }
 
+const Port* Cpu::find_port(uint16_t pin) const {
+    for (const Port& port : ports_) {
+        if (port.pin == pin) {
+            return &port;
+        }
+    }
+    return nullptr;
+}
+
+uint8_t Cpu::pin_levels(const Port& port) const {
+    const uint8_t direction = data_[port.direction];
+    const uint8_t output = data_[port.output];
+    const uint8_t input = input_levels(port, output);
+    return static_cast<uint8_t>((output & direction) | (input & ~direction));
+}
+
 bool Cpu::write_bit(uint16_t address, uint8_t bit, bool on) {
     const uint8_t mask = static_cast<uint8_t>(1u << bit);
-    for (const Port& port : ports_) {
-        if (address == port.pin) {
-            return on ? write_data(address, mask) : true;
-        }
+    if (find_port(address) != nullptr) {
+        return on ? write_data(address, mask) : true;
     }
     // The datasheet's section 7.5, "I/O Memory" (7810D, page 19): "unlike most
     // other AVR, the CBI and SBI instructions will only operate on the

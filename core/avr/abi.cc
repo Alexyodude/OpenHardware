@@ -240,6 +240,33 @@ uint32_t avr_spi_output(const AvrCpu* cpu, uint8_t* out, uint32_t max) {
     return copy_out(as_handle(cpu)->cpu.spi_output(), out, max);
 }
 
+int avr_map_external_interrupt(AvrCpu* cpu, uint16_t flag, uint16_t enable,
+                               uint8_t bit, uint32_t vector, uint16_t pin,
+                               uint8_t pin_bit, uint16_t sense) {
+    avr::PinInterrupt interrupt;
+    interrupt.flag = flag;
+    interrupt.enable = enable;
+    interrupt.bit = bit;
+    interrupt.vector = vector;
+    interrupt.pin = pin;
+    interrupt.pin_bit = pin_bit;
+    interrupt.select = sense;
+    return as_handle(cpu)->cpu.map_pin_interrupt(interrupt) ? 1 : 0;
+}
+
+int avr_map_pin_change(AvrCpu* cpu, uint16_t flag, uint16_t enable, uint8_t bit,
+                       uint32_t vector, uint16_t pin, uint16_t mask) {
+    avr::PinInterrupt interrupt;
+    interrupt.kind = avr::PinInterrupt::Kind::Change;
+    interrupt.flag = flag;
+    interrupt.enable = enable;
+    interrupt.bit = bit;
+    interrupt.vector = vector;
+    interrupt.pin = pin;
+    interrupt.select = mask;
+    return as_handle(cpu)->cpu.map_pin_interrupt(interrupt) ? 1 : 0;
+}
+
 int avr_interrupt_inhibited(const AvrCpu* cpu) {
     return as_handle(cpu)->cpu.interrupt_inhibited() ? 1 : 0;
 }

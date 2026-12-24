@@ -494,23 +494,27 @@ StepResult step(Cpu& cpu) {
     //
     // A no-op unless SMCR's SE is set. In idle mode the CPU halts, the clock
     // runs on, and the top of `step` wakes it when an interrupt is due or the
-    // watchdog restarts the part. The four cycles the silicon takes to wake are
-    // not modelled; nothing here counts cycles.
+    // watchdog restarts the part. With only a pin's enabled that is when
+    // something moves the pin, and a run loop spends its budget waiting, as the
+    // part does. The four cycles the silicon takes to wake are not modelled;
+    // nothing here counts cycles.
     //
     // **A sleep that nothing modelled could end falls through and refuses.**
     // The deeper modes stop timer 0's clock. Power-save and extended standby
-    // can leave timer 2 running, and the watchdog runs on in all of them; they
-    // are refused too, because only idle is modelled. Idle needs the watchdog
-    // set to restart the part, or I set and one of these enabled: EEPROM ready,
-    // the watchdog's interrupt, or an interrupt of a timer that is running or
-    // of an ADC that is on, whose conversion this sleep starts. A TWI operation
-    // ends before the next instruction, so none is ever under way in a sleep,
-    // and its interrupt wakes one only if it is due already. Halting with none
-    // of those would spin a run loop forever with no sign of why; a refusal
-    // names the word. An event a timer's registers can never reach, such as
-    // OCR2B or OCR1B above TOP, is not looked for: that sleep halts here as it
-    // does on the part. ICF1 is, where ICR1 is not the top, because then only
-    // the capture pin sets it and nothing drives that pin.
+    // can leave timer 2 running, and the watchdog runs on and a pin can wake
+    // the part in all of them; they are refused too, because only idle is
+    // modelled. Idle needs the watchdog set to restart the part, or I set and
+    // one of these enabled: EEPROM ready, the watchdog's interrupt, or an
+    // interrupt of a watched pin, of a timer that is running or of an ADC that
+    // is on, whose conversion this sleep starts. A TWI operation ends before the
+    // next instruction, so none is ever under way in a sleep, and its interrupt
+    // wakes one only if it is due already. Halting with none of those would spin
+    // a run loop forever with no sign of why; a refusal names the word. An event
+    // a timer's registers can never reach, such as OCR2B or OCR1B above TOP, is
+    // not looked for, nor is a watched pin that nothing can move, such as one
+    // the sketch drives: that sleep halts here as it does on the part. ICF1 is,
+    // where ICR1 is not the top, because then only the capture pin sets it and
+    // nothing drives that pin.
     if (encoding == 0x9588) {
         uint8_t smcr = 0;
         if (!cpu.load_data(kSmcr, smcr)) {

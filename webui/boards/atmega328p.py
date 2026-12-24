@@ -148,15 +148,19 @@ bus: `spi_output` below is every byte sent, and the byte that comes back is
 does not model: a slave, the time a byte takes, the interrupt (OH-453) and the
 mode fault among them.
 
+**The pin interrupts are the last**, added by OH-446. `attachInterrupt` stored
+its handler and its mode, and then nothing called the handler. INT0, INT1 and
+the three pin change interrupts now watch the ports' pins; `core/avr/cpu.h`'s
+`PinInterrupt` says what raises each and what is not modelled.
+
 ## What is deliberately absent
 
 Timer 0's compare-match interrupts, the PWM waveform (`pin_duties` reads timer
-0's duty from its registers, and nothing here toggles a pin), USART reception,
-the ADC's auto trigger and pin interrupts (OH-446). Same growth rule the other
-two boards keep: a peripheral is added when a real image needs it and not
-before -- timer 0 is here because a real image spun forever without it, and
-USART0's transmitter is here because a real image printed into a register
-nothing read.
+0's duty from its registers, and nothing here toggles a pin), USART reception
+and the ADC's auto trigger. Same growth rule the other two boards keep: a
+peripheral is added when a real image needs it and not before -- timer 0 is here
+because a real image spun forever without it, and USART0's transmitter is here
+because a real image printed into a register nothing read.
 
 Reception is absent on purpose rather than by omission: nothing is wired to
 the other end, so `Serial.available()` answering false forever is the truth
@@ -164,11 +168,12 @@ and not a gap.
 
 **`sleep` works in idle mode only.** Any other mode is refused at the
 instruction, though on the part timer 2 can run on and end power-save and
-extended standby, and the watchdog can end them all. So is an idle sleep that
-nothing here could end: no interrupt already due and none that anything
-running could raise, or interrupts off altogether, with the watchdog not set
-to restart the part. Timer 1's capture interrupt counts only in the modes ICR1
-is the top of, because nothing drives the capture pin.
+extended standby, and the watchdog or a pin interrupt can end them all. So is
+an idle sleep that nothing here could end: no interrupt already due and none
+that a watched pin or anything running could raise, or interrupts off
+altogether, with the watchdog not set to restart the part. Timer 1's capture
+interrupt counts only in the modes ICR1 is the top of, because nothing drives
+the capture pin.
 
 Here the rule bites differently, because a missing peripheral on this core
 does not fault -- it reads zero. `TCCR0A` and `TCCR0B` are the live example:
@@ -412,6 +417,53 @@ TIMER1_CAPT_VECTOR = 10 * VECTOR_WORDS
 TIMER1_COMPA_VECTOR = 11 * VECTOR_WORDS
 TIMER1_COMPB_VECTOR = 12 * VECTOR_WORDS
 TIMER1_OVF_VECTOR = 13 * VECTOR_WORDS
+
+#: The pin interrupts' registers, as **data** addresses. From
+#: `iom328p.h:157,162,166,398,403,409,419,428`:
+#:
+#:     #define PCIFR  _SFR_IO8(0x1B)
+#:     #define EIFR   _SFR_IO8(0x1C)
+#:     #define EIMSK  _SFR_IO8(0x1D)
+#:     #define PCICR  _SFR_MEM8(0x68)
+#:     #define EICRA  _SFR_MEM8(0x69)
+#:     #define PCMSK0 _SFR_MEM8(0x6B)
+#:     #define PCMSK1 _SFR_MEM8(0x6C)
+#:     #define PCMSK2 _SFR_MEM8(0x6D)
+#:
+#: Timer 0's split again: the first three take the +0x20 and the rest do not.
+PCIFR_IO, PCIFR = 0x1B, 0x3B
+EIFR_IO, EIFR = 0x1C, 0x3C
+EIMSK_IO, EIMSK = 0x1D, 0x3D
+PCICR = 0x68
+EICRA = 0x69
+PCMSK0 = 0x6B
+PCMSK1 = 0x6C
+PCMSK2 = 0x6D
+
+#: Each external interrupt: its bit, its vector, and its port and pin.
+#:
+#: The bit is `INTF0 0` and `INTF1 1` at `iom328p.h:163-164` and the same two
+#: numbers for `INT0` and `INT1` at 167-168. The core finds each one's mode in
+#: EICRA at twice its bit: `ISC00 0` and `ISC10 2` at 404-407. The vectors are
+#: `_VECTOR(1)` and `_VECTOR(2)` at 803 and 806. The pins are PD2 and PD3, which
+#: the header prints as 2 and 3: `digitalPinToInterrupt` in
+#: `variants/standard/pins_arduino.h`.
+EXTERNAL_INTERRUPTS = (
+    (0, 1 * VECTOR_WORDS, "D", 2),
+    (1, 2 * VECTOR_WORDS, "D", 3),
+)
+
+#: Each pin change interrupt: its bit, its vector, its port and its mask.
+#:
+#: `PCIF0 0` to `PCIF2 2` at `iom328p.h:158-160`, the same numbers for `PCIE0`
+#: to `PCIE2` at 399-401, and `_VECTOR(3)` to `_VECTOR(5)` at 809-815. PCINT0-7
+#: are port B, PCINT8-14 port C and PCINT16-23 port D:
+#: `digitalPinToPCMSK` in `pins_arduino.h`.
+PIN_CHANGE_INTERRUPTS = (
+    (0, 3 * VECTOR_WORDS, "B", PCMSK0),
+    (1, 4 * VECTOR_WORDS, "C", PCMSK1),
+    (2, 5 * VECTOR_WORDS, "D", PCMSK2),
+)
 
 #: How many retired instructions make one tick of TCNT0.
 #:
@@ -900,6 +952,11 @@ class Cpu(typing.Protocol):
     def map_spi(self, *, control: int, status: int, data: int, miso_pin: int,
                 miso_bit: int) -> None: ...
     def spi_output(self) -> bytes: ...
+    def map_external_interrupt(self, *, flag: int, enable: int, bit: int,
+                               vector: int, pin: int, pin_bit: int,
+                               sense: int) -> None: ...
+    def map_pin_change(self, *, flag: int, enable: int, bit: int, vector: int,
+                       pin: int, mask: int) -> None: ...
     def read_data(self, address: int) -> int: ...
 
 
@@ -914,8 +971,8 @@ def install(cpu: Cpu) -> None:
 
     **Everything is mapped after `configure` and not before.** The core checks
     each address against the size `configure` gave it, and `configure` drops
-    everything mapped. The SPI is mapped after the ports because MISO is a pin
-    of one.
+    everything mapped. The SPI and the pin interrupts are mapped after the ports
+    because they watch pins of them.
     """
     cpu.configure(program_words=PROGRAM_WORDS, data_bytes=DATA_BYTES)
     cpu.map_timer(
@@ -986,6 +1043,16 @@ def install(cpu: Cpu) -> None:
         miso_pin=PORTS[miso_port][0],
         miso_bit=miso_bit,
     )
+    for bit, vector, port, pin_bit in EXTERNAL_INTERRUPTS:
+        cpu.map_external_interrupt(
+            flag=EIFR, enable=EIMSK, bit=bit, vector=vector,
+            pin=PORTS[port][0], pin_bit=pin_bit, sense=EICRA,
+        )
+    for bit, vector, port, mask in PIN_CHANGE_INTERRUPTS:
+        cpu.map_pin_change(
+            flag=PCIFR, enable=PCICR, bit=bit, vector=vector,
+            pin=PORTS[port][0], mask=mask,
+        )
 
 
 def drive_gpio(
