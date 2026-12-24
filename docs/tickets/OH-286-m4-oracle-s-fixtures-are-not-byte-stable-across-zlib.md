@@ -23,3 +23,6 @@ Found 2026-12-03 under OH-272 (it needs tools/m4_oracle.py, which OH-272 holds u
 **Note 2026-12-20:** Landed: the overlap was fixed on master at 950683e, and the second landing pushed a890a70, 59a22be and a536f59 to origin/master. An architect re-checked on 2026-12-20: checkall all 12 pass, check_ticket_claims OK, the xfail tripwire XPASSes(strict) with _dump patched to fixture_gz.dump. Still blocked on OH-297 for milestone 4, as above.
 
 **Note 2026-12-20:** Reopened by MOI's blocked sweep: what it waited on holds: OH-297 is done.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
