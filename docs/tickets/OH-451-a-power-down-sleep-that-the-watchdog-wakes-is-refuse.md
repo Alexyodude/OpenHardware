@@ -8,6 +8,9 @@ created: '2026-12-24'
 touches:
 - tests/avr/test_power_down.py
 - tests/avr/arduino/power_down.cpp
+- core/avr/cpu.h
+- core/avr/cpu.cc
+- core/avr/exec.cc
 ---
 
 Found in OH-439, which models the watchdog. The common low-power sketch sets WDIE, sleeps in SLEEP_MODE_PWR_DOWN and wakes every few seconds on WDT_vect. core/avr/exec.cc still refuses every sleep mode but idle as unimplemented, loudly, so that sketch stops at its first sleep. In power-down the watchdog keeps running and the IO clock does not, so timer 0 and with it millis() must stand still while the part sleeps; an idle sleep advances both. Done when a compiled sketch that sleeps in SLEEP_MODE_PWR_DOWN and wakes on WDT_vect prints a line per wake, millis() has not counted the time asleep, and a power-down with nothing to wake it is still refused. Files it needs: core/avr/cpu.h, core/avr/cpu.cc, core/avr/exec.cc and a new test under tests/avr. It builds on OH-439, so it starts after OH-439 lands.
@@ -38,3 +41,5 @@ It waits for OH-448, OH-440 and OH-439, in that order as they stand now; it can 
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-25:** Taken again. OH-448, OH-440, OH-439 and OH-446 are done, so what it waited for holds. OH-449, taken today, claims core/avr/{cpu.h,cpu.cc}, webui/boards/atmega328p.py and tests/avr/test_timer.py and is landing now; this change is rebased onto its commit meanwhile and claims those files, and core/avr/exec.cc, when they are free.
+
+**Note 2026-12-25, later:** OH-449 is on master and the three core files are claimed. `webui/boards/atmega328p.py`, where only the docstring changes, goes to OH-450 first and is claimed after it. The change is rebased over OH-449 in a clone, where the whole suite passes and an opus architect approved it; it now also holds the ADC still in power-down. The line above that edge-triggered INT0/1 must not wake a power-down is wrong: DS40002061B lets them, 7810D does not, and the core lets them.
