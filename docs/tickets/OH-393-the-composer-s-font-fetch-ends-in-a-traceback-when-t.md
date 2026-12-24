@@ -3,7 +3,7 @@ id: OH-393
 title: The composer's font fetch ends in a traceback when the author's wiki connects
   and goes silent
 status: open
-priority: P3
+priority: P2
 created: '2026-12-24'
 ---
 
@@ -31,3 +31,5 @@ Waits for the tickets that hold the two files: OH-199 has
 `tools/compose_board_3d.py` and OH-392 has
 `tests/rules/test_compose_board_3d.py`. OH-390 also has a patch waiting for both.
 Claim them once those are done.
+
+**Note 2026-12-24:** Skipped by the batch-oh-393 small-ticket run and raised to P2: the fix is in main() of tools/compose_board_3d.py, which OH-199 (in progress) claims, so it cannot be landed now. Nothing was edited. tests/rules/test_compose_board_3d.py was unclaimed when read (OH-392 is done). The except is the one around fetch_newstroke() in main(); OH-390's waiting patch does not change it.
