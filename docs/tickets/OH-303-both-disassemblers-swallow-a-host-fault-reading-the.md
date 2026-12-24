@@ -2,14 +2,12 @@
 id: OH-303
 title: Both disassemblers swallow a host fault reading the image and show it as the
   end of a region
-status: in-progress
+status: blocked
 priority: P2
 owner: oh-303
 created: '2026-12-03'
 touches:
 - tests/webui/test_disasm_host_fault.py
-- core/cortexm0/disasm.py
-- tests/webui/test_board_state_fault.py
 ---
 
 core/cortexm0/disasm.py (~1331, ~1335) and core/riscv32/disasm.py (~520, ~529) wrap cpu.read_block in except Exception: break, meaning a read off the end of a region. That also catches the OSError ctypes raises for a fault on the host inside the core's read, and the binding's HostFault, so a core that broke while being read shows a short listing and nothing else. OH-230 made BoardSession.state catch (OSError, HostFault) from listing_view and answer listing present:false with the fault, and stop the board as faulted; that path is reachable only once the disassemblers let those two through. Narrow each except to the core's MemoryFault (not AbiError, which is HostFault's parent too). Test: fault <core>_read_block from inside disassemble_range and expect GET /api/board/state to carry a 'listing' faults entry; tests/webui/test_board_state_fault.py (OH-230) has the fault_read helper.
@@ -135,3 +133,5 @@ index 33ff67e5..379bb680 100644
 **Note 2026-12-25:** R1, R2 and R5 ticked. R1 and R2: with core/cortexm0/disasm.py as it was, its three host-fault tests fail; narrowed, they pass with no xfail; the three RISC-V ones fail under --runxfail and are strict xfails naming OH-161. R5: the patch above applies in a clone and gives 7 passed. With both halves in, changing any one of the four excepts to Exception, or to something that misses MemoryFault, fails at least one test (8 mutations). An opus code review approved both halves; its points taken: the RISC-V word read cut off by a region's end is now tested, the helpers are smaller, and a docstring in test_board_state_fault.py that this fix made false is corrected. Its remaining point is in webui/api.py, which is OH-161's: listing_view's docstring still says riscv32 has no disasm module.
 
 **Note 2026-12-25:** R3 ticked. The whole suite in five parts, tests/cortexm0 and tests/webui among them, has no failure (its only xfails are this ticket's three and three that master already had), and so do the rows of tools/checkall.py that can run here; check_layering, check_board_contract and check_part_schemas were SKIPPED for want of a PICSimLab source, which this change does not touch. A second review approved the test edits made after the first; its wording points are in, and the patch above was made again over them and tested (21 passed, 5 skipped with tests/riscv32/test_disasm.py).
+
+**Note 2026-12-25:** R4 ticked: the Cortex-M half is on master as of b09a7102. Blocked on OH-161, which holds core/riscv32/disasm.py through core/riscv32/**. Once OH-161 is done or gives that file up: claim core/riscv32/disasm.py, apply the patch under 'The patch' (it also takes the three xfail markers off tests/webui/test_disasm_host_fault.py), run that file and tests/riscv32/test_disasm.py, land, and set this ticket done. Nothing else is left.
