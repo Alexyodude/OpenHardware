@@ -9,6 +9,16 @@ touches:
 - tests/avr/test_timer2.py
 - tests/avr/test_tone.py
 - tests/avr/arduino/tone.cpp
+- core/avr/abi.cc
+- core/avr/abi.h
+- core/avr/abi.py
+- core/avr/cpu.cc
+- core/avr/cpu.h
+- core/avr/exec.cc
+- webui/boards/atmega328p.py
+- tests/avr/test_ports.py
+- tests/avr/test_datasheet_edges.py
+- tests/avr/test_usart.py
 ---
 
 Split out of OH-435. core/avr maps one timer, timer 0, and only its overflow. Arduino's tone() uses timer 2 in clear-on-compare mode and toggles the pin in the TIMER2_COMPA interrupt (cores/arduino/Tone.cpp: OCR2A, TCCR2A, TCCR2B, and OCIE2A in TIMSK2), so on the simulated Uno the pin never moves and tone(pin, frequency, duration) never ends by itself. Needs: a second timer beside timer 0 in core/avr (cpu.h's Timer says a second interrupt source is where that struct is generalised), a compare match, the prescaler read from TCCR2B, and vectors taken in priority order. Done when a compiled sketch calling tone() toggles its pin at the requested frequency in this model's virtual time, and stops after its duration. Files it needs: core/avr/{cpu.h,cpu.cc,exec.cc,abi.h,abi.cc,abi.py}, webui/boards/atmega328p.py and a new test under tests/avr.
