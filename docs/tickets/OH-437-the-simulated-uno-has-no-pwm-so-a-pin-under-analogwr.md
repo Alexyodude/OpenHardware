@@ -2,7 +2,7 @@
 id: OH-437
 title: The simulated Uno has no PWM, so a pin under analogWrite says nothing about
   its duty
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-437
 created: '2026-12-24'
@@ -162,3 +162,5 @@ index 232e89e9..89fce598 100644
 **Note 2026-12-24:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: The ticket's blocker is not named. The only unchecked milestone (the state-poll test) now has a matching test and code in the diff, but the diff has no commit sha, and the text is cut off at the rebase milestone ([…]), so it can't be confirmed whether the change has landed or what it is waiting on. The sweep rechecks it on 2026-12-31; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
 
 **Note 2026-12-25:** OH-485 landed (f6c20709) and changes what this ticket's waiting patch meets: levels() in webui/static/board3d-panel.js takes no arguments now and reads /api/board/state itself, painting only when state.board is the drawn board. So passing state.duties to it from emulator.js has no effect; the panel takes duties from the state it reads, and the patch only needs the server to send them. A test that asserts levels(pins, devices, duties) must assert the new signature. Read in the patch, which was not run on this.
+
+**Note 2026-12-25:** Reopened by MOI's blocked sweep: it waits on a step MOI can take itself: Drop the emulator.js change, update the test_board3d.py assertion to levels() with no arguments as OH-485 defines it, and run python -m pytest tests/webui/test_board3d.py.
