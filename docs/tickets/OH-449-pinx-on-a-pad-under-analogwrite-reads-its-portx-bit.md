@@ -1,7 +1,7 @@
 ---
 id: OH-449
 title: PINx on a pad under analogWrite reads its PORTx bit, not the compare output
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-449
 created: '2026-12-24'
@@ -1851,3 +1851,5 @@ index acff9049..ab432e82 100644
      part waits for the next period. The datasheet
      (ATmega328P, 7810D, sections 14.7.3 and 14.7.4) fixes the waveform from the
 ```
+
+**Note 2026-12-24:** Reopened by MOI's blocked sweep: what it waited on holds: OH-438 is done.
