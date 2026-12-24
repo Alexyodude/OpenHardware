@@ -72,8 +72,10 @@ scene.world.add(scene.wires);
 #: Two part pins, A and B, behind three header pins, and `steps` of
 #: `[event, pointer, place]`. A place is a pin's name, or "bench" for bare
 #: bench. An "update" step hands `update()` a model instead: the "same" one as
-#: before, or one with "fewer" parts, which rebuilds the scene. `ghosts` is how
-#: many loose wires each step left drawn. What each step left: the pin being
+#: before, one with A "wired" to P1, or one with "fewer" parts, which rebuilds
+#: the scene. A "swatch" step picks the colour in its place. `ghosts` is how
+#: many loose wires each step left drawn and `colours` the colour of each
+#: finished one. What each step left: the pin being
 #: wired and where its wire's loose end is, the pointers the canvas holds,
 #: whether the camera turns, and the pins highlighted. `joined` is every wire
 #: the page asked for.
@@ -81,7 +83,9 @@ PROBE = PAGE + r"""
 const part = { index: 0, name: "part", drawable: false, inputs: [],
                anchors: [{ label: "A" }, { label: "B" }] };
 const same = { board: "uno", width: 100, height: 100, regions: [], parts: [part] };
-const models = { same, fewer: { ...same, parts: [] } };
+const wired = { ...same, parts: [{ ...part, anchors: [{ label: "A", wired_to: 1 },
+                                                    { label: "B" }] }] };
+const models = { same, wired, fewer: { ...same, parts: [] } };
 scene._build = () => {};  // the pins below stand for what `same` built
 scene.update(same);
 delete scene._build;
@@ -110,16 +114,20 @@ for (const { pad, mesh, world } of header.userData.pins) {
 }
 scene._bindPointer();
 
-const after = [], ghosts = [];
+const after = [], ghosts = [], colours = [];
 for (const [type, pointerId, place] of JSON.parse(STEPS)) {
   if (type === "update") {
     scene.update(models[place]);
+  } else if (type === "swatch") {
+    scene.setWireColour(place);
   } else {
     const at = places[place].clone().project(scene.camera);
     canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
       pointerId, button: 0, clientX: (at.x + 1) * 400, clientY: (1 - at.y) * 300 }));
   }
   ghosts.push(scene.wires.children.filter((w) => w.userData.kind === "ghost").length);
+  colours.push(scene.wires.children.filter((w) => w.userData.kind === "wire")
+                                   .map((w) => w.material.color.getHex()));
   after.push({
     wiring: scene.drag && scene.drag.anchor.label,
     end: scene.drag && scene.drag.to.toArray(),
@@ -128,7 +136,7 @@ for (const [type, pointerId, place] of JSON.parse(STEPS)) {
                       .map((a) => a.label),
   });
 }
-console.log(JSON.stringify({ after, ghosts, joined }));
+console.log(JSON.stringify({ after, ghosts, colours, joined }));
 """
 
 #: The scene's own `_build`, on a board with one header pin and parts that are
@@ -255,3 +263,49 @@ def test_a_rebuild_draws_the_wires_of_the_new_pins(tmp_path):
     assert (got["added"]["pins"], len(got["added"]["wires"])) == (2, 2), got
     assert 0x123456 not in got["added"]["wires"], got
     assert got["emptied"] == {"pins": 0, "wires": []}, got
+
+
+#: `_build` again, with a swatch picked while one of two pins is wired: the
+#: other is wired next, a part is added already wired, which rebuilds, and the
+#: first is moved to another header pin. Each step is the colour of each wire, in pin order.
+SWATCH = PAGE + r"""
+THREE.TextureLoader.prototype.load = () => new THREE.Texture();  // a part's artwork
+const part = (index, a, b) => ({ index, name: "LEDs", drawable: true, width: 40, height: 20,
+                                 inputs: [], anchors: [{ label: "A", x: 5, y: 5, wired_to: a },
+                                                       { label: "B", x: 9, y: 5, wired_to: b }] });
+const model = (...parts) => ({ board: "uno", width: 100, height: 100, regions: [], parts });
+const seen = () => scene.wires.children.map((w) => w.material.color.getHex());
+scene.setPinMap({ pads: [1, 3].map((pin) => ({ pin, label: `P${pin}`, x: pin * 5, y: 10 })) });
+scene.update(model(part(0, 3, 0)));
+const before = seen();
+scene.setWireColour(0x123456);
+scene.update(model(part(0, 3, 1)));
+const made = seen();
+scene.update(model(part(0, 3, 1), part(1, 3, 0)));
+const rebuilt = seen();
+scene.update(model(part(0, 1, 1), part(1, 3, 0)));
+console.log(JSON.stringify({ before, made, rebuilt, moved: seen() }));
+"""
+
+
+def test_a_wire_made_after_a_swatch_is_picked_takes_its_colour(tmp_path):
+    """**Only the loose wire of a drag took the picked colour** (OH-539): on
+    release it was drawn in the next of the jumper colours. A wire that was
+    there before the pick keeps its own until it is moved."""
+    got = run(tmp_path, SWATCH)
+    (was,) = got["before"]
+    assert was != 0x123456, got
+    assert got["made"] == [was, 0x123456], got
+    assert got["rebuilt"] == [was, 0x123456, 0x123456], got
+    assert got["moved"] == [0x123456] * 3, got
+
+
+def test_a_wire_dropped_back_on_its_own_pin_takes_the_picked_colour(tmp_path):
+    """The session reports no change then, and the wire went back to its old
+    colour on release (OH-539)."""
+    got = drive(tmp_path,
+                ("update", 0, "wired"), ("swatch", 0, 0x123456),
+                ("pointerdown", 7, "A"), ("pointermove", 7, "P1"),
+                ("pointerup", 7, "P1"))
+    assert got["colours"][1] != [0x123456], got
+    assert got["colours"][-1] == [0x123456], got

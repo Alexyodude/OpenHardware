@@ -292,6 +292,10 @@ export class Scene3D {
       if (now !== anchor.wiredTo) {
         anchor.wiredTo = now;
         changed = true;
+        // A wire made since a swatch was picked takes its colour (OH-539).
+        if (now && this.nextColour !== null) {
+          this.colours.set(`${anchor.partIndex}/${anchor.label}`, this.nextColour);
+        }
       }
       if (!this.drag || this.drag.anchor !== anchor) {
         anchor.tint.material.color.setHex(
@@ -337,7 +341,7 @@ export class Scene3D {
   colourFor(anchor) {
     const key = `${anchor.partIndex}/${anchor.label}`;
     if (!this.colours.has(key)) {
-      this.colours.set(key, JUMPER[this.colours.size % JUMPER.length]);
+      this.colours.set(key, this.nextColour ?? JUMPER[this.colours.size % JUMPER.length]);
     }
     return this.colours.get(key);
   }
@@ -516,6 +520,11 @@ export class Scene3D {
       if (!pad) {
         this.onNote("cancelled — nothing was changed");
         return;
+      }
+      // Back on its own pin: no report will change, so colour it here (OH-539).
+      if (pad.pin === anchor.wiredTo && this.nextColour !== null) {
+        this.colours.set(`${anchor.partIndex}/${anchor.label}`, this.nextColour);
+        this._drawWires();
       }
       await this.onConnect(anchor, { pin: pad.pin, label: pad.label });
     };
