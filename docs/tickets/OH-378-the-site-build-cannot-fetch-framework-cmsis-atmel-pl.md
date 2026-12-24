@@ -28,11 +28,15 @@ Proof it is done: with an empty third_party/compiler-cache, fetching every pin s
 ## Milestones
 
 - [ ] `tools/compiler_pins.py`, run with an empty `third_party/compiler-cache`, gets every pin of `tools/build_compiler.py`, and the cached `framework-cmsis-atmel-1.2.2.tar.gz` has the pinned sha256.
-- [ ] `tools/build_site.py` gets every compiler pin before it compiles or lays out anything: a test fails when the fetch is taken out or moved after a compile.
-- [ ] Tests with no network show that the PlatformIO route is taken for the registry's pins only, picks the archive by sha256, refuses by name when no download matches, and leaves the pin's size and sha256 check in place.
-- [ ] A Pages run gets past 'Build the site'.
+- [x] `tools/build_site.py` gets every compiler pin before it compiles or lays out anything: a test fails when the fetch is taken out or moved after a compile.
+- [x] Tests with no network show that the PlatformIO route is taken for the registry's pins only, picks the archive by sha256, refuses by name when no download matches, and leaves the pin's size and sha256 check in place.
+- [x] A Pages run gets past 'Build the site'.
 - [ ] What still waits on OH-244's claim, `build_compiler.py` run on its own, is a ticket of its own.
 
 **Note 2026-12-24:** OH-244 still claims tools/build_compiler.py and no one has lent it, so this ticket does not edit it. The fix goes where nothing is claimed: a new tools/compiler_pins.py gets every pin, the registry's through PlatformIO Core, and tools/build_site.py calls it before it does anything else. Since this was filed, c2952518 (OH-376) gave pages.yml a step that runs PlatformIO before the build, so Pages itself is unblocked; a clean build anywhere else, and the late failure, are not.
 
 **Note 2026-12-24:** Pages run 51397618709 (master 2e4d01f1, 2026-12-23) passed 'Build the site' and the whole build job, with that workflow step.
+
+**Note 2026-12-24:** tools/compiler_pins.py and its tests are written, and tools/build_site.py calls it first. PlatformIO Core 6.2.0 got framework-cmsis-atmel-1.2.2.tar.gz here, into an empty cache, and it has the pinned sha256; the same URL still answers a plain download from this machine with 403. Milestones 2 and 3 were checked by breaking the code: taking the fetch out of the site build, moving it after the parts, and eight other changes each turn a test red, with no network. Milestone 4 rests on the Pages run above, which used the workflow's own PlatformIO step and not this code. Milestone 1 waits on this network: ftp.gnu.org answers at under 10 kB/s, so getting every pin takes hours.
+
+**Note 2026-12-24:** Codex wrote a version of its own and reviewed this one. From it came the compiler's lock around the downloads, a named error for a dead address, and BUNDLE_PINS first. An opus critic approved the shape and asked for two things. The site test that reached the network when it failed is fixed. The HTTP 403 paragraph in docs/releases/0.1.0.md stays: it is about a checkout of v0.1.0, which was published without this fix. The branch sim-haas-lab does not have this fix either, so a release built from it needs these commits.

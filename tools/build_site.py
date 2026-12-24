@@ -70,7 +70,7 @@ import zipfile
 REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from tools import build_compiler, build_core, site_licences  # noqa: E402
+from tools import build_compiler, build_core, compiler_pins, site_licences  # noqa: E402
 
 STATIC = REPO / "webui" / "static"
 SITE = REPO / "build" / "site"
@@ -698,6 +698,10 @@ def source_archive(source: pathlib.Path, archive: pathlib.Path) -> None:
 def _write_site(site: pathlib.Path, release_dir: pathlib.Path) -> dict[str, int]:
     """Everything into `site`, and the compiler's source into `release_dir`;
     both are empty. Returns bytes per part."""
+    try:
+        compiler_pins.fetch_all()
+    except build_compiler.CompilerError as exc:
+        raise SiteError(f"the compiler's downloads: {exc}") from exc
     for name in PAGE_FILES:
         source = STATIC / name
         if not source.is_file():

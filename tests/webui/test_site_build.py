@@ -521,6 +521,7 @@ def test_a_swap_cut_short_leaves_no_site_without_its_source(tmp_path, monkeypatc
 
 def test_the_site_has_a_404_page_and_its_headers_at_its_root(tmp_path, monkeypatch):
     """The real writer, without the parts that need a compiler or a download."""
+    monkeypatch.setattr(build_site.compiler_pins, "fetch_all", lambda: None)
     for part in ("pyodide_runtime", "wasm_cores"):
         monkeypatch.setattr(build_site, part, lambda _: [])
     monkeypatch.setattr(build_site, "bundle", lambda _, site: site / "index.html")
