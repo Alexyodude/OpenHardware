@@ -26,11 +26,11 @@ Found while fixing OH-479, by reading the code; not reproduced. levels() in webu
 
 ## Milestones
 
-- [ ] A test in tests/webui/test_bench_board_change.py draws a board, fetches its pins while the session runs it, moves the session to another board, and sees a state poll post nothing; it fails on the panel before the change.
-- [ ] A test shows the device lines of the drawn board never repeat what another board's session served, for a state poll and for the read after a temperature change; it fails on the panel before the change.
-- [ ] The tests that a poll of the board the session does run still paints and posts pass, with devices and PWM duties read from the same state.
-- [ ] No comment in webui/static/board3d-panel.js or tests/webui/test_board3d.py says the state carries no board identity.
-- [ ] tests/webui and every checker of tools/checkall.py that can run here pass on the change rebased onto origin/master.
+- [x] A test in tests/webui/test_bench_board_change.py draws a board, fetches its pins while the session runs it, moves the session to another board, and sees a state poll post nothing; it fails on the panel before the change.
+- [x] A test shows the device lines of the drawn board never repeat what another board's session served, for a state poll and for the read after a temperature change; it fails on the panel before the change.
+- [x] The tests that a poll of the board the session does run still paints and posts pass, with devices and PWM duties read from the same state.
+- [x] No comment in webui/static/board3d-panel.js or tests/webui/test_board3d.py says the state carries no board identity.
+- [x] tests/webui and every checker of tools/checkall.py that can run here pass on the change rebased onto origin/master.
 
 **Note 2026-12-25:** Built. `levels()` in webui/static/board3d-panel.js takes no arguments now: a poll is a signal, the panel reads `/api/board/state` itself, and it paints pads, duties and device lines only when `state.board` is the drawn board. `askForTheState()` uses the same read, and an answer older than the last painted is dropped. Run against the panel as it was, seven of the tests in tests/webui/test_board3d.py and tests/webui/test_bench_board_change.py fail, the acceptance test among them with a post for the Adafruit Feather ESP32-C6 where none is due. The cost is one more GET per poll: `BoardSession.state()` took 0.10 ms and 3606 bytes in-process on one machine, and its cost in the in-page (Pyodide) build was not measured.
 
