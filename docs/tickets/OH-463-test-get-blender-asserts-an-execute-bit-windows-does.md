@@ -2,7 +2,7 @@
 id: OH-463
 title: test_get_blender asserts an execute bit Windows does not have, so tests/rules
   is red there
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-463
 created: '2026-12-24'
