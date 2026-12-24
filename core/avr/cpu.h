@@ -699,10 +699,11 @@ public:
     /// The address of the most recent refused access, for the message.
     uint32_t fault_address() const { return fault_address_; }
     bool fault_was_program() const { return fault_was_program_; }
-    void note_fault(uint32_t address, bool program) const {
+    /// `why` is a peripheral's own words, for an address inside the space.
+    void note_fault(uint32_t address, bool program, const std::string& why = "") const {
         fault_address_ = address;
         fault_was_program_ = program;
-        refusal_.clear();
+        refusal_ = why;
     }
 
     /// Why a peripheral refused the most recent refused access. Empty when the

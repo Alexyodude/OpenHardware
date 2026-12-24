@@ -244,9 +244,11 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
     //
     // Nothing in `framework-arduino-avr` writes TCNT0; `analogWrite` touches
     // OCR0A and OCR0B. The day something does, this
-    // faults and names the address, which is the loud answer.
+    // faults and says why, which is the loud answer.
     if (has_timer_ && address == timer_.counter) {
-        note_fault(address, false);
+        note_fault(address, false,
+                   "timer 0's counter is worked out from the instructions executed, "
+                   "so there is nowhere to keep a value written to it");
         return false;
     }
     // Timer 2's count is stored, so it takes the write. The datasheet hides a
@@ -806,8 +808,7 @@ bool Cpu::hold_adc(const uint16_t* codes) {
 }
 
 void Cpu::refuse_adc(const std::string& why) const {
-    note_fault(adc_.control, false);
-    refusal_ = why;
+    note_fault(adc_.control, false, why);
 }
 
 bool Cpu::write_adc_control(uint8_t value) {
@@ -957,7 +958,10 @@ bool Cpu::write_twi_control(uint8_t value) {
                 case kTwMrSlaNack:
                     // The datasheet's Table 21-4 offers only a START or a STOP
                     // here, and does not say what a third choice would do.
-                    note_fault(twi_.control, false);
+                    note_fault(twi_.control, false,
+                               "the TWI was asked for a byte after its read address "
+                               "went unanswered, where the datasheet offers only a "
+                               "START or a STOP");
                     return false;
                 default:
                     next = kTwMtDataNack;

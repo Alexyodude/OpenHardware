@@ -822,8 +822,7 @@ class Cpu:
         size = self.program_words if program else self.data_bytes
         unit = "words" if program else "bytes"
         if 0 <= address < size:
-            # Inside it, so a peripheral refused a write: TCNT0 at any time,
-            # or TWCR asking an empty bus for a byte after a refused read.
+            # Inside it, so a peripheral refused a write and gave no reason.
             return (
                 f"the peripheral at 0x{address:04x} refused that write, "
                 f"because this model has no true answer to it: see "

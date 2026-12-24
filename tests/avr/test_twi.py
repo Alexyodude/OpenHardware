@@ -151,7 +151,7 @@ def test_a_byte_asked_for_after_a_refused_read_is_refused_by_name(twi):
     before = [twi.read_data(at) for at in (TWCR, TWSR, TWDR)]
     with pytest.raises(abi.MemoryFault) as caught:
         go(twi)
-    assert "0x00bc refused that write" in str(caught.value)
+    assert "0x00bc was refused: the TWI" in str(caught.value)
     assert "outside" not in str(caught.value)
     assert [twi.read_data(at) for at in (TWCR, TWSR, TWDR)] == before
     assert go(twi, TWSTO) == (False, 0xF8)

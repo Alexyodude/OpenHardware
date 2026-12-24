@@ -183,7 +183,9 @@ def test_writing_the_counter_is_refused_rather_than_dropped(uno):
     """
     with pytest.raises(abi.MemoryFault) as caught:
         uno.write_data(board.TCNT0, 0)
-    assert "0x0046" in str(caught.value)
+    said = str(caught.value)
+    assert "0x0046 was refused: timer 0's counter" in said
+    assert "outside" not in said
 
 
 def test_a_timer_outside_the_data_space_is_refused_with_its_numbers(uno):
