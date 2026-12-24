@@ -60,7 +60,7 @@ wording points are in the patch.
 have to look for an edge in `hold_port` as well as in `drive_port`, since a held
 voltage now moves PINx. A resistor ladder that leans on the pull-up is still
 wrong on the page: the bench solves the circuit without the pull-up in it, so it
-posts the voltage the resistors alone give.
+posts the voltage the resistors alone give. That is OH-471.
 
 ## To land it
 
