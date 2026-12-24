@@ -1,7 +1,7 @@
 ---
 id: OH-458
 title: The simulated Uno's ADC does not see a pull-up or a pad the sketch drives
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-458
 created: '2026-12-24'
@@ -968,3 +968,5 @@ index 55250ffd..08d506b0 100644
  
  def uart0_output(cpu: Cpu) -> bytes:
 ```
+
+**Note 2026-12-24:** Reopened by MOI's blocked sweep: what it waited on holds: OH-438 is done, OH-440 is done.
