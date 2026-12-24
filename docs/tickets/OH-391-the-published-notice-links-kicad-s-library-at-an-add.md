@@ -1,7 +1,7 @@
 ---
 id: OH-391
 title: The published NOTICE links KiCad's library at an address that answers 404
-status: in-progress
+status: done
 priority: P1
 owner: oh-391-worker
 created: '2026-12-24'
@@ -39,12 +39,12 @@ when that ticket is done.
 
 ## Milestones
 
-- [ ] 1. A test fails when the NOTICE's library address is not the library's own page, or is missing the full commit beside it
-- [ ] 2. A test fails when a shipped board pinned to a commit is listed without it
-- [ ] 3. A part at another commit than the pinned one is refused, by a test
-- [ ] 4. The library's address in a NOTICE that `build_site.models()` wrote answers 200
+- [x] 1. A test fails when the NOTICE's library address is not the library's own page, or is missing the full commit beside it
+- [x] 2. A test fails when a shipped board pinned to a commit is listed without it
+- [x] 3. A part at another commit than the pinned one is refused, by a test
+- [x] 4. The library's address in a NOTICE that `build_site.models()` wrote answers 200
 - [x] 5. `tests/webui/test_site_build.py` builds its part's address from `KICAD_3D`, and passes with `tools/site_licences.py` both as it is and fixed
-- [ ] 6. The change to `tools/site_licences.py` and its test is on master (OH-245's files)
+- [x] 6. The change to `tools/site_licences.py` and its test is on master (OH-245's files)
 
 ## The change, ready to apply
 
@@ -218,3 +218,5 @@ index 46fa0cb..a05b98f 100644
 **Note 2026-12-24:** Duel ruling: none
 
 **Note 2026-12-24:** Duel verdict: PASS after 3 rounds. Rounds 1 and 2 failed on the hand-off commands only: the claim check read commits while the patch was still staged, and a failed fetch did not stop the script.
+
+**Note 2026-12-24:** On master with OH-245's two files let go. 71 tests of the two files pass. The library address in a NOTICE written by build_site.models(), from this PC's built models with their index moved to the pinned commit, answers 200; the unchanged index, built before the pin, is refused by the new source check.
