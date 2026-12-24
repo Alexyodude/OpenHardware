@@ -24,3 +24,6 @@ Found 2026-12-03 under OH-311. A map_counter counter runs from the moment it is 
 **Note 2026-12-03:** Landing came back with nothing pushed, for two reasons. The ticket it filed as OH-327 collided with 949b40a, which took that id first; it is renumbered OH-329. And three pushes of this note lost the race to other workers' ticket commits that landed during the run of tests/rules/test_tickets.py (about 3.5 minutes). The re-landing runs only test_this_repositorys_tickets_parse_and_do_not_collide, which is the one test a ticket file can change.
 
 **Note 2026-12-03:** Reopened by MOI's blocked sweep: what it waited on holds: OH-323 is done.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
