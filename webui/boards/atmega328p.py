@@ -145,8 +145,7 @@ unless its bootloader is replaced.
 flag nothing set and so never returned. It is a master with nothing on the
 bus: `spi_output` below is every byte sent, and the byte that comes back is
 0xFF or 0x00 by the level on pin 12. `core/avr/cpu.h`'s `Spi` lists what it
-does not model: a slave, the time a byte takes, the interrupt (OH-453) and the
-mode fault among them.
+does not model: a slave, the time a byte takes and the mode fault among them.
 
 **The pin interrupts are the last**, added by OH-446. `attachInterrupt` stored
 its handler and its mode, and then nothing called the handler. INT0, INT1 and
@@ -614,6 +613,10 @@ SPDR_IO, SPDR = 0x2E, 0x4E
 MSTR = 4    #: master, and clear for a slave
 SPE = 6     #: SPI enable
 
+#: `#define SPI_STC_vect _VECTOR(17)` at `iom328p.h:851`.
+SPI_VECTOR_NUMBER = 17
+SPI_VECTOR = SPI_VECTOR_NUMBER * VECTOR_WORDS
+
 #: The Uno's crystal. A fact about the BOARD, not the chip -- an ATmega328P
 #: runs from 1 MHz internal by default and the Uno puts a 16 MHz crystal beside
 #: it. Named because `baud_rate` divides by it.
@@ -950,7 +953,7 @@ class Cpu(typing.Protocol):
                 vector: int) -> None: ...
     def hold_adc(self, codes: typing.Mapping[int, int]) -> None: ...
     def map_spi(self, *, control: int, status: int, data: int, miso_pin: int,
-                miso_bit: int) -> None: ...
+                miso_bit: int, vector: int) -> None: ...
     def spi_output(self) -> bytes: ...
     def map_external_interrupt(self, *, flag: int, enable: int, bit: int,
                                vector: int, pin: int, pin_bit: int,
@@ -1042,6 +1045,7 @@ def install(cpu: Cpu) -> None:
         data=SPDR,
         miso_pin=PORTS[miso_port][0],
         miso_bit=miso_bit,
+        vector=SPI_VECTOR,
     )
     for bit, vector, port, pin_bit in EXTERNAL_INTERRUPTS:
         cpu.map_external_interrupt(

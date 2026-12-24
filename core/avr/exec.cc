@@ -506,15 +506,16 @@ StepResult step(Cpu& cpu) {
     // modelled. Idle needs the watchdog set to restart the part, or I set and
     // one of these enabled: EEPROM ready, the watchdog's interrupt, or an
     // interrupt of a watched pin, of a timer that is running or of an ADC that
-    // is on, whose conversion this sleep starts. A TWI operation ends before the
-    // next instruction, so none is ever under way in a sleep, and its interrupt
-    // wakes one only if it is due already. Halting with none of those would spin
-    // a run loop forever with no sign of why; a refusal names the word. An event
-    // a timer's registers can never reach, such as OCR2B or OCR1B above TOP, is
-    // not looked for, nor is a watched pin that nothing can move, such as one
-    // the sketch drives: that sleep halts here as it does on the part. ICF1 is,
-    // where ICR1 is not the top, because then only the capture pin sets it and
-    // nothing drives that pin.
+    // is on, whose conversion this sleep starts. A TWI operation and an SPI
+    // transfer end before the next instruction, so neither is ever under way in
+    // a sleep, and the interrupt of either wakes one only if it is due already.
+    // Halting with none of those would spin a run loop forever with no sign of
+    // why; a refusal names the word. An event a timer's registers can never
+    // reach, such as OCR2B or OCR1B above TOP, is not looked for, nor is a
+    // watched pin that nothing can move, such as one the sketch drives: that
+    // sleep halts here as it does on the part. ICF1 is, where ICR1 is not the
+    // top, because then only the capture pin sets it and nothing drives that
+    // pin.
     if (encoding == 0x9588) {
         uint8_t smcr = 0;
         if (!cpu.load_data(kSmcr, smcr)) {

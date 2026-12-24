@@ -131,18 +131,24 @@ enum class StepResult : int {
 /// kept in vector order, because that is the part's priority: of two sources
 /// pending at once, the one with the lower vector is taken first.
 struct Interrupt {
-    /// TIFRn, TWCR, EECR, ADCSRA or WDTCSR, as a DATA address.
+    /// TIFRn, EIFR, PCIFR, TWCR, SPSR, EECR, ADCSRA or WDTCSR, as a DATA
+    /// address.
     uint16_t flag = 0;
     uint8_t flag_mask = 0;
-    uint16_t enable = 0;        //< TIMSKn, or one of the others again
+    /// TIMSKn, EIMSK, PCICR, SPCR, or the flag's own again.
+    uint16_t enable = 0;
     uint8_t enable_mask = 0;
     uint32_t vector = 0;        //< the handler, as a WORD address
-    /// Taking the vector clears the flag, and so does writing a one to it. The
-    /// TWI's is false: TWINT stays set until the program clears it, and that
-    /// write starts the next operation, so `write_twi_control` has it.
+    /// Taking the vector clears the flag. The TWI's is false: TWINT stays set
+    /// until the program clears it.
     /// EEPROM ready's is false because it has no flag: it asks for as long as
     /// it is enabled and no write is under way, so `flag` is the enable bit.
     bool vector_clears = true;
+    /// Writing a one to the flag clears it. False for the TWI, where that write
+    /// starts the next operation and `write_twi_control` has it, for the SPI,
+    /// whose SPIF is read-only, and for EEPROM ready, whose `flag` is its
+    /// enable.
+    bool one_clears = true;
     /// The entry of `pin_interrupts_` this came from, or -1. A low level is due
     /// without a flag, so the pin has to be asked.
     int pin = -1;
@@ -580,6 +586,7 @@ struct Eeprom {
 /// SPCR and SPSR bit positions, as the datasheet numbers them.
 constexpr uint8_t kSpiMaster = 1u << 4;    //< MSTR in SPCR
 constexpr uint8_t kSpiEnable = 1u << 6;    //< SPE in SPCR
+constexpr uint8_t kSpiInterrupt = 1u << 7;  //< SPIE in SPCR
 constexpr uint8_t kSpiDouble = 1u << 0;    //< SPI2X in SPSR
 constexpr uint8_t kSpiComplete = 1u << 7;  //< SPIF in SPSR
 
@@ -601,17 +608,17 @@ constexpr uint8_t kSpiComplete = 1u << 7;  //< SPIF in SPSR
 /// DDRx says, because a master's MISO is always an input; and low with
 /// neither, which is `Port`'s answer for a floating pin.
 ///
-/// ## SPIF is cleared by two accesses and not by a write
+/// ## SPIF is cleared by its vector or by two accesses, and not by a write
 ///
-/// A load of SPSR with SPIF set, then a load or a store of SPDR. That is the
-/// program's load and not a debugger's, which is why `load_data` exists.
+/// The two are a load of SPSR with SPIF set, then a load or a store of SPDR.
+/// That is the program's load and not a debugger's, which is why `load_data`
+/// exists.
 ///
 /// ## What is not modelled
 ///
 /// - A slave. With MSTR clear nothing arrives to clock a byte through, so a
 ///   store sends nothing and SPIF never sets.
 /// - The mode fault: SS low as an input should clear MSTR and set SPIF.
-/// - The interrupt (OH-453). SPIE is stored and SPI_STC is never raised.
 /// - The pads. A byte is recorded as sent whether or not DDRx makes MOSI and
 ///   SCK outputs; on the part it reaches the wire only if it does.
 /// - The clock: SPR, CPOL, CPHA and SPI2X are stored and read by nothing, and
@@ -623,6 +630,7 @@ struct Spi {
     uint16_t data = 0;        //< SPDR: a store sends, a load is what came back
     uint16_t miso_pin = 0;    //< the PINx that MISO is a bit of
     uint8_t miso_bit = 0;     //< and which bit
+    uint32_t vector = 0;      //< the handler, as a WORD address
 };
 
 class Cpu {
@@ -875,7 +883,8 @@ public:
     ///
     /// Returns false and maps nothing if any address is outside the sized
     /// space, two of the three registers are the same, `miso_pin` is not a
-    /// mapped PINx, or the bit is not a bit.
+    /// mapped PINx, the bit is not a bit, or the vector is outside program
+    /// memory.
     bool map_spi(const Spi& spi);
 
     /// Every byte sent, oldest first. Cumulative and never drained, as

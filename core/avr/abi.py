@@ -36,7 +36,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 13
+ABI_VERSION = 14
 
 #: Must match avr::StepResult.
 OK = 0
@@ -188,7 +188,7 @@ _SIGNATURES = {
     ),
     "avr_map_spi": (
         [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
-         ctypes.c_uint16, ctypes.c_uint8],
+         ctypes.c_uint16, ctypes.c_uint8, ctypes.c_uint32],
         ctypes.c_int,
     ),
     "avr_spi_output": (
@@ -651,24 +651,30 @@ class Cpu:
         data: int,
         miso_pin: int,
         miso_bit: int,
+        vector: int,
     ) -> None:
         """Give the machine an SPI master. Call after `map_port`.
 
-        `miso_pin` is the PINx address of the port MISO is on, and `miso_bit`
-        its bit there. Keyword-only for the reason `map_timer` is.
+        `miso_pin` is the PINx address of the port MISO is on, `miso_bit` its
+        bit there, and `vector` a WORD address. Keyword-only for the reason
+        `map_timer` is.
         """
         # Checked here as well as in C for `map_port`'s reason, and the bit
         # because ctypes keeps only the low 8 of it.
         inside = all(0 <= address < self.data_bytes
                      for address in (control, status, data, miso_pin))
-        if not inside or not 0 <= miso_bit <= 7 or not self._lib.avr_map_spi(
-                self._handle, control, status, data, miso_pin, miso_bit):
+        if (not inside or not 0 <= miso_bit <= 7
+                or not 0 <= vector < self.program_words
+                or not self._lib.avr_map_spi(
+                    self._handle, control, status, data, miso_pin, miso_bit,
+                    vector)):
             raise AbiError(
                 f"cannot map an spi with control=0x{control:04x}, "
                 f"status=0x{status:04x}, data=0x{data:04x} in "
                 f"{self.data_bytes} bytes of data, with miso bit {miso_bit} "
-                f"of pin=0x{miso_pin:04x}: each register must be inside it, "
-                f"no two the same, and the pin a mapped port's"
+                f"of pin=0x{miso_pin:04x} and vector=0x{vector:04x} in "
+                f"{self.program_words} words of program: each must be inside "
+                f"it, no two registers the same, and the pin a mapped port's"
             )
 
     def spi_output(self) -> bytes:

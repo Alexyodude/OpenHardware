@@ -131,7 +131,8 @@ def test_sbis_loads_spsr_where_it_can_reach_it(uno):
     """It cannot on this chip: SPSR is IO 0x2D and `sbis` stops at 0x1F."""
     status = abi.IO_BASE + 1
     uno.map_spi(control=board.SPCR, status=status, data=board.SPDR,
-                miso_pin=board.PINB, miso_bit=MISO[1])
+                miso_pin=board.PINB, miso_bit=MISO[1],
+                vector=board.SPI_VECTOR)
     store(uno, board.SPDR, 0xA5)
     run(uno, 0x9B00 | 1 << 3 | 7)  # sbis 1, 7
     load_by_lds(uno, board.SPDR)
@@ -247,7 +248,7 @@ def test_a_watchdog_restart_clears_spif_and_keeps_the_bytes(uno):
 
 def test_a_mapping_that_cannot_work_is_refused(uno):
     good = {"control": board.SPCR, "status": board.SPSR, "data": board.SPDR,
-            "miso_pin": board.PINB, "miso_bit": 4}
+            "miso_pin": board.PINB, "miso_bit": 4, "vector": board.SPI_VECTOR}
     outside = uno.data_bytes
     for bad in (
         {"control": outside}, {"status": outside}, {"data": outside},
@@ -256,6 +257,8 @@ def test_a_mapping_that_cannot_work_is_refused(uno):
         {"miso_bit": 8}, {"miso_bit": 0x104}, {"miso_bit": -1},
         {"control": board.SPSR}, {"status": board.SPDR},
         {"data": board.SPCR},
+        {"vector": uno.program_words}, {"vector": -1},
+        {"vector": 0x1_0000_0000 + board.SPI_VECTOR},
     ):
         with pytest.raises(abi.AbiError):
             uno.map_spi(**good | bad)
@@ -267,7 +270,8 @@ def test_mapping_it_again_starts_from_nothing(uno):
     store(uno, board.SPDR, 0xA5)
     uno.write_data(board.SPSR, WCOL | SPIF)
     uno.map_spi(control=board.SPCR, status=board.SPSR, data=board.SPDR,
-                miso_pin=board.PINB, miso_bit=MISO[1])
+                miso_pin=board.PINB, miso_bit=MISO[1],
+                vector=board.SPI_VECTOR)
     assert uno.read_data(board.SPSR) == 0
     assert board.spi_output(uno) == b""
 
@@ -281,7 +285,8 @@ def test_configure_drops_the_spi_with_the_ports(uno):
     assert board.spi_output(uno) == b""
     with pytest.raises(abi.AbiError):
         uno.map_spi(control=board.SPCR, status=board.SPSR, data=board.SPDR,
-                    miso_pin=board.PINB, miso_bit=MISO[1])
+                    miso_pin=board.PINB, miso_bit=MISO[1],
+                    vector=board.SPI_VECTOR)
 
 
 def test_the_header_says_which_pads_the_spi_holds(uno):

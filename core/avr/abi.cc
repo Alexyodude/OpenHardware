@@ -226,13 +226,14 @@ int avr_hold_adc(AvrCpu* cpu, const uint16_t* codes) {
 }
 
 int avr_map_spi(AvrCpu* cpu, uint16_t control, uint16_t status, uint16_t data,
-                uint16_t miso_pin, uint8_t miso_bit) {
+                uint16_t miso_pin, uint8_t miso_bit, uint32_t vector) {
     avr::Spi spi;
     spi.control = control;
     spi.status = status;
     spi.data = data;
     spi.miso_pin = miso_pin;
     spi.miso_bit = miso_bit;
+    spi.vector = vector;
     return as_handle(cpu)->cpu.map_spi(spi) ? 1 : 0;
 }
 

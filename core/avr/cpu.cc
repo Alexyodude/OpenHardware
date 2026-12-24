@@ -318,12 +318,12 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
     }
     // **The flag registers are write-one-to-clear.** Not a quirk of this model:
     // the datasheet says TOV0 "is cleared by writing a logic one to the flag",
-    // and every AVR interrupt flag register works that way. A model that
-    // stored the byte would let a program *set* a pending interrupt by writing
-    // the bit it meant to acknowledge -- the exact inversion, and one that
-    // would show up as a handler that fires forever.
+    // and so is every flag register here whose row has `one_clears`. A model
+    // that stored the byte would let a program *set* a pending interrupt by
+    // writing the bit it meant to acknowledge -- the exact inversion, and one
+    // that would show up as a handler that fires forever.
     for (const Interrupt& source : interrupts_) {
-        if (source.vector_clears && address == source.flag) {
+        if (source.one_clears && address == source.flag) {
             data_[address] &= static_cast<uint8_t>(~value);
             return true;
         }
@@ -764,13 +764,13 @@ void Cpu::list_interrupts() {
     const auto add_timer_event = [this](uint16_t flag, uint16_t enable, uint8_t bit,
                                         uint32_t vector) {
         const uint8_t mask = static_cast<uint8_t>(1u << bit);
-        interrupts_.push_back({flag, mask, enable, mask, vector, true});
+        interrupts_.push_back({flag, mask, enable, mask, vector, true, true});
     };
     for (size_t i = 0; i < pin_interrupts_.size(); ++i) {
         const PinInterrupt& pin = pin_interrupts_[i];
         const uint8_t mask = static_cast<uint8_t>(1u << pin.bit);
         interrupts_.push_back({pin.flag, mask, pin.enable, mask, pin.vector, true,
-                               static_cast<int>(i)});
+                               true, static_cast<int>(i)});
     }
     if (has_timer_) {
         add_timer_event(timer_.flag, timer_.enable, timer_.bit, timer_.vector);
@@ -790,21 +790,26 @@ void Cpu::list_interrupts() {
     }
     if (has_twi_) {
         interrupts_.push_back(
-            {twi_.control, kTwint, twi_.control, kTwie, twi_.vector, false});
+            {twi_.control, kTwint, twi_.control, kTwie, twi_.vector, false, false});
+    }
+    if (has_spi_) {
+        interrupts_.push_back({spi_.status, kSpiComplete, spi_.control,
+                               kSpiInterrupt, spi_.vector, true, false});
     }
     if (!cells_.empty()) {
         // EEPROM ready has no flag, so its enable stands in for one, and
         // `pending_interrupt` asks whether a write is under way.
         interrupts_.push_back({eeprom_.control, kEerie, eeprom_.control, kEerie,
-                               eeprom_.vector, false});
+                               eeprom_.vector, false, false});
     }
     if (has_adc_) {
         interrupts_.push_back(
-            {adc_.control, kAdcFlag, adc_.control, kAdcInterrupt, adc_.vector, true});
+            {adc_.control, kAdcFlag, adc_.control, kAdcInterrupt, adc_.vector, true,
+             true});
     }
     if (has_watchdog_) {
         interrupts_.push_back({watchdog_.control, kWdif, watchdog_.control, kWdie,
-                               watchdog_.vector, true});
+                               watchdog_.vector, true, true});
     }
     std::sort(interrupts_.begin(), interrupts_.end(),
               [](const Interrupt& a, const Interrupt& b) { return a.vector < b.vector; });
@@ -846,10 +851,12 @@ bool Cpu::can_be_raised(const Interrupt& source) const {
     if (source.pin >= 0) {
         return !watches_nothing(pin_interrupts_[source.pin]);
     }
-    // A TWI operation ends before the next instruction, so one that is not
-    // pending now is not under way either. EEPROM ready has neither a flag nor a
-    // clock, and falls through to true, because a write under way always ends.
-    return !(has_twi_ && source.flag == twi_.control);
+    // A TWI operation and an SPI transfer end before the next instruction, so
+    // one that is not pending now is not under way either. EEPROM ready has
+    // neither a flag nor a clock, and falls through to true, because a write
+    // under way always ends.
+    return !(has_twi_ && source.flag == twi_.control) &&
+           !(has_spi_ && source.flag == spi_.status);
 }
 
 bool Cpu::interrupt_possible() const {
@@ -1352,7 +1359,7 @@ bool Cpu::map_spi(const Spi& spi) {
     if (spi.control >= size || spi.status >= size || spi.data >= size ||
         spi.control == spi.status || spi.control == spi.data ||
         spi.status == spi.data || spi.miso_bit > 7 ||
-        find_port(spi.miso_pin) == nullptr) {
+        find_port(spi.miso_pin) == nullptr || spi.vector >= program_.size()) {
         return false;
     }
     spi_ = spi;
@@ -1360,6 +1367,7 @@ bool Cpu::map_spi(const Spi& spi) {
     data_[spi.status] = 0;
     spi_complete_seen_ = false;
     spi_output_.clear();
+    list_interrupts();
     return true;
 }
 
@@ -1400,7 +1408,7 @@ bool Cpu::write_bit(uint16_t address, uint8_t bit, bool on) {
     // of it, `sbi` and `cbi` included, clears a pending ADIF. It is out of their
     // reach on this part and not on every AVR.
     for (const Interrupt& source : interrupts_) {
-        if (source.vector_clears && address == source.flag &&
+        if (source.one_clears && address == source.flag &&
             !(has_adc_ && address == adc_.control)) {
             return on ? write_data(address, mask) : true;
         }

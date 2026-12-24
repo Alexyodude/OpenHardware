@@ -158,5 +158,5 @@ def test_mapping_again_or_resizing_forgets_what_was_wired(port):
 
 
 def test_the_binding_and_the_library_agree_on_the_version(cpu):
-    assert abi.ABI_VERSION == 13
-    assert cpu._lib.avr_abi_version() == 13
+    assert abi.ABI_VERSION == 14
+    assert cpu._lib.avr_abi_version() == 14

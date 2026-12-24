@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 13
+#define AVR_ABI_VERSION 14
 
 typedef struct AvrCpu AvrCpu;
 
@@ -165,11 +165,13 @@ AVR_API int avr_hold_adc(AvrCpu* cpu, const uint16_t* codes);
 /// port MISO is on; `avr_configure` drops both.
 ///
 /// `control`, `status` and `data` are SPCR, SPSR and SPDR as DATA addresses.
-/// `miso_pin` is the PINx that MISO is bit `miso_bit` of. Returns 0 and maps
-/// nothing if a register is out of range, two are the same, `miso_pin` is no
-/// mapped port's, or `miso_bit` is not 0-7.
+/// `miso_pin` is the PINx that MISO is bit `miso_bit` of, and `vector` the
+/// handler as a WORD address. Returns 0 and maps nothing if a register or the
+/// vector is out of range, two registers are the same, `miso_pin` is no mapped
+/// port's, or `miso_bit` is not 0-7.
 AVR_API int avr_map_spi(AvrCpu* cpu, uint16_t control, uint16_t status,
-                        uint16_t data, uint16_t miso_pin, uint8_t miso_bit);
+                        uint16_t data, uint16_t miso_pin, uint8_t miso_bit,
+                        uint32_t vector);
 
 /// Every byte the SPI has sent, read the way `avr_usart_output` is.
 AVR_API uint32_t avr_spi_output(const AvrCpu* cpu, uint8_t* out, uint32_t max);
