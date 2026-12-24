@@ -12,3 +12,6 @@ Left over from OH-499, whose fix has the panel call sessionLeft() of webui/stati
 **Note 2026-12-25:** Waits for OH-499, whose fix it builds on, and for the files that one waits for: webui/static/board3d.js is OH-161's (in progress) and webui/static/board3d-panel.js is OH-487's, so the claim check refuses them in this ticket's touches. Add them with `tickets.py set OH-506 --touch` once OH-499 is done.
 
 **Note 2026-12-25:** Skipped by batch OH-506..511. Both halves build on sessionLeft() from OH-499, which is not on master (checked at 6b16c2b2): OH-499 is blocked, its fix on local branch oh-499-owner, commit 0343a039, waiting for OH-161 to give up webui/static/board3d.js. Take this after OH-499 is done; files then: webui/static/board3d.js, webui/static/board3d-panel.js, tests/webui/test_bench_board_change.py.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
