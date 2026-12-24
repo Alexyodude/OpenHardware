@@ -1,10 +1,9 @@
 ---
 id: OH-537
 title: The ESP32-C3, C5 and C6 move onto the shared ESP32 RISC-V module
-status: blocked
+status: open
 priority: P3
 created: '2026-12-25'
-touches: []
 ---
 
 OH-535 adds `webui/boards/esp32_riscv.py`, one behaviour module for these
@@ -17,3 +16,5 @@ the plain-GPIO output select (256 against 128) and its mask (9 bits against
 its facts stay hand-written.
 
 Blocked until OH-535 lands and OH-161 gives the three files back.
+
+**Note 2026-12-25:** Reopened by MOI's blocked sweep: what it waited on holds: OH-535 is done.
