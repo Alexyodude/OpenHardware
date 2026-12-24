@@ -2,8 +2,9 @@
 id: OH-501
 title: A touch the browser cancels over a header pin in the 3D wiring view is joined
   as if it were dropped there
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-501
 created: '2026-12-25'
 touches:
 - webui/static/scene3d.js
