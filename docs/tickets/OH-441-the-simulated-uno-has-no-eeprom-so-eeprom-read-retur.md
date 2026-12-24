@@ -15,10 +15,12 @@ Split out of OH-435. EECR, EEDR and EEARL/EEARH are plain bytes in core/avr. A r
 
 ## Milestones
 
-- [ ] In core/avr, a mapped EEPROM starts erased at 0xFF, EERE reads the cell EEAR names into EEDR, EEPE writes only within four clocks of EEMPE and clears itself after a stated time, and EEPM's erase-only and write-only modes do what they say: tests/avr/test_eeprom.py passes, and fails on the core as it was.
-- [ ] The EEPROM ready interrupt fires while EERIE and I are set and no write is in progress: a test in tests/avr/test_eeprom.py passes.
-- [ ] What survives a reset and a reload is decided and written down in the code, and tests in tests/avr/test_eeprom.py hold it.
-- [ ] A compiled Arduino sketch reads 0xFF from a fresh cell, writes twice, reads both back and carries on: a test in tests/avr/test_eeprom.py passes, and fails on the core as it was.
+- [x] In core/avr, a mapped EEPROM starts erased at 0xFF, EERE reads the cell EEAR names into EEDR, EEPE writes only within four clocks of EEMPE and clears itself after a stated time, and EEPM's erase-only and write-only modes do what they say: tests/avr/test_eeprom.py passes, and fails on the core as it was.
+- [x] The EEPROM ready interrupt fires while EERIE and I are set and no write is in progress: a test in tests/avr/test_eeprom.py passes.
+- [x] What survives a reset and a reload is decided and written down in the code, and tests in tests/avr/test_eeprom.py hold it.
+- [x] A compiled Arduino sketch reads 0xFF from a fresh cell, writes twice, reads both back and carries on: a test in tests/avr/test_eeprom.py passes, and fails on the core as it was.
 - [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
 
 **Note 2026-12-24:** OH-435 holds core/avr and webui/boards/atmega328p.py while it lands the input pins. This ticket claims only its new test files until they are free; its core change is built on OH-435's commit in the meantime and does not land before it.
+
+**Note 2026-12-24, later:** the change is written, committed on the branch oh-441 of its own worktree, and not on master. Checked there, on OH-435's commit: tests/avr passes, the compiled sketch included; the new tests fail on the core as it was, where the sketch prints one line of its three and then hangs; and each of the faults put into cpu.cc by hand was caught by tests/avr/test_eeprom.py. The first four milestones are ticked on that. Decided: a reset keeps the cells, as the part does, and a load starts them erased, because a load builds a new machine. What it waits for is files others hold: core/avr/cpu.cc and tests/avr/test_timer.py (OH-445), webui/boards/atmega328p.py (OH-437), and core/avr/{cpu.h,exec.cc,abi.h,abi.cc,abi.py} with tests/avr/{test_ports,test_arduino_sketch,test_usart,test_datasheet_edges}.py (OH-442). It raises the core's ABI number by one, as those do, so whoever lands later renumbers.
