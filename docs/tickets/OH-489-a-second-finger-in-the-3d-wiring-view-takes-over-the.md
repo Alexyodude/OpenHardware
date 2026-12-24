@@ -17,8 +17,17 @@ Found in OH-484, which fixes the same thing on the other bench. This is the "3D 
 
 tools/tickets.py has no milestone command, so they are kept here.
 
-- [ ] A test in tests/webui/test_scene3d_drag.py drives the page's own scene3d.js under node: pointer 7 presses pin A, pointer 8 presses pin B, pointer 7 lifts over a header pin, and A is what is joined; it fails on the code before
-- [ ] A test there finds that another pointer's move, lift or cancel neither moves nor ends the wire, and that the canvas holds no pointer and no pin keeps its highlight once the drag is over; it fails on the code before
-- [ ] Taking out any one of the guards fails one of those tests
-- [ ] In Chromium, two touches on two pins of the 3D wiring view join only the pin the first one pressed, and the camera turns afterwards
-- [ ] tests/webui and tools/checkall.py pass with the change, or fail only where master does
+- [x] A test in tests/webui/test_scene3d_drag.py drives the page's own scene3d.js under node: pointer 7 presses pin A, pointer 8 presses pin B, pointer 7 lifts over a header pin, and A is what is joined; it fails on the code before
+- [x] A test there finds that another pointer's move, lift or cancel neither moves nor ends the wire, and that the canvas holds no pointer and no pin keeps its highlight once the drag is over; it fails on the code before
+- [x] Taking out any one of the guards fails one of those tests
+- [x] In Chromium, two touches on two pins of the 3D wiring view join only the pin the first one pressed, and the camera turns afterwards
+- [x] tests/webui and tools/checkall.py pass with the change, or fail only where master does
+
+## Notes
+
+- **What changed.** `this.drag` carries the id of the pointer that began it. A press during a drag starts nothing, and a move, lift or cancel from another pointer is ignored. The shape is OH-484's, written as one comparison instead of a helper.
+- **What was run.** Both tests fail on master's scene3d.js. Taking out the press guard fails the first, and taking out the move or the lift guard fails the second. In Chromium, on the real index.html with a stub model and no bridge, two CDP touches on two pins joined only the first one's pin whichever lifted first, and a drag on the bench turned the camera afterwards; master joined the second one's pin and left the first lit. It was not tried on a physical touch screen.
+- **Also mended.** On master a finger already turning the camera ended the wire when it lifted. It no longer does.
+- tests/webui, tests/rules and the core suites pass. Of the rows in tools/checkall.py, check_layering, check_board_contract and check_part_schemas were SKIPPED, having no PICSimLab source here; the others pass.
+- An architect review (sonnet) approved it.
+- **Left for its own ticket:** a touch the browser cancels over a header pin is joined as if dropped there. That was so before. It is filed once this ticket is done, because the claim check refuses a second claim on scene3d.js until then.
