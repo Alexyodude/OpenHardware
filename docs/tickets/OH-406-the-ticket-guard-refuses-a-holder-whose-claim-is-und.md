@@ -1,8 +1,9 @@
 ---
 id: OH-406
 title: The ticket guard refuses a holder whose claim is under a name it does not read
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-405-worktree
 created: '2026-12-24'
 touches:
 - tools/ticket_guard.py
