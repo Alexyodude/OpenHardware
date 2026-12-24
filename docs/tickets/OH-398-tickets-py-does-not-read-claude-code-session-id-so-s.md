@@ -2,7 +2,7 @@
 id: OH-398
 title: tickets.py does not read CLAUDE_CODE_SESSION_ID, so stop cannot release the
   lock start took
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-397
 created: '2026-12-24'
