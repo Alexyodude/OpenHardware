@@ -624,8 +624,8 @@ async function levels() {
     renderCount();
     if (scene) scene.setLevels(state.pins);
   }
-  // A load whose own state fetch failed never reached its `reload()`, and the
-  // session runs the drawn board all the same (OH-487).
+  // A load in another tab, or one whose `reload()` failed, leaves the session
+  // running the drawn board with nothing here to say so (OH-487).
   if (layout && !layout.read_levels && state.board === layout.board && !reloading) {
     redraw();  // the next poll asks again
   }

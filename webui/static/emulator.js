@@ -590,8 +590,14 @@ async function loadBoardImage() {
   // an i8086, or the previous board -- which reads as this board's state
   // rather than as a stale pane.
   previousBoard = null;
-  renderBoardState(await api(boardStateUrl()));
-  window.boardPins?.reload();
+  // `reload()` whether or not that state could be read, here and in the two
+  // loads below: the watch box can name an address the server refuses, and it
+  // is the redraw that tells the new session what the bench drives (OH-503).
+  try {
+    renderBoardState(await api(boardStateUrl()));
+  } finally {
+    window.boardPins?.reload();
+  }
   const notes = boardImage.notes.length ? ` — ${boardImage.notes.join("; ")}` : "";
   boardSays(
     `${file.name}: ${boardImage.bytes} bytes of ${boardImage.format} on ` +
@@ -687,8 +693,11 @@ async function loadArtefact() {
   $("board-console").textContent = "";
   $("board-console-note").textContent = "nothing transmitted yet";
   previousBoard = null;
-  renderBoardState(await api(boardStateUrl()));
-  window.boardPins?.reload();
+  try {
+    renderBoardState(await api(boardStateUrl()));
+  } finally {
+    window.boardPins?.reload();
+  }
   boardSays(
     `${chosen ? chosen.name : path}: ${boardImage.bytes} bytes of ` +
     `${boardImage.format} on ${boardImage.board}, a ${boardImage.chip} on the ` +
@@ -851,8 +860,11 @@ async function buildSketch() {
     $("board-console").textContent = "";
     $("board-console-note").textContent = "nothing transmitted yet";
     previousBoard = null;
-    renderBoardState(await api(boardStateUrl()));
-  window.boardPins?.reload();
+    try {
+      renderBoardState(await api(boardStateUrl()));
+    } finally {
+      window.boardPins?.reload();
+    }
     $("sketch-report").textContent =
       `${built.bytes} bytes on ${boardImage.board}, entered at ` +
       `0x${boardImage.entry.toString(16).padStart(8, "0")}. Press Run.`;
