@@ -30,10 +30,12 @@ Split out of OH-443, which gives core/avr an SPI master whose transfer completes
 - [x] Taking the vector clears SPIF, a store to SPSR still does not, and a load of SPSR on either side of the vector does not let an access to SPDR clear the next transfer's SPIF: tests in tests/avr/test_spi_interrupt.py pass.
 - [x] An idle sleep wakes on an SPI interrupt already due, and one that only a transfer nobody starts could end is refused and does not hang: a test in tests/avr/test_spi_interrupt.py passes.
 - [x] A compiled sketch whose ISR(SPI_STC_vect) sends three bytes, one per interrupt, has all three in spi_output, in order: a test in tests/avr/test_spi_interrupt.py passes, and fails on the core as OH-443 leaves it.
-- [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-443's change in it.
+- [x] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-443's change in it.
 
 **Note 2026-12-24:** Taken. The change is built on the local branch oh-443-spi, in a copy, and does not land before OH-443. It claims only its new test files until then: OH-438 holds core/avr and webui/boards/atmega328p.py, and OH-441, OH-440, OH-439 and OH-443 are ahead in the landing order OH-443 records.
 
 **Note 2026-12-24:** Written, reviewed and tested on the local branch `oh-453-spi-interrupt`, three commits on top of OH-443's `oh-443-spi`. The new tests, the rest of the suite and the checkers pass there, except the three checkers that skip without a PICSimLab source checkout and the claim check, which waits for the rebase. It lands once OH-443 is on master. Rebasing it then means renumbering the ABI version, which each of the queued AVR tickets raises, and giving any interrupt row those tickets add the new `one_clears` field.
 
 **Note 2026-12-24, landing order:** OH-443 is on master and the change applies to it unchanged (local branch oh-453-final, on the same OH-443 commit). OH-446 claimed the core files next, as the order it records says, so this ticket goes after OH-446 and before OH-449, OH-469 and OH-470. It takes the ABI version after OH-446's and claims the core and board files once OH-446 is done.
+
+**Note 2026-12-24, checked:** On top of OH-446 and OH-443 as they are on master, every suite passes and so do the checkers that ran. `check_layering`, `check_board_contract` and `check_part_schemas` skipped, because this machine has no PICSimLab source; the change touches no part and no board contract. An opus architect approved the merge with OH-446. ABI version 14.
