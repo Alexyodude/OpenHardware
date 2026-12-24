@@ -8,6 +8,9 @@ Building one takes Emscripten and a download; `test_site_pyodide.py` checks
 what a build produced. These check the decisions inside it: where the
 transport goes in the page, which sources each core is compiled from, what
 the bundle carries, and that two builds cannot run into one folder.
+
+One reads a build too, where there is one:
+`test_the_site_carries_every_model_it_may`.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ import os
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import tarfile
 import threading
@@ -29,7 +33,7 @@ import zipfile
 
 import pytest
 
-from tools import build_compiler, build_core, build_site, import_3d_model
+from tools import build_compiler, build_core, build_site, import_3d_model, site_licences
 
 EMULATOR_HTML = (build_site.STATIC / "emulator.html").read_text(encoding="utf-8")
 
@@ -344,6 +348,55 @@ def test_a_model_drawing_an_mit_work_ships_with_its_text_whole(tmp_path, monkeyp
     monkeypatch.setattr(build_site, "fetch_pinned", lambda pin: fetched)
     build_site.models(tmp_path / "out", source=source)
     assert mit in (tmp_path / "out" / "NOTICE.txt").read_text(encoding="utf-8")
+
+
+def _placeholder_models(tmp_path: pathlib.Path, monkeypatch) -> pathlib.Path:
+    """The site's models/ as the build makes it from a machine that has every
+    model, each an empty .glb: `write_index()` reads a board's header."""
+    source = tmp_path / "models"
+    (source / "parts").mkdir(parents=True)
+    document = b'{"asset":{}}'
+    glb = struct.pack("<4sIIII", b"glTF", 2, 20 + len(document),
+                      len(document), 0x4E4F534A) + document
+    for name in [*site_licences.BOARD_MODELS,
+                 *(f"parts/{part.slug}.glb" for part in import_3d_model.PARTS)]:
+        (source / name).write_bytes(glb)
+    monkeypatch.setattr(import_3d_model, "OUT", source)
+    import_3d_model.write_index()
+    monkeypatch.setattr(build_site, "_text", lambda pin: "a licence\n")
+    build_site.models(tmp_path / "site", source=source)
+    return tmp_path / "site"
+
+
+def _built_models(*_) -> pathlib.Path:
+    """build/site's own, or a skip, which Pages turns into a failure."""
+    if not (build_site.SITE / "index.html").is_file():
+        pytest.skip(f"no build at {build_site.SITE}: python tools/build_site.py")
+    models = build_site.SITE / "models"
+    index = json.loads((models / "index.json").read_text(encoding="utf-8"))
+    if not index["boards"] and not index["parts"]["libraries"]:
+        pytest.skip("this build carries no models: python tools/site_models.py")
+    return models
+
+
+def test_the_site_carries_every_model_it_may(tmp_path, monkeypatch, subtests):
+    """Some and not all is a failure: it is a build that lost one (OH-245).
+
+    On placeholders too, because a build is first made in Pages: there, a
+    mistake in this check was found after the push that made it (OH-505).
+    Subtests and not parameters: `tools/inventory.py` counts `def test_*`."""
+    allowed = {name for name, row in site_licences.BOARD_MODELS.items()
+               if isinstance(row, site_licences.Ships)}
+    for name, source in (("placeholders", _placeholder_models), ("built", _built_models)):
+        with subtests.test(name):
+            models = source(tmp_path, monkeypatch)
+            assert {path.name for path in models.glob("*.glb")} == allowed
+            # By file and not by count: two boards may draw one model (OH-425).
+            index = json.loads((models / "index.json").read_text(encoding="utf-8"))
+            assert {pathlib.PurePosixPath(row["file"]).name
+                    for row in index["boards"].values()} == allowed
+            assert ({path.stem for path in (models / "parts").glob("*.glb")}
+                    == {part.slug for part in import_3d_model.PARTS})
 
 
 def test_the_runtime_notice_carries_emscriptens_texts_from_its_own_tree(

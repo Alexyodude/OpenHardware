@@ -32,7 +32,7 @@ import urllib.parse
 
 import pytest
 
-from tools import build_site, import_3d_model, site_licences
+from tools import build_site
 
 sync_api = pytest.importorskip("playwright.sync_api",
                                reason="Playwright drives the browser here")
@@ -240,27 +240,14 @@ def test_the_built_site_is_one_cloudflare_pages_takes(served):
     build_site.refuse_large_files(SITE)
 
 
-def _models() -> dict:
-    """The built site's model index, or a skip where the build carries none:
-    `python tools/site_models.py` builds them, and CI turns a skip into a
-    failure."""
+def _models() -> None:
+    """A skip where the build carries no models: `python tools/site_models.py`
+    builds them, and CI turns a skip into a failure. A check that reads only
+    the models' files belongs in `test_site_build.py`, which runs on every
+    push (OH-505)."""
     index = json.loads((SITE / "models" / "index.json").read_text(encoding="utf-8"))
     if not index["boards"] and not index["parts"]["libraries"]:
         pytest.skip("this build carries no models: python tools/site_models.py")
-    return index
-
-
-def test_the_site_carries_every_model_it_may(served):
-    """Some and not all is a failure: it is a build that lost one (OH-245)."""
-    index = _models()
-    allowed = {name for name, row in site_licences.BOARD_MODELS.items()
-               if isinstance(row, site_licences.Ships)}
-    assert {path.name for path in (SITE / "models").glob("*.glb")} == allowed
-    # By file and not by count: two boards may draw one model (OH-425).
-    assert {pathlib.PurePosixPath(row["file"]).name
-            for row in index["boards"].values()} == allowed
-    assert ({path.stem for path in (SITE / "models" / "parts").glob("*.glb")}
-            == {part.slug for part in import_3d_model.PARTS})
 
 
 def test_a_board_draws_its_model_and_the_bench_takes_a_part(tab, served):
