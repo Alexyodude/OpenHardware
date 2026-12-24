@@ -7,7 +7,7 @@ priority: P2
 created: '2026-12-24'
 ---
 
-Filed from MOI-2554. Pages run 51412199538 (tag v0.1.0, 2e4d01f) was reported failed though the site it deployed was right. In attempt 1 the upload ended at 19:50:27.6; between 0.7 and 6.6 seconds later eight of the 2315 files answered Cloudflare's 522 once each, and "The domain answers with this site" exited 123. OH-376 records that every file matched afterwards. Attempt 2, a rerun, passed by meeting no 522. Nothing was changed, so the next release can fail the same way.
+Filed from MOI-2554. Pages run 51412199538 (tag v0.1.0, 2e4d01f) was reported failed though the site it deployed was right. In attempt 1 the deployment was complete at 19:50:27.6; between 0.7 and 6.6 seconds later eight of the 2315 files answered Cloudflare's 522 once each, and "The domain answers with this site" exited 123. OH-376 records that every file matched afterwards. Attempt 2, a rerun, passed by meeting no 522. Nothing was changed, so the next release can fail the same way.
 
 The cause: the step asks with `curl --retry 3`. The runner's curl 8.5.0 (ubuntu24 image 20261129.29.1) retries only 408, 429, 500, 502, 503, 504 and timeouts. Measured with curl 8.5.0 against a local server that fails once per path: 503 recovers; 520, 522 and 524 exit 22 with no second try. With `--retry-all-errors` all four recover.
 
@@ -17,11 +17,11 @@ The patch below asks again on any error, and still compares every byte:
 - The header check reads the last answer only. With a plain retry, the headers of a failed 522 could have satisfied it.
 - A failure names its file; the log of the failed run does not say which eight they were.
 - The step gets a limit of 20 minutes. It takes about one; if every file failed, 2315 of them at 31 seconds of retries, eight at a time, would take over two hours.
-- What does change: the step now checks what the domain serves, not how often a request fails. A domain that fails every other request passes, with each failed try in the log. A reply cut off half way still fails, because the comparison reads a pipe.
+- What does change: the step now checks what the domain serves, not how often a request fails. A domain that fails every other request passes, with each file's failed tries in the log. A reply cut off half way still fails, because the comparison reads a pipe.
 
 Run on a scratch copy of master 03438e6 with curl 8.5.0, Python 3.14 and pytest 9.0.2: `python -m pytest -q tests/webui/test_pages_workflow.py` gives 18 passed. Without the workflow half, 2 fail: every path answering 522 once, and naming the file. The other new cases pass both ways; they hold the check to its strictness. Taking out the new flag, the release line, the header check, the last-answer rule or the repeat of the 404 probe fails a test each time. An Opus critic reviewed the shape, and its edits are in.
 
-To land it: `git apply` the patch, run that test file, and push with a credential that has GitHub's workflow scope, which MOI's Linux workers lack. `.github/workflows/pages.yml` is claimed by OH-245, so it is named here and not in `touches`; OH-383 changes the same two files. Land this first, because it is ready.
+To land it: both files are claimed by other open tickets, and `tools/check_ticket_claims.py` refuses the push until both let go: `.github/workflows/pages.yml` by OH-245 and `tests/webui/test_pages_workflow.py` by OH-383, which waits on the owner to push its own patch. So they are named here and not in `touches`. Once they are free, claim both, `git apply` the patch, run that test file, and push with a credential that has GitHub's workflow scope, which MOI's Linux workers lack. The patch also applies on top of OH-383's, so the order does not matter and the owner can push the two together.
 
 Done when: the patch is on master and `tests/webui/test_pages_workflow.py` passes there. A tag's run uses the tag's own workflow, so rerunning v0.1.0 does not use this; the first real use is the next v* tag, and closing does not wait for it. No rerun or deploy is needed: 0.1.0 is live and right.
 
@@ -35,8 +35,8 @@ Done when: the patch is on master and `tests/webui/test_pages_workflow.py` passe
 +      #
 +      # This checks what the domain serves, not how often a request fails: right
 +      # after a deploy a few answer Cloudflare's 522, which --retry alone does not
-+      # cover in the runner's curl 8.5.0. Each failed try is in the log, and
-+      # content that differs is not asked for again.
++      # cover in the runner's curl 8.5.0. A file's failed tries are in the log,
++      # and content that differs is not asked for again.
        - name: The domain answers with this site
          shell: bash
 +        timeout-minutes: 20  # it takes about one; if every file failed, hours
