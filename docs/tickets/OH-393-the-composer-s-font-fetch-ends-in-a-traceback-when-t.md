@@ -63,8 +63,11 @@ waits.
 
 ## To land it
 
-1. When OH-199 no longer claims `tools/compose_board_3d.py`, `start` this ticket
-   and claim both files with `set --touch`.
+1. When OH-199 no longer claims `tools/compose_board_3d.py`, `start` this ticket,
+   which leaves it `blocked`, and then run `python tools/tickets.py set OH-393
+   --status in-progress --touch tools/compose_board_3d.py
+   tests/rules/test_compose_board_3d.py`. Both paths go after one `--touch`; a
+   second one replaces the first.
 2. Apply the patch below from the repository root with `git apply -3`. It applied
    cleanly with OH-390's waiting patch, in either order.
 3. Run `pytest tests/rules/test_compose_board_3d.py`, then `python tools/checkall.py`.
