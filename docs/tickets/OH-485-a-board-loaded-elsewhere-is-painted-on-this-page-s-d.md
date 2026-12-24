@@ -2,8 +2,9 @@
 id: OH-485
 title: A board loaded elsewhere is painted on this page's drawn board until the pins
   are fetched again
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-485
 created: '2026-12-24'
 touches:
 - webui/static/board3d-panel.js
