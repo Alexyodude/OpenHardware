@@ -1,0 +1,16 @@
+---
+id: OH-389
+title: build_compiler.py run on its own still stops at PlatformIO's 403, after its
+  toolchains have compiled
+status: open
+priority: P2
+created: '2026-12-24'
+---
+
+Left over from OH-378, which could not edit tools/build_compiler.py because OH-244 claims it. This waits on OH-244: do it once that ticket is done or lends the file.
+
+OH-378 added tools/compiler_pins.py, which gets every pin of build_compiler.py, the one on PlatformIO's registry through PlatformIO Core, and tools/build_site.py calls it before anything compiles. A run of tools/build_compiler.py on its own does not go through it. With an empty third_party/compiler-cache, build() compiles the three toolchains first, then calls fetch_pinned on each of BUNDLE_PINS, and stops at CMSIS_ATMEL with HTTP 403, most of an hour in. Until this is done, run tools/compiler_pins.py first: build_compiler.py then finds every pin in its cache.
+
+The change: build() gets every pin, BUNDLE_PINS and each toolchain's sources, before wasm_tools is called, and gets the registry's pin the way compiler_pins.fetch does. The simplest place for that code is then build_compiler.py itself, inside fetch_pinned, with tools/compiler_pins.py kept only as the command that gets everything, or removed. compiler_pins.fetch_all takes build_compiler's lock, and the lock refuses a second holder, so build() must not call fetch_all while it holds it. Keep the size and sha256 check on what PlatformIO gives.
+
+Proof it is done: a test with no network fails if build() compiles before every pin is fetched, and another fails if build_compiler.py asks the registry's address for the file directly. After that the PlatformIO step of .github/workflows/pages.yml has nothing left to do. Removing it needs a push credential with GitHub's workflow scope, so it is not part of this ticket.
