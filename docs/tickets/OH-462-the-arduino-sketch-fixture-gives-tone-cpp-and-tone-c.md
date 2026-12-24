@@ -2,7 +2,7 @@
 id: OH-462
 title: The Arduino sketch fixture gives tone.cpp and Tone.cpp one object file on Windows,
   so test_tone.py cannot link
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-462
 created: '2026-12-24'
