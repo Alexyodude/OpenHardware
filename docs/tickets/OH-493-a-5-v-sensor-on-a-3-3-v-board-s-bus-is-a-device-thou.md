@@ -2,8 +2,9 @@
 id: OH-493
 title: A 5 V sensor on a 3.3 V board's bus is a device though its lines cannot reach
   its high level
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-490
 created: '2026-12-24'
 ---
 
