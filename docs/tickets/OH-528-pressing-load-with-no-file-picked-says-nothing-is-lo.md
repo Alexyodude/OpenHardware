@@ -14,3 +14,6 @@ The other half, also seen in Chromium: a load the server refuses clears boardIma
 **Note 2026-12-25:** Waits for OH-161, whose webui/static/emulator.js the fix needs (the claim check refuses it in this ticket's touches), and for OH-503 and then OH-511, whose patches change the same lines. Add it with `tickets.py set OH-528 --touch` once those are done. tests/webui/test_refused_state_load.py, in their patches, already presses all three buttons.
 
 **Note 2026-12-25:** Skipped by the batch-oh-524 worker, no code changed. The reason in the note above still holds: in-progress OH-161 claims webui/static/emulator.js, and OH-503 and OH-511, whose patches change the same lines, are both still blocked.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
