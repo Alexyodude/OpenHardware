@@ -1,7 +1,7 @@
 ---
 id: OH-480
 title: avr_reg and avr_set_reg take any index up to 255 without a check
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-478
 created: '2026-12-24'
