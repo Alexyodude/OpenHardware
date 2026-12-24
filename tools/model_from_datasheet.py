@@ -291,6 +291,9 @@ class ModelledSlab:
     colour: str
     colour_source: str
     why_not_fetched: str
+    #: What `pcb` calls the footprint, where that board spells the package's
+    #: name another way. The dimensions are still read from `package`.
+    drawn_as: str = ""
 
     @property
     def name(self) -> str:
@@ -385,6 +388,16 @@ _SWITCH_BODY = (
     "B3S-1000 -- each beside its metal or plunger colour, read 2026-11-05"
 )
 
+#: The two XIAO boards in Seeed's OPL_Kicad_Library, which that repository
+#: licenses CC BY-SA 4.0 (OH-425). A part the hosted site ships is read out of
+#: these rather than out of `seeed-pcb`, whose archives carry no licence: the
+#: mesh is drawn from the vendor's drawing, so the drawing has to be one the
+#: site may adapt. Every other board that fits the part gets the same mesh.
+_OPL = REPO / "third_party" / "seeed-opl-kicad-library"
+OPL_S3 = _OPL / "Seeed Studio XIAO ESP32S3" / "ESP32S3.kicad_pcb"
+OPL_NRF = (_OPL / "Seeed Studio XIAO nRF52840 v1.3"
+           / "Seeed Studio XIAO nRF52840 v1.3.kicad_pcb")
+
 SLABS: tuple[ModelledSlab, ...] = (
     # --- OH-150: the small silicon, which OH-104 deferred rather than
     # refused --------------------------------------------------------------
@@ -447,7 +460,7 @@ SLABS: tuple[ModelledSlab, ...] = (
     ),
     ModelledSlab(
         package="WLCSP-0.4-0.92X1.16X0.4MM",
-        pcb=REPO / "third_party" / "seeed-pcb" / "nRF54L15.kicad_pcb",
+        pcb=OPL_S3,
         colour="#272b27",
         colour_source=_BARE_DIE,
         why_not_fetched=(
@@ -579,7 +592,7 @@ SLABS: tuple[ModelledSlab, ...] = (
     ),
     ModelledSlab(
         package="SW4-SMD-2.8-2.6X1.6X0.53MM",
-        pcb=REPO / "third_party" / "seeed-pcb" / "RP2350.kicad_pcb",
+        pcb=OPL_NRF,
         colour="#262525",
         colour_source=_SWITCH_BODY,
         why_not_fetched=(
@@ -590,7 +603,8 @@ SLABS: tuple[ModelledSlab, ...] = (
     ),
     ModelledSlab(
         package="PMOS_1.0X0.6X0.35MM",
-        pcb=REPO / "third_party" / "seeed-pcb" / "ESP32-C6.kicad_pcb",
+        pcb=OPL_NRF,
+        drawn_as="PMOS_1.0_0.6_0.35MM",
         colour="#262525",
         colour_source=_MOULDED_IC,
         why_not_fetched=(
@@ -609,9 +623,12 @@ SLABS: tuple[ModelledSlab, ...] = (
             "drew the same footprint two sizes.** The C6's three copies and "
             "the RP2350's Q1 give an F.Fab of 0.600 x 1.000 mm, agreeing "
             "with the name to 0.000; the nRF54L15's two and the RP2350's Q2 "
-            "give 0.508 x 0.762, which is 0.238 mm off it. The C6 is named "
-            "here because 1.0 x 0.6 is what the vendor's own NAME says the "
-            "part is, and one part has one size"
+            "give 0.508 x 0.762, which is 0.238 mm off it. A drawing at "
+            "1.0 x 0.6 is named here because that is what the vendor's own "
+            "NAME says the part is, and one part has one size. The one read "
+            "is the XIAO nRF52840's Q1 in Seeed's licensed "
+            "OPL_Kicad_Library, 0.600 x 1.000 mm under the underscore "
+            "spelling (OH-425)"
         ),
     ),
     ModelledSlab(
@@ -737,6 +754,29 @@ SLABS: tuple[ModelledSlab, ...] = (
             "and smaller USON-8s, so there is no 3 x 3 mm USON-8 to match."
         ),
     ),
+    ModelledSlab(
+        package="MIC6P-3.5X2.65X0.94MM",
+        pcb=OPL_NRF,
+        colour="#4e4e4e",
+        colour_source="a MEMS microphone's steel lid",
+        why_not_fetched=(
+            "the XIAO nRF52840 Sense's microphone, an MSM261D3526H1CPM by "
+            "its value, whose footprint places no model; KiCad has no "
+            "microphone library."
+        ),
+    ),
+    ModelledSlab(
+        package="ANT-SMD3P-3.2X1.6X1.04MM",
+        pcb=OPL_NRF,
+        colour=CERAMIC,
+        colour_source="a ceramic chip antenna, `CERAMIC` as the chip capacitors",
+        why_not_fetched=(
+            "the XIAO nRF52840's Bluetooth antenna, a 3.2 x 1.6 mm ceramic "
+            "chip. KiCad's RF_Antenna holds four models, listed 2026-12-24 "
+            "at the commit `import_3d_model.KICAD_3D` pins, and none is a "
+            "3216 chip."
+        ),
+    ),
 )
 
 
@@ -763,6 +803,10 @@ class ModelledSocket:
     #: Dimensions that are NOT in that file, each with its source.
     cited: dict[str, tuple[float, str]]
     why_not_fetched: str
+    #: The length*width*height and where the vendor states it, for a `pcb`
+    #: whose copy of the footprint has an EMPTY Description. Held to that
+    #: file's own F.Fab like a Description is, and never read over one.
+    stated: tuple[str, str] | None = None
 
     @property
     def name(self) -> str:
@@ -856,7 +900,13 @@ SPEC_CONTACTS = 16
 SOCKETS: tuple[ModelledSocket, ...] = (
     ModelledSocket(
         package="USB2.0-TYPE-C",
-        pcb=REPO / "third_party" / "seeed-pcb" / "ESP32-C6.kicad_pcb",
+        pcb=OPL_S3,
+        stated=("8.9*7.3*3.2mm", (
+            "Seeed's Description of this same footprint name on the XIAO "
+            "ESP32-C6, `SMD USB Type-c;12P+4-8.9*7.3*3.2mm`; the XIAO "
+            "ESP32S3's copy, in their licensed OPL_Kicad_Library, has the "
+            "drawing and an empty Description (OH-425)"
+        )),
         cited={
             "opening_width": (8.34, (
                 "the USB Type-C specification's plug interface, which is what "
@@ -1055,6 +1105,8 @@ def socket_geometry(spec: ModelledSocket) -> dict[str, object]:
     for prop in kicad.children(node, "property"):
         if len(prop) > 2 and prop[1] == "Description" and isinstance(prop[2], str):
             described = prop[2]
+    if not described and spec.stated is not None:
+        described = spec.stated[0]
     stated = _STATED_ENVELOPE.search(described)
     if stated is None:
         raise SystemExit(
@@ -1236,9 +1288,10 @@ def slab_geometry(spec: ModelledSlab) -> dict[str, object]:
     tree = kicad.parse_sexp(spec.pcb.read_text(encoding="utf-8", errors="replace"))
     wanted = [n for n in kicad.children(tree, "footprint")
               if (n[1] if len(n) > 1 and isinstance(n[1], str) else ""
-                  ).split(":", 1)[-1] == spec.package]
+                  ).split(":", 1)[-1] == (spec.drawn_as or spec.package)]
     if not wanted:
-        raise SystemExit(f"{spec.pcb}: no footprint called {spec.package!r}")
+        raise SystemExit(f"{spec.pcb}: no footprint called "
+                         f"{spec.drawn_as or spec.package!r}")
     body = kicad._body_of(wanted[0])
     if body is None:
         raise SystemExit(

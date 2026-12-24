@@ -520,8 +520,10 @@ CORRESPONDENCE: tuple[Component, ...] = (
         "says `SMD USB Type-c;12P+4-8.9*7.3*3.2mm`. A vendor's statement is the "
         "best evidence there is here and it is not a proof -- their own "
         "dimensions win over their own hyperlink. "
-        "Everything drawn is theirs: the body 7.341 x 8.992 mm from their "
-        "F.Fab rectangle, agreeing with that Description to 0.092 mm; the "
+        "Everything drawn is theirs: the body 7.350 x 9.000 mm from their "
+        "F.Fab rectangle on the XIAO ESP32S3, whose copy of the footprint is "
+        "in their licensed OPL_Kicad_Library (OH-425), agreeing with that "
+        "Description to 0.100 mm; the "
         "3.2 mm height from it, which is the dimension no layer of a land "
         "pattern can carry; twelve contact pads naming sixteen of the "
         "standard's contacts, which is what `16P` means; four through-hole "
@@ -580,6 +582,59 @@ CORRESPONDENCE: tuple[Component, ...] = (
         "Button_Switch_SMD is the TS-1088 at 2.9 x 3.9 mm, against a 2.6 x "
         "1.6 mm part -- more than twice the footprint.",
         modelled=True,
+    ),
+    Component(
+        "MIC6P-3.5X2.65X0.94MM", "modelled", "MIC6P-3.5X2.65X0.94MM",
+        "MODELLED, not matched: the XIAO nRF52840 Sense's microphone. Its "
+        "body is 3.500 x 2.650 mm on Seeed's own F.Fab assembly layer, 0.94 "
+        "mm tall by the last field of their footprint name, and those two "
+        "sources agree about the plan to 0.000 mm. KiCad has no microphone "
+        "library.",
+        modelled=True,
+    ),
+    Component(
+        "ANT-SMD3P-3.2X1.6X1.04MM", "modelled", "ANT-SMD3P-3.2X1.6X1.04MM",
+        "MODELLED, not matched: the XIAO nRF52840's ceramic chip antenna. "
+        "Its body is 3.200 x 1.600 mm on Seeed's own F.Fab assembly layer, "
+        "1.04 mm tall by the last field of their footprint name, and those "
+        "two sources agree about the plan to 0.000 mm. None of KiCad's four "
+        "RF_Antenna models, listed 2026-12-24, is a 3216 chip.",
+        modelled=True,
+    ),
+    # --- the XIAO ESP32S3 and nRF52840 (OH-425).
+    Component(
+        "QFN56G-0.4-7X7MM", "Package_DFN_QFN",
+        "QFN-56-1EP_7x7mm_P0.4mm_EP4x4mm",
+        "the ESP32-S3 itself: 56 leads and an exposed pad, 0.4 mm pitch in a "
+        "7 x 7 mm body by the vendor's own footprint name, whose thermal pad "
+        "measures 4.0 x 4.0 mm as the model's name states.",
+    ),
+    Component(
+        "AQFN50P700X700X85_HS-74N", "Package_DFN_QFN",
+        "Nordic_AQFN-73-1EP_7x7mm_P0.5mm",
+        "the nRF52840 itself, Nordic's aQFN73: the vendor's IPC name states "
+        "0.50 mm pitch, 7.00 x 7.00 mm and 0.85 mm high, and its 74 pads are "
+        "the model's 73 and the exposed one.",
+    ),
+    Component(
+        "X4-SMD-1.6X1.2X0.35MM", "Crystal",
+        "Crystal_SMD_WE_IQXC-26-4Pin_1.6x1.2mm",
+        "the XIAO ESP32S3's 40 MHz crystal: four pads in the 1.6 x 1.2 mm "
+        "package its name states. The model is 0.43 mm high where the name "
+        "says 0.35, so it stands 0.08 mm tall; KiCad's Crystal holds no "
+        "lower 1612 body, listed 2026-12-24.",
+    ),
+    Component(
+        "4P1612", "Crystal", "Crystal_SMD_WE_IQXC-26-4Pin_1.6x1.2mm",
+        "the XIAO nRF52840's 32 MHz crystal: four pads, and a 1.6 x 1.2 mm "
+        "body on Seeed's own F.Fab, which is what 1612 names. The footprint "
+        "states no height, so the 0.43 mm is the model's.",
+    ),
+    Component(
+        "X2-SMD-L1.6X1.0X0.5MM", "Crystal",
+        "Crystal_SMD_MicroCrystal_CM9V-T1A-2Pin_1.6x1.0mm",
+        "the XIAO nRF52840's 32.768 kHz crystal, the same 1.6 x 1.0 x 0.5 mm "
+        "package as X2-SMD-1.6X1.0X0.5MM above under another spelling.",
     ),
     Component(
         "MIC6P-0.94-4X2X1.1MM", "modelled", "MIC6P-0.94-4X2X1.1MM",
@@ -884,9 +939,9 @@ CORRESPONDENCE: tuple[Component, ...] = (
     ),
     Component(
         "WLCSP-0.4-0.92X1.16X0.4MM", "modelled", "WLCSP-0.4-0.92X1.16X0.4MM",
-        "MODELLED, not matched: SGMICRO's Li-Ion charger die, 0.900 x "
-        "1.175 mm on Seeed's own F.Fab against the 0.92 x 1.16 mm its name "
-        "claims -- 0.020 mm apart. The one name here that omits its ball "
+        "MODELLED, not matched: SGMICRO's Li-Ion charger die, 0.920 x "
+        "1.160 mm on Seeed's own F.Fab, read from the XIAO ESP32S3 (OH-425), "
+        "as its name claims -- 0.000 mm apart. The one name here that omits its ball "
         "count, which the six pads and their own Description both supply.",
         modelled=True,
     ),
@@ -1645,6 +1700,14 @@ CORRESPONDENCE: tuple[Component, ...] = (
         "is.",
         turn=180.0,
         vendor_library="OLIMEX_Regulators-FP",
+    ),
+    Component(
+        "SOT-23-5", "Package_TO_SOT_SMD", "SOT-23-5",
+        "TVS1 on the ESP32-POE, on the underside: the same land from "
+        "Olimex's diode library, five pads spanning 2.60 x 1.90 mm with pins "
+        "1 to 3 at +x, so TURNED 180 for the reason the charger's is.",
+        turn=180.0,
+        vendor_library="OLIMEX_Diodes-FP",
     ),
     Component(
         "HN1x9", "Connector_PinHeader_2.54mm", "PinHeader_1x09_P2.54mm_Vertical",
@@ -2445,6 +2508,49 @@ ABSENT: dict[str, str] = {
         "solder. Nothing is fitted, so no KiCad body is looked for: "
         + NO_BODY
     ),
+    # --- the XIAO ESP32S3 and nRF52840 (OH-425). KiCad's kicad-packages3D
+    # listed 2026-12-24 at the commit `import_3d_model.KICAD_3D` pins.
+    "USON8-0.8-4X3MM": (
+        "U5 on the XIAO ESP32S3, a GD25Q64 flash: eight leads at 0.8 mm in a "
+        "4 x 3 mm body, whose name states no height. KiCad's Package_SON "
+        "holds 35 models, listed 2026-12-24, and no 4 x 3 mm one: its only "
+        "USON-8s are 3 x 2 mm and smaller at 0.5 mm pitch."
+    ),
+    "BTB30-0.4-7.52X2.97X1.14": (
+        "J3 on the XIAO ESP32S3, the 30-way 0.4 mm board-to-board connector "
+        "the Sense board plugs into, a Hirose DF40C-30DP by its value. Its "
+        "F.Fab draws 7.52 x 1.45 mm where its name says 7.52 x 2.97, so the "
+        "two vendor sources disagree about the plan and neither is drawn. "
+        "No KiCad library searched on 2026-12-24 holds a DF40."
+    ),
+    "BQ25101_DSBGA_6_BQ25101": (
+        "U2 on the XIAO nRF52840, TI's BQ25101 charger: six balls in a 0.9 x "
+        "1.6 mm F.Fab, and no height in its name or its Description. KiCad's "
+        "Package_BGA holds 71 models, listed 2026-12-24, and its one 6-ball "
+        "DSBGA is 0.757 x 1.01 mm at 0.35 mm pitch, another part."
+    ),
+    "4P1010": (
+        "RGB6 on the XIAO nRF52840, the three-colour user LED: four pads in "
+        "a 1.0 x 1.0 mm package, and no height stated. KiCad's LED_SMD holds "
+        "38 models, listed 2026-12-24, whose smallest RGB part is the 1210 "
+        "at 3.2 x 2.5 mm."
+    ),
+    "X2SON-4": (
+        "U6 on the XIAO nRF52840, the 3.3 V regulator: four leads in a 1.0 x "
+        "1.0 mm F.Fab, and no height stated. KiCad's Package_SON holds 35 "
+        "models, listed 2026-12-24, and its only X2SON is an 8-lead at 1.4 x "
+        "1.0 mm."
+    ),
+    "USON2X3_8": (
+        "U7 on the XIAO nRF52840, a flash land of nine pads whose centres "
+        "span 2.70 x 1.50 mm, which the board file marks DNP: nothing is "
+        "fitted, so no KiCad library was searched: " + NO_BODY
+    ),
+    **{f"dummyfp{n}": (
+        f"UNK_HOLE_{n} on the XIAO nRF52840, one 0.508 mm unplated hole the "
+        "vendor's converter wrapped in a footprint of its own. No KiCad "
+        "library was searched: " + NO_BODY
+    ) for n in range(8)},
 }
 
 #: `ABSENT` entries that hold only for a land from the named vendor library
@@ -2650,6 +2756,22 @@ def verify_pinned_layout(archive: pathlib.Path, size: int, sha256: str,
         )
 
 
+#: Seeed's OPL_Kicad_Library (OH-425), pinned by commit in the registry: the
+#: one place Seeed publish the XIAO ESP32S3's and nRF52840's PCBs under a
+#: licence. Both files say `(general (thickness 1.6))`, KiCad's default, and
+#: neither has a stackup; the PCB solid in Seeed's own STEP of each board is
+#: 1.25 mm thick, measured 2026-12-24, which is the figure used.
+OPL_SOURCE = board_sources.source("seeed-opl-kicad-library").dest(REPO)
+_OPL_UNDRAWN = (
+    ". The metal shield can Seeed's STEP carries is in no board file, so it is "
+    "not drawn and the parts under it show"
+)
+_OPL_COLOUR = (
+    "BOARD_MASK, A JUDGEMENT rather than a reading -- see that constant. "
+    "This board's own .kicad_pcb has no (stackup ...) either, so it adds "
+    "nothing to the four searches recorded there"
+)
+
 COMPOSITIONS: tuple[Composition, ...] = (
     Composition(
         board="Arduino Uno",
@@ -2800,6 +2922,42 @@ COMPOSITIONS: tuple[Composition, ...] = (
         ),
         dip_headers=True,
     ),
+    Composition(
+        board="XIAO-ESP32-S3-DIP",
+        layout=(OPL_SOURCE / "Seeed Studio XIAO ESP32S3"
+                / "ESP32S3.kicad_pcb"),
+        fetch_with="python tools/get_board_sources.py seeed-opl-kicad-library",
+        pcb_chip=None,
+        geometry=(
+            "Seeed's own KiCad project for the XIAO ESP32S3, from their "
+            "OPL_Kicad_Library, CC BY-SA 4.0: the outline from Edge.Cuts and "
+            "every component's position, rotation and side as the board file "
+            "states them" + _OPL_UNDRAWN
+        ),
+        headers=("J1", "J2"),
+        thickness_mm=1.25,
+        colour=BOARD_MASK,
+        colour_source=_OPL_COLOUR,
+        dip_headers=True,
+    ),
+    Composition(
+        board="XIAO-nRF52840-DIP",
+        layout=(OPL_SOURCE / "Seeed Studio XIAO nRF52840 v1.3"
+                / "Seeed Studio XIAO nRF52840 v1.3.kicad_pcb"),
+        fetch_with="python tools/get_board_sources.py seeed-opl-kicad-library",
+        pcb_chip=None,
+        geometry=(
+            "Seeed's own KiCad project for the XIAO nRF52840 v1.3, from their "
+            "OPL_Kicad_Library, CC BY-SA 4.0: the outline from Edge.Cuts and "
+            "every component's position, rotation and side as the board file "
+            "states them" + _OPL_UNDRAWN
+        ),
+        headers=("J1", "J2"),
+        thickness_mm=1.25,
+        colour=BOARD_MASK,
+        colour_source=_OPL_COLOUR,
+        dip_headers=True,
+    ),
 )
 
 #: **The SMD variants, derived rather than written out** (OH-118). Each is
@@ -2813,7 +2971,16 @@ COMPOSITIONS = COMPOSITIONS + tuple(
         spec,
         board=spec.board.replace("-DIP", "-SMD"),
         fetch_with=spec.fetch_with.replace("-DIP", "-SMD"),
-        serves=(),
+        #: The S3's castellated board with its underside pads mapped is the
+        #: same SMD board, so it draws the same file (OH-425).
+        serves=(("XIAO-ESP32-S3-SMD_PAD",)
+                if spec.board == "XIAO-ESP32-S3-DIP" else ()),
+        #: The nRF52840's NFC pads are on its underside, at the edge, and its
+        #: module footprint lands them outside the module, so its board file
+        #: does not call them underside pads: the page sets the model by them
+        #: with the castellations, and refused it while it stated none there.
+        headers=(spec.headers + ("NFC1", "NFC2")
+                 if spec.board == "XIAO-nRF52840-DIP" else spec.headers),
         dip_headers=False,
     )
     for spec in COMPOSITIONS if spec.dip_headers
@@ -5454,7 +5621,9 @@ CHIP_NAMES = ("ESP32-C3", "ESP32-C5", "ESP32-C6", "ESP32-H2", "ESP32-S2",
 #: does. Two-digit header counts only, so a `2X2MM` body is not a header;
 #: and a count is at most three digits and not followed by a digit, an X or
 #: a point, so a DFN1006's 1006 and a QFN-3X3's 3 are body sizes, not leads.
-_VENDOR_LEADS = (re.compile(r"(?:QFN|MLF|DFN|SON)-?(\d{1,3})(?![\dX.])"),
+#: Nor by a P: IPC-7351 writes the pitch there, so AQFN50P700X700X85 is a
+#: 0.50 mm pitch and not fifty leads (OH-425).
+_VENDOR_LEADS = (re.compile(r"(?:QFN|MLF|DFN|SON)-?(\d{1,3})(?![\dXP.])"),
                  re.compile(r"SOT23-(\d)(?!\d)"), re.compile(r"MSOP0?(\d+)"),
                  re.compile(r"DIL(\d+)"),
                  re.compile(r"(?:^|[_-])([12])X(\d\d)(?:$|[_-])"))
@@ -5942,13 +6111,26 @@ MARK_OFFSET_FRACTION = 0.15
 #: same vertex land in the same cell.
 TURN_CELL_MM = 0.10
 
+#: The paint KiCad's models print a pin-1 dot in, as each file states it.
+#:
+#: Where a model has one, it is the feature `mark_turns` compares, and alone.
+#: On a QFN with a lead at every place the dot is all a half turn moves, so
+#: this changes nothing there. Nordic's AQFN-73 leaves leads out unevenly, and
+#: those outnumber its dot's vertices: their middle is near the body's own and
+#: put turn 270 nearer the marker than the right turn, 3.999 mm to 4.525,
+#: while its dot is in the marker's corner at turn 0 only (OH-425).
+MARKING_COLOUR = "#b0a998"
 
-def _turn_cells(put: Mesh) -> set[tuple[int, int, int]]:
-    """A placed mesh's vertices, rounded onto a grid, as a set."""
+
+def _turn_cells(put: Mesh, only: str | None = None
+                ) -> set[tuple[int, int, int]]:
+    """A placed mesh's vertices, rounded onto a grid, as a set -- those of one
+    colour where `only` names it."""
     return {(round(positions[at] / TURN_CELL_MM),
              round(positions[at + 1] / TURN_CELL_MM),
              round(positions[at + 2] / TURN_CELL_MM))
-            for _colour, (positions, _n, _i) in put.groups.items()
+            for colour, (positions, _n, _i) in put.groups.items()
+            if only is None or colour == only
             for at in range(0, len(positions), 3)}
 
 
@@ -6016,22 +6198,22 @@ def mark_turns(element: eagle.Element, mesh: Mesh, thickness: float,
     they are. The feature is not named and does not need to be: on the DIP it
     is the notch in the top of the body, 1.5 x 0.8 mm of `#262525` at the end
     Arduino draw their notch at, and the rule would hold just as well if it
-    were a bevel or a dimple.
+    were a bevel or a dimple. Where a model carries KiCad's printed pin-1 dot,
+    that colour's vertices are compared and no others: see `MARKING_COLOUR`.
 
     All four turns at once, because they cost four placements rather than
     eight: the answer for a turn needs the placement half a turn away, which
     is another of the four.
 
-    Measured on the six packages this can run on, the stated turn against its
-    nearest rival: DIL28-3 1.542 against 25.15, MLF32 0.158 against 3.27,
-    USON8 0.142 against 1.79, QFN60 0.014 against 6.34, QFN48 0.015 against
-    4.87, LGA14 0.231 against 1.95. Every one wins by more than a millimetre
-    and a half, against a `TURN_MARGIN_MM` of 0.3.
+    No margin is written here: the numbers that were went stale as boards and
+    `MARKING_COLOUR` were added. `TURN_MARGIN_MM` is the one a turn is held to.
     """
     want = mark_of(element)
     if want is None:
         return None
-    placed = {turn: _turn_cells(place(mesh, element, turn, thickness, centre))
+    only = MARKING_COLOUR if MARKING_COLOUR in mesh.groups else None
+    placed = {turn: _turn_cells(place(mesh, element, turn, thickness, centre),
+                                only)
               for turn in (0.0, 90.0, 180.0, 270.0)}
     misses: dict[float, float] = {}
     for turn, here in placed.items():

@@ -41,16 +41,24 @@ ARCHIVES = {
 #: The parts nobody publishes that a shipped board is drawn with, which
 #: `tools/model_from_datasheet.py` makes. The composer stops and names one
 #: that is missing here.
-MODELLED = {"arduino-uno": ("USB_B_PN61729",)}
+MODELLED = {
+    "arduino-uno": ("USB_B_PN61729",),
+    "seeed-opl-kicad-library": (
+        "USB2.0-TYPE-C", "SW4-SMD-2.8-2.6X1.6X0.53MM", "PMOS_1.0X0.6X0.35MM",
+        "WLCSP-0.4-0.92X1.16X0.4MM", "MIC6P-3.5X2.65X0.94MM",
+        "ANT-SMD3P-3.2X1.6X1.04MM"),
+}
 
 
-def boards() -> dict[str, str]:
-    """Each source a shipped model is composed from, and its board's name."""
+def boards() -> dict[str, tuple[str, ...]]:
+    """Each source shipped models are composed from, and its boards' names."""
     composed = {f"{compose_board_3d._slug(spec.board)}.glb": spec.board
                 for spec in compose_board_3d.COMPOSITIONS}
-    return {row.source: composed[name]
-            for name, row in site_licences.BOARD_MODELS.items()
-            if isinstance(row, site_licences.Ships)}
+    found: dict[str, tuple[str, ...]] = {}
+    for name, row in site_licences.BOARD_MODELS.items():
+        if isinstance(row, site_licences.Ships):
+            found[row.source] = (*found.get(row.source, ()), composed[name])
+    return found
 
 
 def unpack(path: pathlib.Path, dest: pathlib.Path, licence: str) -> None:
@@ -84,7 +92,7 @@ def _run(tool: str, *args: str) -> None:
 
 
 def main() -> int:
-    for name, board in boards().items():
+    for name, composed in boards().items():
         source = board_sources.source(name)
         if name in ARCHIVES:
             pin = ARCHIVES[name]
@@ -96,12 +104,13 @@ def main() -> int:
         for part in MODELLED.get(name, ()):
             _run("model_from_datasheet.py", "--part", part)
         # One at a time: each run rewrites models/index.json.
-        _run("compose_board_3d.py", "--board", board)
+        for board in composed:
+            _run("compose_board_3d.py", "--board", board)
     _run("import_3d_model.py", "--parts")
     absent = missing()
     if absent:
         raise SystemExit(f"built, and not offered by index.json: {absent}")
-    print(f"{len(boards())} boards and {len(import_3d_model.PARTS)} parts")
+    print(f"{sum(map(len, boards().values()))} board models and {len(import_3d_model.PARTS)} parts")
     return 0
 
 

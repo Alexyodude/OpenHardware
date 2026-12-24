@@ -182,7 +182,10 @@ class Model:
     boards: tuple[str, ...]
 
 
-#: The four reachable models, verified by HTTP HEAD on 2026-08-26.
+#: The reachable models. The first two were verified by HTTP HEAD on 2026-08-26
+#: with the ESP32-S3's and the nRF52840's, which are published too and are not
+#: here since OH-425: those boards are composed from Seeed's licensed board
+#: files (`COMPOSED`), because no licence is stated for either mesh.
 #:
 #: **The XIAO ESP32-C3 is missing and that is a fact rather than an oversight.**
 #: Its wiki links GrabCAD -- a third-party host behind a login, with its own
@@ -205,26 +208,12 @@ MODELS: tuple[Model, ...] = (
         size=3_399_090,
         boards=("XIAO-RP2040-DIP", "XIAO-RP2040-SMD"),
     ),
-    Model(
-        chip="ESP32-S3",
-        url="https://files.seeedstudio.com/wiki/SeeedStudio-XIAO-ESP32S3/res/"
-            "seeed-studio-xiao-esp32s3-3d_model.zip",
-        size=4_382_912,
-        boards=("XIAO-ESP32-S3-DIP", "XIAO-ESP32-S3-SMD", "XIAO-ESP32-S3-SMD_PAD"),
-    ),
-    Model(
-        chip="nRF52840",
-        url="https://files.seeedstudio.com/wiki/XIAO-BLE/"
-            "seeed-studio-xiao-nrf52840-3d-model.zip",
-        size=8_849_412,
-        boards=("XIAO-nRF52840-DIP", "XIAO-nRF52840-SMD"),
-    ),
     # --- OH-93 5.1: two meshes that were filed as not existing --------------
     #
     # **These two archives are the PCB downloads, and the mesh is INSIDE
     # them.** `docs/research/board-models/sources.json` records `"mesh": null`
     # for both, and that survey was careful -- it ran a positive control that
-    # found all four models above at the exact URLs this table already held.
+    # found all four models it then held at the exact URLs this table already held.
     # What it could not see is that Seeed ship a KiCad assembly export beside
     # the board file, under a link whose text says PCB.
     #
@@ -2982,6 +2971,13 @@ COMPOSED: tuple[tuple[str, str, str], ...] = (
     ("XIAO-ESP32-C5-SMD", "ESP32-C5", "XIAO-ESP32-C5-SMD"),
     # SMD only, with no DIP sibling (OH-231).
     ("XIAO-STM32C5-SMD", "STM32C5", "XIAO-STM32C5-SMD"),
+    # From Seeed's licensed OPL_Kicad_Library (OH-425). The SMD_PAD variant is
+    # the SMD board with its underside pads mapped, so it shares that file.
+    ("XIAO-ESP32-S3-DIP", "ESP32-S3", "XIAO-ESP32-S3-DIP"),
+    ("XIAO-ESP32-S3-SMD", "ESP32-S3", "XIAO-ESP32-S3-SMD"),
+    ("XIAO-ESP32-S3-SMD_PAD", "ESP32-S3", "XIAO-ESP32-S3-SMD"),
+    ("XIAO-nRF52840-DIP", "nRF52840", "XIAO-nRF52840-DIP"),
+    ("XIAO-nRF52840-SMD", "nRF52840", "XIAO-nRF52840-SMD"),
 )
 #: Every manifest row whose board file is EAGLE's or KiCad's, which is every
 #: row the composer composes: it refuses any other by name

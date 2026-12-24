@@ -121,9 +121,10 @@ _CERN = Withheld(
     "file is modified Documentation under it is left to the owner before "
     "anything built from it is published (PROVENANCE.md 2g)")
 _APACHE = Withheld(
-    "Apache-2.0, read from OLIMEX/ESP32-POE's LICENSE: not in SHIPPABLE, and "
-    "whether a model drawn from the board file ships under CC BY-SA 4.0 beside "
-    "Apache's notice is left to the owner (PROVENANCE.md 2g)")
+    "held (OH-425): it draws without its ESP32 module, Ethernet jack, USB "
+    "socket, microSD socket, buttons and headers. Its board file is Apache-2.0, "
+    "which is not in SHIPPABLE, and shipping would also need Olimex's (C) 2025 "
+    "notice reproduced (PROVENANCE.md, \"Withheld\")")
 
 #: One row per `.glb` in `webui/static/models/`, keyed by file name.
 BOARD_MODELS: dict[str, Ships | Withheld] = {
@@ -156,8 +157,14 @@ BOARD_MODELS: dict[str, Ships | Withheld] = {
     "XIAO-nRF54l15-SMD.glb": _SEEED_PCB,
     "SAMD21.glb": _SEEED_MESH,
     "RP2040.glb": _SEEED_MESH,
+    # Seeed's own meshes of these two, which this project no longer builds and
+    # a machine may still hold from before OH-425.
     "ESP32-S3.glb": _SEEED_MESH,
     "nRF52840.glb": _SEEED_MESH,
+    "XIAO-ESP32-S3-DIP.glb": Ships("seeed-opl-kicad-library"),
+    "XIAO-ESP32-S3-SMD.glb": Ships("seeed-opl-kicad-library"),
+    "XIAO-nRF52840-DIP.glb": Ships("seeed-opl-kicad-library"),
+    "XIAO-nRF52840-SMD.glb": Ships("seeed-opl-kicad-library"),
     "MG24.glb": _SEEED_MESH,
     "nRF54LM20A.glb": _SEEED_MESH,
 }

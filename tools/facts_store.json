@@ -5,7 +5,7 @@
     "function": "is_mask_film"
   },
   "claude-md:mark-turns": {
-    "hash": "d4d4c150416ef5d7",
+    "hash": "8758ba4b900b0fbd",
     "file": "tools/compose_board_3d.py",
     "function": "mark_turns"
   }

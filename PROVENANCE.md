@@ -394,6 +394,36 @@ entry to one cached model's `COLOUR_RGB`, wherever that cache is present.
 
 ---
 
+### 2k. Models composed from Seeed's OPL_Kicad_Library (OH-425)
+
+The XIAO ESP32-S3 and nRF52840 boards draw 3D models that
+`tools/compose_board_3d.py` composes from two KiCad board files in
+<https://github.com/Seeed-Studio/OPL_Kicad_Library>, `ESP32S3.kicad_pcb` and
+`Seeed Studio XIAO nRF52840 v1.3.kicad_pcb`, fetched into `third_party/` at
+the commit `tools/board_sources.py` pins and not tracked here. Checked
+2026-12-24:
+
+- **What the licence covers.** The repository's root `LICENSE` is the whole
+  text of CC BY-SA 4.0 and nothing else: it names no work, no exception and
+  no copyright holder. Seeed added it on 2025-11-24 "to the project". No
+  other licence file is in the repository, its README states no other terms,
+  and neither board file carries a notice of its own, so the two files are
+  read as covered. The attribution given is to Seeed Studio, with the
+  repository's address and commit.
+- **What it does not cover.** The meshes of the same boards on Seeed's wiki,
+  and the KiCad archives of their other XIAOs, are published elsewhere with
+  no licence. Nothing of them is in these models: where the board file is
+  silent, a figure measured from one of them is used as a fact and cited --
+  the 1.25 mm board thickness, off Seeed's STEPs, and the USB socket's
+  8.9 x 7.3 x 3.2 mm, off the ESP32-C6's board file.
+- **The parts nobody publishes** that these boards draw, the USB socket and
+  the buttons among them, are meshes `tools/model_from_datasheet.py` makes
+  from the same two licensed files.
+
+**Position and risk:** the composed models are adaptations, published under
+CC BY-SA 4.0. The licence is Seeed's own on their own repository; that it
+names no work is the one thing taken from its place at the root.
+
 ## 3. What is unambiguously GPL, and stays GPL
 
 `patches/0001-board-arch-x86.patch` adds `ARCH_X86` to the architecture enum
@@ -534,12 +564,20 @@ it already requires. Checked 2026-10-16.
   and PCBCUPID's glyph-mini-2040, whole. KiCad's own part meshes ship as
   they are licensed.
 - **Withheld**, each a question left open and not a finding:
-  - every Seeed model, composed or Seeed's own mesh. Whether Seeed's terms
-    allow republishing is OH-234, the owner's question.
+  - every Seeed model but the XIAO ESP32-S3's and nRF52840's composed ones
+    (2k): those composed from Seeed's unlicensed archives, and Seeed's own
+    meshes. Whether Seeed's terms allow republishing is OH-234, the owner's
+    question.
   - the PCBCUPID Glyph C3 and C6. Their licence is stated in a README, not
     opened (2g).
-  - both Olimex boards. They are under CERN-OHL, which 2g leaves to the
-    owner.
+  - the Olimex ESP32-C3-DevKit-Lipo and ESP32-C6-EVB. They are under
+    CERN-OHL, which 2g leaves to the owner.
+  - the Olimex ESP32-POE, held because it draws without its module and its
+    sockets (OH-425). Its repository's `LICENSE` is Apache-2.0. Its board file
+    does carry a notice, "(C) 2025" on the back silkscreen of a board whose
+    title block names OLIMEX Ltd., so shipping a model of it would need that
+    notice reproduced beside the licence's text and a statement that the file
+    was changed (section 4).
   `python tools/site_licences.py` prints the decision for every model on the
   machine.
 - **The models are built on the machine that runs the build.** The release

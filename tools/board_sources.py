@@ -1977,6 +1977,77 @@ SOURCES: tuple[Source, ...] = (
         "2026-10-08; the board file of revision A, its KiCad 7 copy in "
         "HARDWARE/Dimensions/ and the README fetched here and opened",
     ),
+    Source(
+        name="seeed-opl-kicad-library",
+        vendor="Seeed Studio",
+        model="one library repository, with a KiCad project for two XIAO boards",
+        size="946,818 + 908,800 + 20,137 bytes, the three blobs fetched",
+        licence=Licence(
+            name="CC BY-SA 4.0",
+            covers="everything in the repository: a whole licence text at its "
+            "root, naming no particular work",
+            sampled=False,
+            evidence=Evidence.OPENED,
+            cite="LICENSE at the repository root, read 2026-12-24: the whole "
+            "Creative Commons Attribution-ShareAlike 4.0 International Public "
+            "License and nothing else, so it names no copyright holder. Seeed "
+            "added it 2025-11-24 in 3cbc92c, 'Added the Creative Commons "
+            "Attribution-ShareAlike 4.0 International Public License to the "
+            "project.' It is the only licence file of the tree's 345 entries, "
+            "and the README states no other terms. Neither board file carries "
+            "a title block or a notice of its own",
+            file="LICENSE",
+            quote="Creative Commons Attribution-ShareAlike 4.0 International "
+            "Public License",
+        ),
+        fetch=Fetch(
+            transport=Transport.GIT_SPARSE,
+            url="https://github.com/Seeed-Studio/OPL_Kicad_Library.git",
+            commit="b0035c51eb0348bb3e165fdb2f2765fa3d1d17bd",
+            wanted=(
+                "Seeed Studio XIAO ESP32S3/ESP32S3.kicad_pcb",
+                "Seeed Studio XIAO nRF52840 v1.3/Seeed Studio XIAO nRF52840 v1.3.kicad_pcb",
+                "LICENSE",
+            ),
+            skipped=(
+                (
+                    "the component library",
+                    "symbols and footprints of Seeed's Open Parts Library. The "
+                    "composer reads the footprints embedded in each board file",
+                ),
+            ),
+        ),
+        artefacts=Artefacts(
+            schematic_source=Artefact(
+                Published.YES, Evidence.LISTED,
+                "a .kicad_sch beside each board file; not fetched, because each "
+                "board file's own footprints say what every passive is",
+            ),
+            schematic_pdf=Artefact(
+                Published.NO, Evidence.LISTED, "no .pdf beside either board file",
+            ),
+            pcb_layout=Artefact(
+                Published.YES, Evidence.OPENED,
+                "ESP32S3.kicad_pcb and 'Seeed Studio XIAO nRF52840 "
+                "v1.3.kicad_pcb', read by tools/kicad.py",
+            ),
+            footprints_symbols=Artefact(
+                Published.YES, Evidence.LISTED,
+                "the library the repository is named for; not fetched",
+            ),
+            model_3d=Artefact(
+                Published.NO, Evidence.LISTED,
+                "no mesh of either board. Seeed's STEPs of them are on their "
+                "wiki, which states no licence for them",
+            ),
+            board_support=Artefact(
+                Published.NO, Evidence.LISTED, "a KiCad library, no firmware",
+            ),
+        ),
+        cite="OH-425: read 2026-12-24 by cloning the repository and "
+        "comparing both boards with the pads this project simulates and with "
+        "Seeed's own STEPs; not in the OH-23 survey",
+    ),
 )
 
 

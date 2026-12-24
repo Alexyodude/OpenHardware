@@ -907,6 +907,11 @@ EXPLAINS: dict[str, set[str]] = {
     "XIAO-ESP32-C5-DIP": set(),
     "XIAO-RP2350-DIP": {"BGA6-0.35-0.745X10.95X0.4MM"},
     "XIAO-nRF54l15-DIP": set(),
+    # The two composed from Seeed's licensed library (OH-425): parts whose
+    # files state no height, or state two plans, and that KiCad does not model.
+    "XIAO-ESP32-S3-DIP": {"BGA6-0.35-0.745X10.95X0.4MM", "USON8-0.8-4X3MM",
+                          "BTB30-0.4-7.52X2.97X1.14"},
+    "XIAO-nRF52840-DIP": {"BQ25101_DSBGA_6_BQ25101", "4P1010", "X2SON-4"},
     # **The manifest boards (OH-180) leave off what nobody publishes**, and
     # a person looking at one would look first for its USB socket and its
     # battery lead. Solder jumpers, fiducials and test pads are copper and
@@ -2303,7 +2308,7 @@ def test_a_footprint_that_draws_no_body_is_refused_rather_than_guessed():
     if not c3.is_file():
         pytest.skip("SKIPPED: ESP32-C3.kicad_pcb is not fetched")
     with pytest.raises(SystemExit, match=r"states no length\*width\*height"):
-        model_from_datasheet.socket_geometry(dataclasses.replace(spec, pcb=c3))
+        model_from_datasheet.socket_geometry(dataclasses.replace(spec, pcb=c3, stated=None))
 
 
 def test_a_package_whose_description_states_no_envelope_is_refused():
@@ -6252,6 +6257,22 @@ def test_an_unplated_kicad_pad_is_a_hole_where_it_is_placed_at_its_drill(tmp_pat
         (1.1, 0.0, "H1"), (0.6, 1.2, "H1"), (0.9, 0.0, "H1")], board.holes
 
 
+#: Drilled holes lying wholly within a milled slot, per board (OH-425). The
+#: XIAO nRF52840's file drills four 0.508 mm holes along each of the two slots
+#: it also draws on Edge.Cuts; each is cut once, as the slot.
+HOLES_IN_SLOTS = {"XIAO-nRF52840-DIP": 8}
+
+
+def _cutout_boxes(cutouts) -> list[tuple[float, float, float, float]]:
+    """Each cutout's width, height and middle, as `holes_of` names it by."""
+    boxes = []
+    for ring in cutouts:
+        xs, ys = [x for x, _y in ring], [y for _x, y in ring]
+        boxes.append((max(xs) - min(xs), max(ys) - min(ys),
+                      (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2))
+    return boxes
+
+
 def test_every_unplated_hole_a_kicad_board_drills_is_printed_with_its_size(capsys):
     """**Each composed KiCad board prints its `np_thru_hole` pads on its
     `holes` line** (OH-163, from its review), by drill, and says that many
@@ -6279,8 +6300,14 @@ def test_every_unplated_hole_a_kicad_board_drills_is_printed_with_its_size(capsy
             assert not line, (spec.board, line)
             continue
         assert line.startswith(f"  holes   {len(drills)} cut: "), (spec.board, line)
-        assert line.endswith(f"; {len(drills)} of them np_thru_hole pads, on the "
-                             f"artwork line too as pads with no copper"), line
+        said = (f"; {len(drills)} of them np_thru_hole pads, on the artwork "
+                f"line too as pads with no copper")
+        swallowed = HOLES_IN_SLOTS.get(spec.board, 0)
+        if swallowed:
+            said += f"; {swallowed} of them wholly within another hole, and cut by it: "
+            assert said in line, line
+        else:
+            assert line.endswith(said), line
         for drill in set(drills):
             printed = sum(int(count) for count in re.findall(rf"\b{drill} mm x(\d+)", line))
             assert printed == drills.count(drill), (spec.board, drill, line)
@@ -6780,7 +6807,8 @@ def test_every_composed_boards_slab_is_its_outline_less_its_holes():
         triangles -- fewer where `ear_clip` drops a point the walk runs
         straight on through (OH-226's review) -- and the walls two a side,
         so a hole of n sides adds at most 4n + 4;
-      * and no drilled hole is wholly within another (`holes_of`)."""
+      * and no drilled hole is wholly within another (`holes_of`) but the
+        ones `HOLES_IN_SLOTS` counts, each inside a milled slot."""
     checked = []
     for spec in _fill_layouts():
         board = compose.read_layout(spec.layout)
@@ -6788,9 +6816,13 @@ def test_every_composed_boards_slab_is_its_outline_less_its_holes():
         holes, within = compose.holes_of(board, cutouts)
         holes = list(holes.values())
         assert holes, f"{spec.board} cuts no hole, so this holds nothing of it"
-        assert within == {}, (spec.board, within)
+        assert len(within) == HOLES_IN_SLOTS.get(spec.board, 0), (spec.board, within)
+        assert set(within.values()) <= {
+            f"{w:.3f} x {h:.3f} mm cutout at ({x:.3f}, {y:.3f})"
+            for w, h, x, y in _cutout_boxes(cutouts)}, (spec.board, within)
         assert all(cutout in holes for cutout in cutouts) and len(holes) == (
-            len(cutouts) + sum(1 for hole in board.holes if not hole.slot_mm)), spec.board
+            len(cutouts) + sum(1 for hole in board.holes if not hole.slot_mm)
+            - len(within)), spec.board
         mesh = compose.slab(ring, spec.thickness_mm, spec.colour, (0.0, 0.0), holes)
         top, bottom, walls = _slab_parts(mesh, spec.colour, spec.thickness_mm)
         xs, ys = [x for x, _y in ring], [y for _x, y in ring]
@@ -6887,6 +6919,8 @@ INTO_HOLES = {
     "XIAO-ESP32-C3-DIP": {"ink": 5},
     "XIAO-RP2350-DIP": {"text": 6},
     "XIAO-nRF54l15-DIP": {"ink": 2},
+    # Two strokes at each of the two slots beside its USB-C (OH-425).
+    "XIAO-nRF52840-DIP": {"ink": 4},
     "Adafruit QT Py ESP32-C3": {"ink": 1},
     "SparkFun Pro Micro ESP32-C3": {"ink": 1},
     # BUT1's two 0.7 mm locating holes, 1.8 mm apart in Olimex's own

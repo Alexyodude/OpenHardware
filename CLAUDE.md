@@ -190,9 +190,12 @@ the footprint -- EAGLE's curved silkscreen wire, KiCad's `fp_circle` on
 finds by seeing which of its vertices a half turn moves. Neither side is a
 table written here, and the feature is never named: on the Arduino's DIP-28 it
 is the notch in the top of the body, and the rule would hold as well for a
-bevel. This paragraph used to count the packages that qualify and the margin
-the closest turn wins by; the counts went stale as boards were added, and
-nothing printed them, so they are gone rather than moved.
+bevel. Where a KiCad model carries its library's printed pin-1 dot, that dot's
+vertices are compared and no others (OH-425), because a chip with leads left
+out unevenly moves more leads than dot. This paragraph used to count the
+packages that qualify and the margin the closest turn wins by; the counts went
+stale as boards were added, and nothing printed them, so they are gone rather
+than moved.
 
 **A half turn that moves nothing is not a claim that can be wrong.** The
 placements that a half turn does move and that nothing here can check are

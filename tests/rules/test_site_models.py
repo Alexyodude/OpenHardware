@@ -12,7 +12,8 @@ import zipfile
 import pytest
 
 from tools import (
-    board_sources, build_site, import_3d_model, site_licences, site_models)
+    board_sources, build_site, compose_board_3d, import_3d_model,
+    model_from_datasheet, site_licences, site_models)
 from tools.board_sources import Pin, Transport
 
 
@@ -21,7 +22,7 @@ def test_every_board_that_may_ship_has_a_way_to_be_fetched_and_composed():
     allowed = [row for row in site_licences.BOARD_MODELS.values()
                if isinstance(row, site_licences.Ships)]
     found = site_models.boards()
-    assert len(found) == len(allowed)
+    assert sum(map(len, found.values())) == len(allowed)
     for name in found:
         transport = board_sources.source(name).fetch.transport
         if name in site_models.ARCHIVES:
@@ -72,7 +73,8 @@ def cached_uno(tmp_path, monkeypatch):
     monkeypatch.setattr(build_site, "CACHE", cache)
     monkeypatch.setattr(site_models, "REPO", tmp_path)
     monkeypatch.setattr(site_models, "ARCHIVES", {"arduino-uno": pin})
-    monkeypatch.setattr(site_models, "boards", lambda: {"arduino-uno": "Arduino Uno"})
+    monkeypatch.setattr(site_models, "boards",
+                        lambda: {"arduino-uno": ("Arduino Uno",)})
     monkeypatch.setattr(site_models, "_run", lambda *args: None)
     monkeypatch.setattr(site_models, "missing", lambda: [])
     return cached, source.dest(tmp_path)
@@ -102,4 +104,25 @@ def test_a_model_that_was_not_built_is_named(tmp_path, monkeypatch):
     absent = site_models.missing()
     assert "Arduino-Uno.glb" in absent
     assert {part.slug for part in import_3d_model.PARTS} <= set(absent)
-    assert len(absent) == len(site_models.boards()) + len(import_3d_model.PARTS)
+    assert len(absent) == (sum(map(len, site_models.boards().values()))
+                           + len(import_3d_model.PARTS))
+
+
+def test_every_modelled_part_a_seeed_board_ships_with_is_made_and_from_a_licensed_file():
+    """The parts nobody publishes are drawn from a vendor's board file, so a
+    shipped one is drawn from a file the site may adapt (OH-425)."""
+    source = "seeed-opl-kicad-library"
+    layouts = [spec.layout for spec in compose_board_3d.COMPOSITIONS
+               if spec.board in site_models.boards()[source]]
+    if not all(layout.is_file() for layout in layouts):
+        pytest.skip(f"SKIPPED: python tools/get_board_sources.py {source}")
+    modelled = {part.package: part.model
+                for part in compose_board_3d.CORRESPONDENCE if part.modelled}
+    placed = {modelled[element.package] for layout in layouts
+              for element in compose_board_3d.read_layout(layout).elements
+              if element.package in modelled}
+    assert placed == set(site_models.MODELLED[source])
+    drawings = {part.package: part.pcb for part in
+                (*model_from_datasheet.SLABS, *model_from_datasheet.SOCKETS)}
+    licensed = board_sources.source(source).dest(compose_board_3d.REPO)
+    assert [name for name in placed if licensed not in drawings[name].parents] == []

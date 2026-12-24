@@ -202,6 +202,31 @@ def test_an_mit_board_file_whose_row_names_its_pinned_text_ships():
     assert site_licences.board_licence(row).name == "MIT"
 
 
+def test_the_notice_beside_a_cc_by_sa_board_model_says_changes_were_made():
+    """CC BY-SA 4.0's section 3(a)(1)(B) asks an adaptation to say so. A board
+    alone, because the notice says the same words of `parts/` too (OH-425)."""
+    name = "XIAO-ESP32-S3-DIP.glb"
+    selection = site_licences.select(
+        index({"XIAO-ESP32-S3-DIP": {"file": f"/models/{name}"}}), [name])
+    notice = site_licences.model_notice(selection, {})
+    assert ("Changes were made: the board file's geometry is tessellated into a "
+            "glTF mesh with component meshes placed on it.") in notice
+    assert "`parts/`" not in notice
+
+
+def test_the_xiao_s3_and_nrf52840_ship_from_seeeds_licensed_library_and_no_other_xiao_does():
+    """Seeed's licence is on OPL_Kicad_Library alone; their other archives and
+    meshes carry none (PROVENANCE.md 2k). Five boards draw these four files:
+    the S3's SMD and SMD_PAD share one."""
+    shipped = {name for name, row in site_licences.BOARD_MODELS.items()
+               if isinstance(row, site_licences.Ships)
+               and board_sources.source(row.source).vendor.startswith("Seeed")}
+    assert shipped == {"XIAO-ESP32-S3-DIP.glb", "XIAO-ESP32-S3-SMD.glb",
+                       "XIAO-nRF52840-DIP.glb", "XIAO-nRF52840-SMD.glb"}
+    assert {site_licences.BOARD_MODELS[name].source for name in shipped} == {
+        "seeed-opl-kicad-library"}
+
+
 def test_the_runtime_notice_says_where_the_shipped_pyodides_source_is():
     """At the release tools/build_site.py pins, so a bump moves both."""
     release = build_site.PYODIDE.url.split("/download/")[1].split("/")[0]

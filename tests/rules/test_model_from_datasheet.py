@@ -25,6 +25,10 @@ def test_a_missing_board_file_names_the_command_that_fetches_it(capsys,
         "nRF54L15.kicad_pcb": composer + "XIAO-nRF54l15-DIP",
         "XIAO STM32C5.kicad_pcb":
             "python tools/get_board_sources.py seeed-xiao-stm32c5",
+        "ESP32S3.kicad_pcb":
+            "python tools/get_board_sources.py seeed-opl-kicad-library",
+        "Seeed Studio XIAO nRF52840 v1.3.kicad_pcb":
+            "python tools/get_board_sources.py seeed-opl-kicad-library",
     }
     built = (
         *((model_from_datasheet.build_socket, s) for s in model_from_datasheet.SOCKETS),

@@ -2132,7 +2132,8 @@ def test_a_ceramic_block_is_a_dielectric_in_its_own_colour():
         "of number it is"
     )
     ceramic = {spec.package for spec in SLABS if spec.colour == CERAMIC}
-    assert ceramic == {"CAF-50P160X80-6N", "ANT2P-5.2x2x1.1MM"}, ceramic
+    assert ceramic == {"CAF-50P160X80-6N", "ANT2P-5.2x2x1.1MM",
+                       "ANT-SMD3P-3.2X1.6X1.04MM"}, ceramic
     borrowers = [spec.package for spec in SLABS if spec.colour == "#e4e3cf"]
     assert not borrowers, f"still shaded in the borrowed #e4e3cf: {borrowers}"
 
