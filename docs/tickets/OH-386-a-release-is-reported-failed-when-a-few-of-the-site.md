@@ -2,9 +2,9 @@
 id: OH-386
 title: 'A release is reported failed when a few of the site''s files answer Cloudflare''s
   522 once: the domain check does not ask again'
-status: in-progress
+status: in-review
 priority: P2
-owner: oh-386-worktree
+owner: owner
 created: '2026-12-24'
 ---
 
@@ -14,13 +14,13 @@ The cause: the step asks with `curl --retry 3`. The runner's curl 8.5.0 (ubuntu2
 
 The patch below asks again on any error, and still compares every byte:
 
-- Wrong bytes answered with 200 are not asked for again and fail. So do a missing file, a 522 that lasts, the page of another release, a page without its Content-Security-Policy and a missing path that answers 200. Each has a test.
+- Wrong bytes answered with 200 are not asked for again and fail. So do a missing file, a 522 that lasts, the page of another release, a page without its Content-Security-Policy and a missing path that answers 200. A test holds each of these to failing.
 - The header check reads the last answer only. With a plain retry, the headers of a failed 522 could have satisfied it.
 - A failure names its file; the log of the failed run does not say which eight they were.
 - The step gets a limit of 20 minutes. It takes about one; if every file failed, 2315 of them at 31 seconds of retries, eight at a time, would take over two hours.
-- What does change: the step now checks what the domain serves, not how often a request fails. A domain that fails every other request passes, with each file's failed tries in the log. A reply cut off half way still fails, because the comparison reads a pipe.
+- What does change: the step now checks what the domain serves, not how often a request fails. A domain that fails every other request passes, with each file's failed tries in the log. A reply cut off half way is asked for again too: each file is downloaded to a temporary file, which curl empties before a retry, and then compared.
 
-Run on a scratch copy of master 03438e6 with curl 8.5.0, Python 3.14 and pytest 9.0.2: `python -m pytest -q tests/webui/test_pages_workflow.py` gives 18 passed. Without the workflow half, 2 fail: every path answering 522 once, and naming the file. The other new cases pass both ways; they hold the check to its strictness. Taking out the new flag, the release line, the header check, the last-answer rule or the repeat of the 404 probe fails a test each time. An Opus critic reviewed the shape, and its edits are in.
+Run on a scratch clone of master 6e2ddd08 with curl 8.5.0, Python 3.14 and pytest 9.0.2: `python -m pytest -q tests/webui/test_pages_workflow.py` gives 13 passed. Without the workflow half, 3 fail: every path answering 522 once, every reply cut off once, and naming the file. The other new cases pass both ways; they hold the check to its strictness. An Opus review approved it after breaking the step eight ways, each of which failed a test. Not tried: HTTP/2, or the live domain.
 
 To land it: both files are claimed by other open tickets, and `tools/check_ticket_claims.py` refuses the push until both let go: `.github/workflows/pages.yml` by OH-245 and `tests/webui/test_pages_workflow.py` by OH-383, which waits on the owner to push its own patch. So they are named here and not in `touches`. Once they are free, claim both, `git apply` the patch, run that test file, and push with a credential that has GitHub's workflow scope, which MOI's Linux workers lack. The patch also applies on top of OH-383's, so the order does not matter and the owner can push the two together.
 
@@ -28,19 +28,27 @@ Done when: the patch is on master and `tests/webui/test_pages_workflow.py` passe
 
 ## Milestones
 
-- [ ] 1. The patch below applies to today's master and on top of OH-383's branch, `oh-383-owner`.
-- [ ] 2. With both halves, tests/webui/test_pages_workflow.py passes under the runner's curl 8.5.0; with the test half alone, the two tests of the 522 and of naming the file fail.
-- [ ] 3. `python tools/checkall.py` passes on master with the patch, but for the claim check on files other open tickets hold.
+- [x] 1. The patch below applies to today's master and on top of OH-383's branch, `oh-383-owner`.
+- [x] 2. With both halves, tests/webui/test_pages_workflow.py passes under the runner's curl 8.5.0; with the test half alone, the tests of the 522, of the cut reply and of naming the file fail.
+- [x] 3. `python tools/checkall.py` passes on master with the patch, but for the claim check on files other open tickets hold.
 - [ ] 4. The change is on origin/master (a push with `workflow` scope, once OH-245 and OH-383 let go of the two files), and the test file passes there.
 
 **Note 2026-12-24:** Taken. tools/tickets.py has no milestone command, so the milestones are the list above. OH-245 (in progress) still claims .github/workflows/pages.yml and OH-383 (with the owner) tests/webui/test_pages_workflow.py, so this ticket claims neither and the patch is tried on a scratch clone.
 
+**Note 2026-12-24:** The first version of the patch, filed with this ticket, piped each download into cmp. The review showed two faults in that: a reply cut off once still failed the step, because the retry's bytes followed the partial ones, and a wrong 3 MB file was asked for six times in 31 s, because cmp stopped reading. It now goes through a temporary file, with a test for the cut reply. The cases are loops and not `parametrize`, as CLAUDE.md asks.
+
+**Note 2026-12-24:** Landing came back: not attempted, for two reasons. OH-245 holds pages.yml and OH-383 holds the test file, and this machine's GitHub token lacks the workflow scope, without which GitHub refuses a push that edits .github/workflows/ (OH-346, OH-375, OH-383). So the change is the owner's to push. It is commit 4713a396 on the local branch oh-386-owner in the Linux worker's OpenHardware clone, and the patch below. To land it once OH-245 and OH-383 are done: `git apply` the patch, commit it with (OH-386), run check_ticket_claims, and `git push origin HEAD:master` with a credential that has the workflow scope. It applies before or after OH-383's patch, and both together give 14 passed. Both halves must land together. Then tick M4 and set this done.
+
 ## The patch
 
+Made with `git diff 4713a396~1 4713a396 -- .github tests`. Apply it from the repository root.
+
 ```diff
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+index 1ba47135..afb1c00b 100644
 --- a/.github/workflows/pages.yml
 +++ b/.github/workflows/pages.yml
-@@ -277,11 +277,19 @@
+@@ -277,11 +277,19 @@ jobs:
        # The domain can keep the last release for a while after a deploy, so the
        # first check waits up to five minutes. The page itself is held to the
        # line that names its release; Cloudflare may add to a page's HTML.
@@ -60,7 +68,7 @@ Done when: the patch is on master and `tests/webui/test_pages_workflow.py` passe
            release() { grep -o 'This is OpenHardware [^<]*' "$@"; }
            for _ in {1..30}; do
              if curl -fsS "$at/" | release | grep -xF "$(release index.html)"; then
-@@ -289,14 +297,21 @@
+@@ -289,14 +297,25 @@ jobs:
              fi
              sleep 10
            done
@@ -68,15 +76,20 @@ Done when: the patch is on master and `tests/webui/test_pages_workflow.py` passe
 +          get "$at/" | release | grep -xF "$(release index.html)"
            # `_headers` is read by Cloudflare and not served: check its effect.
 -          curl -fsSI "$at/" | grep -i "^content-security-policy:.*frame-ancestors 'none'"
+-          # Every other file, compared with the one that was tested.
 +          # `-w` tells the last answer's header, not a failed try's.
 +          get -I -o /dev/null -w '%header{content-security-policy}' "$at/" \
 +            | grep "frame-ancestors 'none'"
-           # Every other file, compared with the one that was tested.
++          # Every other file, compared with the one that was tested. It goes to a
++          # file, which curl empties before it asks again; a pipe would keep the
++          # first half of a reply that was cut off.
            find . -type f ! -name '*.html' ! -path ./_headers -printf '%P\0' \
              | xargs -0 -P 8 -I {} bash -o pipefail -c \
 -                'curl -fsS --retry 3 "$0/$1" | cmp - "$1"' "$at" {}
 -          status=$(curl -s -o /dev/null -w '%{http_code}' "$at/compiler/not-there")
-+                'get "$0/$1" | cmp - "$1" || { echo "::error::$1 is not what was built"; exit 1; }' \
++                't=$(mktemp); trap "rm -f $t" EXIT
++                 get -o "$t" "$0/$1" && cmp "$t" "$1" \
++                   || { echo "::error::$1 is not what was built"; exit 1; }' \
 +                "$at" {}
 +          for _ in {1..6}; do
 +            status=$(curl -s -o /dev/null -w '%{http_code}' "$at/compiler/not-there") || true
@@ -86,6 +99,8 @@ Done when: the patch is on master and `tests/webui/test_pages_workflow.py` passe
            if [ "$status" != 404 ]; then
              echo "::error::a path that is not there answers $status, not 404"
              exit 1
+diff --git a/tests/webui/test_pages_workflow.py b/tests/webui/test_pages_workflow.py
+index 1095fdcd..233ed3b0 100644
 --- a/tests/webui/test_pages_workflow.py
 +++ b/tests/webui/test_pages_workflow.py
 @@ -5,15 +5,19 @@
@@ -109,22 +124,23 @@ Done when: the patch is on master and `tests/webui/test_pages_workflow.py` passe
  
  import pytest
  import yaml
-@@ -124,3 +128,98 @@
+@@ -124,3 +128,106 @@ def test_a_draft_holding_other_source_is_not_made_public(tmp_path):
  
  def test_source_nobody_can_download_stops_the_deploy(tmp_path):
      assert _publish_source(tmp_path, on_release=None, served=None)[0] != 0
 +
 +
-+def _check_domain(tmp_path: pathlib.Path, *, passing_522: bool = False,
++def _check_domain(tmp_path: pathlib.Path, *, passing: str = "",
 +                  answers: dict[str, tuple[int, bytes]] | None = None,
 +                  policies: tuple[str, str] = ("frame-ancestors 'none'",) * 2,
 +                  ) -> subprocess.CompletedProcess[str]:
 +    """Run the workflow's own check of the live site, with the real curl,
 +    against a local server that has the built site.
 +
-+    `passing_522` answers every other request for a path with Cloudflare's 522;
-+    `answers` is what a path always answers instead of its file, and `policies`
-+    the Content-Security-Policy of a 522 and of every other answer."""
++    `passing` is what goes wrong with every other request for a path: "522",
++    Cloudflare's, or "cut", a reply that ends half way. `answers` is what a path
++    always answers instead of its file, and `policies` the
++    Content-Security-Policy of a 522 and of every other answer."""
 +    if os.name == "nt":
 +        pytest.skip("the step is a bash script for the Linux runner")
 +    page = b"<p>This is OpenHardware 0.1.0, built from 2e4d01f1b746.</p>"
@@ -142,14 +158,15 @@ Done when: the patch is on master and `tests/webui/test_pages_workflow.py` passe
 +        def do_GET(self):
 +            asked[self.command, self.path] += 1
 +            status, content = served.get(self.path, (404, b""))
-+            if passing_522 and asked[self.command, self.path] % 2:
++            fails = passing if asked[self.command, self.path] % 2 else ""
++            if fails == "522":
 +                status, content = 522, b""
 +            self.send_response(status)
 +            self.send_header("Content-Security-Policy", policies[status != 522])
 +            self.send_header("Content-Length", str(len(content)))
 +            self.end_headers()
 +            if self.command != "HEAD":
-+                self.wfile.write(content)
++                self.wfile.write(content[:len(content) // 2] if fails == "cut" else content)
 +
 +        do_HEAD = do_GET
 +
@@ -181,28 +198,34 @@ Done when: the patch is on master and `tests/webui/test_pages_workflow.py` passe
 +def test_requests_that_fail_once_with_522_do_not_fail_the_deploy(tmp_path):
 +    """Run 51412199538: the site was right, eight files answered 522 once in the
 +    first seconds, and the release was reported failed. Here every path does."""
-+    done = _check_domain(tmp_path, passing_522=True)
++    done = _check_domain(tmp_path, passing="522")
 +    assert done.returncode == 0, done.stderr
 +
 +
-+@pytest.mark.parametrize("path, answer", [
-+    ("/", (200, b"<p>This is OpenHardware 0.0.9, built from 0123456789ab.</p>")),
-+    ("/app.js", (200, b"other")),
-+    ("/app.js", (404, b"")),
-+    ("/compiler/cc1.wasm", (522, b"")),
-+    ("/compiler/not-there", (200, b"")),
-+    ("/compiler/not-there", (522, b"")),
-+])
-+def test_a_domain_that_does_not_serve_this_site_fails_the_deploy(tmp_path, path, answer):
-+    assert _check_domain(tmp_path, answers={path: answer}).returncode != 0
++def test_replies_cut_off_once_do_not_fail_the_deploy(tmp_path):
++    done = _check_domain(tmp_path, passing="cut")
++    assert done.returncode == 0, done.stderr
 +
 +
-+@pytest.mark.parametrize("passing_522", [False, True])
-+def test_a_page_without_its_header_fails_the_deploy(tmp_path, passing_522):
++def test_a_domain_that_does_not_serve_this_site_fails_the_deploy(tmp_path):
++    for case, (path, answer) in enumerate([
++        ("/", (200, b"<p>This is OpenHardware 0.0.9, built from 0123456789ab.</p>")),
++        ("/app.js", (200, b"other")),
++        ("/app.js", (404, b"")),
++        ("/compiler/cc1.wasm", (522, b"")),
++        ("/compiler/not-there", (200, b"")),
++        ("/compiler/not-there", (522, b"")),
++    ]):
++        done = _check_domain(tmp_path / str(case), answers={path: answer})
++        assert done.returncode != 0, (path, answer)
++
++
++def test_a_page_without_its_header_fails_the_deploy(tmp_path):
 +    """Also when a 522 before it had the header."""
-+    done = _check_domain(tmp_path, passing_522=passing_522,
-+                         policies=("frame-ancestors 'none'", ""))
-+    assert done.returncode != 0
++    for passing in ("", "522"):
++        done = _check_domain(tmp_path / f"passing{passing}", passing=passing,
++                             policies=("frame-ancestors 'none'", ""))
++        assert done.returncode != 0, passing
 +
 +
 +def test_a_file_that_differs_is_named(tmp_path):
