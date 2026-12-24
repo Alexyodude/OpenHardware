@@ -16,3 +16,6 @@ Found in OH-504, whose patch re-solves the bench with the destroyed parts failed
 5. **The bench's note says nothing of it.** A destroyed LED alone from 13 to GND: the note is "Pin 13 carries at least 40 mA, past the 20 mA ...", which holds only if that LED still conducts. The same is so with OH-491's patch alone.
 
 Needs: 1, 2, 3 and 5 say what they assume, as OH-504's rows do, or do not make the claim; and 4 leaves the circuit out of its reason. For 1, choose first whether a part may latch destroyed on a circuit that rests on another destroyed one. Done when tests in tests/webui/test_circuit.py give these benches and fail on the code before; 3 only once OH-481 has landed. Take it after OH-504, whose patch it builds on. Files it needs: webui/static/circuit.js and tests/webui/test_circuit.py, which OH-161 claims now, so touches is empty and this waits for it.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
