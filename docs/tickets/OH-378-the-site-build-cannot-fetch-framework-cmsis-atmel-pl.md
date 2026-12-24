@@ -2,9 +2,15 @@
 id: OH-378
 title: 'The site build cannot fetch framework-cmsis-atmel: PlatformIO''s registry
   answers 403 to direct downloads, so no clean build or release works'
-status: open
+status: in-progress
 priority: P1
+owner: oh-378-worker
 created: '2026-12-23'
+touches:
+- tools/compiler_pins.py
+- tests/webui/test_compiler_pins.py
+- tools/build_site.py
+- tests/webui/test_site_build.py
 ---
 
 Filed from MOI-2547. The first Pages run ever (51273453969, sim-haas-lab a910cfe, 2026-12-23) stopped after 56 min in 'Build the site': tools/build_compiler.py's fetch_pinned(CMSIS_ATMEL) got 'HTTP Error 403: Forbidden' from https://dl.registry.platformio.org/download/platformio/tool/framework-cmsis-atmel/1.2.2/framework-cmsis-atmel-1.2.2.tar.gz. It is not a flake or a block on GitHub's runners. From another network the same URL answers 403 to every client tried, with the body 'This download method is not supported. Please use PlatformIO Core to install packages.' So every build with an empty third_party/compiler-cache fails, and OH-376's release cannot be built. Machines that fetched the archive earlier still have it cached and do not see this.
@@ -18,3 +24,15 @@ In the same file, build() compiles all three toolchains before it fetches BUNDLE
 Waits on OH-244, which holds tools/build_compiler.py, so this ticket does not claim it: OH-244 lends it first, as it lent the site build to OH-376. OH-244 also holds tests/webui/test_compile_wasm.py and test_compiler_page.py, so put the new test in a file of its own. If PlatformIO Core is installed by a workflow step rather than by build_compiler.py, that step is in .github/workflows/pages.yml, which OH-376 holds, and its push needs a credential with GitHub's workflow scope. Installing it from build_compiler.py, pinned, into a temporary environment avoids both and also fixes a build on a new machine.
 
 Proof it is done: with an empty third_party/compiler-cache, fetching every pin succeeds and the cached framework-cmsis-atmel-1.2.2.tar.gz has the pinned sha256; a test fails if build() compiles before every pin is fetched; and a Pages run gets past 'Build the site'. Do not start that run on master to prove it: on 2026-12-23 master's pages.yml deploys publicly on a run started by hand. The version on the branch sim-haas-lab, where the failed run was, releases only on a v* tag. That branch is not merged, so if the release is built from it, the fix has to reach it too.
+
+## Milestones
+
+- [ ] `tools/compiler_pins.py`, run with an empty `third_party/compiler-cache`, gets every pin of `tools/build_compiler.py`, and the cached `framework-cmsis-atmel-1.2.2.tar.gz` has the pinned sha256.
+- [ ] `tools/build_site.py` gets every compiler pin before it compiles or lays out anything: a test fails when the fetch is taken out or moved after a compile.
+- [ ] Tests with no network show that the PlatformIO route is taken for the registry's pins only, picks the archive by sha256, refuses by name when no download matches, and leaves the pin's size and sha256 check in place.
+- [ ] A Pages run gets past 'Build the site'.
+- [ ] What still waits on OH-244's claim, `build_compiler.py` run on its own, is a ticket of its own.
+
+**Note 2026-12-24:** OH-244 still claims tools/build_compiler.py and no one has lent it, so this ticket does not edit it. The fix goes where nothing is claimed: a new tools/compiler_pins.py gets every pin, the registry's through PlatformIO Core, and tools/build_site.py calls it before it does anything else. Since this was filed, c2952518 (OH-376) gave pages.yml a step that runs PlatformIO before the build, so Pages itself is unblocked; a clean build anywhere else, and the late failure, are not.
+
+**Note 2026-12-24:** Pages run 51397618709 (master 2e4d01f1, 2026-12-23) passed 'Build the site' and the whole build job, with that workflow step.
