@@ -2,7 +2,7 @@
 id: OH-467
 title: The AVR core's memory calls wrap an address past 16 bits, and a tiny data space
   is written past its end
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-467
 created: '2026-12-24'
@@ -31,3 +31,5 @@ Found by the review of OH-448, which fixed the same thing in map_timer, map_usar
 **Note 2026-12-24:** OH-448 and OH-440 are done, so this ticket holds the core files for one short turn. The fix is written on OH-440's commit, reviewed twice, and lands next; the tickets in the landing order go on after it. It changes no ABI version.
 
 **Note 2026-12-24, what was decided:** A value too wide for its cell is refused with AbiError and not cut: nothing in the repository relied on the cutting, and `drive_port` already refused one. `read_io` and `write_io` had the same fault, `read_io(-1)` answering r31, and are fixed here too. `configure` also refuses more than 65,536 bytes of data or 2^22 words of program. A machine nobody configured now has 0x60 bytes, because reading its SREG ended the process. No ABI version changes. `reg`, `set_reg` and `pc` wrap as well, and are OH-472. The whole suite passed on this PC; checkall's three checkers that read PICSimLab's source skipped, as there is no checkout of it here.
+
+**Note 2026-12-24, done:** On origin/master as 3b3a1d2a.
