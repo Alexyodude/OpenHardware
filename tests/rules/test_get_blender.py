@@ -46,7 +46,8 @@ def test_it_prints_only_the_directory_blender_is_in(monkeypatch, tmp_path, capsy
     where = tmp_path / "out" / "blender-0-linux-x64"
     assert capsys.readouterr().out == f"{where}\n"
     assert (where / "blender").read_bytes() == b"run"
-    assert (where / "blender").stat().st_mode & 0o100
+    if sys.platform != "win32":  # Windows takes it from the file's extension
+        assert (where / "blender").stat().st_mode & 0o100
 
 
 def test_other_bytes_are_refused_and_not_unpacked(monkeypatch, tmp_path, capsys):
