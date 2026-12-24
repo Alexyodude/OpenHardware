@@ -2,12 +2,14 @@
 id: OH-286
 title: m4_oracle's fixtures are not byte-stable across zlib builds, though _dump says
   they are
-status: open
+status: in-progress
 priority: P2
+owner: session/oh-286
 created: '2026-12-03'
 touches:
 - tools/fixture_gz.py
 - tests/rules/test_fixture_gz.py
+- tools/m4_oracle.py
 ---
 
 Found 2026-12-03 under OH-272 (it needs tools/m4_oracle.py, which OH-272 holds until it lands, so it is not in touches; claim it when taking this). _dump's comment says gzip.compress(..., mtime=0) means 'the same inputs give the same bytes, and a regeneration that changed nothing shows no diff'. That holds only on one zlib build: under zlib 1.4 (this machine's ZLIB_VERSION), regenerating tests/cortexm0/m4/vectors.json.gz and traces.json.gz with nothing changed gives the same JSON but different compressed bytes, so every regeneration shows a binary diff and the claim is false. Done when a no-change regeneration gives no diff on any zlib, e.g. by fixing the compressor (a pinned level and strategy is not enough, since deflate output is not specified across zlib versions), by committing the JSON uncompressed, or by having the regeneration leave a file alone when its decompressed JSON is unchanged; and the comment says which.
@@ -26,3 +28,5 @@ Found 2026-12-03 under OH-272 (it needs tools/m4_oracle.py, which OH-272 holds u
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken again: OH-297 is done and tools/m4_oracle.py is unclaimed, so it is in touches now. The hand-out names tools/tickets/tickets.mjs, which this repository does not have; tools/tickets.py is used, and it has no milestone command, so the milestones for what is left live here and later notes tick them. 1. m4_oracle._dump leaves a file alone when its decompressed JSON is unchanged: test_m4_oracle_leaves_an_unchanged_fixture_alone passes with no xfail marker, and fails with the old _dump. 2. A real regeneration of all four fixtures with nothing changed, on a zlib build other than the one that wrote them, gives no git diff. 3. _dump's comment, the groups comment and what main() prints say what happens (left alone, or written). 4. checkall and bare pytest pass, and the change is on origin/master.
