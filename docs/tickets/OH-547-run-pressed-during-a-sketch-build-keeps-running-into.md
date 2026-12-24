@@ -1,8 +1,9 @@
 ---
 id: OH-547
 title: Run pressed during a sketch build keeps running into the newly built board
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-547
 created: '2026-12-25'
 ---
 
@@ -22,3 +23,15 @@ Done when a test presses Run during a build and the new board is not running aft
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/emulator.js is now claimed by OH-536, to which OH-161 lent it, so nothing is claimed here. The fix is built and tested in a copy outside the repository, over OH-503's, OH-511's and OH-528's changes, which wait for the same file.
+
+## Milestones
+
+- [ ] A test presses Run during a sketch build, over a running board and over a stopped one: the new board is not running afterwards, and the report says what was built.
+- [ ] A test loses the answer to a build: the report says "Nothing loaded yet.", with Run and Step off.
+- [ ] A test has the server refuse a build, and has one fail to compile: the loaded board keeps its report, with Run and Step on.
+- [ ] A test presses Stop, Run and then Load, and then Build, while one tick is out: the new board is not running afterwards.
+- [ ] A test holds a Load and a build in flight in turn: Run, Step, both Loads and Build are all off until it is done, and picking another board meanwhile does not switch Build on.
+- [ ] tests/webui passes with the change, and each new test fails without the part of the fix it holds.
+- [ ] The reviewed patch applies over OH-503, OH-511 and OH-528 on the current master, and this ticket says how to land it.
