@@ -2,8 +2,9 @@
 id: OH-486
 title: A part beside one with no published model is told nothing is driving it, though
   a real value could light it
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-485
 created: '2026-12-24'
 ---
 
