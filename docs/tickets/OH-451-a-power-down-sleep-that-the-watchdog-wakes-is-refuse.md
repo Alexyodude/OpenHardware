@@ -1,7 +1,7 @@
 ---
 id: OH-451
 title: A power-down sleep that the watchdog wakes is refused on the simulated Uno
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-451
 created: '2026-12-24'
@@ -31,3 +31,5 @@ It waits for OH-448, OH-440 and OH-439, in that order as they stand now; it can 
 
 - OH-440, the ADC: `sleep` starts a conversion there. A power-down must not start one, and both ends of `adc_done_at_` are to be counted on `io_clock_`.
 - OH-446, the pins: a pin change and low-level INT0/1 wake a power-down that the watchdog bounds; edge-triggered INT0/1 must not.
+
+**Note 2026-12-24:** Reopened by MOI's blocked sweep: what it waited on holds: OH-448 is done, OH-440 is done, OH-439 is done.
