@@ -2,7 +2,7 @@
 id: OH-405
 title: A USB-C shell test fails rather than skips when one socket's board file is
   not fetched
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-405-worktree
 created: '2026-12-24'
