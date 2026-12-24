@@ -69,15 +69,13 @@ models and what neither does.
 
 **Timer 2 is the third**, added by OH-436 for `tone()`, which toggles its pin
 from this timer's compare interrupt and was silent without it. It and timer 0
-are one mechanism in the core. A new `OCRnA` or `OCRnB` takes effect at once,
-where the part's PWM modes hold it back until the count turns. `ASSR`'s
-external clock, `GTCCR`'s prescaler reset and `PRR`'s switches for the timers
-store what is written and do nothing.
+are one mechanism in the core. `ASSR`'s external clock, `GTCCR`'s prescaler
+reset and `PRR`'s switches for the timers store what is written and do nothing.
 
-**Timers 0 and 2 drive their four pads** (OH-449). A program that reads `PINx`
-on a pad `analogWrite` has taken sees it go high and low, as it does on the
-part. `core/avr/cpu.h`'s `CompareTimer` lists the compare outputs that are not
-driven.
+**Timers 0 and 2 drive their four pads** (OH-449, OH-470). A program that reads
+`PINx` on a pad `analogWrite` has taken sees it go high and low, as it does on
+the part, and so does one that has a timer toggle, clear or set the pad on a
+match. `core/avr/cpu.h`'s `CompareTimer` says what moves a pad.
 
 **Timer 1 is the fourth**, added by OH-438 for the libraries that own it:
 `Servo` moves its pins from this timer's compare interrupt, and `TimerOne`

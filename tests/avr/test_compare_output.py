@@ -119,10 +119,13 @@ def levels(cpu, pad: Pad, steps: int) -> list[int]:
 
 def expect(cpu, pad: Pad, waveform: list[int], **setup) -> None:
     """`waveform` for two whole periods, whatever PORTx says, and its inverse
-    from the other compare output."""
+    from the other compare output. A period goes by first: the pad is low at
+    reset, and the end of the first period is what puts it right.
+    `test_compare_latch.py` has that first period."""
     for port in (0, 1):
         for com in (CLEAR, SET):
             start(cpu, pad, com=com, port=port, **setup)
+            run(cpu, len(waveform))
             wanted = [level ^ (com == SET) for level in waveform]
             assert levels(cpu, pad, 2 * len(waveform)) == 2 * wanted, (
                 pad.label, com, port, setup)
@@ -238,12 +241,15 @@ def test_the_timer_drives_its_own_pad_and_no_other(uno):
 
 
 def test_a_pad_the_timer_does_not_drive_reads_its_port(uno):
-    """COM 0 is a pad left to the port. The others are the compare outputs
-    `core/avr/cpu.h` lists as not modelled. Fails if `with_compare_outputs`
-    takes COM 1 for a PWM output, or drops its test of the mode."""
+    """COM 0 is a pad left to the port, and so is COM 1 in a PWM mode, but for
+    OCnA where OCRnA is TOP. Fails if `connection_a` or `connection_b` drops
+    its test of the mode."""
     for pad in PADS:
-        for mode, com in ((FAST, 0), (PHASE_CORRECT, 0), (FAST_TO_OCRA, 1),
-                          (NORMAL, CLEAR), (NORMAL, SET), (CTC, CLEAR)):
+        unconnected = [(mode, 0) for mode in (NORMAL, CTC, FAST, PHASE_CORRECT)]
+        unconnected += [(FAST, 1), (PHASE_CORRECT, 1)]
+        if pad.compare != pad.compare_a:
+            unconnected += [(FAST_TO_OCRA, 1), (PHASE_CORRECT_TO_OCRA, 1)]
+        for mode, com in unconnected:
             for port in (0, 1):
                 start(uno, pad, mode, com, port=port, top=200)
                 assert levels(uno, pad, 520) == [port] * 520, (pad, mode, com)

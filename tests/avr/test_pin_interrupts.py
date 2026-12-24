@@ -324,17 +324,23 @@ def test_an_edge_a_timer_makes_on_its_own_pad_counts(uno):
 
 
 def test_a_write_to_a_stopped_timer_that_moves_its_pad_is_an_edge(uno):
-    """Each register that decides OC2B's level, with no tick to show the change
-    later. Fails if the core looks at its pins only when a timer ticks."""
+    """Each write that moves OC2B's pad, with no tick to show the change later.
+    Fails if the core looks at its pins only when a timer ticks. A write of
+    OCR2B or TCNT2 moves nothing until the next match."""
+    foc2b = 1 << 6
     uno.write_data(board.DDRD, 1 << 3)
     uno.write_data(board.EICRA, CHANGE << 2)
     uno.write_data(board.PCMSK2, 1 << 3)
-    for name, register, value in (("TCCR2A", board.TCCR2A, 0b11_0011),
-                                  ("OCR2B", board.OCR2B, 5),
-                                  ("TCNT2", board.TCNT2, 200)):
-        uno.write_data(board.TCCR2A, 0b10_0011)  # COM2B1, and fast PWM
-        uno.write_data(board.OCR2B, 99)
-        uno.write_data(board.TCNT2, 10)          # the pad is high
+    for what, register, value, moved in (
+        ("COM2B gives the pad back to PORTD", board.TCCR2A, 0, True),
+        ("FOC2B toggles the pad", board.TCCR2B, foc2b, True),
+        ("OCR2B", board.OCR2B, 5, False),
+        ("TCNT2", board.TCNT2, 200, False),
+    ):
+        uno.write_data(board.TCCR2A, 0b11_0000)  # COM2B 3, in normal mode
+        uno.write_data(board.TCCR2B, foc2b)      # sets the pad
+        uno.write_data(board.TCCR2A, 0b01_0000)  # and a match toggles it
+        assert uno.read_data(board.PIND) & 1 << 3, what
         uno.step()
         uno.write_data(board.EIFR, 0b11)
         uno.write_data(board.PCIFR, 0b111)
@@ -342,7 +348,7 @@ def test_a_write_to_a_stopped_timer_that_moves_its_pad_is_an_edge(uno):
         assert flags(uno) == (0, 0), "nothing moved"
         uno.write_data(register, value)
         uno.step()
-        assert flags(uno) == (0b10, 0b100), name
+        assert flags(uno) == ((0b10, 0b100) if moved else (0, 0)), what
 
 
 def test_a_mapping_the_core_cannot_honour_is_refused(uno):

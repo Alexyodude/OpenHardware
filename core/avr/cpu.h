@@ -183,24 +183,31 @@ struct ComparePad {
 /// 249, and the overflow flag works the same way. Raising it on arrival gives
 /// the same period and makes the first interval after a start one tick short.
 ///
-/// ## The pads, and which waveforms they carry
+/// ## The pads, and what moves them
 ///
-/// In a PWM mode a pad whose compare output is non-inverting or inverting
-/// reads the level the count and OCRnx make, where its DDRx bit is set. The
-/// level is worked out when the pad is read and never stored, so it cannot
-/// drift from the count. The silicon changes the pad at a match and at the end
-/// of the period and holds it between them. So a program that writes OCRnx,
-/// TCNTn or the mode in the middle of a period, or that never starts the clock,
-/// sees here at once a level the part would reach later or not at all.
+/// Each compare unit has a bit of its own, the datasheet's OCnx register, and
+/// a pad whose compare output is connected reads it where its DDRx bit is set.
+/// It is zero at reset. A match moves it, on the tick that raises the flag, and
+/// so do the turns of the PWM modes and the FOCnx strobes. Nothing else does:
+/// a write of OCRnx, TCNTn, COMnx or the mode leaves the bit where it was until
+/// the next of those. A write that connects or disconnects the output does
+/// switch the pad at once, between the bit and its port.
+///
+/// In the PWM modes OCRnx is buffered: what a program writes there is compared
+/// with the count from the next wrap, or the next top in phase correct, so a
+/// change of duty cycle never makes a pulse of neither length. Leaving those
+/// modes ends the wait.
+///
+/// The datasheet leaves five things open, and these are choices. COMnB of one
+/// is "reserved" in the PWM modes, and the pad is its port's there. Modes 4 and
+/// 6 are reserved, and count and drive as normal mode does. A phase-correct
+/// compare above TOP holds the pad where a compare equal to it does. A strobe
+/// just before the tick of a match is a second match, so it toggles twice. And
+/// fast PWM that missed its top wraps at 0xFF as at any other: it raises TOVn,
+/// loads OCRnx and turns the pad, where timer 1 below does not.
 ///
 /// ## What it does not model
 ///
-/// - The other compare outputs: a toggle in any mode, and a set or clear on
-///   match in the modes that are not PWM. Those hold a level from one match to
-///   the next, and a pad given one reads its PORTx.
-/// - The OCRnA and OCRnB double buffers. In the PWM modes the silicon holds a
-///   new value until the counter reaches TOP or BOTTOM; here it takes effect
-///   at once.
 /// - A clock on the T0 pin, ASSR's external clock, GTCCR's prescaler reset,
 ///   and PRR switching the timer off. Those registers store what is written,
 ///   and this timer reads none of them.
@@ -227,7 +234,7 @@ struct CompareTimer {
 /// ## Why this is not `CompareTimer` with a wider counter
 ///
 /// It has registers the 8-bit timers have not: an input capture that can also
-/// be the top, and the shared byte below. Its compares are double buffered.
+/// be the top, and the shared byte below.
 ///
 /// ## The shared byte
 ///
@@ -1061,6 +1068,18 @@ private:
     /// power-down.
     uint64_t io_clock_ = 0;
 
+    /// Half of a `CompareTimer`: one compare register and its output.
+    struct CompareUnit {
+        /// What the count is compared with. Different from OCRnx only in the
+        /// PWM modes, from a write until the next wrap or top.
+        uint8_t compare = 0;
+        /// The OCnx register: the level the timer gives the pad.
+        bool level = false;
+
+        /// A match, or a strobe standing in for one, by the COMnx bits.
+        void match(uint8_t connection, bool rising);
+    };
+
     /// A `CompareTimer`, and what it holds that `data_` does not.
     struct MappedCompareTimer {
         CompareTimer map;
@@ -1069,6 +1088,8 @@ private:
         /// The program has just written the count, which hides the next
         /// compare.
         bool count_written = false;
+        CompareUnit a{};
+        CompareUnit b{};
     };
     std::vector<MappedCompareTimer> compare_timers_;
 
@@ -1110,6 +1131,13 @@ private:
     uint16_t compare_timer_prescaler(const CompareTimer& timer) const;
     /// WGMn2:0, as the datasheet's table numbers the modes.
     uint8_t compare_timer_mode(const CompareTimer& timer) const;
+    /// COMnA or COMnB, and zero where the mode leaves the pad to its port.
+    uint8_t connection_a(const CompareTimer& timer) const;
+    uint8_t connection_b(const CompareTimer& timer) const;
+    void load_compares(MappedCompareTimer& mapped) const;
+    /// A write of a control or compare register of the timer.
+    void write_compare_timer(MappedCompareTimer& mapped, uint16_t address,
+                             uint8_t value);
     void tick_compare_timer(MappedCompareTimer& mapped);
     /// `output`, a port's PORTx, with the bits of the pads the 8-bit timers
     /// are driving replaced by the levels they drive.

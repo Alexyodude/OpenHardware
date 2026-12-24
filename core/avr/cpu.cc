@@ -106,8 +106,7 @@ void Cpu::restart() {
     wake();
     io_clock_ = 0;
     for (MappedCompareTimer& mapped : compare_timers_) {
-        mapped.counting_down = false;
-        mapped.count_written = false;
+        mapped = {mapped.map};
     }
     timer16_state_ = {};
     spi_complete_seen_ = false;
@@ -275,16 +274,12 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
         // a write to the count.
         if (address == mapped.map.counter) {
             mapped.count_written = true;
-            timers_moved_ = true;
         }
         if (address == mapped.map.control_a || address == mapped.map.control_b ||
             address == mapped.map.compare_a || address == mapped.map.compare_b) {
             timers_moved_ = true;
-        }
-        // FOCnA and FOCnB are strobes that read as zero, and the two bits below
-        // them are reserved. Only the mode and the clock select are kept.
-        if (address == mapped.map.control_b) {
-            value &= 0x0F;
+            write_compare_timer(mapped, address, value);
+            return true;
         }
     }
     if (in_timer16(address)) {
@@ -676,6 +671,7 @@ bool Cpu::map_compare_timer(const CompareTimer& timer) {
                        }),
         compare_timers_.end());
     compare_timers_.push_back({timer});
+    load_compares(compare_timers_.back());
     list_interrupts();
     return true;
 }
@@ -689,43 +685,74 @@ uint8_t Cpu::compare_timer_mode(const CompareTimer& timer) const {
                                 ((data_[timer.control_b] >> 1) & 0x04));
 }
 
+uint8_t Cpu::connection_a(const CompareTimer& timer) const {
+    const uint8_t connection = data_[timer.control_a] >> 6;
+    // The PWM modes are the odd ones. A toggle there is OCnA's alone, and only
+    // in the two whose TOP is OCRnA.
+    const uint8_t mode = compare_timer_mode(timer);
+    return connection == 1 && (mode == 1 || mode == 3) ? 0 : connection;
+}
+
+uint8_t Cpu::connection_b(const CompareTimer& timer) const {
+    const uint8_t connection = (data_[timer.control_a] >> 4) & 0x03;
+    return connection == 1 && (compare_timer_mode(timer) & 1) ? 0 : connection;
+}
+
 uint8_t Cpu::with_compare_outputs(uint16_t pin, uint8_t output) const {
-    for (const MappedCompareTimer& mapped : compare_timers_) {
-        const CompareTimer& timer = mapped.map;
-        const uint8_t control = data_[timer.control_a];
-        const uint8_t mode = compare_timer_mode(timer);
-        // The PWM modes are the odd ones, and the first of each pair of them
-        // is phase correct.
-        if ((mode & 1) == 0) {
-            continue;
+    const auto drive = [&](const ComparePad& pad, uint8_t connection, bool level) {
+        if (pad.pin == pin && connection != 0) {
+            output = static_cast<uint8_t>(level ? output | pad.mask : output & ~pad.mask);
         }
-        const uint8_t count = data_[timer.counter];
-        // Which side of a match the count is on. A match sets or clears the pad
-        // on the tick that leaves the value, so counting up the matching value
-        // is still before it. Counting down the same rule puts it after, and
-        // the bottom, where the count turns, belongs to the way down.
-        const bool rising = (mode & 2) || (!mapped.counting_down && count != 0);
-        const auto drive = [&](const ComparePad& pad, uint8_t connection,
-                               uint8_t compare) {
-            // Two is non-inverting and three is the same waveform inverted.
-            if (pad.pin != pin || connection < 2) {
-                return;
-            }
-            const bool before_match = rising ? count <= compare : count < compare;
-            const bool high = before_match == (connection == 2);
-            output = static_cast<uint8_t>(high ? output | pad.mask : output & ~pad.mask);
-        };
-        drive(timer.pad_a, control >> 6, data_[timer.compare_a]);
-        drive(timer.pad_b, (control >> 4) & 0x03, data_[timer.compare_b]);
+    };
+    for (const MappedCompareTimer& mapped : compare_timers_) {
+        drive(mapped.map.pad_a, connection_a(mapped.map), mapped.a.level);
+        drive(mapped.map.pad_b, connection_b(mapped.map), mapped.b.level);
     }
     return output;
+}
+
+void Cpu::CompareUnit::match(uint8_t connection, bool rising) {
+    if (connection == 1) {
+        level = !level;
+    } else if (connection != 0) {
+        // Two clears the pad on the way up and sets it on the way down. Three
+        // is the same inverted.
+        level = (connection == 3) == rising;
+    }
+}
+
+void Cpu::load_compares(MappedCompareTimer& mapped) const {
+    mapped.a.compare = data_[mapped.map.compare_a];
+    mapped.b.compare = data_[mapped.map.compare_b];
+}
+
+void Cpu::write_compare_timer(MappedCompareTimer& mapped, uint16_t address,
+                              uint8_t value) {
+    const CompareTimer& timer = mapped.map;
+    const bool control_b = address == timer.control_b;
+    // FOCnA and FOCnB are strobes that read as zero, and the two bits below
+    // them are reserved. Only the mode and the clock select are kept.
+    data_[address] = control_b ? value & 0x0F : value;
+    if (compare_timer_mode(timer) & 1) {
+        return;
+    }
+    // Outside the PWM modes OCRnx is not buffered, and a strobe is a match on
+    // the pad: it raises no flag and does not clear the count.
+    load_compares(mapped);
+    if (control_b && (value & 1u << 7)) {
+        mapped.a.match(connection_a(timer), true);
+    }
+    if (control_b && (value & 1u << 6)) {
+        mapped.b.match(connection_b(timer), true);
+    }
 }
 
 void Cpu::tick_compare_timer(MappedCompareTimer& mapped) {
     const CompareTimer& timer = mapped.map;
     const uint16_t max = 0xFF;
-    const uint16_t compare_a = data_[timer.compare_a];
-    uint16_t count = data_[timer.counter];
+    const uint16_t compare_a = mapped.a.compare;
+    const uint16_t left = data_[timer.counter];
+    uint16_t count = left;
     uint8_t raised = 0;
 
     // Before the count moves: see `CompareTimer` for why a flag belongs to the
@@ -737,7 +764,8 @@ void Cpu::tick_compare_timer(MappedCompareTimer& mapped) {
     if (matched_a) {
         raised |= 1u << kCompareABit;
     }
-    if (!mapped.count_written && count == data_[timer.compare_b]) {
+    const bool matched_b = !mapped.count_written && count == mapped.b.compare;
+    if (matched_b) {
         raised |= 1u << kCompareBBit;
     }
     mapped.count_written = false;
@@ -747,8 +775,11 @@ void Cpu::tick_compare_timer(MappedCompareTimer& mapped) {
     // 4 and 6 are reserved, and count as normal mode does.
     const uint8_t mode = compare_timer_mode(timer);
     const bool compare_a_is_top = mode == 2 || mode == 5 || mode == 7;
+    const bool phase_correct = mode == 1 || mode == 5;
+    // The tick that loads the compares: the wrap in fast PWM, and the top.
+    bool loads = false;
 
-    if (mode == 1 || mode == 5) {
+    if (phase_correct) {
         // Phase correct: up to TOP and back down, overflowing at BOTTOM. The
         // ends are tested before the move, so a counter that enters this mode
         // at 0 goes up and one left above TOP comes down.
@@ -756,6 +787,8 @@ void Cpu::tick_compare_timer(MappedCompareTimer& mapped) {
         if (count >= top) {
             mapped.counting_down = true;
         }
+        // Not while the count is above TOP, where a TOP that shrank leaves it.
+        loads = count == top;
         if (count == 0) {
             mapped.counting_down = false;
             raised |= 1u << kOverflowBit;
@@ -775,7 +808,34 @@ void Cpu::tick_compare_timer(MappedCompareTimer& mapped) {
         if (count == max || (fast_pwm && wraps)) {
             raised |= 1u << kOverflowBit;
         }
+        loads = fast_pwm && wraps;
         count = wraps ? 0 : count + 1;
+    }
+
+    const uint8_t connected_a = connection_a(timer);
+    const uint8_t connected_b = connection_b(timer);
+    if (matched_a) {
+        mapped.a.match(connected_a, !mapped.counting_down);
+    }
+    if (matched_b) {
+        mapped.b.match(connected_b, !mapped.counting_down);
+    }
+    if (loads) {
+        load_compares(mapped);
+        // Both turns set the pad whatever a match on the same tick did. The
+        // bottom of fast PWM starts it high. The top of phase correct puts it
+        // on the side of the match the new compare is on, which is how the pad
+        // comes right when the compare moved past the count. A compare of zero
+        // is low throughout, a top of zero included.
+        const auto turn = [&](CompareUnit& unit, uint8_t connection) {
+            const bool high =
+                !phase_correct || (unit.compare != 0 && left <= unit.compare);
+            if (connection >= 2) {
+                unit.level = high == (connection == 2);
+            }
+        };
+        turn(mapped.a, connected_a);
+        turn(mapped.b, connected_b);
     }
 
     data_[timer.counter] = static_cast<uint8_t>(count);
