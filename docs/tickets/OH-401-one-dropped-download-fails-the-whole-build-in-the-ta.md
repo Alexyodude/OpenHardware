@@ -1,7 +1,7 @@
 ---
 id: OH-401
 title: One dropped download fails the whole build in the tab
-status: in-progress
+status: done
 priority: P2
 owner: site-models
 created: '2026-12-24'
@@ -18,7 +18,7 @@ webui/static/compiler/worker.js, fetchBytes: a compiler file whose fetch rejects
 - [x] 3. A connection that closes partway through a file's body is tried again too, against a real loopback server.
 - [x] 4. An HTTP error status is still reported at once: that file is asked for once.
 - [x] 5. The rest of tests/webui/test_compiler_page.py and every row of tools/checkall.py are as on master with the fix, but for the claim check on the files OH-244 holds.
-- [ ] 6. The change is on origin/master, once OH-244 lets go of worker.js and test_compiler_page.py, and the tests pass there. Until then the ticket carries it as a patch that applies to origin/master.
+- [x] 6. The change is on origin/master, once OH-244 lets go of worker.js and test_compiler_page.py, and the tests pass there. Until then the ticket carries it as a patch that applies to origin/master.
 
 **Note 2026-12-24:** Taken. OH-244 (in progress) still claims webui/static/compiler/** and tests/webui/test_compiler_page.py, so neither is claimed or edited here. The fix is built and tested in a scratch clone and goes into this ticket as a patch.
 
@@ -209,3 +209,5 @@ index 31712c2c..349eec03 100644
  
  /** Whether `bytes` are the file manifest.json says `path` is; and if not, why not. */
 ```
+
+**Note 2026-12-24:** Landed as f3d9ce1 on 2026-12-24 with the site built from it on Linux: test_compiler_page.py 43 passed, nothing skipped; the other hosted-page files 74 passed, 3 skipped for want of 3D models. It reaches visitors with the release after 0.1.1.
