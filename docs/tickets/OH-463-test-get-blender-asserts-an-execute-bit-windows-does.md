@@ -2,8 +2,9 @@
 id: OH-463
 title: test_get_blender asserts an execute bit Windows does not have, so tests/rules
   is red there
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-463
 created: '2026-12-24'
 touches:
 - tests/rules/test_get_blender.py
