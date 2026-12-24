@@ -18,3 +18,6 @@ On random benches with pull-ups at those kinds of figures, 49 of 82,403 part fig
 What to change: claim no current for a part where the two solves give it currents of opposite sign, and say why in its `reason`. The files are `webui/static/circuit.js` and `tests/webui/test_circuit.py`, which OH-161 claims today, so they are named here and not in `touches`. The test is the bench above: it must fail on OH-471's code, with no "at least" in that part's reason afterwards, and a part whose two currents run the same way must keep its figure.
 
 **Note 2026-12-25:** Skipped on 2026-12-25 by the batch of OH-512: the fix needs webui/static/circuit.js and tests/webui/test_circuit.py, which OH-161, in progress, claims, and it follows OH-471, which is blocked and not on master. Left open at P2; no code was changed.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
