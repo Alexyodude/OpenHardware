@@ -1,8 +1,9 @@
 ---
 id: OH-487
 title: A load whose state fetch fails leaves the board the session runs unpainted
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-485
 created: '2026-12-24'
 ---
 
