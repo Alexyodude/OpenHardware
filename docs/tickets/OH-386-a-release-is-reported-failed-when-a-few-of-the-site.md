@@ -6,6 +6,8 @@ status: in-review
 priority: P2
 owner: owner
 created: '2026-12-24'
+touches:
+- tests/webui/test_pages_workflow.py
 ---
 
 Filed from MOI-2554. Pages run 51412199538 (tag v0.1.0, 2e4d01f) was reported failed though the site it deployed was right. In attempt 1 the deployment was complete at 19:50:27.6; between 0.7 and 6.6 seconds later eight of the 2315 files answered Cloudflare's 522 once each, and "The domain answers with this site" exited 123. OH-376 records that every file matched afterwards. Attempt 2, a rerun, passed by meeting no 522. Nothing was changed, so the next release can fail the same way.
@@ -232,3 +234,5 @@ index 1095fdcd..233ed3b0 100644
 +    done = _check_domain(tmp_path, answers={"/app.js": (200, b"other")})
 +    assert "app.js is not what was built" in done.stdout
 ```
+
+**Note 2026-12-24:** Applied on the local branch workflow-tickets, on top of OH-383's change; the patch went on unchanged, eleven lines further down. On Ubuntu 24.04 with curl 8.5.0, tests/webui/test_pages_workflow.py gives 14 passed and no skip. This ticket now claims that test file. The commit also edits .github/workflows/pages.yml, which OH-388 claims next on the branch, so it is not claimed here. M4 waits for the push.

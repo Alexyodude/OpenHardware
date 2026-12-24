@@ -288,11 +288,19 @@ jobs:
       # The domain can keep the last release for a while after a deploy, so the
       # first check waits up to five minutes. The page itself is held to the
       # line that names its release; Cloudflare may add to a page's HTML.
+      #
+      # This checks what the domain serves, not how often a request fails: right
+      # after a deploy a few answer Cloudflare's 522, which --retry alone does not
+      # cover in the runner's curl 8.5.0. A file's failed tries are in the log,
+      # and content that differs is not asked for again.
       - name: The domain answers with this site
         shell: bash
+        timeout-minutes: 20  # it takes about one; if every file failed, hours
         run: |
           at=https://sim.haas-lab.com
           cd build/site
+          get() { curl -fsS --retry 5 --retry-all-errors "$@"; }
+          export -f get
           release() { grep -o 'This is OpenHardware [^<]*' "$@"; }
           for _ in {1..30}; do
             if curl -fsS "$at/" | release | grep -xF "$(release index.html)"; then
@@ -300,14 +308,25 @@ jobs:
             fi
             sleep 10
           done
-          curl -fsS "$at/" | release | grep -xF "$(release index.html)"
+          get "$at/" | release | grep -xF "$(release index.html)"
           # `_headers` is read by Cloudflare and not served: check its effect.
-          curl -fsSI "$at/" | grep -i "^content-security-policy:.*frame-ancestors 'none'"
-          # Every other file, compared with the one that was tested.
+          # `-w` tells the last answer's header, not a failed try's.
+          get -I -o /dev/null -w '%header{content-security-policy}' "$at/" \
+            | grep "frame-ancestors 'none'"
+          # Every other file, compared with the one that was tested. It goes to a
+          # file, which curl empties before it asks again; a pipe would keep the
+          # first half of a reply that was cut off.
           find . -type f ! -name '*.html' ! -path ./_headers -printf '%P\0' \
             | xargs -0 -P 8 -I {} bash -o pipefail -c \
-                'curl -fsS --retry 3 "$0/$1" | cmp - "$1"' "$at" {}
-          status=$(curl -s -o /dev/null -w '%{http_code}' "$at/compiler/not-there")
+                't=$(mktemp); trap "rm -f $t" EXIT
+                 get -o "$t" "$0/$1" && cmp "$t" "$1" \
+                   || { echo "::error::$1 is not what was built"; exit 1; }' \
+                "$at" {}
+          for _ in {1..6}; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' "$at/compiler/not-there") || true
+            [[ $status == [05]* ]] || break
+            sleep 5
+          done
           if [ "$status" != 404 ]; then
             echo "::error::a path that is not there answers $status, not 404"
             exit 1

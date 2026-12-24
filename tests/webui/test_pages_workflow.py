@@ -5,15 +5,19 @@
 
 """`.github/workflows/pages.yml`, read as YAML, and its release step run with
 stand-ins for `gh` and `curl`: the site is published only after the source of
-the compiler in it. What the site itself holds is `test_site_build.py`'s."""
+the compiler in it. Its check of the live site runs against a local server.
+What the site itself holds is `test_site_build.py`'s."""
 
 from __future__ import annotations
 
+import collections
 import hashlib
+import http.server
 import os
 import pathlib
 import re
 import subprocess
+import threading
 
 import pytest
 import yaml
@@ -135,3 +139,106 @@ def test_a_draft_holding_other_source_is_not_made_public(tmp_path):
 
 def test_source_nobody_can_download_stops_the_deploy(tmp_path):
     assert _publish_source(tmp_path, on_release=None, served=None)[0] != 0
+
+
+def _check_domain(tmp_path: pathlib.Path, *, passing: str = "",
+                  answers: dict[str, tuple[int, bytes]] | None = None,
+                  policies: tuple[str, str] = ("frame-ancestors 'none'",) * 2,
+                  ) -> subprocess.CompletedProcess[str]:
+    """Run the workflow's own check of the live site, with the real curl,
+    against a local server that has the built site.
+
+    `passing` is what goes wrong with every other request for a path: "522",
+    Cloudflare's, or "cut", a reply that ends half way. `answers` is what a path
+    always answers instead of its file, and `policies` the
+    Content-Security-Policy of a 522 and of every other answer."""
+    if os.name == "nt":
+        pytest.skip("the step is a bash script for the Linux runner")
+    page = b"<p>This is OpenHardware 0.1.0, built from 2e4d01f1b746.</p>"
+    files = {"/index.html": page, "/_headers": b"", "/app.js": b"app",
+             "/compiler/cc1.wasm": b"\0asm"}
+    for path, content in files.items():
+        file = tmp_path / "build" / "site" / path[1:]
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(content)
+    served = {path: (200, content) for path, content in files.items()}
+    served |= {"/": (200, page)} | (answers or {})
+    asked = collections.Counter()
+
+    class Domain(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked[self.command, self.path] += 1
+            status, content = served.get(self.path, (404, b""))
+            fails = passing if asked[self.command, self.path] % 2 else ""
+            if fails == "522":
+                status, content = 522, b""
+            self.send_response(status)
+            self.send_header("Content-Security-Policy", policies[status != 522])
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(content[:len(content) // 2] if fails == "cut" else content)
+
+        do_HEAD = do_GET
+
+        def log_message(self, *_args):
+            pass
+
+    script = _step("deploy", "The domain answers with this site")["run"]
+    assert script.count("at=https://sim.haas-lab.com\n") == 1
+    stand_ins = tmp_path / "bin"
+    stand_ins.mkdir()
+    (stand_ins / "sleep").write_text("#!/bin/bash\n", encoding="utf-8")
+    (stand_ins / "sleep").chmod(0o755)
+    # curl waits 1, 2, 4... s between retries; no test waits for all of them.
+    (tmp_path / ".curlrc").write_text("retry-max-time = 3\n", encoding="utf-8")
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Domain) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            return subprocess.run(
+                ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c",
+                 script.replace("https://sim.haas-lab.com",
+                                f"http://127.0.0.1:{server.server_port}")],
+                cwd=tmp_path, capture_output=True, text=True, check=False, timeout=120,
+                env={"PATH": f"{stand_ins}:{os.environ['PATH']}",
+                     "CURL_HOME": str(tmp_path)})
+        finally:
+            server.shutdown()
+
+
+def test_requests_that_fail_once_with_522_do_not_fail_the_deploy(tmp_path):
+    """Run 51412199538: the site was right, eight files answered 522 once in the
+    first seconds, and the release was reported failed. Here every path does."""
+    done = _check_domain(tmp_path, passing="522")
+    assert done.returncode == 0, done.stderr
+
+
+def test_replies_cut_off_once_do_not_fail_the_deploy(tmp_path):
+    done = _check_domain(tmp_path, passing="cut")
+    assert done.returncode == 0, done.stderr
+
+
+def test_a_domain_that_does_not_serve_this_site_fails_the_deploy(tmp_path):
+    for case, (path, answer) in enumerate([
+        ("/", (200, b"<p>This is OpenHardware 0.0.9, built from 0123456789ab.</p>")),
+        ("/app.js", (200, b"other")),
+        ("/app.js", (404, b"")),
+        ("/compiler/cc1.wasm", (522, b"")),
+        ("/compiler/not-there", (200, b"")),
+        ("/compiler/not-there", (522, b"")),
+    ]):
+        done = _check_domain(tmp_path / str(case), answers={path: answer})
+        assert done.returncode != 0, (path, answer)
+
+
+def test_a_page_without_its_header_fails_the_deploy(tmp_path):
+    """Also when a 522 before it had the header."""
+    for passing in ("", "522"):
+        done = _check_domain(tmp_path / f"passing{passing}", passing=passing,
+                             policies=("frame-ancestors 'none'", ""))
+        assert done.returncode != 0, passing
+
+
+def test_a_file_that_differs_is_named(tmp_path):
+    done = _check_domain(tmp_path, answers={"/app.js": (200, b"other")})
+    assert "app.js is not what was built" in done.stdout
