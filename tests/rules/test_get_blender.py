@@ -9,9 +9,9 @@ from __future__ import annotations
 import hashlib
 import http.client
 import io
-import re
 import sys
 import tarfile
+import urllib.parse
 
 import pytest
 import yaml
@@ -79,19 +79,14 @@ def test_a_failure_of_the_disk_names_this_program(monkeypatch, tmp_path):
         get_blender.main()
 
 
+def test_blender_is_not_asked_for_where_some_runners_are_refused():
+    """download.blender.org answers GitHub's runners in AWS us-east-1 with 403."""
+    assert urllib.parse.urlsplit(get_blender.BLENDER.url).hostname != "download.blender.org"
+
+
 def test_pages_gets_the_pinned_blender_and_no_other():
-    """By this module, or by the URL and sha256 written here, checked."""
     workflow = yaml.safe_load((build_site.REPO / ".github" / "workflows"
                                / "pages.yml").read_text(encoding="utf-8"))
     [run] = [step["run"] for job in workflow["jobs"].values()
              for step in job["steps"] if "blender" in step.get("run", "").lower()]
-    if "tools/get_blender.py" in run:
-        assert run.strip() == 'python tools/get_blender.py "$RUNNER_TEMP" >> "$GITHUB_PATH"'
-        return
-    pin = get_blender.BLENDER
-    name = pin.url.rsplit("/", 1)[1].removesuffix(".tar.xz")
-    assert re.findall(r"name=(\S+)", run) == [name]
-    assert run.count("download.blender.org") == 1
-    assert f'"{pin.url.replace(name, "$name")}"' in run
-    assert (f'echo "{pin.sha256}  $RUNNER_TEMP/$name.tar.xz" \\\n'
-            "  | sha256sum --check\n") in run
+    assert run.strip() == 'python tools/get_blender.py "$RUNNER_TEMP" >> "$GITHUB_PATH"'

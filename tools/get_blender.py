@@ -26,9 +26,11 @@ if str(REPO) not in sys.path:
 from tools import build_site  # noqa: E402
 from tools.build_site import Pinned  # noqa: E402
 
-#: The sha256 is the one Blender publishes beside it, in blender-4.5.18.sha256.
+#: From Berkeley's mirror: download.blender.org answers some of GitHub's runners
+#: with a browser challenge, 403 (those in AWS us-east-1, seen 2026-12-24). The
+#: sha256 is the one Blender publishes, in blender-4.5.18.sha256.
 BLENDER = Pinned(
-    "https://download.blender.org/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz",
+    "https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz",
     "1109ac2261edee8d1074283ddefc6f150a7590e1d6c73ac00144ce64cc81ffad", 377_791_068)
 
 
