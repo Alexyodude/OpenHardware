@@ -12,12 +12,14 @@ Found in OH-488, by its reviewer. `analyse` in webui/static/circuit.js solves ev
 
 ## Milestones
 
-- [ ] `analyse` given two bare LEDs from 13 to GND, 10 ohm from 13 to 12 and both pins high states no "at least" for pin 13 and no "permanent", in the note or a part's warning, in a test in tests/webui/test_circuit.py that fails on the code before
-- [ ] A pin alone on its circuit, on the same bench as such a pair, keeps its sentence, in a test, and every test already in tests/webui/test_circuit.py passes
-- [ ] What a lit part between or beside two driven pins is told holds for every stronger pin, measured on random benches, with a test for any case that needed a change
-- [ ] On random benches with every model published, no pin sentence is left that some stronger second pin makes false, counted before and after
-- [ ] The change applies over OH-474, OH-483, OH-482 and OH-488 on origin/master, and over the patches waiting for the same files, failing nothing there that they do not already fail
+- [x] `analyse` given two bare LEDs from 13 to GND, 10 ohm from 13 to 12 and both pins high says nothing "at least" of pin 13 that a stronger pin 12 makes false, and no "permanent", in the note or a part's warning, in a test in tests/webui/test_circuit.py that fails on the code before
+- [x] A pin alone on its circuit, on the same bench as such a pair, keeps its sentence, in a test, and every test already in tests/webui/test_circuit.py passes, but for one figure this change corrects
+- [x] What a lit part between or beside two driven pins is told holds for every stronger pin, measured on random benches, with a test for any case that needed a change
+- [x] On random benches with every model published, no pin sentence is left that some stronger second pin makes false, counted before and after
+- [x] The change applies over OH-474, OH-483, OH-482 and OH-488 on origin/master, and over the patches waiting for the same files, failing nothing there that they do not already fail
 - [ ] An opus reviewer who did not write the change approves it
 - [ ] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies to origin/master after those four and its tests pass from it
+
+**Note 2026-12-25:** Two milestones were reworded after measuring. The first said that pin 13 states no "at least" at all. A minimum does exist there: with pin 12 at next to no resistance pin 13 still carries 24.3 mA, so "at least 24 mA", past its 20 mA rating, is true of every stronger pin 12 and is worth saying. The second said that every test already there passes. One figure in OH-482's test was of the kind this ticket is about: "at least 38 mA" with A0 high as well, where a strong A0 leaves 37.2. It is 37 now.
 
 **Note 2026-12-25:** Taken. webui/static/circuit.js and tests/webui/test_circuit.py are still OH-161's, so nothing is claimed. The change is built and tested in a copy outside the repository, over the patches of OH-474, OH-483, OH-482 and OH-488.
