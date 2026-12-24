@@ -164,3 +164,6 @@ index 232e89e9..89fce598 100644
 **Note 2026-12-25:** OH-485 landed (f6c20709) and changes what this ticket's waiting patch meets: levels() in webui/static/board3d-panel.js takes no arguments now and reads /api/board/state itself, painting only when state.board is the drawn board. So passing state.duties to it from emulator.js has no effect; the panel takes duties from the state it reads, and the patch only needs the server to send them. A test that asserts levels(pins, devices, duties) must assert the new signature. Read in the patch, which was not run on this.
 
 **Note 2026-12-25:** Reopened by MOI's blocked sweep: it waits on a step MOI can take itself: Drop the emulator.js change, update the test_board3d.py assertion to levels() with no arguments as OH-485 defines it, and run python -m pytest tests/webui/test_board3d.py.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
