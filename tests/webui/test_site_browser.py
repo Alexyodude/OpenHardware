@@ -148,7 +148,6 @@ def tab(browser, served):
     context.on("request", lambda request: asked.append(request.url))
     context.on("response", lambda response: response.status >= 400
                and refused.append(f"{response.status} {response.url}"))
-    _Pages.breaches.clear()
     page = context.new_page()
     page.goto(served)
     _until(page, "document.getElementById('inpage-status').textContent.startsWith('Ready')",
@@ -156,8 +155,23 @@ def tab(browser, served):
     page.asked = asked
     page.refused = refused
     yield page
+    page.evaluate("fetch('http://last.invalid/').catch(() => null)")
+    reported = _reported("last.invalid")
     context.close()
-    assert _Pages.breaches == []
+    assert len(reported) == 1, reported
+
+
+def _reported(*each: str) -> list[str]:
+    """Every breach reported since this was last asked, once `each` is among
+    them. The browser sends a report on its own time, so a test that expects
+    none makes one last breach and waits for that."""
+    until = time.monotonic() + 30
+    while not all(any(one in breach for breach in _Pages.breaches) for one in each):
+        assert time.monotonic() < until, (each, _Pages.breaches)
+        time.sleep(0.1)
+    reported = _Pages.breaches[:]
+    del _Pages.breaches[:len(reported)]
+    return reported
 
 
 def _until(page, condition: str, arg: object = None, timeout: int = 30_000) -> None:
@@ -294,12 +308,9 @@ def test_script_in_the_runtimes_worker_reaches_no_other_origin(tab):
     assert tried.pop("own") == "allowed"
     assert tried == dict.fromkeys(("fetch", "import", "blob", "eval"), "refused")
     assert asked == []
-    # What `tab` asserts, that no breach was reported, rests on this: one is.
-    until = time.monotonic() + 30
-    while not any(breach.startswith("connect-src ") for breach in _Pages.breaches):
-        assert time.monotonic() < until, _Pages.breaches
-        time.sleep(0.1)
-    _Pages.breaches.clear()
+    reported = _reported("connect-src http", "script-src-elem http",
+                         "script-src-elem blob", "script-src eval")
+    assert len(reported) == 4, reported
 
 
 def test_a_sketch_builds_in_the_tab_for_each_kind_of_core(tab):
@@ -424,7 +435,11 @@ def test_a_still_board_is_not_redrawn_and_a_changed_one_is(tab, served):
       }"""
     for act in ("pin", "theme", "size"):
         assert tab.evaluate(drawn, [url, act]) > 0, act
-    box = tab.locator("canvas").first.bounding_box()
+    # A click on Load that Playwright had to retry leaves the page scrolled with
+    # the board below the window, where the drag would land on nothing.
+    canvas = tab.locator("canvas").first
+    canvas.scroll_into_view_if_needed()
+    box = canvas.bounding_box()
     before = tab.evaluate("async (url) => (await import(url)).describe().draws", url)
     tab.mouse.move(box["x"] + 20, box["y"] + 20)
     tab.mouse.down()
