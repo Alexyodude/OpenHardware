@@ -2,9 +2,13 @@
 id: OH-419
 title: get_blender.py names its URL twice when the download fails, and catches an
   exception that can no longer reach it
-status: open
+status: in-progress
 priority: P2
+owner: oh-419-worktree
 created: '2026-12-24'
+touches:
+- tools/get_blender.py
+- tests/rules/test_get_blender.py
 ---
 
 Found while doing OH-416. When Blender's download fails for good, tools/get_blender.py prints its URL twice: once in its own `get_blender: URL:` prefix, and once in the SiteError, which since OH-416 always starts with the URL. The `http.client.HTTPException` in the same `except` can no longer be reached either, because build_site turns it into a SiteError; one test in tests/rules/test_get_blender.py still raises it from a stand-in. Nothing fails because of this: the message is only longer than it should be.
@@ -16,3 +20,12 @@ Do it after OH-408, whose stored patch edits both files and would stop applying.
 Done when: a test shows the URL once in the message of a download that fails for good, and fails on the code before the change.
 
 **Note 2026-12-24:** Not taken in the OH-417 batch: it waits on OH-408, as the ticket says. OH-408 is blocked behind OH-388 (in review), and its stored patch, which edits tools/get_blender.py and tests/rules/test_get_blender.py, is not on master yet (the pin is still download.blender.org). Doing this now would stop that patch applying. P2 so it is handed out on its own.
+
+## Milestones
+
+- [ ] 1. A download whose request fails for good names its URL once in what `tools/get_blender.py` says, and the test for it fails on the code before the change
+- [ ] 2. A failure of the disk still stops it with a message that starts `get_blender:`, shown by a test
+- [ ] 3. OH-408's stored patch still applies to the changed files, and the tests of both files pass with it on top, so this need not wait for it
+- [ ] 4. `python tools/checkall.py` gives the same result as on master before the change
+
+**Note 2026-12-24:** Taken before OH-408 after all. OH-388 gave up its claims on both files, so nobody claims them, and OH-408's patch touches none of the lines this changes; milestone 3 is the check of that.
