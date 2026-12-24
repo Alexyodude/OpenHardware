@@ -201,8 +201,10 @@ def compile_sketch(sketch: pathlib.Path, extra: tuple[str, ...] = (),
     with tempfile.TemporaryDirectory() as tmp:
         out = pathlib.Path(tmp)
         objects = []
-        for source in sources:
-            obj = out / (source.stem + ".o")
+        for index, source in enumerate(sources):
+            # Numbered, as `webui/compile.py` numbers them and for its reason:
+            # two sources can share a name, and `tone.o` is `Tone.o` on Windows.
+            obj = out / f"{index:02d}.o"
             cxx = source.suffix == ".cpp"
             run([str(gcc if cxx else cc), "-c", *flags,
                  *(["-fno-exceptions", "-fno-threadsafe-statics"] if cxx else []),
@@ -278,6 +280,30 @@ def inputs_sketch() -> tuple[bytes, dict[str, int]]:
 def scanner_sketch() -> tuple[bytes, dict[str, int]]:
     """`Wire` on an empty bus: OH-442."""
     return compile_sketch(SCANNER, SERIAL_SOURCES, ("Wire",))
+
+
+def test_no_two_objects_share_a_name_where_case_is_ignored(monkeypatch, tmp_path):
+    """OH-462. Windows' temp directory holds one file for `tone.o` and `Tone.o`,
+    so a sketch called `tone.cpp` lost its object to the framework's.
+
+    Every tool is a stand-in, so this needs no toolchain and never skips.
+    """
+    objects: list[str] = []
+
+    def run(command, **_):
+        if "-c" in command:
+            objects.append(pathlib.Path(command[-1]).name)
+        elif "binary" in command:
+            pathlib.Path(command[-1]).write_bytes(b"")
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setitem(globals(), "toolchain",
+                        lambda: (tmp_path / "avr-g++", tmp_path))
+    monkeypatch.setattr(subprocess, "run", run)
+    compile_sketch(HERE / "arduino" / "tone.cpp", ("Tone.cpp",))
+
+    assert len(objects) == 6
+    assert len({name.casefold() for name in objects}) == 6, objects
 
 
 def entered(image: bytes, symbols: dict[str, int], budget: int = BUDGET) -> dict:
