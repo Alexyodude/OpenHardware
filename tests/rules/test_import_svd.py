@@ -151,6 +151,24 @@ def test_a_reset_the_header_contradicts_is_not_written():
             S.emit("ESP32-H2", blocks, {name: header})
 
 
+def test_two_i2c_selectors_that_reset_apart_are_refused(tmp_path, monkeypatch):
+    name = "GPIO_IN_SEL_I2C_AT_RESET"
+    monkeypatch.setattr(S, "WANTED", {name: S.WANTED[name]})
+    monkeypatch.setattr(S, "header_dir", lambda root, chip: root)
+
+    def header(sda: int) -> None:
+        (tmp_path / "gpio_reg.h").write_text("".join(
+            f"#define GPIO_FUNC{signal}_IN_SEL_CFG_REG (DR_REG_GPIO_BASE + 0)\n"
+            f"/** GPIO_FUNC{signal}_IN_SEL : R/W; bitpos: [5:0]; default: {reset};\n"
+            for signal, reset in ((45, 56), (46, sda))), encoding="utf-8")
+
+    header(56)
+    assert S.header_resets("ESP32-H2", tmp_path) == {name: 56}
+    header(60)
+    with pytest.raises(S.SvdError, match="signal 45 to 0x38 and signal 46 to 0x3c"):
+        S.header_resets("ESP32-H2", tmp_path)
+
+
 def test_a_wrong_reset_in_the_svd_needs_an_override(monkeypatch):
     blocks = blocks_of("ESP32-H2")
     monkeypatch.setattr(S, "OVERRIDES", {})

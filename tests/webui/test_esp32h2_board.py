@@ -144,7 +144,7 @@ def test_two_pins_volts_reach_their_own_adc_channels(cpu):
         ) + [e.lui("a4", SARADC >> 12), e.lw("a0", "a4", 0x2C), e.lw("a1", "a4", 0x44)])
         code[channel] = regs[10] & 0xFFF
         assert regs[11] >> 31, "SARADC1_DONE"
-    # V * 1/4 at 12 dB / 1.1 V * 4095: 465.3 and 1395.96.
+    # V * 1/4 at 12 dB / 1.1 V * 4095: 465.3 and 1396.02.
     assert code == {0: 465, 4: 1396}
 
 
@@ -195,7 +195,7 @@ TRANSFER = [
 def test_a_register_is_read_over_i2c(cpu):
     part = Device()
     assert [cpu.read_word(GPIO + at) for at in (0x208, 0x20C)] == [0x38, 0x38], (
-        "both lines read a constant high until a program routes them")
+        "the selectors reset to 0x38, with SIG_IN_SEL clear")
     esp32h2.hold_bus(cpu, ((12, 22, part),))
     regs = run(cpu, stores(*WIRED, *TRANSFER) + [
         e.lui("a4", I2C >> 12), e.lw("a0", "a4", 0x1C), e.lw("a1", "a4", 0x1C),

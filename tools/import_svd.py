@@ -418,6 +418,12 @@ def header_resets(chip: str, root: pathlib.Path) -> dict[str, int]:
             file, prefix = HEADERS[block]
             header = (header_dir(root, chip) / file).read_text(encoding="utf-8")
             resets[name] = header_reset(header, f"{prefix}{register}_REG")
+            if register == "FUNC45_IN_SEL_CFG":
+                # One name serves SCL (45) and SDA (46), so both must agree.
+                sda = header_reset(header, f"{prefix}FUNC46_IN_SEL_CFG_REG")
+                if sda != resets[name]:
+                    raise SvdError(f"{name} is one value, but the header resets signal 45 "
+                                   f"to {resets[name]:#x} and signal 46 to {sda:#x}")
     return resets
 
 
