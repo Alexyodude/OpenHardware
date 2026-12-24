@@ -169,6 +169,7 @@ def test_the_guard_asks_under_the_session_id_the_ticket_was_claimed_under(
     _claimed_pair(tmp_path, monkeypatch)
     monkeypatch.setenv("OH_SESSION_ID", "set-by-hand")
     monkeypatch.setenv("CLAUDE_SESSION_ID", "outranked")
+    assert T.session_id() == "set-by-hand"
     T.take("OH-1", T.session_id())
 
     assert G.decide(_write("mine.py")) == (True, "")
@@ -214,3 +215,22 @@ def test_without_the_variable_the_guard_asks_under_the_payloads_id(tmp_path, mon
     T.take("OH-1", "claude-codes-own")
 
     assert G.decide(_write("mine.py")) == (True, "")
+
+
+def test_the_guard_has_no_session_order_of_its_own(tmp_path, monkeypatch):
+    """`tickets.session_id` says who is asking, and the guard hands it the
+    payload's id. Two copies of that order drifted apart twice (OH-403,
+    OH-406)."""
+    _claimed_pair(tmp_path, monkeypatch)
+    monkeypatch.setenv("OH_SESSION_ID", "not-read-by-the-guard")
+    asked = []
+
+    def answer(payload_id=None):
+        asked.append(payload_id)
+        return "holder"
+
+    monkeypatch.setattr(T, "session_id", answer)
+    T.take("OH-1", "holder")
+
+    assert G.decide(_write("mine.py")) == (True, "")
+    assert asked == ["claude-codes-own"]

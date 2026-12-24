@@ -48,7 +48,6 @@ work rather than some. Parse failures are reported on stderr and allowed.
 from __future__ import annotations
 
 import json
-import os
 import pathlib
 import sys
 
@@ -81,14 +80,11 @@ def decide(payload: dict, session: str | None = None) -> tuple[bool, str]:
         return True, ""
     path = T.normalise(target)
 
-    # `tickets start` names a claim by OH_SESSION_ID, then CLAUDE_SESSION_ID,
-    # so one made under either has to be asked about under it (OH-403, OH-406).
-    # The payload's id stands where the shell's CLAUDE_CODE_SESSION_ID would.
-    # A hook gets Claude Code's own environment: a value set inside one shell
-    # command never reaches it.
-    session = (session or os.environ.get("OH_SESSION_ID")
-               or os.environ.get("CLAUDE_SESSION_ID")
-               or payload.get("session_id") or T.session_id())
+    # `tickets start` names a claim by `T.session_id()`, so the guard asks it
+    # too, handing over the payload's id (OH-403, OH-406). A hook gets Claude
+    # Code's own environment: a value set inside one shell command never
+    # reaches it.
+    session = session or T.session_id(payload.get("session_id"))
     named = T.current_ticket()
     tickets = T.load_tickets()
 

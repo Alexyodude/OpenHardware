@@ -417,10 +417,16 @@ def similar_to(title: str, tickets: list[Ticket], threshold: float = SIMILAR_THR
 # --- session locks ------------------------------------------------------------------
 
 
-def session_id() -> str:
-    """Who is asking. Explicit variable first, then the process tree."""
-    for var in ("OH_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID"):
-        value = os.environ.get(var)
+def session_id(payload_id: str | None = None) -> str:
+    """Who is asking. Explicit variable first, then the process tree.
+
+    `payload_id` is the id a hook is handed. It stands ahead of the shell's
+    `CLAUDE_CODE_SESSION_ID` and behind the two explicit variables.
+    """
+    for value in (os.environ.get("OH_SESSION_ID"),
+                  os.environ.get("CLAUDE_SESSION_ID"),
+                  payload_id,
+                  os.environ.get("CLAUDE_CODE_SESSION_ID")):
         if value:
             return value
     return f"pid-{os.getppid()}"
