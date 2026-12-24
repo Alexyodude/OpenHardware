@@ -2,8 +2,9 @@
 id: OH-520
 title: A part whose current a pull-up can turn round is told at least a figure it
   can pass through zero below
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-520
 created: '2026-12-25'
 ---
 
@@ -21,3 +22,15 @@ What to change: claim no current for a part where the two solves give it current
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/circuit.js and tests/webui/test_circuit.py are still OH-161's, so nothing is claimed. The change is built and tested in a copy outside the repository, over OH-471 and the patches waiting behind it.
+
+## Milestones
+
+- [ ] A new test in tests/webui/test_circuit.py gives the bench above: the 1 kohm from pad 2 is told no "at least" figure and its reason says why, and the test fails on OH-471's code
+- [ ] A test gives a part whose two currents run the same way with the pull-up at its most and its fewest ohms, which keeps its "at least" figure
+- [ ] On random benches with pull-ups, no part figure is left that some pull-up between the two makes false by turning the current round, counted before and after
+- [ ] The change applies over the patches it stands on and over the others waiting for the same files, failing nothing there that they do not already fail
+- [ ] All of tests/webui passes with the change, or fails only where its base does
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies to origin/master after the patches it stands on and its tests pass from it
