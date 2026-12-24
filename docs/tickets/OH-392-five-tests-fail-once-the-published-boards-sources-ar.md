@@ -1,8 +1,9 @@
 ---
 id: OH-392
 title: Five tests fail once the published boards' sources are fetched
-status: open
+status: in-progress
 priority: P2
+owner: oh-392-worker
 created: '2026-12-24'
 touches:
 - tests/rules/test_compose_board_3d.py
@@ -39,3 +40,11 @@ and with `third_party/` empty, apart from what OH-322 covers and what needs
 Blender.
 
 Item 4 waits for OH-245; claim `tools/site_models.py` when that ticket is done.
+
+## Milestones
+
+- [ ] With the published git boards fetched and no OpenCASCADE, `test_a_manifest_boards_colour_is_read_where_its_file_states_one` passes, and fails on a board whose colour is not the one its file states.
+- [ ] `test_every_composed_boards_text_is_lettered_or_refused_by_name` passes with the published git boards fetched and no XIAO, and still checks a XIAO that is there.
+- [ ] In a venv with cadquery-ocp 8.0.1.1.0, the two Adafruit placement tests run to a pass rather than an ImportError.
+- [ ] With `third_party/` empty, `tests/rules/test_compose_board_3d.py` and `tests/rules/test_board_sources.py` pass as they did before.
+- [ ] What is left failing with the boards fetched is only OH-322's, what needs Blender's mesh, and item 4, which has a ticket of its own if OH-245 still holds `tools/site_models.py`.
