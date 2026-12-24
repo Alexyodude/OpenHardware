@@ -1,9 +1,23 @@
 ---
 id: OH-443
 title: The simulated Uno has no SPI, so SPI.transfer never returns
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-443
 created: '2026-12-24'
+touches:
+- tests/avr/test_spi.py
+- tests/avr/arduino/spi.cpp
 ---
 
 Split out of OH-435. SPI.transfer writes SPDR and spins on SPIF in SPSR (libraries/SPI/src/SPI.h: `while (!(SPSR & _BV(SPIF)))`). Both are plain bytes in core/avr, so the first transfer hangs. Measured 2026-12-24: a sketch had not returned from it after 3,000,000 instructions. Needs: a transfer that completes and sets SPIF, SPIF cleared by reading SPSR and then SPDR, the byte sent recorded where a test and the page can read it, and the byte received taken from MISO (pin 12), which since OH-435 a board can hold at a level. Done when a compiled sketch's SPI.transfer(0xA5) returns, the byte 0xA5 is visible to the test, and what it returned follows MISO. Files it needs: core/avr/{cpu.h,cpu.cc,abi.h,abi.cc,abi.py}, webui/boards/atmega328p.py and a new test under tests/avr.
+
+## Milestones
+
+- [ ] In core/avr, a write to SPDR with SPE and MSTR set completes a transfer: SPIF reads set, the byte sent is recorded once and in order, and SPIF clears only after SPSR is read with it set and SPDR is then accessed: tests/avr/test_spi.py passes, and fails on the core as it was.
+- [ ] The byte received follows the level on MISO: 0xFF held high, 0x00 held low, in either bit order DORD asks for, and what an undriven MISO reads is stated in the code: tests in tests/avr/test_spi.py pass.
+- [ ] What the model does not do (slave mode, the time a transfer takes, the SPI interrupt if it is left out) is refused or written down in the code, and a disabled SPI sends nothing: a test in tests/avr/test_spi.py passes.
+- [ ] A compiled Arduino sketch's SPI.transfer(0xA5) returns, the board reports the byte 0xA5 sent, and what the sketch got back follows MISO on pin 12: a test in tests/avr/test_spi.py passes, and fails on the core as it was.
+- [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
+
+**Note 2026-12-24:** OH-435 holds core/avr and webui/boards/atmega328p.py while it lands the input pins. This ticket claims only its new test files until they are free; its core change is built on OH-435's commit in the meantime and does not land before it.
