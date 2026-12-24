@@ -1,7 +1,7 @@
 ---
 id: OH-542
 title: An error while redrawing the board on a retry is dropped without a word
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-530
 created: '2026-12-25'
