@@ -2,7 +2,7 @@
 id: OH-418
 title: Four tests of modelled parts still pass having checked nothing where no board
   file is fetched
-status: in-progress
+status: done
 priority: P3
 owner: oh-418-worker
 created: '2026-12-24'
