@@ -158,3 +158,5 @@ index 232e89e9..89fce598 100644
      state.registers.map((register) => [register.name, register.value]),
    );
 ```
+
+**Note 2026-12-24:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: The ticket's blocker is not named. The only unchecked milestone (the state-poll test) now has a matching test and code in the diff, but the diff has no commit sha, and the text is cut off at the rebase milestone ([…]), so it can't be confirmed whether the change has landed or what it is waiting on. The sweep rechecks it on 2026-12-31; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
