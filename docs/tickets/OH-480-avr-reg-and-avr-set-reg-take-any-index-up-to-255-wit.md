@@ -1,9 +1,14 @@
 ---
 id: OH-480
 title: avr_reg and avr_set_reg take any index up to 255 without a check
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-478
 created: '2026-12-24'
+touches:
+- core/avr/abi.cc
+- core/avr/abi.h
+- tests/avr/test_memory_calls.py
 ---
 
 Found in OH-472's review. `avr_reg` and `avr_set_reg` in core/avr/abi.cc pass their `uint8_t` index to `Cpu::reg` and `Cpu::set_reg` in core/avr/cpu.h, which index the data space with no check. An index of 32 to 255 therefore answers for an I/O register or SRAM. The reviewer measured it on 2026-12-24: with 0x77 at data address 0x28, `avr_reg(0x28)` returned 0x77. By reading the code and not by a run: on a machine nobody configured, which has 0x60 bytes of data, an index of 0x60 or more reads or writes past the end of the vector.
