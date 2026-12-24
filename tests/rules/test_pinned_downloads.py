@@ -14,6 +14,7 @@ import socket
 import threading
 
 import pytest
+import yaml
 
 from tools import (
     build_compiler, build_site, check_pinned_downloads, compiler_pins, site_licences)
@@ -162,3 +163,16 @@ def test_a_server_that_never_answers_fails_its_own_pin(served, monkeypatch, caps
     assert "1 of 2 pinned downloads failed twice:" in out
     assert f"FAILED {silent_at}/silent" in out
     assert f"ok     {at}/good" in out
+
+
+def test_the_workflow_asks_every_day():
+    workflow = yaml.safe_load((build_site.REPO / ".github" / "workflows"
+                               / "pinned-downloads.yml").read_text(encoding="utf-8"))
+    [schedule] = workflow[True]["schedule"]  # YAML 1.1 reads the key `on` as true
+    minute, hour, *days = schedule["cron"].split()
+    assert minute.isdigit() and hour.isdigit() and days == ["*", "*", "*"]
+    assert workflow["permissions"] == {"contents": "read"}
+    [job] = workflow["jobs"].values()
+    assert not {"if", "continue-on-error", "permissions"} & set(job)
+    [check] = [step for step in job["steps"] if "run" in step]
+    assert check == {"run": "python tools/check_pinned_downloads.py"}

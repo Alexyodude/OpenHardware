@@ -7,8 +7,6 @@ priority: P2
 owner: owner
 created: '2026-12-23'
 touches:
-- tools/check_pinned_downloads.py
-- tests/rules/test_pinned_downloads.py
 - .github/workflows/pinned-downloads.yml
 ---
 
@@ -114,3 +112,5 @@ index 72d76ea1..4bbfbced 100644
 +    [check] = [step for step in job["steps"] if "run" in step]
 +    assert check == {"run": "python tools/check_pinned_downloads.py"}
 ```
+
+**Note 2026-12-24:** The workflow and its test are applied on the local branch workflow-tickets, from origin/master a6575c1; the patch went on unchanged. tests/rules/test_pinned_downloads.py gives 8 passed there. tools/check_pinned_downloads.py and its test go to OH-388, which adds two pins to them, so this ticket's claims on them end in this commit. M6 waits for the push and a run of the workflow.
