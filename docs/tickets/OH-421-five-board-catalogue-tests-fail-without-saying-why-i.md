@@ -2,7 +2,7 @@
 id: OH-421
 title: Five board-catalogue tests fail without saying why in a checkout whose cores
   are not built
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-421
 created: '2026-12-24'
@@ -17,3 +17,5 @@ In a full pytest run it is harder to see: the same five fail once, and the next 
 The change: these five ask for the cores to be built first, or skip and name tools/build_core.py, as tests/i8086/conftest.py does for its core.
 
 Done when: in a clone with no build/ directory, pytest tests/webui/test_board_catalogue.py either passes or skips those five by name with the command to run, and with the cores built all five still run.
+
+**Note 2026-12-24:** Fixed: the five build any absent core, or skip naming tools/build_core.py. The session-lock listing test takes the same fixture: it starts the server, which loads a core, and failed where cmake was absent.
