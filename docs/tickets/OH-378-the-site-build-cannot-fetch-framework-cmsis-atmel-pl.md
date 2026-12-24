@@ -2,7 +2,7 @@
 id: OH-378
 title: 'The site build cannot fetch framework-cmsis-atmel: PlatformIO''s registry
   answers 403 to direct downloads, so no clean build or release works'
-status: in-progress
+status: done
 priority: P1
 owner: oh-378-worker
 created: '2026-12-23'
