@@ -1,7 +1,7 @@
 ---
 id: OH-456
 title: The simulated Uno's ADC refuses the auto trigger and free running mode
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-456
 created: '2026-12-24'
@@ -1148,3 +1148,5 @@ index 55250ffd..c2468559 100644
  
  #: `#define ADC_vect _VECTOR(21)` at `iom328p.h:863`, so word 42.
 ```
+
+**Note 2026-12-24:** Reopened by MOI's blocked sweep: what it waited on holds: OH-440 is done, OH-438 is done.
