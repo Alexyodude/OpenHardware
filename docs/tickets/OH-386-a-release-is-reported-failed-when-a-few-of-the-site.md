@@ -2,8 +2,9 @@
 id: OH-386
 title: 'A release is reported failed when a few of the site''s files answer Cloudflare''s
   522 once: the domain check does not ask again'
-status: open
+status: in-progress
 priority: P2
+owner: oh-386-worktree
 created: '2026-12-24'
 ---
 
@@ -24,6 +25,17 @@ Run on a scratch copy of master 03438e6 with curl 8.5.0, Python 3.14 and pytest 
 To land it: both files are claimed by other open tickets, and `tools/check_ticket_claims.py` refuses the push until both let go: `.github/workflows/pages.yml` by OH-245 and `tests/webui/test_pages_workflow.py` by OH-383, which waits on the owner to push its own patch. So they are named here and not in `touches`. Once they are free, claim both, `git apply` the patch, run that test file, and push with a credential that has GitHub's workflow scope, which MOI's Linux workers lack. The patch also applies on top of OH-383's, so the order does not matter and the owner can push the two together.
 
 Done when: the patch is on master and `tests/webui/test_pages_workflow.py` passes there. A tag's run uses the tag's own workflow, so rerunning v0.1.0 does not use this; the first real use is the next v* tag, and closing does not wait for it. No rerun or deploy is needed: 0.1.0 is live and right.
+
+## Milestones
+
+- [ ] 1. The patch below applies to today's master and on top of OH-383's branch, `oh-383-owner`.
+- [ ] 2. With both halves, tests/webui/test_pages_workflow.py passes under the runner's curl 8.5.0; with the test half alone, the two tests of the 522 and of naming the file fail.
+- [ ] 3. `python tools/checkall.py` passes on master with the patch, but for the claim check on files other open tickets hold.
+- [ ] 4. The change is on origin/master (a push with `workflow` scope, once OH-245 and OH-383 let go of the two files), and the test file passes there.
+
+**Note 2026-12-24:** Taken. tools/tickets.py has no milestone command, so the milestones are the list above. OH-245 (in progress) still claims .github/workflows/pages.yml and OH-383 (with the owner) tests/webui/test_pages_workflow.py, so this ticket claims neither and the patch is tried on a scratch clone.
+
+## The patch
 
 ```diff
 --- a/.github/workflows/pages.yml
