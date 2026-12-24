@@ -42,6 +42,7 @@ touches:
 - tests/webui/sparkfun_qwiic_pocket_esp32c6/pocket_blink.bin
 - tests/webui/sparkfun_qwiic_pocket_esp32c6/pocket_blink.ino
 - tests/webui/esp32_timing.py
+- webui/static/board3d.js
 - webui/static/circuit.js
 - tests/webui/test_circuit.py
 - webui/static/parts.js
@@ -894,3 +895,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-24:** webui/static/board3d.js and tests/webui/test_bench_drive.py are back: OH-384 landed in d7488b4 and is done.
 
 **Note 2026-12-24:** lends webui/static/board3d.js to OH-245, which stops the 3D view redrawing an unchanged board every frame; dropped from touches until that lands. No session held OH-161 when OH-245 needed it, so OH-245's session made this lend on OH-161's behalf; no other claim changed.
+
+**Note 2026-12-24:** webui/static/board3d.js is back from OH-245, which landed in 72f4a98 and is done.
