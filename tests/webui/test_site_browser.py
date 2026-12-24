@@ -155,9 +155,11 @@ def tab(browser, served):
     page.asked = asked
     page.refused = refused
     yield page
-    page.evaluate("fetch('http://last.invalid/').catch(() => null)")
-    reported = _reported("last.invalid")
-    context.close()
+    try:
+        page.evaluate("fetch('http://last.invalid/').catch(() => null)")
+        reported = _reported("last.invalid")
+    finally:
+        context.close()
     assert len(reported) == 1, reported
 
 
