@@ -2,9 +2,9 @@
 id: OH-383
 title: 'The site''s browser tests first meet a hosted runner while releasing: run
   the Pages build and tests every week'
-status: in-progress
+status: in-review
 priority: P2
-owner: oh-383-worker
+owner: owner
 created: '2026-12-24'
 touches:
 - tests/webui/test_pages_workflow.py
@@ -26,11 +26,94 @@ Done when: the test fails without the schedule and passes with it, and a schedul
 
 ## Milestones
 
-- [ ] 1. A new test in tests/webui/test_pages_workflow.py fails on master's pages.yml, which has no schedule, and on a daily or monthly cron, and passes on the edited file.
-- [ ] 2. pages.yml has a weekly `schedule:` beside its tag and hand triggers, actionlint accepts it, and no job's or step's `if` has changed.
-- [ ] 3. The header's "When it runs" names the weekly run and why its hour was picked, and the comment on `timeout-minutes` gives the time finished runs took.
+- [x] 1. A new test in tests/webui/test_pages_workflow.py fails on master's pages.yml, which has no schedule, and on a daily or monthly cron, and passes on the edited file.
+- [x] 2. pages.yml has a weekly `schedule:` beside its tag and hand triggers, actionlint accepts it, and no job's or step's `if` has changed.
+- [x] 3. The header's "When it runs" names the weekly run and why its hour was picked, and the comment on `timeout-minutes` gives the time finished runs took.
 - [ ] 4. `python tools/checkall.py` passes in the worktree with the change.
 - [ ] 5. The change is on origin/master (a push with `workflow` scope).
 - [ ] 6. A scheduled run on master has built the site and run its tests, with the release and deploy jobs skipped and no artifact.
 
 **Note 2026-12-24:** Taken. OH-376 is done, but .github/workflows/pages.yml is now claimed by OH-245, in progress, so this ticket claims only tests/webui/test_pages_workflow.py until OH-245 gives it back. tools/tickets.py has no milestone command, so the milestones are the list above.
+
+**Note 2026-12-24:** M1-M3 checked on a scratch clone of master 44b2bc16, because OH-245 still claims pages.yml. The new test fails on master's workflow and on the crons '17 10 * * *', '17 10 1 * *', '17 * * * 6' and '17 10 * * 1-5', and passes on the edited file. actionlint has no finding but shellcheck's SC2016 (info) on an unchanged script, which master has too. The cron is '17 8 * * 6': over all of master's history Saturday has the fewest commits, and one in total from 08:00 to 11:00 UTC. The build job took 53, 54 and 61 minutes in the three runs that finished it, all from before OH-245 added the 3D models. An Opus review approved it; its two corrections to the comments are in, and the hour was moved after it.
+
+**Note 2026-12-24:** M4 is not met yet: in checkall the test suites and every other check pass (three skip for want of PICSimLab's source), but check_ticket_claims refuses .github/workflows/pages.yml, which OH-245 claims. It clears when OH-245 is done or gives the file back.
+
+**Note 2026-12-24:** Landing came back: not attempted, for two reasons. OH-245 holds pages.yml, and this machine's GitHub token has the scopes gist, read:org and repo but not workflow, without which GitHub refuses a push that edits .github/workflows/ (OH-346, OH-375). So the change is the owner's to push. It is commit 8e2789cc on the local branch oh-383-owner in the Linux worker's OpenHardware clone, and the patch below. To land it once OH-245 is done: git apply the patch, commit it with (OH-383), run check_ticket_claims, and git push origin HEAD:master with a credential that has the workflow scope. The test must land with the workflow, since it fails without it. Then tick M4 and M5. M6 needs the first Saturday run after that: gh run list -w Pages --event schedule.
+
+## Patch for the owner
+
+Made with `git diff 8e2789cc~1 8e2789cc -- .github tests`. Apply it from the repository root with `git apply`.
+
+```diff
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+index 1ba47135..f7ee3d84 100644
+--- a/.github/workflows/pages.yml
++++ b/.github/workflows/pages.yml
+@@ -19,9 +19,17 @@
+ #
+ # ## When it runs
+ #
+-# On a v* tag, and by hand. Not on every push: what is on the page is a
+-# release, and the tag must name the version pyproject.toml states. Run by
+-# hand from a branch it builds and tests, and publishes nothing.
++# On a v* tag, every Saturday, and by hand. Not on every push: what is on the
++# page is a release, and the tag must name the version pyproject.toml states.
++# Run weekly, or by hand from a branch, it builds and tests, and publishes
++# nothing.
++#
++# The weekly run is there because the site's browser tests run in no other
++# workflow: without it a test first meets a hosted runner while a release is
++# being made (OH-383). Saturday has the fewest commits of any day, and next
++# to none from 08:00 to 11:00 UTC. The hour matters because a run that starts
++# to wait replaces one already waiting in the `pages` group below, which
++# could be a release.
+ #
+ # ## Before the first run
+ #
+@@ -34,6 +42,8 @@ name: Pages
+ on:
+   push:
+     tags: ["v*"]
++  schedule:
++    - cron: "17 8 * * 6"
+   workflow_dispatch:
+ 
+ permissions:
+@@ -53,9 +63,10 @@ jobs:
+     # from new Docker volumes, 616 s for the AVR toolchain with its bundle,
+     # 11 min for the Arm one and 12.5 min for the RISC-V one, 30 min for the
+     # whole site build (docs/research/web-compile/README.md), and it fetches
+-    # about 1 GB of pinned sources and releases. A hosted runner has four
+-    # cores, so twice that is the guess; no run of this workflow has measured
+-    # it yet, and nothing is cached between runs.
++    # about 1 GB of pinned sources and releases. On a hosted runner, which has
++    # four cores, the whole job took 53, 54 and 61 minutes (runs 51397618709,
++    # 51412199538 and 51378007260) before it built the 3D models too. Nothing
++    # is cached between runs.
+     timeout-minutes: 150
+     steps:
+       # Nothing later pushes, so the token is not left in .git/config
+diff --git a/tests/webui/test_pages_workflow.py b/tests/webui/test_pages_workflow.py
+index 1095fdcd..be324de6 100644
+--- a/tests/webui/test_pages_workflow.py
++++ b/tests/webui/test_pages_workflow.py
+@@ -47,6 +47,17 @@ def test_the_site_leaves_the_build_only_with_its_source_and_only_from_a_tag():
+     assert upload["with"]["path"].split() == ["build/site", "build/release"]
+ 
+ 
++def test_the_site_is_built_and_tested_every_week():
++    """The site's browser tests run in no other workflow, so without this a test
++    first meets a hosted runner while a release is being made. A scheduled run
++    is on a branch, so the two tests above hold it to publishing nothing."""
++    # YAML 1.1 reads the key `on` as true.
++    [weekly] = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))[True]["schedule"]
++    minute, hour, day, month, weekday = weekly["cron"].split()
++    assert minute.isdigit() and hour.isdigit(), "once in its day"
++    assert (day, month) == ("*", "*") and weekday.isalnum(), "one day of every week"
++
++
+ def test_the_file_only_platformio_can_fetch_is_there_before_the_site_is_built():
+     names = [step.get("name") for step in _jobs()["build"]["steps"]]
+     fetch = "The pinned file PlatformIO's registry gives only its own client"
+```
