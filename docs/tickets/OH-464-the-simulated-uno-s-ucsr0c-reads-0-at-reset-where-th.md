@@ -1,7 +1,7 @@
 ---
 id: OH-464
 title: The simulated Uno's UCSR0C reads 0 at reset where the part reads 0x06
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-464
 created: '2026-12-24'
@@ -190,3 +190,5 @@ index c39b7137..badd6679 100644
      assert cpu.sp == cpu.data_bytes - 1
  
 ```
+
+**Note 2026-12-24:** Reopened by MOI's blocked sweep: what it waited on holds: OH-448 is done, OH-440 is done, OH-439 is done.
