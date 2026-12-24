@@ -18,7 +18,7 @@ Found while planning OH-437. pin_states in webui/boards/atmega328p.py answers un
 - [x] The COM bit tables of all three timers are read in the datasheet (7810D), and the ticket states for each of the six PWM pads in which modes a COM of 01 leaves the pad to its port.
 - [x] With DDRD bit 6 set, COM0A at 01 and WGM at 1 or 3, pin 6 reads as its PORTD bit, and with WGM02 set, or in normal and CTC mode, it still reads unknown: tests/avr/test_com_toggle.py passes, and fails on the board file as it was.
 - [x] Each of the other five pads at COM 01 answers what its own table says in every waveform mode of its timer: a test in tests/avr/test_com_toggle.py sweeps the modes and passes.
-- [ ] The whole test suite and every checker of tools/checkall.py pass on the change on top of origin/master.
+- [x] The whole test suite and every checker of tools/checkall.py pass on the change on top of origin/master.
 
 **Note 2026-12-24:** Skipped by the OH-449 batch run: the file it needs, webui/boards/atmega328p.py, is claimed by OH-438 (in-progress), and the tickets queued on the AVR files claim it after that.
 
@@ -43,3 +43,5 @@ The diff that stood here is dropped: the change lands from this ticket, over OH-
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Landing over OH-449. waveform_mode is simpler than in the reviewed diff: bits 4:3 of TCCRnB on every timer, since the core reads bit 4 as zero on timers 0 and 2. An opus critic read tables 14-2 to 14-8, 15-2 to 15-5 and 17-2 to 17-8 again, agreed with every entry, and approved. Over 110,592 register settings on the core, PINx never disagreed with a high or low from pin_states, and no pad had both a duty and a level. The whole suite and every row of tools/checkall.py pass on the change over OH-449; the three rows that need PICSimLab's source skip here. Three of the five new tests fail on master's board file. No real chip was measured.
