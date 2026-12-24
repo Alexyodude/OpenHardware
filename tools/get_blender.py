@@ -15,7 +15,6 @@ directory is all that goes to stdout: a workflow step appends it to GITHUB_PATH.
 from __future__ import annotations
 
 import argparse
-import http.client
 import pathlib
 import sys
 import tarfile
@@ -46,8 +45,8 @@ def main() -> int:
     parser.add_argument("dest", type=pathlib.Path)
     try:
         print(unpack(parser.parse_args().dest.resolve()))
-    except (OSError, http.client.HTTPException, build_site.SiteError) as exc:
-        raise SystemExit(f"get_blender: {BLENDER.url}: {exc}") from exc
+    except (OSError, build_site.SiteError) as exc:
+        raise SystemExit(f"get_blender: {exc}") from exc
     return 0
 
 

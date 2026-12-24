@@ -57,14 +57,24 @@ def test_other_bytes_are_refused_and_not_unpacked(monkeypatch, tmp_path, capsys)
     assert capsys.readouterr().out == ""
 
 
-def test_a_download_cut_short_names_what_was_asked_for(monkeypatch, tmp_path):
+def test_a_download_that_fails_for_good_names_its_url_once(monkeypatch, tmp_path):
     _serve(monkeypatch, tmp_path, b"", b"")
 
-    def cut_short(pin):
+    def cut_short(url, timeout):
         raise http.client.IncompleteRead(b"part")
 
-    monkeypatch.setattr(build_site, "fetch_pinned", cut_short)
-    with pytest.raises(SystemExit, match="blender-0-linux-x64.tar.xz: IncompleteRead"):
+    monkeypatch.setattr(build_site.urllib.request, "urlopen", cut_short)
+    monkeypatch.setattr(build_site, "RETRY_WAITS_S", ())
+    with pytest.raises(SystemExit, match="IncompleteRead") as stopped:
+        get_blender.main()
+    assert str(stopped.value).count(get_blender.BLENDER.url) == 1
+
+
+def test_a_failure_of_the_disk_names_this_program(monkeypatch, tmp_path):
+    data = _archive()
+    _serve(monkeypatch, tmp_path, data, data)
+    (tmp_path / "out").write_bytes(b"a file where the directory goes")
+    with pytest.raises(SystemExit, match="^get_blender: .*out"):
         get_blender.main()
 
 

@@ -23,9 +23,11 @@ Done when: a test shows the URL once in the message of a download that fails for
 
 ## Milestones
 
-- [ ] 1. A download whose request fails for good names its URL once in what `tools/get_blender.py` says, and the test for it fails on the code before the change
-- [ ] 2. A failure of the disk still stops it with a message that starts `get_blender:`, shown by a test
-- [ ] 3. OH-408's stored patch still applies to the changed files, and the tests of both files pass with it on top, so this need not wait for it
+- [x] 1. A download whose request fails for good names its URL once in what `tools/get_blender.py` says, and the test for it fails on the code before the change
+- [x] 2. A failure of the disk still stops it with a message that starts `get_blender:`, shown by a test
+- [x] 3. OH-408's stored patch still applies to the changed files, and the tests of both files pass with it on top, so this need not wait for it
 - [ ] 4. `python tools/checkall.py` gives the same result as on master before the change
 
 **Note 2026-12-24:** Taken before OH-408 after all. OH-388 gave up its claims on both files, so nobody claims them, and OH-408's patch touches none of the lines this changes; milestone 3 is the check of that.
+
+**Note 2026-12-24:** Milestones 1 to 3 checked. The new test finds the URL twice on the old code and once now. The disk test fails when OSError leaves the except. OH-408's patch, applied over this change with git apply, goes on cleanly and the two test files give 16 passed. Its claim blocker is gone too: OH-388 no longer claims either file, so OH-408 can land now.
