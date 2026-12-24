@@ -2,7 +2,7 @@
 id: OH-399
 title: An unfetched KiCad row's colour source says what a stackup nobody read names
 status: open
-priority: P3
+priority: P2
 created: '2026-12-24'
 ---
 
@@ -20,3 +20,5 @@ fails without that.
 
 Waits for OH-199, which claims `tools/compose_board_3d.py`; claim it when that
 ticket is done, after OH-395's patch lands.
+
+**Note 2026-12-24:** Skipped by the batch of 2026-12-24 (OH-399, OH-402, OH-403): the fix is in tools/compose_board_3d.py, which OH-199 (in-progress, oh-199-worktree) claims, so this ticket cannot claim it. It waits for OH-199 to be done and for OH-395's patch to land, as above. Nothing was built.
