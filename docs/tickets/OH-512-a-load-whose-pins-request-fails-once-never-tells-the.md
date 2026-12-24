@@ -2,9 +2,13 @@
 id: OH-512
 title: A load whose pins request fails once never tells the new session what the bench
   drives
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-512
 created: '2026-12-25'
+touches:
+- webui/static/board3d-panel.js
+- tests/webui/test_refused_pins_load.py
 ---
 
 Found by OH-503's reviewer and confirmed in a copy of its test: reload the running board and let the one /api/board/pins request of reload() (webui/static/board3d-panel.js) fail. reload() throws before it draws, so view.posted stays as it was and nothing is posted to /api/board/drive for the new session. The poll does not mend it either: levels() calls reload() again only while layout.read_levels is false, and the last session's layout still has it true; five polls later there was still no post. The three loads in webui/static/emulator.js also call that reload() with no catch, so the failure is an unhandled rejection in the console. Not OH-503, whose fix makes sure reload() is called and does not change what a failed one does. Done when a test fails that one request on a reload of the running board and sees the bench posted once to the new session at a later poll.
