@@ -2,8 +2,9 @@
 id: OH-522
 title: Five more places where a row or a note rests on a destroyed part and does not
   say so
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-522
 created: '2026-12-25'
 ---
 
@@ -19,3 +20,15 @@ Needs: 1, 2, 3 and 5 say what they assume, as OH-504's rows do, or do not make t
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/circuit.js and tests/webui/test_circuit.py are still OH-161's, so nothing is claimed. The change is built and tested in a copy outside the repository, over OH-504's patch and over the other patches waiting for the same files.
+
+## Milestones
+
+- [ ] A live part that would be destroyed only if a destroyed part still conducts is not latched destroyed, and one that would be destroyed either way still is, in a test in tests/webui/test_circuit.py that fails on OH-504's code
+- [ ] Two destroyed parts that failed in different ways are tried against each other, with a bound on the solves that a test holds, and the bench in item 2 says what its live rows rest on
+- [ ] A destroyed part whose circuit reaches a pad the board cannot answer for leaves the circuit out of its reason, and the bench's note says what a pin's figure assumes, in tests that fail on OH-504's code
+- [ ] Item 3 is answered over OH-481's patch, in a test that fails on the code before
+- [ ] Every test in tests/webui/test_circuit.py passes, on OH-504's patch and over the patches waiting for the same files
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies over OH-504's and its tests pass from it
