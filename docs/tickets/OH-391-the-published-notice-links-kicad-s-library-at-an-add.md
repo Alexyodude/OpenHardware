@@ -1,8 +1,9 @@
 ---
 id: OH-391
 title: The published NOTICE links KiCad's library at an address that answers 404
-status: open
+status: in-progress
 priority: P1
+owner: oh-391-worker
 created: '2026-12-24'
 touches:
 - tests/webui/test_site_build.py
