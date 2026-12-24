@@ -12,7 +12,7 @@ a machine that has built once a withdrawn download is never noticed. This gets
 each pin through the build's own fetch, which holds it to its size and sha256,
 and compiles nothing. It goes on past a failure, asks once more at the end for
 each pin that failed, and exits 1 if any failed twice, naming each. It
-downloads about 1 GB, so it has a daily workflow of its own,
+downloads 1.4 GB, so it has a daily workflow of its own,
 `.github/workflows/pinned-downloads.yml`, and `checkall.py` does not run it.
 """
 

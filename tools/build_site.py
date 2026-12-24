@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import pathlib
@@ -64,6 +65,7 @@ import tempfile
 import time
 import tomllib
 import typing
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -354,6 +356,29 @@ def wasm_cores(out: pathlib.Path) -> list[pathlib.Path]:
 # --- Pyodide ------------------------------------------------------------------
 
 
+#: How long a server may say nothing, and the waits before a download that
+#: failed is asked for again.
+TIMEOUT_S = 120.0
+RETRY_WAITS_S = (2.0, 10.0)
+
+
+def _download(url: str) -> bytes:
+    """What `url` answers. A dropped connection, a timeout or a 5xx may pass, so
+    each is asked again; a 404 or any other refusal is an answer, and is not."""
+    waits = iter(RETRY_WAITS_S)
+    while True:
+        try:
+            with urllib.request.urlopen(url, timeout=TIMEOUT_S) as response:
+                return response.read()
+        except (OSError, http.client.HTTPException) as exc:
+            refused = isinstance(exc, urllib.error.HTTPError) and exc.code < 500
+            wait = None if refused else next(waits, None)
+            if wait is None:
+                raise SiteError(f"{url}: {exc}") from exc
+            print(f"{url}: {exc}; asking again in {wait:g} s", file=sys.stderr)
+            time.sleep(wait)
+
+
 def fetch_pinned(pin: Pinned) -> pathlib.Path:
     """`pin`'s file in `third_party/site-cache/`, fetched once and checked.
 
@@ -364,8 +389,7 @@ def fetch_pinned(pin: Pinned) -> pathlib.Path:
     path = CACHE / f"{pin.sha256[:12]}-{pin.url.rsplit('/', 1)[1]}"
     if not path.is_file():
         partial = path.with_name(path.name + ".part")
-        with urllib.request.urlopen(pin.url, timeout=120) as response:
-            partial.write_bytes(response.read())
+        partial.write_bytes(_download(pin.url))
         partial.replace(path)
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()

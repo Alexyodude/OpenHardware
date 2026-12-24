@@ -13,6 +13,7 @@ the bundle carries, and that two builds cannot run into one folder.
 from __future__ import annotations
 
 import hashlib
+import http.server
 import io
 import json
 import os
@@ -21,6 +22,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import threading
 import tomllib
 import types
 import zipfile
@@ -237,6 +239,65 @@ def test_two_pinned_files_with_one_name_are_cached_apart(tmp_path, monkeypatch):
     for pin, text in zip(pins, (first, second)):
         (tmp_path / f"{pin.sha256[:12]}-LICENSE").write_bytes(text)
     assert [build_site.fetch_pinned(pin).read_bytes() for pin in pins] == [first, second]
+
+
+@pytest.fixture
+def pin_that_fails(monkeypatch, tmp_path):
+    """A function giving a pin at a loopback server that goes wrong as its path
+    says, once or always, and the list of paths that server was asked for."""
+    body, asked, done = b"the pinned bytes", [], threading.Event()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            how, often = self.path.strip("/").split("-")
+            if often == "once" and asked.count(self.path) > 1:
+                how = "good"
+            if how == "silent":
+                done.wait(30)
+                return
+            self.send_response(int(how) if how.isdigit() else 200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write({"cut": body[:5], "wrong": body[::-1]}.get(how, body))
+
+        def log_message(self, *args):
+            pass
+
+    monkeypatch.setattr(build_site, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(build_site, "TIMEOUT_S", 0.5)
+    monkeypatch.setattr(build_site, "RETRY_WAITS_S", (0.0, 0.0))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield (lambda path: build_site.Pinned(f"http://127.0.0.1:{server.server_port}/{path}",
+                                          hashlib.sha256(body).hexdigest(), len(body))), asked
+    done.set()
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_download_that_fails_for_a_moment_is_asked_for_again(pin_that_fails):
+    pin, asked = pin_that_fails
+    for path in ("503-once", "cut-once", "silent-once"):
+        assert build_site.fetch_pinned(pin(path)).read_bytes() == b"the pinned bytes"
+        assert asked.count(f"/{path}") == 2, path
+
+
+def test_a_download_that_goes_on_failing_is_given_up_and_named(pin_that_fails):
+    pin, asked = pin_that_fails
+    for path in ("503-always", "cut-always", "silent-always"):
+        with pytest.raises(build_site.SiteError, match=re.escape(pin(path).url)):
+            build_site.fetch_pinned(pin(path))
+        assert asked.count(f"/{path}") == 3, path
+
+
+def test_an_answer_that_is_no_accident_is_asked_for_once(pin_that_fails):
+    """Bytes that are not the pin's, or a refusal, are what the server means to say."""
+    pin, asked = pin_that_fails
+    for path in ("wrong-once", "404-once", "403-once"):
+        with pytest.raises(build_site.SiteError, match=re.escape(pin(path).url)):
+            build_site.fetch_pinned(pin(path))
+        assert asked.count(f"/{path}") == 1, path
 
 
 #: A machine's models/ as the composer leaves it: a board that ships, one
