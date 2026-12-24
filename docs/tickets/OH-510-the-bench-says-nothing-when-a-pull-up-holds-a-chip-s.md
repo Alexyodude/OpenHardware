@@ -20,3 +20,6 @@ What it takes: a figure for each chip that publishes one, beside `input_high_vol
 OH-161 claims `webui/static/circuit.js`, `tests/webui/test_circuit.py` and ESP32 board modules today, so this ticket names no touches. Take it after OH-161 gives them back and the waiting patches on circuit.js land.
 
 **Note 2026-12-25:** Skipped by the OH-506 batch on 2026-12-25: waits for OH-161, which is in progress and claims webui/static/circuit.js, tests/webui/test_circuit.py and the ESP32 board modules, and for the patches waiting on circuit.js. It is also more than one slice: a cited figure in five board modules and a new sentence from analyse. Nothing was changed.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
