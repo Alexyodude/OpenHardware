@@ -310,7 +310,12 @@ class Cpu:
         All three are DATA addresses: PINx, DDRx and PORTx. Keyword-only for
         the reason `map_timer` is.
         """
-        if not self._lib.avr_map_port(self._handle, pin, direction, output):
+        # Checked here as well as in C, because ctypes keeps the low 16 bits
+        # of an address and C would be asked about a different one.
+        inside = all(0 <= address < self.data_bytes
+                     for address in (pin, direction, output))
+        if not inside or not self._lib.avr_map_port(
+                self._handle, pin, direction, output):
             raise AbiError(
                 f"cannot map a port with pin=0x{pin:04x}, "
                 f"direction=0x{direction:04x}, output=0x{output:04x} in "
@@ -325,7 +330,14 @@ class Cpu:
         `driven` is a pin with nothing on it, so each call says everything
         that is wired to the port. It survives `reset`.
         """
-        if not self._lib.avr_drive_port(self._handle, pin, driven, levels):
+        if not (0 <= driven <= 0xFF and 0 <= levels <= 0xFF):
+            raise AbiError(
+                f"a port is eight pins: driven=0x{driven:x}, "
+                f"levels=0x{levels:x}"
+            )
+        # The bounds check is `map_port`'s, for the same reason.
+        if not 0 <= pin < self.data_bytes or not self._lib.avr_drive_port(
+                self._handle, pin, driven, levels):
             raise AbiError(f"no port is mapped with pin=0x{pin:04x}")
 
     @property

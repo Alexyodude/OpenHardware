@@ -187,8 +187,10 @@ struct Usart {
 ///   DDRx here. TXD reads as the port left it, not as the byte going out.
 /// - MCUCR's PUD bit, which turns every pull-up off at once.
 /// - The synchronizer, which makes a pin read one clock after it changed.
-/// - Which bits are bonded to a pin. PC7 does not exist on the part, and a
-///   board that drives it here is believed.
+/// - DIDR0 and DIDR1, which make the PINx bits of the analog pads they name
+///   read zero.
+/// - Which bits are bonded to a pin. PC7 does not exist on the part, and here
+///   it reads its PORTC bit, or what a board drives it to.
 struct Port {
     uint16_t pin = 0;         //< PINx, as a DATA address
     uint16_t direction = 0;   //< DDRx: set is an output

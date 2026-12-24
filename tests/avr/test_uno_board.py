@@ -399,6 +399,8 @@ def test_a_pin_the_header_does_not_carry_is_refused_and_nothing_moves():
             with pytest.raises(ValueError):
                 atmega328p.drive_gpio(cpu, {missing: True})
             assert header_levels(cpu) == before, missing
+        with pytest.raises(ValueError, match="no header pin"):
+            atmega328p.drive_gpio(cpu, {"2": True, ("A", 0): True})
 
 
 # --- what this board does not model, said out loud ---------------------------

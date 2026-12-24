@@ -544,9 +544,8 @@ TIMER_PINS: dict[str, tuple[int, int]] = {
 class Cpu(typing.Protocol):
     """What this module needs of a core.
 
-    Narrower than either Arm board's protocol, because on this part almost
-    every register really is a byte of the data space that stores what was
-    written to it. The exceptions are the `map_` calls below.
+    On this part almost every register really is a byte of the data space that
+    stores what was written to it. The exceptions are the `map_` calls below.
     """
 
     def configure(self, program_words: int, data_bytes: int) -> None: ...
@@ -612,7 +611,7 @@ def drive_gpio(
     """
     unknown = set(levels) - set(HEADER.values())
     if unknown:
-        raise ValueError(f"no header pin of the Uno is {sorted(unknown)}")
+        raise ValueError(f"no header pin of the Uno is {sorted(unknown, key=repr)}")
     for letter, (pin, _, _) in PORTS.items():
         driven = high = 0
         for (port, bit), level in levels.items():

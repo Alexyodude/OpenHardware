@@ -114,9 +114,12 @@ def test_sbi_on_pinx_toggles_one_bit_and_cbi_none(port):
 
 def test_a_port_that_cannot_be_mapped_is_refused(port):
     good = {"pin": PINB, "direction": DDRB, "output": PORTB}
-    for name in good:
-        with pytest.raises(abi.AbiError):
-            port.map_port(**{**good, name: port.data_bytes})
+    for name, address in good.items():
+        # The last two are the right address once cut to 16 bits, which is
+        # what ctypes does to them.
+        for wrong in (port.data_bytes, address + 0x10000, address - 0x10000):
+            with pytest.raises(abi.AbiError):
+                port.map_port(**{**good, name: wrong})
     for one, other in (("pin", "direction"), ("pin", "output"),
                        ("direction", "output")):
         with pytest.raises(abi.AbiError):
@@ -124,9 +127,16 @@ def test_a_port_that_cannot_be_mapped_is_refused(port):
 
 
 def test_driving_a_port_nobody_mapped_is_refused(port):
-    for address in (DDRB, 0x26):
+    for address in (DDRB, 0x26, PINB + 0x10000, PINB - 0x10000):
         with pytest.raises(abi.AbiError):
             port.drive_port(address, driven=1, levels=1)
+
+
+def test_a_ninth_pin_is_refused(port):
+    """Cut to a byte, 0x100 would say that nothing is wired."""
+    for driven, levels in ((0x100, 0), (0, 0x100), (-1, 0), (0, -1)):
+        with pytest.raises(abi.AbiError):
+            port.drive_port(PINB, driven=driven, levels=levels)
 
 
 def test_what_is_wired_survives_a_reset(port):
