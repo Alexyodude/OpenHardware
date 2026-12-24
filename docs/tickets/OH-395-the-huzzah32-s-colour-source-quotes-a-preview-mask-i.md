@@ -1,0 +1,24 @@
+---
+id: OH-395
+title: The HUZZAH32's colour source quotes a preview mask its board file does not
+  have
+status: open
+priority: P3
+created: '2026-12-24'
+---
+
+`manifest_composition` in `tools/compose_board_3d.py` gives a board whose row
+states no colour the `BOARD_MASK` colour, and a `colour_source` saying "the
+board file's manufacturing-preview solder mask is 0xC8008000". The HUZZAH32's
+`.brd` is EAGLE 6.6.0's and has no `mfgpreviewcolor` at all, so that sentence
+is false of it. The colour drawn does not change; the reason given for it does.
+Found under OH-392.
+
+Done when the sentence is chosen by what the board file states, and
+`test_a_manifest_boards_colour_is_read_where_its_file_states_one` in
+`tests/rules/test_compose_board_3d.py`, which now checks only the colour where
+a file states none, fails for a `colour_source` that quotes a value the file
+does not have.
+
+Waits for OH-199, which claims `tools/compose_board_3d.py`; claim it when that
+ticket is done.
