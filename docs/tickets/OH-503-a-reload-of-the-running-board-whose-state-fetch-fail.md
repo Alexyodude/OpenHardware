@@ -41,7 +41,7 @@ Found by OH-487's reviewer, in a page. Load a board, run it, then press Load aga
 
 1. Check that OH-161 no longer claims webui/static/emulator.js, then `tickets.py set OH-503 --touch webui/static/emulator.js webui/static/board3d-panel.js tests/webui/test_refused_state_load.py`.
 2. Cherry-pick 593b359b, the last commit of the local branch `oh-503-owner`, or take the patch out of this file and `git apply --3way` it.
-3. Run tests/webui, then `python tools/checkall.py`.
+3. Build the cores with `python tools/build_core.py`, run tests/webui, then `python tools/checkall.py`.
 
 ## Milestones
 
@@ -51,6 +51,8 @@ Found by OH-487's reviewer, in a page. Load a board, run it, then press Load aga
 - [x] The change applies over the patches waiting for webui/static/emulator.js, and tests/webui passes with it or fails only where its base does
 - [x] An opus reviewer who did not write the change approves it
 - [x] The change is on origin/master, or, while OH-161 claims its file, the patch in this ticket applies to origin/master and its tests pass from it
+
+**Note 2026-12-25:** Landing came back once: four tests of tests/webui/test_editor.py failed in a fresh clone that had no built cores. After `python tools/build_core.py` there, all 33 pass.
 
 **Note 2026-12-25:** Written, tested and approved by an opus reviewer who did not write it; it waits only for OH-161, which claims webui/static/emulator.js. The commit is 593b359b on the local branch `oh-503-owner`: webui/static/emulator.js, webui/static/board3d-panel.js (a comment) and tests/webui/test_refused_state_load.py. The same patch is below; it was applied to origin/master at 91fceba6 from this file and its tests passed. The two things the reviewer found beside it are OH-511 and OH-512.
 
