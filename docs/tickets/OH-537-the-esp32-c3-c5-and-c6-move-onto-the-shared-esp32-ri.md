@@ -1,0 +1,19 @@
+---
+id: OH-537
+title: The ESP32-C3, C5 and C6 move onto the shared ESP32 RISC-V module
+status: blocked
+priority: P3
+created: '2026-12-25'
+touches: []
+---
+
+OH-535 adds `webui/boards/esp32_riscv.py`, one behaviour module for these
+chips, and leaves the three hand-written files as they are because OH-161
+claims them. They are then the copies: nine commits have already had to change
+all three together. Move each onto the shared module, one chip a commit, its
+own tests unchanged. The C5 breaks two constants the module holds as shared,
+the plain-GPIO output select (256 against 128) and its mask (9 bits against
+8), and `espressif/svd` publishes no file for it, so those become fields and
+its facts stay hand-written.
+
+Blocked until OH-535 lands and OH-161 gives the three files back.
