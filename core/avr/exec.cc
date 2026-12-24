@@ -849,8 +849,11 @@ StepResult step(Cpu& cpu) {
         const uint8_t rr = cpu.reg(16 + (encoding & 0x07));
         const bool left_signed = (encoding & 0x0080) != 0;
         const bool right_signed = (encoding & 0x0088) == 0x0080;
-        const int left = left_signed ? static_cast<int8_t>(rd) : rd;
-        const int right = right_signed ? static_cast<int8_t>(rr) : rr;
+        // Not `left_signed ? static_cast<int8_t>(rd) : rd`: MSVC's optimiser
+        // (19.43 to 19.51, /O2) drops the sign from that, and from the same
+        // thing written with `if`. Bit 7 weighs -128 in place of 128 instead.
+        const int left = rd - (left_signed ? (rd & 0x80) * 2 : 0);
+        const int right = rr - (right_signed ? (rr & 0x80) * 2 : 0);
         set_fractional_product(cpu, static_cast<uint16_t>(left * right));
         return StepResult::Ok;
     }
