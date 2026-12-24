@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 7
+#define AVR_ABI_VERSION 8
 
 typedef struct AvrCpu AvrCpu;
 
@@ -52,6 +52,18 @@ AVR_API uint32_t avr_data_bytes(const AvrCpu* cpu);
 AVR_API int avr_map_timer(AvrCpu* cpu, uint16_t counter, uint16_t flag,
                           uint16_t enable, uint8_t bit, uint32_t vector,
                           uint32_t instructions_per_tick);
+
+/// Give the machine a 16-bit timer. Call AFTER `avr_configure`, which resets.
+///
+/// `registers` is the DATA address of TCCRnA, and the rest of the block --
+/// TCCRnB, TCCRnC, TCNTn, ICRn, OCRnA, OCRnB -- follows it as it does on every
+/// part of this family. `flag` and `enable` are DATA addresses and the four
+/// vectors WORD addresses. Returns 0 and maps nothing if any is out of range.
+AVR_API int avr_map_timer16(AvrCpu* cpu, uint16_t registers, uint16_t flag,
+                            uint16_t enable, uint32_t capture_vector,
+                            uint32_t compare_a_vector,
+                            uint32_t compare_b_vector,
+                            uint32_t overflow_vector);
 
 /// What `counter` reads. 0 with no timer mapped.
 AVR_API uint8_t avr_timer_count(const AvrCpu* cpu);

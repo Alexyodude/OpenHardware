@@ -125,6 +125,21 @@ int avr_map_compare_timer(AvrCpu* cpu, uint16_t counter, uint16_t control_a,
     return as_handle(cpu)->cpu.map_compare_timer(timer) ? 1 : 0;
 }
 
+int avr_map_timer16(AvrCpu* cpu, uint16_t registers, uint16_t flag,
+                    uint16_t enable, uint32_t capture_vector,
+                    uint32_t compare_a_vector, uint32_t compare_b_vector,
+                    uint32_t overflow_vector) {
+    avr::Timer16 timer;
+    timer.registers = registers;
+    timer.flag = flag;
+    timer.enable = enable;
+    timer.capture_vector = capture_vector;
+    timer.compare_a_vector = compare_a_vector;
+    timer.compare_b_vector = compare_b_vector;
+    timer.overflow_vector = overflow_vector;
+    return as_handle(cpu)->cpu.map_timer16(timer) ? 1 : 0;
+}
+
 int avr_map_usart(AvrCpu* cpu, uint16_t data, uint16_t status, uint16_t control,
                   uint8_t enable_bit, uint8_t ready_mask) {
     avr::Usart usart;

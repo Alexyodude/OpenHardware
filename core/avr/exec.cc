@@ -218,7 +218,7 @@ bool push_byte(Cpu& cpu, uint8_t value) {
 /// of the data space faults without having moved SP.
 bool pop_byte(Cpu& cpu, uint8_t& out) {
     const uint16_t at = static_cast<uint16_t>(cpu.sp() + 1);
-    if (!cpu.read_data(at, out)) {
+    if (!cpu.load_data(at, out)) {
         return false;
     }
     cpu.set_sp(at);
@@ -487,12 +487,14 @@ StepResult step(Cpu& cpu) {
     // running, nothing is left to wake for: a TWI operation ends before the
     // next instruction, so none is ever under way in a sleep, and its interrupt
     // wakes one only if it is due already. Halting would spin a run loop
-    // forever with no sign of why; a refusal names the word. An event timer
-    // 2's registers can never reach, such as OCR2B above TOP, is not looked
-    // for: that sleep halts here as it does on the part.
+    // forever with no sign of why; a refusal names the word. An event a timer's
+    // registers can never reach, such as OCR2B or OCR1B above TOP, is not looked
+    // for: that sleep halts here as it does on the part. ICF1 is, where ICR1 is
+    // not the top, because then only the capture pin sets it and nothing drives
+    // that pin.
     if (encoding == 0x9588) {
         uint8_t smcr = 0;
-        if (!cpu.read_data(kSmcr, smcr)) {
+        if (!cpu.load_data(kSmcr, smcr)) {
             return StepResult::MemoryFault;
         }
         if ((smcr & kSleepEnable) == 0) {
@@ -655,7 +657,7 @@ StepResult step(Cpu& cpu) {
         const uint8_t a = (encoding >> 3) & 0x1F;
         const uint8_t bit = encoding & 0x07;
         uint8_t value = 0;
-        if (!cpu.read_data(static_cast<uint16_t>(kIoBase + a), value)) {
+        if (!cpu.load_data(static_cast<uint16_t>(kIoBase + a), value)) {
             return StepResult::MemoryFault;
         }
         if (((value >> bit) & 1) == (skip_if_set ? 1u : 0u)) {
@@ -719,7 +721,7 @@ StepResult step(Cpu& cpu) {
                 return StepResult::Ok;
             }
             uint8_t value = 0;
-            if (!cpu.read_data(address, value)) {
+            if (!cpu.load_data(address, value)) {
                 return StepResult::MemoryFault;
             }
             cpu.set_reg(rd, value);
@@ -784,7 +786,7 @@ StepResult step(Cpu& cpu) {
             }
         } else {
             uint8_t value = 0;
-            if (!cpu.read_data(address, value)) {
+            if (!cpu.load_data(address, value)) {
                 return StepResult::MemoryFault;
             }
             cpu.set_reg(rd, value);
@@ -1016,7 +1018,7 @@ StepResult step(Cpu& cpu) {
         const uint8_t a = static_cast<uint8_t>(((encoding >> 5) & 0x30) |
                                                (encoding & 0x0F));
         uint8_t value = 0;
-        if (!cpu.read_data(static_cast<uint16_t>(kIoBase + a), value)) {
+        if (!cpu.load_data(static_cast<uint16_t>(kIoBase + a), value)) {
             return StepResult::MemoryFault;
         }
         cpu.set_reg(rd, value);
@@ -1123,7 +1125,7 @@ StepResult step(Cpu& cpu) {
             }
         } else {
             uint8_t value = 0;
-            if (!cpu.read_data(address, value)) {
+            if (!cpu.load_data(address, value)) {
                 return StepResult::MemoryFault;
             }
             cpu.set_reg(rd, value);

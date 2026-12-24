@@ -192,10 +192,63 @@ struct CompareTimer {
     uint16_t prescalers[8] = {};
 };
 
-/// Where an 8-bit timer's three events sit in its flag and enable registers.
-constexpr uint8_t kOverflowBit = 0;   //< TOV2, TOIE2
-constexpr uint8_t kCompareABit = 1;   //< OCF2A, OCIE2A
-constexpr uint8_t kCompareBBit = 2;   //< OCF2B, OCIE2B
+/// A 16-bit timer: the count, the two compare units, and the byte they share.
+///
+/// ## Why this is not `Timer` with a wider counter
+///
+/// Timer 0's count is `executed()` divided down and is never stored, which
+/// holds while nothing writes it and it always wraps at 256. A program writes
+/// this one, chooses where it wraps, and in half its modes makes it count back
+/// down, so here the count is state and each clock moves it.
+///
+/// ## The shared byte
+///
+/// The data bus is eight bits wide and the count is sixteen, so the part has
+/// one TEMP byte that every 16-bit register goes through. Reading the low half
+/// of the count puts the high half of that moment in TEMP, and reading the
+/// high half answers TEMP. Writing goes the other way: the high half waits in
+/// TEMP and the low half commits both. An OCR1x read is the exception, and
+/// answers the register.
+///
+/// ## What is modelled
+///
+/// The prescaler, all fifteen waveform modes as far as they decide where the
+/// count turns round, the double buffering of OCR1x in the PWM ones, both
+/// compare flags, the overflow flag, and ICF1 where ICR1 is the top. A match
+/// sets its flag one count later, which is the datasheet's timing and why
+/// clear-on-compare takes OCR1A + 1 counts.
+///
+/// ## What is not
+///
+/// - The pins. No mode drives OC1A or OC1B.
+/// - Input capture. Nothing is wired to ICP1.
+/// - The T1 pin: a clock select naming it is a stopped timer.
+/// - The force-compare strobes, which only act on the pins above. They read
+///   zero, as they do on the part.
+/// - GTCCR's prescaler reset, and PRR's bit that stops this timer's clock.
+///
+/// Three cases the datasheet leaves open. A 0 written to a count on its way
+/// down is taken for the bottom. A two-slope mode entered above its top, going
+/// up, goes on to 0xFFFF as after any missed top. And fast PWM that missed its
+/// top wraps at 0xFFFF without TOV1 and without loading OCR1x.
+struct Timer16 {
+    /// TCCR1A, as a DATA address. The rest of the block follows it at the
+    /// offsets below, on every part of this family.
+    uint16_t registers = 0;
+    uint16_t flag = 0;             //< TIFR1
+    uint16_t enable = 0;           //< TIMSK1, with the same bit numbers
+    uint32_t capture_vector = 0;   //< WORD addresses, all four
+    uint32_t compare_a_vector = 0;
+    uint32_t compare_b_vector = 0;
+    uint32_t overflow_vector = 0;
+};
+
+/// Where a timer's events sit in its flag and enable registers. The first
+/// three are the same for timers 1 and 2, and only timer 1 has the fourth.
+constexpr uint8_t kOverflowBit = 0;   //< TOVn, TOIEn
+constexpr uint8_t kCompareABit = 1;   //< OCFnA, OCIEnA
+constexpr uint8_t kCompareBBit = 2;   //< OCFnB, OCIEnB
+constexpr uint8_t kCaptureBit = 5;    //< ICF1, ICIE1
 
 /// A transmitter: somewhere for a program's bytes to go.
 ///
@@ -307,6 +360,9 @@ struct Twi {
     uint32_t vector = 0;      //< the handler, as a WORD address
 };
 
+/// How a waveform mode moves the 16-bit count. Defined in cpu.cc.
+struct Waveform;
+
 class Cpu {
 public:
     Cpu();
@@ -329,7 +385,13 @@ public:
     bool read_program(uint32_t address, uint16_t& out) const;
     bool write_program(uint32_t address, uint16_t value);
 
+    /// What a register holds, to somebody looking from outside. Changes
+    /// nothing, so a memory panel cannot disturb the program it is watching.
+    /// The high half of the 16-bit count answers the live byte, not TEMP.
     bool read_data(uint16_t address, uint8_t& out) const;
+    /// A program's own read. The same answer, except that the two halves of
+    /// the 16-bit timer's count and capture registers go through TEMP.
+    bool load_data(uint16_t address, uint8_t& out);
     bool write_data(uint16_t address, uint8_t value);
 
     // --- the register file, which is the bottom of the data space ---------
@@ -388,6 +450,12 @@ public:
     /// Returns false and maps nothing if any address or vector is outside its
     /// space, or a prescaler is neither zero nor a power of two.
     bool map_compare_timer(const CompareTimer& timer);
+
+    /// Give this machine timer 1. Call after `configure`, which drops it.
+    ///
+    /// Returns false and maps nothing if the register block, the flag or the
+    /// enable is outside the data space, or a vector outside program memory.
+    bool map_timer16(const Timer16& timer);
 
     /// True when something modelled could interrupt: SREG's I is set, and an
     /// enabled source is pending or has a clock that will bring it round.
@@ -507,6 +575,27 @@ private:
     /// The program has just written the count, which hides the next compare.
     bool count_written_ = false;
 
+    Timer16 timer16_;
+    bool has_timer16_ = false;
+    /// What timer 1 holds that `data_` does not.
+    struct Timer16State {
+        uint16_t count = 0;           //< TCNT1
+        uint8_t temp = 0;             //< the byte the 16-bit registers share
+        bool counting_down = false;
+        /// The program has just written the count, and that beats the clock it
+        /// lands on.
+        bool written = false;
+        /// And the count after it matches nothing, a top held in a register
+        /// included.
+        bool match_blocked = false;
+        /// What the count is compared with. Different from OCR1A and OCR1B
+        /// only in the PWM modes, from a write until the mode next loads
+        /// them: at the wrap, the top or the bottom.
+        uint16_t compare_a = 0;
+        uint16_t compare_b = 0;
+    };
+    Timer16State timer16_state_;
+
     /// Every mapped peripheral's sources, lowest vector first.
     std::vector<Interrupt> interrupts_;
 
@@ -516,6 +605,19 @@ private:
     /// when they stop it.
     uint16_t compare_timer_prescaler() const;
     void tick_compare_timer();
+
+    bool in_timer16(uint16_t address) const;
+    /// Instructions per count of timer 1; zero when its clock is stopped.
+    uint16_t timer16_prescaler() const;
+    const Waveform& waveform() const;
+    /// One of timer 1's 16-bit registers as `data_` holds it.
+    uint16_t timer16_word(uint16_t offset) const;
+    /// Put OCR1A and OCR1B in force.
+    void load_timer16_compares();
+    void write_timer16(uint16_t offset, uint8_t value);
+    void tick_timer16();
+    /// Whether anything running will ever set this source's flag.
+    bool can_be_raised(const Interrupt& source) const;
 
     bool inhibit_ = false;
     bool sleeping_ = false;

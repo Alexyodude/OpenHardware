@@ -75,7 +75,15 @@ the program wrote. Its two output pins are not driven. A new `OCR2A` or
 count turns. `ASSR`'s external clock, `GTCCR`'s prescaler reset and `PRR`'s
 switch for the timer store what is written and do nothing.
 
-**The three ports are the fourth**, added by OH-435. `PINB`, `PINC` and `PIND`
+**Timer 1 is the fourth**, added by OH-438 for the libraries that own it:
+`Servo` moves its pins from this timer's compare interrupt, and `TimerOne`
+calls the sketch back from its overflow. It follows its own registers as timer
+2 does, and the 16-bit ones go through the byte the datasheet calls TEMP, so a
+count read in two halves is one count. Its two output pins are not driven, and
+nothing is wired to its capture pin or its clock pin. `core/avr/cpu.h`'s
+`Timer16` lists what else it leaves out.
+
+**The three ports are the fifth**, added by OH-435. `PINB`, `PINC` and `PIND`
 read the *electrical level on the pins*: a pin driven as an output follows its
 `PORTx`, and an input follows whatever is wired to it, or its pull-up. They
 used to be stored zeroes, so `digitalRead` answered low about every pin
@@ -96,14 +104,13 @@ A device to find is a further step.
 
 ## What is deliberately absent
 
-Timer 1 (OH-438), timer 0's compare-match interrupts, the PWM waveform
-(`pin_duties` reads timer 0's duty from its registers, and nothing here
-toggles a pin), USART reception, the ADC (OH-440), the EEPROM (OH-441), SPI
-(OH-443), pin interrupts (OH-446) and the watchdog (OH-439). Same growth rule
-the other two boards keep: a peripheral is added when a real image needs it
-and not before -- timer 0 is here because a real image spun forever without
-it, and USART0's transmitter is here because a real image printed into a
-register nothing read.
+Timer 0's compare-match interrupts, the PWM waveform (`pin_duties` reads timer
+0's duty from its registers, and nothing here toggles a pin), USART reception,
+the ADC (OH-440), the EEPROM (OH-441), SPI (OH-443), pin interrupts (OH-446)
+and the watchdog (OH-439). Same growth rule the other two boards keep: a
+peripheral is added when a real image needs it and not before -- timer 0 is
+here because a real image spun forever without it, and USART0's transmitter is
+here because a real image printed into a register nothing read.
 
 Reception is absent on purpose rather than by omission: nothing is wired to
 the other end, so `Serial.available()` answering false forever is the truth
@@ -117,7 +124,8 @@ program that enables the watchdog and then hangs is never reset here.
 instruction, power-save and extended standby among them, though on the part
 timer 2 can run on and end those two. So is an idle sleep with no interrupt
 enabled on a running timer and none already due, because nothing here could end
-it.
+it. Timer 1's capture interrupt counts only in the modes ICR1 is the top of,
+because nothing drives the capture pin.
 
 Here the rule bites differently, because a missing peripheral on this core
 does not fault -- it reads zero. `TCCR0A` and `TCCR0B` are the live example:
@@ -253,7 +261,7 @@ PRESCALER_HELD = (1 << 7) | (1 << 0)
 
 #: The other two timers' control register A, for `TIMER_PINS` below, which
 #: reads them to find out whether a compare output has taken a pad away from
-#: its port. Nothing here counts timer 1; timer 2's other registers follow.
+#: its port. The rest of each timer follows.
 #:
 #: `#define TCCR1A _SFR_MEM8(0x80)` at `iom328p.h:516` and
 #: `#define TCCR2A _SFR_MEM8(0xB0)` at 625. **Both are `_SFR_MEM8`, so the
@@ -262,6 +270,35 @@ PRESCALER_HELD = (1 << 7) | (1 << 0)
 #: 0x20 trap `TIFR0` records above, in the other direction.
 TCCR1A = 0x80
 TCCR2A = 0xB0
+
+#: The rest of timer 1, as **data** addresses. From
+#: `iom328p.h:146,443,524,537,559,581,603`:
+#:
+#:     #define TIFR1  _SFR_IO8(0x16)
+#:     #define TIMSK1 _SFR_MEM8(0x6F)
+#:     #define TCCR1B _SFR_MEM8(0x81)
+#:     #define TCNT1  _SFR_MEM16(0x84)
+#:     #define ICR1   _SFR_MEM16(0x86)
+#:     #define OCR1A  _SFR_MEM16(0x88)
+#:     #define OCR1B  _SFR_MEM16(0x8A)
+#:
+#: `TIFR1` is the only one that takes the 0x20. The last four are 16 bits, low
+#: byte first, and the address is the low byte's.
+TIFR1_IO, TIFR1 = 0x16, 0x36
+TIMSK1 = 0x6F
+TCCR1B = 0x81
+TCNT1 = 0x84
+ICR1 = 0x86
+OCR1A = 0x88
+OCR1B = 0x8A
+
+#: Bit numbers within those, from `iom328p.h:147-150` and 528. The flags have
+#: the same numbers as their enables in TIMSK1, at 444-447.
+TOV1 = 0
+OCF1A = 1
+OCF1B = 2
+ICF1 = 5
+WGM12 = 3    #: in TCCR1B; alone, it is CTC up to OCR1A
 
 #: The rest of timer 2, as **data** addresses. From
 #: `iom328p.h:152,449,633,641,651,661`:
@@ -323,6 +360,14 @@ TIMER0_OVF_VECTOR = TIMER0_OVF_VECTOR_NUMBER * VECTOR_WORDS
 TIMER2_COMPA_VECTOR = 7 * VECTOR_WORDS
 TIMER2_COMPB_VECTOR = 8 * VECTOR_WORDS
 TIMER2_OVF_VECTOR = 9 * VECTOR_WORDS
+
+#: `TIMER1_CAPT_vect _VECTOR(10)`, `TIMER1_COMPA_vect _VECTOR(11)`,
+#: `TIMER1_COMPB_vect _VECTOR(12)` and `TIMER1_OVF_vect _VECTOR(13)` at
+#: `iom328p.h:830,833,836,839`. Between timer 2's and timer 0's.
+TIMER1_CAPT_VECTOR = 10 * VECTOR_WORDS
+TIMER1_COMPA_VECTOR = 11 * VECTOR_WORDS
+TIMER1_COMPB_VECTOR = 12 * VECTOR_WORDS
+TIMER1_OVF_VECTOR = 13 * VECTOR_WORDS
 
 #: How many retired instructions make one tick of TCNT0.
 #:
@@ -633,8 +678,8 @@ TIMER_PINS: dict[str, tuple[int, int]] = {
 }
 
 #: label -> the compare register behind that pad and the position of its COM
-#: bits in TCCR0A. Timer 0's two pads only: timer 1 is not modelled,
-#: and nothing reads a duty from timer 2.
+#: bits in TCCR0A. Timer 0's two pads only: nothing reads a duty from timer 1
+#: or timer 2.
 DUTY_PINS: dict[str, tuple[int, int]] = {
     "5": (OCR0B, 4),    # OC0B, COM0B1:0
     "6": (OCR0A, 6),    # OC0A, COM0A1:0
@@ -661,6 +706,10 @@ class Cpu(typing.Protocol):
         compare_b: int, flag: int, enable: int, compare_a_vector: int,
         compare_b_vector: int, overflow_vector: int,
         prescalers: typing.Sequence[int]) -> None: ...
+    def map_timer16(
+        self, *, registers: int, flag: int, enable: int, capture_vector: int,
+        compare_a_vector: int, compare_b_vector: int,
+        overflow_vector: int) -> None: ...
     def map_usart(self, *, data: int, status: int, control: int,
                   enable_bit: int, ready_mask: int) -> None: ...
     def usart_output(self) -> bytes: ...
@@ -672,7 +721,7 @@ class Cpu(typing.Protocol):
 
 
 def install(cpu: Cpu) -> None:
-    """Size both address spaces, and map timers 0 and 2, USART0, the TWI and ports.
+    """Size both address spaces, and map the timers, USART0, the TWI and ports.
 
     **Postcondition, and `core/avr/machine.py` depends on it:** `configure`
     resets the machine -- data zeroed, program filled with the erased word
@@ -682,7 +731,7 @@ def install(cpu: Cpu) -> None:
 
     **Everything is mapped after `configure` and not before.** The core checks
     each address against the size `configure` gave it, and `configure` drops
-    timer 2, the ports and the TWI.
+    timers 1 and 2, the ports and the TWI.
     """
     cpu.configure(program_words=PROGRAM_WORDS, data_bytes=DATA_BYTES)
     cpu.map_timer(
@@ -705,6 +754,15 @@ def install(cpu: Cpu) -> None:
         compare_b_vector=TIMER2_COMPB_VECTOR,
         overflow_vector=TIMER2_OVF_VECTOR,
         prescalers=TIMER2_PRESCALERS,
+    )
+    cpu.map_timer16(
+        registers=TCCR1A,
+        flag=TIFR1,
+        enable=TIMSK1,
+        capture_vector=TIMER1_CAPT_VECTOR,
+        compare_a_vector=TIMER1_COMPA_VECTOR,
+        compare_b_vector=TIMER1_COMPB_VECTOR,
+        overflow_vector=TIMER1_OVF_VECTOR,
     )
     cpu.map_usart(
         data=UDR0,

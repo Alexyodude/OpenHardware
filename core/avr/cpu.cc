@@ -10,6 +10,52 @@
 
 namespace avr {
 
+namespace {
+
+/// Timer 1's registers, as offsets from TCCR1A.
+constexpr uint16_t kControlB = 1;
+constexpr uint16_t kControlC = 2;
+constexpr uint16_t kCount = 4;
+constexpr uint16_t kInputCapture = 6;
+constexpr uint16_t kCompareA = 8;
+constexpr uint16_t kCompareB = 10;
+constexpr uint16_t kTimer16Bytes = 12;
+
+enum class Slope { Clear, Fast, PhaseCorrect, PhaseFrequencyCorrect };
+
+}  // namespace
+
+/// Where the count turns round, and what OCR1x does about it.
+struct Waveform {
+    enum Top { Fixed, CompareA, Capture } top;
+    uint16_t fixed;
+    Slope slope;
+};
+
+namespace {
+
+/// The datasheet's table of waveform generation modes, by WGM13:0.
+constexpr Waveform kWaveforms[16] = {
+    {Waveform::Fixed, 0xFFFF, Slope::Clear},
+    {Waveform::Fixed, 0x00FF, Slope::PhaseCorrect},
+    {Waveform::Fixed, 0x01FF, Slope::PhaseCorrect},
+    {Waveform::Fixed, 0x03FF, Slope::PhaseCorrect},
+    {Waveform::CompareA, 0xFFFF, Slope::Clear},
+    {Waveform::Fixed, 0x00FF, Slope::Fast},
+    {Waveform::Fixed, 0x01FF, Slope::Fast},
+    {Waveform::Fixed, 0x03FF, Slope::Fast},
+    {Waveform::Capture, 0xFFFF, Slope::PhaseFrequencyCorrect},
+    {Waveform::CompareA, 0xFFFF, Slope::PhaseFrequencyCorrect},
+    {Waveform::Capture, 0xFFFF, Slope::PhaseCorrect},
+    {Waveform::CompareA, 0xFFFF, Slope::PhaseCorrect},
+    {Waveform::Capture, 0xFFFF, Slope::Clear},
+    {Waveform::Fixed, 0xFFFF, Slope::Clear},  // reserved: counts as mode 0
+    {Waveform::Capture, 0xFFFF, Slope::Fast},
+    {Waveform::CompareA, 0xFFFF, Slope::Fast},
+};
+
+}  // namespace
+
 Cpu::Cpu() { reset(); }
 
 void Cpu::reset() {
@@ -18,6 +64,7 @@ void Cpu::reset() {
     timer_ticks_ = 0;
     counting_down_ = false;
     count_written_ = false;
+    timer16_state_ = {};
     inhibit_ = false;
     sleeping_ = false;
     // A reset is a new run of the program, so what the last one printed is not
@@ -48,10 +95,11 @@ void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
     // flash with 0xFF, arriving here as a word rather than a byte.
     program_.assign(program_words, 0xFFFF);
     data_.assign(data_bytes, 0);
-    // The ports, timer 2 and the TWI were checked against the old size, and
-    // `data_` is indexed through them without checking again -- by `reset`,
+    // The ports, timers 1 and 2 and the TWI were checked against the old size,
+    // and `data_` is indexed through them without checking again -- by `reset`,
     // below, too.
     ports_.clear();
+    has_timer16_ = false;
     has_compare_timer_ = false;
     has_twi_ = false;
     list_interrupts();
@@ -111,12 +159,39 @@ bool Cpu::read_data(uint16_t address, uint8_t& out) const {
             return true;
         }
     }
+    if (in_timer16(address)) {
+        const uint16_t offset = static_cast<uint16_t>(address - timer16_.registers);
+        if (offset == kCount) {
+            out = static_cast<uint8_t>(timer16_state_.count);
+            return true;
+        }
+        if (offset == kCount + 1) {
+            out = static_cast<uint8_t>(timer16_state_.count >> 8);
+            return true;
+        }
+    }
     if (address >= data_.size()) {
         note_fault(address, false);
         return false;
     }
     out = data_[address];
     return true;
+}
+
+bool Cpu::load_data(uint16_t address, uint8_t& out) {
+    if (in_timer16(address)) {
+        const uint16_t offset = static_cast<uint16_t>(address - timer16_.registers);
+        if (offset == kCount + 1 || offset == kInputCapture + 1) {
+            out = timer16_state_.temp;
+            return true;
+        }
+        if (offset == kCount) {
+            timer16_state_.temp = static_cast<uint8_t>(timer16_state_.count >> 8);
+        } else if (offset == kInputCapture) {
+            timer16_state_.temp = data_[address + 1];
+        }
+    }
+    return read_data(address, out);
 }
 
 bool Cpu::write_data(uint16_t address, uint8_t value) {
@@ -145,6 +220,10 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
     // them are reserved. Only the mode and the clock select are kept.
     if (has_compare_timer_ && address == compare_timer_.control_b) {
         value &= 0x0F;
+    }
+    if (in_timer16(address)) {
+        write_timer16(static_cast<uint16_t>(address - timer16_.registers), value);
+        return true;
     }
     // **The flag registers are write-one-to-clear.** Not a quirk of this model:
     // the datasheet says TOV0 "is cleared by writing a logic one to the flag",
@@ -241,6 +320,9 @@ void Cpu::note_executed() {
             tick_compare_timer();
         }
     }
+    if (has_timer16_) {
+        tick_timer16();
+    }
     if (!has_timer_) {
         return;
     }
@@ -253,6 +335,172 @@ void Cpu::note_executed() {
         data_[timer_.flag] |= static_cast<uint8_t>(1u << timer_.bit);
     }
     timer_ticks_ = now;
+}
+
+// --- timer 1 -----------------------------------------------------------------
+
+bool Cpu::map_timer16(const Timer16& timer) {
+    // Checked once here, for the reason `map_timer` gives.
+    const uint32_t size = static_cast<uint32_t>(data_.size());
+    if (timer.registers + kTimer16Bytes > size || timer.flag >= size ||
+        timer.enable >= size) {
+        return false;
+    }
+    for (uint32_t vector : {timer.capture_vector, timer.compare_a_vector,
+                            timer.compare_b_vector, timer.overflow_vector}) {
+        if (vector >= program_.size()) {
+            return false;
+        }
+    }
+    timer16_ = timer;
+    has_timer16_ = true;
+    timer16_state_ = {};
+    list_interrupts();
+    return true;
+}
+
+bool Cpu::in_timer16(uint16_t address) const {
+    return has_timer16_ && address >= timer16_.registers &&
+           address < timer16_.registers + kTimer16Bytes;
+}
+
+uint16_t Cpu::timer16_word(uint16_t offset) const {
+    const uint32_t at = static_cast<uint32_t>(timer16_.registers) + offset;
+    return static_cast<uint16_t>(data_[at] | data_[at + 1] << 8);
+}
+
+uint16_t Cpu::timer16_prescaler() const {
+    // CS12:0. Zero is no clock, and so are 6 and 7: both count edges on the
+    // T1 pin, and nothing is wired to it.
+    constexpr uint16_t kPrescalers[8] = {0, 1, 8, 64, 256, 1024, 0, 0};
+    return kPrescalers[data_[timer16_.registers + kControlB] & 0x07];
+}
+
+const Waveform& Cpu::waveform() const {
+    const uint8_t a = data_[timer16_.registers];
+    const uint8_t b = data_[timer16_.registers + kControlB];
+    return kWaveforms[(a & 0x03) | ((b >> 1) & 0x0C)];
+}
+
+void Cpu::load_timer16_compares() {
+    timer16_state_.compare_a = timer16_word(kCompareA);
+    timer16_state_.compare_b = timer16_word(kCompareB);
+}
+
+void Cpu::write_timer16(uint16_t offset, uint8_t value) {
+    const uint16_t base = timer16_.registers;
+    Timer16State& state = timer16_state_;
+    switch (offset) {
+    case kCount + 1:
+    case kInputCapture + 1:
+    case kCompareA + 1:
+    case kCompareB + 1:
+        state.temp = value;
+        return;
+    case kCount:
+        state.count = static_cast<uint16_t>(state.temp << 8 | value);
+        state.written = true;
+        state.match_blocked = true;
+        return;
+    case kInputCapture:
+        // The capture unit's register, except in the modes it is the top of.
+        if (waveform().top != Waveform::Capture) {
+            return;
+        }
+        data_[base + offset + 1] = state.temp;
+        break;
+    case kCompareA:
+    case kCompareB: {
+        // Where the top is a constant, the bits above it are written as zero.
+        const uint16_t mask = waveform().fixed;
+        data_[base + offset + 1] = static_cast<uint8_t>(state.temp & mask >> 8);
+        value &= static_cast<uint8_t>(mask);
+        break;
+    }
+    case kControlC:
+        return;  // the force-compare strobes, which read zero
+    case kControlB:
+        value &= 0xDF;  // bit 5 here, and 3 and 2 of TCCR1A, are reserved
+        break;
+    case 0:
+        value &= 0xF3;
+        break;
+    default:
+        break;
+    }
+    data_[base + offset] = value;
+    // Outside the PWM modes OCR1x is not buffered: the count is compared with
+    // what was written, from now. And only two slopes have a way down.
+    const Slope slope = waveform().slope;
+    if (slope == Slope::Clear || slope == Slope::Fast) {
+        state.counting_down = false;
+    }
+    if (slope == Slope::Clear) {
+        load_timer16_compares();
+    }
+}
+
+void Cpu::tick_timer16() {
+    Timer16State& state = timer16_state_;
+    // The prescaler runs whether or not the timer uses it, so selecting a
+    // clock does not start a count from zero. Every divisor is a power of two.
+    const uint16_t prescaler = timer16_prescaler();
+    // A write to the count has priority over the clock it lands on.
+    const bool written = state.written;
+    state.written = false;
+    if (written || prescaler == 0 || (executed_ & (prescaler - 1)) != 0) {
+        return;
+    }
+    const Waveform& wave = waveform();
+    const bool matching = !state.match_blocked;
+    state.match_blocked = false;
+
+    uint8_t raised = 0;
+    if (matching && state.count == state.compare_a) {
+        raised |= 1u << kCompareABit;
+    }
+    if (matching && state.count == state.compare_b) {
+        raised |= 1u << kCompareBBit;
+    }
+
+    const uint16_t top = wave.top == Waveform::Fixed      ? wave.fixed
+                         : wave.top == Waveform::CompareA ? state.compare_a
+                         : timer16_word(kInputCapture);
+    // A top held in a register is a match like any other, and a write to the
+    // count takes it away too: the datasheet has the count go on to 0xFFFF.
+    const bool at_top =
+        state.count == top && (matching || wave.top == Waveform::Fixed);
+    const bool one_slope = wave.slope == Slope::Clear || wave.slope == Slope::Fast;
+    bool reload = false;
+    if (one_slope) {
+        if (wave.slope == Slope::Fast ? at_top : state.count == 0xFFFF) {
+            raised |= 1u << kOverflowBit;
+        }
+        reload = at_top && wave.slope == Slope::Fast;
+        state.count = at_top ? 0 : static_cast<uint16_t>(state.count + 1);
+    } else {
+        const bool at_bottom = state.counting_down && state.count == 0;
+        if (at_bottom) {
+            state.counting_down = false;
+            raised |= 1u << kOverflowBit;
+        } else if (at_top) {
+            state.counting_down = true;
+        }
+        reload = wave.slope == Slope::PhaseCorrect ? at_top : at_bottom;
+        // A top of 0 holds the count at 0. Anywhere else it is a missed top,
+        // and the count goes on, because only at a turn is OCR1A loaded.
+        if (state.count != 0 || top != 0) {
+            state.count = static_cast<uint16_t>(
+                state.counting_down ? state.count - 1 : state.count + 1);
+        }
+    }
+    if (at_top && wave.top == Waveform::Capture) {
+        raised |= 1u << kCaptureBit;
+    }
+    if (reload) {
+        load_timer16_compares();
+    }
+    data_[timer16_.flag] |= raised;
 }
 
 // --- timer 2 -----------------------------------------------------------------
@@ -362,6 +610,13 @@ void Cpu::list_interrupts() {
     if (has_timer_) {
         add_timer_event(timer_.flag, timer_.enable, timer_.bit, timer_.vector);
     }
+    if (has_timer16_) {
+        const Timer16& timer = timer16_;
+        add_timer_event(timer.flag, timer.enable, kCaptureBit, timer.capture_vector);
+        add_timer_event(timer.flag, timer.enable, kCompareABit, timer.compare_a_vector);
+        add_timer_event(timer.flag, timer.enable, kCompareBBit, timer.compare_b_vector);
+        add_timer_event(timer.flag, timer.enable, kOverflowBit, timer.overflow_vector);
+    }
     if (has_compare_timer_) {
         const CompareTimer& timer = compare_timer_;
         add_timer_event(timer.flag, timer.enable, kCompareABit, timer.compare_a_vector);
@@ -389,6 +644,22 @@ const Interrupt* Cpu::pending_interrupt() const {
     return nullptr;
 }
 
+bool Cpu::can_be_raised(const Interrupt& source) const {
+    if (has_compare_timer_ && source.flag == compare_timer_.flag) {
+        return compare_timer_prescaler() != 0;
+    }
+    if (has_timer16_ && source.flag == timer16_.flag) {
+        // Nothing drives the capture pin, so the capture flag only ever goes
+        // up where ICR1 is the top.
+        return timer16_prescaler() != 0 &&
+               (source.flag_mask != 1u << kCaptureBit ||
+                waveform().top == Waveform::Capture);
+    }
+    // A TWI operation ends before the next instruction, so one that is not
+    // pending now is not under way either.
+    return !(has_twi_ && source.flag == twi_.control);
+}
+
 bool Cpu::interrupt_possible() const {
     if (pending_interrupt() != nullptr) {
         return true;
@@ -397,13 +668,7 @@ bool Cpu::interrupt_possible() const {
         return false;
     }
     for (const Interrupt& source : interrupts_) {
-        // A TWI operation ends before the next instruction, so one that is not
-        // pending now is not under way either.
-        const bool idle =
-            (has_twi_ && source.flag == twi_.control) ||
-            (has_compare_timer_ && source.flag == compare_timer_.flag &&
-             compare_timer_prescaler() == 0);
-        if (!idle && (data_[source.enable] & source.enable_mask)) {
+        if ((data_[source.enable] & source.enable_mask) && can_be_raised(source)) {
             return true;
         }
     }
