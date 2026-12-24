@@ -1,7 +1,7 @@
 ---
 id: OH-400
 title: 'Release 0.1.1: the hosted boards show their pins, and ten draw their own model'
-status: in-progress
+status: done
 priority: P1
 owner: oh-400-worktree
 created: '2026-12-24'
