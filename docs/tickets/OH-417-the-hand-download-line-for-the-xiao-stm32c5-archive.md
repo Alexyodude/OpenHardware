@@ -2,7 +2,7 @@
 id: OH-417
 title: The hand-download line for the XIAO STM32C5 archive does not say to extract
   the board file
-status: in-progress
+status: done
 priority: P3
 owner: oh-417-worker
 created: '2026-12-24'
