@@ -22,3 +22,6 @@ core/cortexm0/disasm.py (~1331, ~1335) and core/riscv32/disasm.py (~520, ~529) w
 **Note 2026-12-03:** Landing came back: the claim check refused docs/tickets/OH-357-*.md changed while holding OH-303 (a ticket file is owned only by its own ticket). Split as the repo's precedent does: a 'file OH-357' commit checked and pushed under OH_TICKET=OH-357, then this ticket's test commit on top.
 
 **Note 2026-12-21:** Reopened by MOI's blocked sweep: it waits on a step MOI can take itself: Commit docs/tickets/OH-357-* as its own 'file OH-357' commit, check and push it with OH_TICKET=OH-357, then commit OH-303's test change on top and push it.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
