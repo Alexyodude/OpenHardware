@@ -56,7 +56,6 @@ touches:
 - core/riscv32/**
 - tests/riscv32/**
 - tests/webui/test_pin_view.py
-- webui/static/board3d.js
 - tests/webui/test_bench_drive.py
 ---
 
@@ -893,3 +892,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-24:** lends tests/webui/test_bench_drive.py to OH-384 as well: its stand-in page needs a canvas now that a board without a model draws its pad names. Dropped from touches until OH-384 lands, by OH-384's session on OH-161's behalf; no other claim changed.
 
 **Note 2026-12-24:** webui/static/board3d.js and tests/webui/test_bench_drive.py are back: OH-384 landed in d7488b4 and is done.
+
+**Note 2026-12-24:** lends webui/static/board3d.js to OH-245, which stops the 3D view redrawing an unchanged board every frame; dropped from touches until that lands. No session held OH-161 when OH-245 needed it, so OH-245's session made this lend on OH-161's behalf; no other claim changed.

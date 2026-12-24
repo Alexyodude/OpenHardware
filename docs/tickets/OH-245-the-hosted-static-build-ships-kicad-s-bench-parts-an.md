@@ -15,6 +15,8 @@ touches:
 - tests/webui/test_site_browser.py
 - tests/rules/test_site_models.py
 - PROVENANCE.md
+- webui/static/board3d.js
+- tests/webui/test_board3d.py
 ---
 
 Found while closing OH-242. The 3D models are gitignored and built per machine, so the build GitHub Pages serves has none: every board draws as its footprint, and the bench's part tree says 'No part models here. Run tools/import_3d_model.py --parts to fetch them.' (webui/static/board3d-panel.js renderTree), which a visitor to a hosted page cannot do. KiCad's parts may ship (CC BY-SA 4.0, tools/site_licences.py), so the workflow could build them: cadquery-ocp 8.0.1.1.0 publishes a cp314 manylinux wheel, and tools/import_3d_model.py --parts fetches from KiCad's GitLab. Not done in OH-242 because nothing here could run it: no local Python has OCP, and whether the bench's parts work in the static build at all (circuit.js through the in-page /api) has not been checked. Verify: a CI-equivalent build (fresh venv, the workflow's packages plus cadquery-ocp) ships models/parts/*.glb, test_site_browser places a part on the bench, and with no parts the static page's hint does not name a tool. The hint's wording is board3d-panel.js's or a build_site adaptation, claimed when taken.
@@ -47,3 +49,5 @@ Found while closing OH-242. The 3D models are gitignored and built per machine, 
 **Note 2026-12-03:** tools/site_licences.py back from OH-248, which landed in 731dd5e.
 
 **Note 2026-12-24:** OH-244 and OH-172 no longer hold the files, so milestones 3-5 are done. tools/site_models.py builds the 10 boards and 7 bench parts tools/site_licences.py lets the site publish, and pages.yml runs it before the build. It pins cadquery-ocp==8.0.1.1.0, NOT the 7.9.3.1.1 the notes above ask for: OH-315 moved import_3d_model.py to 8, and 7.9.3.1.1 now fails on 'from OCP import collections'. Checked by an Opus review, which also ran the step in a clean ubuntu:24.04 container. Seeed, Olimex and Glyph models stay withheld.
+
+**Note 2026-12-24:** Reopened by what the trial build found (run 51490078279, 1 of 115 failed): with the board models in the site, the page drew the whole scene every frame and, where WebGL is software, left the simulation too little time. board3d.js, lent by OH-161, now draws only when something in the scene changed. The Uno on four cores without a GPU: 114,175 instructions a second with its model before, 843,554 after. OH-391 needs this ticket's tools/site_licences.py and tests/rules/test_site_licences.py before the next tag; they go to it as soon as this lands.
