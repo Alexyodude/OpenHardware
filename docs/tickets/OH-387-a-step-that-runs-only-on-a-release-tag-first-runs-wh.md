@@ -24,3 +24,14 @@ Not a rule that greps the workflows for curl flags: `pages.yml` is the only work
 It waits on OH-386, whose test it builds on. `pages.yml` is claimed by OH-245 and `test_pages_workflow.py` by OH-383, so they are named here and not in `touches`. The push needs a credential with GitHub's workflow scope, which MOI's Linux workers lack.
 
 Done when: the test fails when a new `run:` step that needs a tag is added, in `deploy` or in `build`, and when the release step's download loses its retry; and it passes on master.
+
+## Milestones
+
+- [ ] 1. A test lists every `run:` step of pages.yml that needs a tag, and fails when one is added to `build`, `release` or `deploy` that no test there runs and no named exception covers.
+- [ ] 2. "The tag names the version pyproject.toml states" is run by a test: it passes on the tag that matches and fails on one that does not.
+- [ ] 3. The release step's download is run with the real curl against a local server: one 522 and one transfer cut off half way both recover, and each fails the test on master's `curl | sha256sum`.
+- [ ] 4. The Blender download has `--retry-all-errors`, and actionlint finds nothing in the edited pages.yml that it does not find in master's.
+- [ ] 5. `python tools/checkall.py` passes with the change, but for the claims of OH-245 and OH-383 on the two files.
+- [ ] 6. The change is on origin/master (after OH-386's patch, by a push with `workflow` scope).
+
+**Note 2026-12-24:** Taken. OH-386 is still a patch in its ticket, `pages.yml` is still OH-245's and `test_pages_workflow.py` OH-383's, so nothing is claimed here. The work is done in a scratch clone with OH-386's patch applied.
