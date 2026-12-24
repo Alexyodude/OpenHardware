@@ -2,8 +2,9 @@
 id: OH-396
 title: The composer's font fetch ends in a traceback when the server closes the connection
   partway
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-396
 created: '2026-12-24'
 ---
 
