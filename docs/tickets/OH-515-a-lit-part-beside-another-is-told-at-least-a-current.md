@@ -2,10 +2,10 @@
 id: OH-515
 title: A lit part beside another is told at least a current that the other's real
   drop could lower
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-515
 created: '2026-12-25'
-touches: []
 ---
 
 Found while fixing OH-500, which does the same for a second driven pin, and measured on that change. The parts on a bench are solved at the end of their class values that leaves the least current: an LED at 2.2 V and 30 ohms, the top of the bands `LED_ELECTRICAL` in `tools/import_3d_model.py` cites. That is the least for the part itself. For a part beside it, sharing a pin or a resistor, it is the most: the neighbour could take more.
