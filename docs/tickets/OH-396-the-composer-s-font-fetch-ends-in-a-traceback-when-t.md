@@ -2,9 +2,8 @@
 id: OH-396
 title: The composer's font fetch ends in a traceback when the server closes the connection
   partway
-status: in-progress
-priority: P3
-owner: batch-oh-396
+status: open
+priority: P2
 created: '2026-12-24'
 ---
 
@@ -15,3 +14,5 @@ Seen on 2026-12-24 with `NEWSTROKE` pointed at a local plain-http server that st
 The fix is to catch `http.client.HTTPException` there as well. Done when `test_a_font_server_that_fails_or_goes_silent_does_not_stop_the_run` in `tests/rules/test_compose_board_3d.py` has a case whose `read()` raises `IncompleteRead`, which fails without the fix.
 
 Waits for OH-393, which brings that test, and for OH-199, which claims `tools/compose_board_3d.py`; claim both files when those tickets are done.
+
+**Note 2026-12-24:** Skipped by the batch-oh-396 small-ticket run and raised to P2: the fix is in main() of tools/compose_board_3d.py, which OH-199 (in progress) claims, and the test this ticket extends is not on master yet, since OH-393 (blocked on the same file) brings it. Nothing was edited. tests/rules/test_compose_board_3d.py was unclaimed when read.
