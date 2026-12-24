@@ -1,7 +1,7 @@
 ---
 id: OH-411
 title: A socket-geometry test passes having checked nothing where no socket is built
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-407
 created: '2026-12-24'
