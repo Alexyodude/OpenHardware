@@ -19,6 +19,7 @@ downloaded is checked by `build_compiler.fetch_pinned` like every other pin.
 
 from __future__ import annotations
 
+import http.client
 import os
 import pathlib
 import shutil
@@ -80,7 +81,7 @@ def fetch(pin: Pinned) -> pathlib.Path:
         if pin.url.startswith(REGISTRY) and not (build_compiler.CACHE / pin.name).is_file():
             from_platformio(pin)
         return build_compiler.fetch_pinned(pin)
-    except OSError as exc:
+    except (OSError, http.client.HTTPException) as exc:
         raise CompilerError(f"{pin.url}: {exc}") from exc
 
 

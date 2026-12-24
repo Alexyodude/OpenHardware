@@ -8,6 +8,7 @@ PlatformIO's registry gives only PlatformIO Core is got by it."""
 from __future__ import annotations
 
 import hashlib
+import http.client
 import io
 import pathlib
 import subprocess
@@ -96,13 +97,15 @@ def test_every_pin_is_got_and_only_the_registrys_by_platformio(cache, ran, monke
     assert (asked, ran) == ([other.url], [])
 
 
-def test_a_download_that_does_not_answer_is_named(cache, monkeypatch):
-    def refuse(url):
-        raise urllib.error.HTTPError(url, 403, "Forbidden", None, None)
+def test_a_download_that_does_not_answer_or_is_cut_off_is_named(cache, monkeypatch):
+    for error, said in ((urllib.error.HTTPError("", 403, "Forbidden", None, None), "403"),
+                        (http.client.IncompleteRead(b"half"), "IncompleteRead")):
+        def fail(url, error=error):
+            raise error
 
-    monkeypatch.setattr(build_compiler.urllib.request, "urlopen", refuse)
-    with pytest.raises(build_compiler.CompilerError, match="gcc-7.3.0.tar.xz: .*403"):
-        compiler_pins.fetch(build_compiler.AVR_SOURCES[0])
+        monkeypatch.setattr(build_compiler.urllib.request, "urlopen", fail)
+        with pytest.raises(build_compiler.CompilerError, match=f"gcc-7.3.0.tar.xz: .*{said}"):
+            compiler_pins.fetch(build_compiler.AVR_SOURCES[0])
 
 
 def test_nothing_is_got_while_a_compiler_build_runs(cache, monkeypatch):
