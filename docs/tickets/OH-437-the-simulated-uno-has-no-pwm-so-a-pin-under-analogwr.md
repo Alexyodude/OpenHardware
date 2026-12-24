@@ -24,3 +24,142 @@ Split out of OH-435. analogWrite(pin, value) for a value of 1 to 254 hands the p
 - [ ] The pin panel writes the duty in the row of a pad that has one, and keeps its present words for every other pad: a test in tests/webui/test_board3d.py runs the panel and passes, and fails on the panel as it was.
 - [ ] The duty reaches the panel from a running board, through the state poll and the pin view: a test over webui/api.py passes, and fails without the change.
 - [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master.
+
+**Note 2026-12-24:** The plan, confirmed by an opus critic with changes. The page wants a duty and not a waveform: a duty needs only TCCR0A, TCCR0B, OCR0x and the DDR bit, and no compare unit. It is a separate board export, `pin_duties(cpu) -> {label: (high, period)}` in timer counts, and not a fifth pin state, because `circuit.js` takes a state for a level. `pin_states` goes on answering `unknown` for the pad. The datasheet (7810D, 14.7.3 and 14.7.4) gives fast PWM (OCR0x + 1) / 256 and phase-correct PWM OCR0x / 255, and COM 3 inverts either. A pad with no duty that can be stated has no entry: an input, COM 0 and 1, the other modes, a stopped clock (CS 0, PRR's PRTIM0, GTCCR's TSM with PSRSYNC) and a clock from the T0 pin.
+
+**Note 2026-12-24:** The board half and the panel half land now. **Until the join below lands, `pin_duties` has no caller and the page never hands the panel a duty, so a user still sees `unknown`.** The join edits webui/api.py and webui/static/emulator.js, which OH-161 claims, and the owner ruled on 2026-12-03 (OH-302) that its claim on emulator.js is not to be freed. So once both halves are on master this ticket is `blocked` on OH-161, with milestone 4 open, and keeps only tests/avr/test_pwm.py. Whoever takes it next: check that OH-161 is done or claims neither file, `tickets.py set OH-437 --touch tests/avr/test_pwm.py tests/webui/test_board3d.py webui/api.py webui/static/emulator.js`, and apply the patch. In a copy with it applied to OH-435's branch, on 2026-12-24, the whole suite passed (3250 passed, 766 skipped, 6 xfailed), and without it only its new test in tests/avr/test_pwm.py failed.
+
+**Note 2026-12-24:** The sentence above about PINx is left to a ticket of its own. TCNT0 here counts one sawtooth whatever the mode and the prescaler say, so comparing it with OCR0x cannot give a phase-correct waveform; the compare unit has to come first.
+
+### The join, as a patch
+
+```diff
+diff --git a/tests/avr/test_pwm.py b/tests/avr/test_pwm.py
+index 937fc347..c80d0133 100644
+--- a/tests/avr/test_pwm.py
++++ b/tests/avr/test_pwm.py
+@@ -99,6 +99,19 @@ def test_every_running_clock_gives_the_same_duty(cpu):
+     )
+ 
+ 
++def test_the_duty_reaches_the_state_poll_and_the_pin_view():
++    pytest.importorskip("core.avr.abi")
++    image = (HERE / "blink" / "blink.bin").read_bytes()
++    with api.load_firmware("Arduino Uno", image, base=0) as session:
++        assert session.state()["duties"] == {}
++        write_pwm(session.cpu)
++        state = session.state()
++        view = api.pin_view(session.runtime, session.cpu, session.board)
++    assert (state["pins"]["6"], state["duties"]) == ("unknown", {"6": (129, 256)})
++    assert {pad["pin"]: pad["duty"] for pad in view["pads"] if pad["duty"]} == {
++        "6": (129, 256)}
++
++
+ def test_a_compiled_sketch_reports_the_duty_it_asked_for():
+     """SKIPPED where no AVR compiler is. The build is `test_arduino_sketch.py`'s,
+     loaded by path because `tests/` is not a package."""
+diff --git a/tests/webui/test_board3d.py b/tests/webui/test_board3d.py
+index 3fb42b5a..ed76c5fd 100644
+--- a/tests/webui/test_board3d.py
++++ b/tests/webui/test_board3d.py
+@@ -4389,7 +4389,7 @@ def test_the_page_hands_the_devices_of_the_state_to_the_panel():
+     else: the pass-through is the whole of its part, and it stays optional
+     (`?.`) as every call into the panel is."""
+     emulator = stripped((STATIC / "emulator.js").read_text(encoding="utf-8"))
+-    assert "window.boardPins?.levels(state.pins, state.devices);" in emulator
++    assert "window.boardPins?.levels(state.pins, state.devices, state.duties);" in emulator
+     panel = stripped(PANEL.read_text(encoding="utf-8"))
+     assert "function levels(pins, devices, duties)" in panel
+ 
+diff --git a/webui/api.py b/webui/api.py
+index b5894f82..6edd3ef4 100644
+--- a/webui/api.py
++++ b/webui/api.py
+@@ -870,6 +870,17 @@ def pin_levels(runtime: Runtime, cpu: Core) -> dict[str, str] | None:
+     return None if reader is None else reader(cpu)
+ 
+ 
++def pin_duties(runtime: Runtime, cpu: Core) -> dict[str, tuple[int, int]]:
++    """The PWM pads of a running board: name -> (high, period), in counts.
++
++    Keyed as `pin_levels` keys its states and beside them, not among them: a
++    duty is not a level, and `circuit.js` takes a state for one. Empty where
++    the module reads none.
++    """
++    reader = getattr(runtime.description, "pin_duties", None)
++    return {} if reader is None or is_row(runtime.board) else reader(cpu)
++
++
+ def is_row(board: str) -> bool:
+     """A board from `tools/board_manifest.py`, whose chip module's pin table
+     is keyed by another board's labels (rules/board-claims.md §6)."""
+@@ -1060,7 +1071,9 @@ def supply_view(board: str, description: types.ModuleType | None,
+ 
+ 
+ def pad_view(board: str, description: types.ModuleType | None,
+-             live: dict[str, str] | None) -> dict[str, object]:
++             live: dict[str, str] | None,
++             duties: typing.Mapping[str, tuple[int, int]] = types.MappingProxyType({}),
++             ) -> dict[str, object]:
+     """Where a board's pads are, and what each one is doing if anything is.
+ 
+     Two sources joined on the pad label, and neither of them is this function's
+@@ -1160,6 +1173,7 @@ def pad_view(board: str, description: types.ModuleType | None,
+                 "y": pad.y,
+                 "group": pad.group,
+                 "state": live.get(name, "unknown"),
++                "duty": duties.get(name),
+             })
+     # Pins the board can answer for that the pad map has nowhere to put. Listed
+     # after the placed ones so a caller can render them in order and stop.
+@@ -1171,6 +1185,7 @@ def pad_view(board: str, description: types.ModuleType | None,
+                 "modelled": True,
+                 "x": None, "y": None,
+                 "group": "on-board", "state": live[name],
++                "duty": duties.get(name),
+             })
+ 
+     return {
+@@ -1253,7 +1268,8 @@ def pin_view(runtime: Runtime, cpu: Core, board: str) -> dict[str, object]:
+     # nothing more -- the answer a board with no module gets. So the coalesce
+     # changes no word on the page. What it keeps is `read_levels` true for a
+     # board that is running, which is the fact that field states.
+-    return pad_view(board, runtime.description, pin_levels(runtime, cpu) or {})
++    return pad_view(board, runtime.description, pin_levels(runtime, cpu) or {},
++                    pin_duties(runtime, cpu))
+ 
+ 
+ #: How many instructions a listing carries. Enough to fill the pane without
+@@ -1953,8 +1969,9 @@ class BoardSession:
+                     "note": faulted("uart", "reading the UART's output", error)}
+         try:
+             pins = pin_levels(self.runtime, self.cpu)
++            duties = pin_duties(self.runtime, self.cpu)
+         except host as error:
+-            pins = None
++            pins, duties = None, {}
+             faulted("pins", "reading the pin levels", error)
+         if view is None:
+             listing = {"present": False, "lines": [],
+@@ -1999,6 +2016,7 @@ class BoardSession:
+             # geometry comes once from `/api/board/pins`; see `pin_levels` for
+             # why the two are not one call.
+             "pins": pins,
++            "duties": duties,
+             # Around the program counter rather than the load address: what a
+             # debugger shows is where execution *is*, and after a run that is
+             # nowhere near where the image started.
+diff --git a/webui/static/emulator.js b/webui/static/emulator.js
+index 232e89e9..89fce598 100644
+--- a/webui/static/emulator.js
++++ b/webui/static/emulator.js
+@@ -1227,7 +1227,7 @@ function renderBoardState(state) {
+   // -- behaves exactly as this file did before the pin view existed.
+   // `devices` rides the same poll: the parts the bench has put on the board's
+   // I2C bus, and what each would report (OH-161 step 5).
+-  window.boardPins?.levels(state.pins, state.devices);
++  window.boardPins?.levels(state.pins, state.devices, state.duties);
+   previousBoard = Object.fromEntries(
+     state.registers.map((register) => [register.name, register.value]),
+   );
+```
