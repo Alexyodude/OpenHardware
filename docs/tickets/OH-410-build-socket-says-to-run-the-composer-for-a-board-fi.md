@@ -2,7 +2,7 @@
 id: OH-410
 title: build_socket says to run the composer for a board file the composer does not
   fetch
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-407
 created: '2026-12-24'
