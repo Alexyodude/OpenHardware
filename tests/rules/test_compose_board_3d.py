@@ -39,6 +39,7 @@ import pathlib
 import re
 import struct
 import sys
+import urllib.request
 from fractions import Fraction
 from unittest import mock
 
@@ -52,6 +53,25 @@ from tools import eagle  # noqa: E402
 from tools import kicad  # noqa: E402
 
 BRD = REPO / "third_party" / "arduino-uno" / "UNO-TH_Rev3e.brd"
+
+
+@pytest.fixture(autouse=True)
+def _no_address_is_asked_for(monkeypatch):
+    """**No test here reaches the network** (OH-397). `compose.main` fetches the
+    newstroke font where a checkout has none, so a test that does not stand in
+    for it downloads it, and the file skips other tests on its second run. A
+    test that means to answer a request replaces `urlopen` itself. Checked at
+    teardown too, so a caller that swallows the refusal still fails."""
+    asked = []
+
+    def refuse(url, *args, **kwargs):
+        asked.append(getattr(url, "full_url", url))
+        raise OSError(f"a test asked for {asked[-1]}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    yield
+    assert not asked, (f"this test asked for {asked}. A model not yet cached is "
+                       f"fetched by python tools/compose_board_3d.py --check.")
 
 
 def _brd() -> pathlib.Path:
@@ -8237,6 +8257,7 @@ def test_a_board_not_fetched_is_skipped_and_the_rest_still_compose(monkeypatch,
 
     monkeypatch.setattr(compose, "COMPOSITIONS", (first, second))
     monkeypatch.setattr(compose, "MANIFEST_REFUSED", {})
+    monkeypatch.setattr(compose, "newstroke_font", lambda: pathlib.Path("font"))
     monkeypatch.setattr(compose, "compose", fake)
     assert compose.main(["--check"]) == 3
     assert reached == [first.board, second.board]
