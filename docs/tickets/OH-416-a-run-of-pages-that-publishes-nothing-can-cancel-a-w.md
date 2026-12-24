@@ -2,14 +2,10 @@
 id: OH-416
 title: A run of Pages that publishes nothing can cancel a waiting release, and build_site.fetch_pinned
   asks only once
-status: in-progress
+status: in-review
 priority: P2
-owner: oh-416-worktree
+owner: owner
 created: '2026-12-24'
-touches:
-- tools/build_site.py
-- tests/webui/test_site_build.py
-- tools/check_pinned_downloads.py
 ---
 
 Follow-ups of the review of OH-375, OH-379, OH-383, OH-386 and OH-388, which landed together on 2026-12-24. Four small changes:
@@ -182,3 +178,5 @@ index e9dde062..088041e7 100644
 **Note 2026-12-24:** Milestone 2 is done, and `tools/check_pinned_downloads.py` says 1.4 GB. `fetch_pinned` waits 2 s and then 10 s, so a download is asked for three times at most; each try may be silent for 120 s, as before. Its error is now always a `SiteError` that names the URL. Without the retry the new tests fail. Milestones 1, 3 and 4 hold with the patch applied: its two new tests pass, both fail on master's workflow files, `actionlint` 1.7.7 finds nothing in the three files, and the test suites under tests/rules and tests/webui pass. They stay unticked until the patch is on master. Every clone in rules.yml is of another, public repository, and no step is given the token. An Opus critic approved both halves.
 
 **Note 2026-12-24:** `tools/get_blender.py` now names the URL twice when its download fails for good. That is left to a ticket of its own, because the fix would stop OH-408's patch from applying.
+
+**Note 2026-12-24:** Landing came back: the workflow half was not pushed, because this machine's GitHub token has the scopes gist, read:org and repo but not workflow, without which GitHub refuses a push that edits .github/workflows/ (OH-375). So the patch above is the owner's to push. The retry, its tests and the 1.4 GB in tools/check_pinned_downloads.py are on master, and this ticket gives up its claims with this note. After the push: tick milestones 1, 3 and 4, and 5 once the rules run on it has passed.
