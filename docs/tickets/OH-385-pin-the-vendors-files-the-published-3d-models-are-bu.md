@@ -1,7 +1,7 @@
 ---
 id: OH-385
 title: Pin the vendors' files the published 3D models are built from
-status: in-progress
+status: done
 priority: P2
 owner: oh-385-worker
 created: '2026-12-24'
