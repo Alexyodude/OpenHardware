@@ -69,15 +69,30 @@ def _origin(root, files):
     return root
 
 
-def _source(url, wanted=(), skipped=()):
-    """A registry row pointing at a local origin, with only fetch under test."""
+def _push(root, files):
+    """Another commit in an origin `_origin` made."""
+    for relative, text in files.items():
+        (root / relative).write_text(text, encoding="utf-8")
+    for command in (["add", "-A", "-f"], ["commit", "-qm", "a later push"]):
+        subprocess.run(["git", *command], cwd=root, check=True, capture_output=True)
+
+
+def _head(root):
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def _source(url, wanted=(), skipped=(), commit="", quote=""):
+    """A registry row pointing at a local origin, with only fetch under test.
+    `quote` is what its LICENSE is read for."""
     return Source(
         name="probe",
         vendor="Probe Instruments",
         model="one repository",
         size="tiny",
-        licence=Licence("MIT", "design files", False, Evidence.OPENED, "fixture"),
-        fetch=Fetch(Transport.GIT_SPARSE, url, wanted, skipped),
+        licence=Licence("MIT", "design files", False, Evidence.OPENED, "fixture",
+                        file="LICENSE" if quote else "", quote=quote),
+        fetch=Fetch(Transport.GIT_SPARSE, url, wanted, skipped, commit=commit),
         artefacts=_nothing(),
         cite="fixture",
     )
@@ -631,6 +646,71 @@ def test_re_fetching_keeps_the_clone_and_only_renarrows(tmp_path):
     assert again == dest
     assert marker.read_text(encoding="utf-8") == "this clone", "the clone was replaced"
     assert _tree(dest) == ["Hardware/board.sch"]
+
+
+# --- a git source at the commit its row names (OH-385) ----------------------
+
+
+def test_every_git_source_a_published_model_is_drawn_from_names_a_commit():
+    """And the notice published beside a model is that commit's."""
+    from tools.site_licences import BOARD_MODELS, NOTICE_TEXTS, Ships
+
+    shipped = [row for row in BOARD_MODELS.values() if isinstance(row, Ships)]
+    git = {row.source for row in shipped
+           if source(row.source).fetch.transport is Transport.GIT_SPARSE}
+    assert git, "no published model is drawn from a git source"
+    for name in sorted(git):
+        commit = source(name).fetch.commit
+        assert re.fullmatch(r"[0-9a-f]{40}", commit), f"{name} names {commit!r}"
+    repository = "raw.githubusercontent.com/pcbcupid/glyph-mini-2040/"
+    commit = source("pcbcupid-glyph-mini-2040").fetch.commit
+    assert repository + commit in NOTICE_TEXTS["PCBCUPID glyph-mini-2040"].url
+
+
+def test_a_pinned_commit_lands_after_the_vendor_has_pushed(tmp_path):
+    """In a new clone, and in one already here at the later commit. Its licence
+    is read there too, and its history is not fetched."""
+    origin = _origin(tmp_path / "origin", {"LICENSE": "older", "board.brd": "older"})
+    _push(origin, {"LICENSE": "free to use", "board.brd": "read"})
+    pinned = _head(origin)
+    _push(origin, {"LICENSE": "all rights reserved", "board.brd": "changed since"})
+    wanted = ("LICENSE", "board.brd")
+    row = _source(origin.as_uri(), wanted=wanted, commit=pinned, quote="free to use")
+    unpinned = _source(origin.as_uri(), wanted=wanted)
+
+    dest = fetch(row, tmp_path / "new")
+    assert (dest / "board.brd").read_text(encoding="utf-8") == "read"
+    history = subprocess.run(["git", "rev-list", pinned], cwd=dest, check=True,
+                             capture_output=True, text=True).stdout.split()
+    assert history == [pinned]
+    dest = fetch(unpinned, tmp_path / "moved")
+    assert (dest / "board.brd").read_text(encoding="utf-8") == "changed since"
+    assert fetch(row, tmp_path / "moved") == dest
+    assert (dest / "board.brd").read_text(encoding="utf-8") == "read"
+    assert _head(dest) == pinned
+
+
+def test_a_pinned_tree_somebody_edited_is_refused_and_left_alone(tmp_path):
+    """git keeps the edit and says the commit is checked out."""
+    origin = _origin(tmp_path / "origin", {"board.brd": "read"})
+    row = _source(origin.as_uri(), wanted=("board.brd",), commit=_head(origin))
+    board = fetch(row, tmp_path / "root") / "board.brd"
+    board.write_text("edited", encoding="utf-8")
+
+    with pytest.raises(SourceError, match="board.brd"):
+        fetch(row, tmp_path / "root")
+    assert board.read_text(encoding="utf-8") == "edited"
+
+
+def test_a_licence_that_changed_is_refused_before_anything_lands(tmp_path):
+    origin = _origin(tmp_path / "origin", {"LICENSE": "free\n to use", "board.brd": "b"})
+    row = _source(origin.as_uri(), wanted=("LICENSE", "board.brd"), quote="free to use")
+    assert _tree(fetch(row, tmp_path / "before")) == ["LICENSE", "board.brd"]
+
+    _push(origin, {"LICENSE": "all rights reserved"})
+    with pytest.raises(SourceError, match="free to use"):
+        fetch(row, tmp_path / "after")
+    assert _tree(row.dest(tmp_path / "after")) == []
 
 
 # --- a single pinned file (OH-331) -----------------------------------------

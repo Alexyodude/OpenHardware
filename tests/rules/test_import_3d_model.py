@@ -25,6 +25,7 @@
 # which is where `tools/import_3d_model.py` leaves it. They skip and say so,
 # the same rule `CLAUDE.md` states for the checkers.
 
+import ast
 import dataclasses
 import hashlib
 import io
@@ -2302,13 +2303,8 @@ def test_the_mcp9808_row_names_its_leads_from_table_3_1_and_cites_its_numbers():
     assert part.terminals == MCP9808_PINS, part.terminals
     assert part.lens is None, "a sensor shows nothing"
     assert part.footprint == "Package_SO.pretty/MSOP-8_3x3mm_P0.65mm.kicad_mod"
-    # The STEP is pinned as the footprint is (OH-260): to a commit of the same
-    # GitLab library, and to the file's own size and digest.
-    assert re.fullmatch(r"[0-9a-f]{40}", part.revision), part.revision
-    assert part.url == (f"{KICAD_3D.removesuffix('master')}{part.revision}/"
-                        "Package_SO.3dshapes/MSOP-8_3x3mm_P0.65mm.step"), part.url
-    step_size, step_digest = part.step_pin
-    assert step_size > 0 and re.fullmatch(r"[0-9a-f]{64}", step_digest), part.step_pin
+    assert part.url == (
+        f"{KICAD_3D}/Package_SO.3dshapes/MSOP-8_3x3mm_P0.65mm.step"), part.url
     assert KICAD_FOOTPRINTS.startswith(
         "https://gitlab.com/kicad/libraries/kicad-footprints/"), KICAD_FOOTPRINTS
     assert part.footprint_url == (
@@ -2583,7 +2579,7 @@ def test_convert_part_refuses_a_step_that_is_not_the_pinned_file(
     step = tmp_path / f"part-{part.slug}.step"
     asked = []
 
-    def answer(url):
+    def answer(url, timeout):
         asked.append(url)
         return io.BytesIO(b"not the STEP")
 
@@ -2674,3 +2670,53 @@ def test_part_pads_refuses_a_footprint_that_moves_its_model_or_is_not_a_footprin
         import_3d_model.part_pads(part, _frame())
     said = str(refused.value)
     assert "does not read as a footprint" in said and "delete it" in said, said
+
+
+def test_every_kicad_step_is_fetched_at_one_commit_and_pinned():
+    """**A branch would let KiCad's next push change what is published**
+    (OH-385). The composer builds its URLs from the same `KICAD_3D`. Each
+    part's file is pinned too: the cache is keyed by the part's name, so one
+    cached from another commit has to be refused by what it holds."""
+    from tools.compose_board_3d import CORRESPONDENCE
+    from tools.import_3d_model import KICAD_3D, PARTS
+
+    assert re.fullmatch(r"[0-9a-f]{40}", KICAD_3D.rsplit("/", 1)[1]), KICAD_3D
+    for part in PARTS:
+        assert part.url.startswith(f"{KICAD_3D}/"), part.url
+        size, digest = part.step_pin
+        assert size > 0 and re.fullmatch(r"[0-9a-f]{64}", digest), part.name
+    library = KICAD_3D.rsplit("/", 1)[0]
+    composed = {component.url for component in CORRESPONDENCE
+                if not component.modelled and component.url.startswith(library)}
+    assert composed, "the composer draws no KiCad model"
+    assert all(url.startswith(f"{KICAD_3D}/") for url in composed), composed
+
+
+def test_parts_are_refused_when_the_library_licence_is_not_the_one_read(
+        tmp_path, monkeypatch):
+    """Before any part is fetched, and from the cache as from the network."""
+    monkeypatch.setattr(import_3d_model, "CACHE", tmp_path)
+    asked = []
+
+    def answer(url, timeout):
+        asked.append(url)
+        return io.BytesIO(b"another licence")
+
+    monkeypatch.setattr(import_3d_model.urllib.request, "urlopen", answer)
+    for _fetched_then_cached in range(2):
+        with pytest.raises(SystemExit) as refused:
+            import_3d_model.main(["--parts", "--check"])
+        assert "LICENSE.md" in str(refused.value), refused.value
+    assert asked == [f"{import_3d_model.KICAD_3D}/LICENSE.md"], asked
+
+
+def test_every_download_has_a_timeout():
+    """A server that stops answering would otherwise hold a release until the
+    workflow's own limit (OH-385)."""
+    tree = ast.parse(pathlib.Path(import_3d_model.__file__).read_text(encoding="utf-8"))
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Attribute) and node.func.attr == "urlopen"]
+    assert calls, "no download found: this test is looking for the wrong call"
+    for call in calls:
+        assert "timeout" in {word.arg for word in call.keywords}, (
+            f"line {call.lineno}: urlopen without a timeout")

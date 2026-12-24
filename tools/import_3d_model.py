@@ -107,6 +107,9 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 #: repository: these four zips are 34 MB and the meshes they produce are 3.
 CACHE = REPO / "third_party" / "seeed-3d"
 
+#: How long a download may go without an answer, in seconds.
+FETCH_TIMEOUT_S = 60
+
 #: Where the meshes go. Served by `webui/emulator_server.py`, which needs the
 #: `.glb` content type for them and has it.
 OUT = REPO / "webui" / "static" / "models"
@@ -333,7 +336,8 @@ def fetch(model: Model) -> pathlib.Path:
     archive = CACHE / f"{model.chip}.zip"
     if not archive.is_file():
         print(f"  fetch  {model.url}")
-        with urllib.request.urlopen(model.url) as response:  # noqa: S310 - https, fixed
+        with urllib.request.urlopen(
+                model.url, timeout=FETCH_TIMEOUT_S) as response:  # noqa: S310 - https, fixed
             archive.write_bytes(response.read())
     actual = archive.stat().st_size
     if actual != model.size:
@@ -2354,11 +2358,9 @@ class Part:
     #: changed -- or was renumbered by a half turn in the cache -- is refused
     #: and not believed. Required whenever `footprint` is set.
     footprint_pin: tuple[int, str] | None = None
-    #: The `kicad-packages3D` commit the STEP is fetched at; `None` is
-    #: `master`, as `KICAD_3D` spells it.
-    revision: str | None = None
     #: `(bytes, sha256)` the STEP must be, checked on every read
-    #: (`convert_part`) as `footprint_pin` is.
+    #: (`convert_part`) as `footprint_pin` is, so that one cached from before
+    #: `KICAD_3D` moved is refused. Every row of `PARTS` has one.
     step_pin: tuple[int, str] | None = None
 
     @property
@@ -2368,9 +2370,7 @@ class Part:
 
     @property
     def url(self) -> str:
-        library = (KICAD_3D if self.revision is None
-                   else KICAD_3D.removesuffix("master") + self.revision)
-        return f"{library}/{self.library}.3dshapes/{self.name}.step"
+        return f"{KICAD_3D}/{self.library}.3dshapes/{self.name}.step"
 
     @property
     def footprint_url(self) -> str:
@@ -2393,7 +2393,18 @@ class Part:
 #: a claim about the mirror wearing the library's name. That is the same defect
 #: as OH-29's census of Seeed's repository, which closed a question for a day
 #: by stating its conclusion without its scope.
-KICAD_3D = "https://gitlab.com/kicad/libraries/kicad-packages3D/-/raw/master"
+#:
+#: **A commit and not `master`** (OH-385), so a push to the library cannot
+#: change what is published after its licence was read. It is `master`'s of
+#: 2026-12-23, which holds every model named here and in
+#: `tools/compose_board_3d.py`. To move it, re-read `KICAD_3D_LICENCE` there.
+KICAD_3D = ("https://gitlab.com/kicad/libraries/kicad-packages3D/-/raw/"
+            "4a6e8abdfbf6755da658a166776997053f93cb63")
+
+#: The library's LICENSE.md at that commit, as `(bytes, sha256)`: CC BY-SA 4.0
+#: with KiCad's library exception. `check_library_licence` holds it to this.
+KICAD_3D_LICENCE = (
+    2101, "45d2bce75e5a4208f5afb01b8fb2c406e700371c4fe2b5f5cd5c443d46db4d8f")
 
 #: KiCad's footprints, the same library's other half and **GitLab for the same
 #: reason** as `KICAD_3D`: the GitHub mirror is a different tree.
@@ -2509,13 +2520,16 @@ PARTS: tuple[Part, ...] = (
     #: that could drift apart while all three parts stayed identical.
     Part(library="LED_THT", name="LED_D3.0mm", label="3 mm LED",
          lens="#b2190d", terminals=("cathode", "anode"),
-         electrical=LED_ELECTRICAL),
+         electrical=LED_ELECTRICAL,
+         step_pin=(24358, "e83c2186ad887c36d869f44e28c7b80646ea10cb388697b4380f5a2777268371")),
     Part(library="LED_THT", name="LED_D5.0mm", label="5 mm LED",
          lens="#b2190d", terminals=("cathode", "anode"),
-         electrical=LED_ELECTRICAL),
+         electrical=LED_ELECTRICAL,
+         step_pin=(23819, "7cc5086e6ee1fb4853d1fb74675a61a436c8811204094823b31f04ce788e5d40")),
     Part(library="LED_THT", name="LED_D10.0mm", label="10 mm LED",
          lens="#b2190d", terminals=("cathode", "anode"),
-         electrical=LED_ELECTRICAL),
+         electrical=LED_ELECTRICAL,
+         step_pin=(24571, "a0aacc9e1e22d95cc274881babb523f021670a37714b4b45a4a967f16d61f527")),
     #: **The red mark on its case, and it means driven rather than sounding.**
     #: A buzzer makes a noise and this page has no audio, so nothing here can
     #: show what it is actually doing. Lighting its polarity mark says the one
@@ -2534,7 +2548,8 @@ PARTS: tuple[Part, ...] = (
     #: `circuit.js` reports no current for any bench it stands on rather than
     #: letting a number invented here decide an LED's.
     Part(library="Buzzer_Beeper", name="Buzzer_12x9.5RM7.6", label="12 mm buzzer",
-         lens="#ce6d26", terminals=("negative", "positive")),
+         lens="#ce6d26", terminals=("negative", "positive"),
+         step_pin=(20394, "89359e7649ee81e9ccf6c41ffe8c31d53c6d65b85ac4f4c12c5b4a07ba02e956")),
     #: **The part that makes every other one usable**, and `RESISTOR_ELECTRICAL`
     #: above carries the argument. A 5 mm LED from D13 through this to GND
     #: carries at least 9.3 mA on an Uno -- inside the 20 mA a pin is rated for
@@ -2557,7 +2572,8 @@ PARTS: tuple[Part, ...] = (
     Part(library="Resistor_THT",
          name="R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
          label="220 Ω resistor", lens=None, terminals=("lead A", "lead B"),
-         electrical=RESISTOR_ELECTRICAL),
+         electrical=RESISTOR_ELECTRICAL,
+         step_pin=(47008, "46710ac36957e4073ef7e80153823ef7db1ea12932074cb71f43bc4b476a74dc")),
     #: The 3266W measures 6.7 x 4.5 x 13.1 mm with its three pins in the
     #: vendor's zig-zag -- x at -2.54, 0, +2.54, z alternating, measured off
     #: the mesh -- and the wiper is the MIDDLE pin, which is Bourns' own
@@ -2566,7 +2582,8 @@ PARTS: tuple[Part, ...] = (
     Part("Potentiometer_THT", "Potentiometer_Bourns_3266W_Vertical",
          label="5 kΩ trimmer", lens=None,
          terminals=("lead A", "wiper", "lead B"),
-         electrical=POT_ELECTRICAL),
+         electrical=POT_ELECTRICAL,
+         step_pin=(32399, "3eca08b4a9fbdfe07d0812fd1dc0d72dec22244e2663c14e26202bd413e805e9")),
     #: **MSOP-8, 3 x 3 mm at 0.65 mm pitch -- the first surface-mount part, and
     #: its leads are named by PAD NUMBER**, not by position: `lead_tips` groups
     #: metal at 1.27 mm and orders by x, which merges leads 0.65 mm apart and
@@ -2575,17 +2592,13 @@ PARTS: tuple[Part, ...] = (
     #: Table 3-1's, MSOP column (DS25095A p.11): 1 SDA, 2 SCL, 3 Alert, 4 GND,
     #: 5 A2, 6 A1, 7 A0, 8 VDD. The package has no exposed pad -- pin 9, EP,
     #: is the DFN's. The footprint is held to its size and sha256 on every
-    #: read, as it decides which name lands on which foot. The STEP is pinned
-    #: the same way: the commit that last touched it (GitLab's commits API
-    #: with `path=` that file, read 2026-12-03), where it was byte-identical
-    #: to `master`'s that day.
+    #: read, as it decides which name lands on which foot.
     Part("Package_SO", "MSOP-8_3x3mm_P0.65mm", label="MCP9808 temperature sensor",
          lens=None,
          terminals=("SDA", "SCL", "Alert", "GND", "A2", "A1", "A0", "VDD"),
          electrical=MCP9808_ELECTRICAL,
          footprint="Package_SO.pretty/MSOP-8_3x3mm_P0.65mm.kicad_mod",
          footprint_pin=(4572, "c85207be7edf4b5e1a128249fb05f91b67d622f536fc832d7a9f2a7f1e9a1223"),
-         revision="6a893991ceb58ce235c7aa67308c4364cec0ac7b",
          step_pin=(125469, "847c4c5023fe1603fbd36900a5dcc4bd3901ba473f71d42c9a469f0236eaadf3")),
 )
 
@@ -2765,6 +2778,23 @@ def pinned_bytes(path: pathlib.Path, pin: tuple[int, str], name: str,
     return data
 
 
+def check_library_licence() -> None:
+    """Refuse to build a part unless `KICAD_3D`'s LICENSE.md is the one read.
+
+    Fetched once into `CACHE` and held to `KICAD_3D_LICENCE` on every run, as
+    a part's own files are to theirs.
+    """
+    path = CACHE / f"kicad-packages3D-{KICAD_3D.rsplit('/', 1)[1]}-LICENSE.md"
+    url = f"{KICAD_3D}/LICENSE.md"
+    if not path.is_file():
+        CACHE.mkdir(parents=True, exist_ok=True)
+        print(f"  fetch  {url}")
+        with urllib.request.urlopen(
+                url, timeout=FETCH_TIMEOUT_S) as response:  # noqa: S310 - https
+            path.write_bytes(response.read())
+    pinned_bytes(path, KICAD_3D_LICENCE, "KICAD_3D_LICENCE", url)
+
+
 def part_pads(part: Part, frame: Frame) -> dict[str, tuple[float, float]]:
     """A part's footprint pads in the mesh's x and z, keyed by pad number.
 
@@ -2788,7 +2818,8 @@ def part_pads(part: Part, frame: Frame) -> dict[str, tuple[float, float]]:
     if not path.is_file():
         CACHE.mkdir(parents=True, exist_ok=True)
         print(f"  fetch  {part.footprint_url}")
-        with urllib.request.urlopen(part.footprint_url) as response:  # noqa: S310 - https
+        with urllib.request.urlopen(
+                part.footprint_url, timeout=FETCH_TIMEOUT_S) as response:  # noqa: S310 - https
             path.write_bytes(response.read())
     data = pinned_bytes(path, part.footprint_pin, part.name, part.footprint_url)
     try:
@@ -2835,7 +2866,8 @@ def convert_part(part: Part, deflection: float, check: bool) -> int:
     step = CACHE / f"part-{part.slug}.step"
     if not step.is_file():
         print(f"  fetch  {part.url}")
-        with urllib.request.urlopen(part.url) as response:  # noqa: S310 - https
+        with urllib.request.urlopen(
+                part.url, timeout=FETCH_TIMEOUT_S) as response:  # noqa: S310 - https
             step.write_bytes(response.read())
     if part.step_pin is not None:
         pinned_bytes(step, part.step_pin, part.name, part.url)
@@ -3150,6 +3182,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise
             converted.append(model.chip)
         if args.parts or args.all:
+            check_library_licence()
             total += sum(convert_part(part, args.deflection, args.check)
                          for part in PARTS)
     except Unavailable as exc:

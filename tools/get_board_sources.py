@@ -37,6 +37,14 @@ when its cells were read, and the file is fetched only if it still matches:
 a server that now serves something else under the same URL is refused, and
 nothing is written. A copy already on disk is checked, not fetched again.
 
+## A git source is fetched at the commit its row names
+
+A row a published board model is drawn from names the commit its licence was
+read at, and that commit is what lands, whatever the vendor has pushed since.
+A row that names none gets the default branch. Either way the licence file has
+to hold the words the row quotes from it, or the fetch is refused: a new
+licence is read by somebody before anything is built from it.
+
 ## A fetch that lands nothing is an error
 
 The retiring script counted `.kicad_mod` and `.kicad_sym` after checkout and
@@ -85,7 +93,8 @@ def _git(args: list[str], cwd: pathlib.Path) -> str:
             ["git", *args],
             cwd=cwd,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             check=True,
         )
     except subprocess.CalledProcessError as exc:
@@ -120,18 +129,30 @@ def _clone(url: str, dest: pathlib.Path) -> None:
     _git(["sparse-checkout", "init", "--cone"], cwd=dest)
 
 
-def _top(dest: pathlib.Path) -> list[str]:
+def _obtain(src: Source, dest: pathlib.Path) -> str:
+    """The revision to check out in the clone at `dest`, fetched if need be.
+
+    The clone holds one commit, the branch's when it was made, so a row's own
+    commit is fetched by name unless that is the one already checked out.
+    """
+    commit = src.fetch.commit
+    if commit and _git(["rev-parse", "HEAD"], cwd=dest).strip() != commit:
+        _git(["fetch", "--filter=blob:none", "--depth", "1", "origin", commit], cwd=dest)
+    return commit or "HEAD"
+
+
+def _top(dest: pathlib.Path, revision: str = "HEAD") -> list[str]:
     """The fetched commit's top level, as git lists it."""
     return sorted(
         {
             line.strip().rstrip("/")
-            for line in _git(["ls-tree", "--name-only", "HEAD"], cwd=dest).splitlines()
+            for line in _git(["ls-tree", "--name-only", revision], cwd=dest).splitlines()
             if line.strip()
         }
     )
 
 
-def _kinds(src: Source, dest: pathlib.Path) -> dict[str, str]:
+def _kinds(src: Source, dest: pathlib.Path, revision: str) -> dict[str, str]:
     """Each wanted name's type in the fetched commit, `blob` or `tree`.
 
     Matched exactly, case and all, against the path git lists: a name it does
@@ -141,7 +162,7 @@ def _kinds(src: Source, dest: pathlib.Path) -> dict[str, str]:
     """
     kinds: dict[str, str] = {}
     for name in src.fetch.wanted:
-        for record in _git(["ls-tree", "-z", "HEAD", "--", name], cwd=dest).split("\0"):
+        for record in _git(["ls-tree", "-z", revision, "--", name], cwd=dest).split("\0"):
             meta, _, path = record.partition("\t")
             if path == name:
                 kinds[name] = meta.split()[1]
@@ -152,16 +173,37 @@ def _kinds(src: Source, dest: pathlib.Path) -> dict[str, str]:
         # asked for instead.
         raise SourceError(
             f"{src.name}: the table asked for {missing}, which {src.fetch.url} "
-            f"does not hold at HEAD under exactly those names. Its top level "
-            f"holds {_top(dest) or 'nothing'}. Either it has moved them, or the "
+            f"does not hold at {revision} under exactly those names. Its top level "
+            f"holds {_top(dest, revision) or 'nothing'}. Either it has moved them, or the "
             f"row is wrong."
         )
     return kinds
 
 
-def _narrow(dest: pathlib.Path, kinds: dict[str, str]) -> None:
+def _check_licence(src: Source, dest: pathlib.Path, revision: str) -> None:
+    """Refuse a commit whose licence file lacks the words the row quotes.
+
+    Read from the commit, and before anything is checked out: what is refused
+    is then never on disk for another tool to read.
+    """
+    if not src.licence.file:
+        return
+    text = _git(["show", f"{revision}:{src.licence.file}"], cwd=dest)
+    if " ".join(src.licence.quote.split()) not in " ".join(text.split()):
+        raise SourceError(
+            f"{src.name}: {src.licence.file} at {revision} of {src.fetch.url} "
+            f"does not hold {src.licence.quote!r}, which the table quotes from it "
+            f"for {src.licence.name}. Nothing was checked out. Read the licence "
+            f"there again."
+        )
+
+
+def _narrow(dest: pathlib.Path, kinds: dict[str, str], commit: str) -> None:
     """Restrict the working tree to the names in `kinds`, or open it up
-    completely when there are none."""
+    completely when there are none, and check out `commit` if one is named.
+
+    git keeps a local edit across a checkout where it can, so a tree that is
+    not the named commit's afterwards is refused, and the edit left alone."""
     if not kinds:
         _git(["sparse-checkout", "disable"], cwd=dest)
     elif "blob" in kinds.values():
@@ -174,7 +216,11 @@ def _narrow(dest: pathlib.Path, kinds: dict[str, str]) -> None:
         )], cwd=dest)
     else:
         _git(["sparse-checkout", "set", "--cone", *kinds], cwd=dest)
-    _git(["checkout"], cwd=dest)
+    _git(["checkout", *(["--detach", commit] if commit else [])], cwd=dest)
+    if commit and (edited := _git(
+            ["status", "--porcelain", "--untracked-files=no"], cwd=dest).rstrip()):
+        raise SourceError(f"{dest} is not {commit} as its vendor published it; "
+                          f"it holds local changes:\n{edited}")
 
 
 def _files_under(dest: pathlib.Path) -> list[pathlib.Path]:
@@ -312,8 +358,10 @@ def fetch(src: Source, root: pathlib.Path, everything: bool = False) -> pathlib.
     dest = src.dest(root)
     if not (dest / ".git").is_dir():
         _clone(src.fetch.url, dest)
-    kinds = {} if everything else _kinds(src, dest)
-    _narrow(dest, kinds)
+    revision = _obtain(src, dest)
+    kinds = {} if everything else _kinds(src, dest, revision)
+    _check_licence(src, dest, revision)
+    _narrow(dest, kinds, src.fetch.commit)
     _verify(src, dest, kinds)
     return dest
 
@@ -330,6 +378,8 @@ def _describe(src: Source) -> list[str]:
         f"    transport  {src.fetch.transport.value}",
         f"    url        {src.fetch.url}",
     ]
+    if src.fetch.commit:
+        lines.append(f"    commit     {src.fetch.commit}")
     if src.fetch.transport is Transport.HTTPS_FILE:
         fetches = _file_name(src.fetch.url)
     else:

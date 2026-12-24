@@ -207,6 +207,12 @@ class Fetch(typing.NamedTuple):
     #: The file an `HTTPS_FILE` row fetches, as it was when it was opened.
     #: Required there and meaningless elsewhere.
     pin: Pin | None = None
+    #: The commit a `GIT_SPARSE` row fetches, in full; empty is whatever the
+    #: vendor's default branch is at. Required of a source a published board
+    #: model is drawn from (OH-385): a vendor's push must not change what is
+    #: published after its licence was read. To move one, read the licence
+    #: file at the new commit and change both together.
+    commit: str = ""
 
 
 class Source(typing.NamedTuple):
@@ -904,6 +910,7 @@ SOURCES: tuple[Source, ...] = (
         fetch=Fetch(
             transport=Transport.GIT_SPARSE,
             url="https://github.com/adafruit/Adafruit-HUZZAH32-ESP32-Feather-PCB.git",
+            commit="e23514c6f9e124a60f9d1de6567c791561b43e73",
             wanted=(),
             skipped=(),
         ),
@@ -967,6 +974,7 @@ SOURCES: tuple[Source, ...] = (
         fetch=Fetch(
             transport=Transport.GIT_SPARSE,
             url="https://github.com/sparkfun/SparkFun_Thing_Plus_ESP32_C6.git",
+            commit="fb7352f770b885fa9d5767bd25a168b90a11d4e5",
             wanted=("Hardware",),
             skipped=(
                 (
@@ -1228,6 +1236,7 @@ SOURCES: tuple[Source, ...] = (
         fetch=Fetch(
             transport=Transport.GIT_SPARSE,
             url="https://github.com/adafruit/Adafruit-QT-Py-ESP32-C3-PCB.git",
+            commit="8618fb52d806fb184ec5807490db0a9b084ffa9c",
             wanted=(
                 "Adafruit QT Py ESP32-C3.brd", "Adafruit QT Py ESP32-C3.sch", "license.txt",
             ),
@@ -1270,6 +1279,7 @@ SOURCES: tuple[Source, ...] = (
         fetch=Fetch(
             transport=Transport.GIT_SPARSE,
             url="https://github.com/adafruit/Adafruit-ESP32-C6-Feather-PCB.git",
+            commit="7376e394a3a889550e0092d7dbe3bea453b309b3",
             wanted=(
                 "Adafruit Feather ESP32-C6.brd", "Adafruit Feather ESP32-C6.sch", "license.txt",
             ),
@@ -1314,6 +1324,7 @@ SOURCES: tuple[Source, ...] = (
         fetch=Fetch(
             transport=Transport.GIT_SPARSE,
             url="https://github.com/adafruit/Adafruit-KB2040-PCB.git",
+            commit="b4160dcf4385ef2cc30e9652489328321720ee4b",
             wanted=("Adafruit KB2040.brd", "Adafruit KB2040.sch", "license.txt"),
             skipped=(
                 ("Adafruit KB2040 Pinout.pdf", _PINOUT_PICTURE),
@@ -1362,6 +1373,7 @@ SOURCES: tuple[Source, ...] = (
         fetch=Fetch(
             transport=Transport.GIT_SPARSE,
             url="https://github.com/pcbcupid/glyph-mini-2040.git",
+            commit="5d78c06193aeb61b7ce8f4cb0f90ef9573c6c01e",
             wanted=("glyph-mini-rp2040.kicad_pcb", "LICENSE"),
             skipped=(
                 ("glyph-mini-rp2040.kicad_sch", "the KiCad schematic. Nothing "
@@ -1421,6 +1433,7 @@ SOURCES: tuple[Source, ...] = (
         fetch=Fetch(
             transport=Transport.GIT_SPARSE,
             url="https://github.com/sparkfun/SparkFun_Pro_Micro-ESP32C3.git",
+            commit="b302fbc429a90b87865145877b96f189ad4d5460",
             wanted=(
                 "Hardware/SparkFun_Dev_ESP32_C3_MINI.brd",
                 "Hardware/SparkFun_Dev_ESP32_C3_MINI.sch",
@@ -1495,6 +1508,7 @@ SOURCES: tuple[Source, ...] = (
         fetch=Fetch(
             transport=Transport.GIT_SPARSE,
             url="https://github.com/sparkfun/SparkFun_Qwiic_Pocket_Dev_Board_ESP32_C6.git",
+            commit="242b9740cadc2667aff62b3298838541b47ff371",
             wanted=(
                 "Hardware/Qwiic_Pocket_Dev_ESP32_C6.brd",
                 "Hardware/Qwiic_Pocket_Dev_ESP32_C6.sch",
@@ -1793,6 +1807,7 @@ SOURCES: tuple[Source, ...] = (
         fetch=Fetch(
             transport=Transport.GIT_SPARSE,
             url="https://github.com/sparkfun/SparkFun_Thing_Plus_ESP32-C5.git",
+            commit="54d6828b4ddf66997be65d3cfeeec9deda37174d",
             wanted=("Hardware/SparkFun_Thing_Plus_ESP32_C5.kicad_pcb",),
             skipped=(
                 ("Hardware/SparkFun_Thing_Plus_ESP32_C5.kicad_sch", "the KiCad "
