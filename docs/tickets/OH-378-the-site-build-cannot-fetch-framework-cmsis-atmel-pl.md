@@ -27,7 +27,7 @@ Proof it is done: with an empty third_party/compiler-cache, fetching every pin s
 
 ## Milestones
 
-- [ ] `tools/compiler_pins.py`, run with an empty `third_party/compiler-cache`, gets every pin of `tools/build_compiler.py`, and the cached `framework-cmsis-atmel-1.2.2.tar.gz` has the pinned sha256.
+- [x] `tools/compiler_pins.py`, run with an empty `third_party/compiler-cache`, gets every pin of `tools/build_compiler.py`, and the cached `framework-cmsis-atmel-1.2.2.tar.gz` has the pinned sha256.
 - [x] `tools/build_site.py` gets every compiler pin before it compiles or lays out anything: a test fails when the fetch is taken out or moved after a compile.
 - [x] Tests with no network show that the PlatformIO route is taken for the registry's pins only, picks the archive by sha256, refuses by name when no download matches, and leaves the pin's size and sha256 check in place.
 - [x] A Pages run gets past 'Build the site'.
@@ -42,3 +42,5 @@ Proof it is done: with an empty third_party/compiler-cache, fetching every pin s
 **Note 2026-12-24:** Codex wrote a version of its own and reviewed this one. From it came the compiler's lock around the downloads, a named error for a dead address, and BUNDLE_PINS first. An opus critic approved the shape and asked for two things. The site test that reached the network when it failed is fixed. The HTTP 403 paragraph in docs/releases/0.1.0.md stays: it is about a checkout of v0.1.0, which was published without this fix. The branch sim-haas-lab does not have this fix either, so a release built from it needs these commits.
 
 **Note 2026-12-24:** OH-389 is `build_compiler.py` run on its own, which waits on OH-244.
+
+**Note 2026-12-24:** Milestone 1: starting from an empty cache, all 35 pins came down and passed their size and sha256 checks. This network is slow and dropped two of them on DNS, so a script of ours called compiler_pins.fetch for eight at a time, and got those two again in a second run. `python tools/compiler_pins.py` then found every pin and exited 0. With framework-cmsis-atmel-1.2.2.tar.gz taken out of the cache, the same command got it again through PlatformIO, the same bytes, and left nothing in the temporary directory. No Pages run of this code has been made yet. The proof's clause about build() is met for the site build only: build_compiler.build() run on its own still compiles before it downloads, which is OH-389.
