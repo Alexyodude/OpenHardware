@@ -2,8 +2,9 @@
 id: OH-521
 title: A pin at exactly its absolute maximum is told it is past it, by the solver's
   leakage
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-521
 created: '2026-12-25'
 ---
 
@@ -13,3 +14,15 @@ Found in OH-514. `analyse` in webui/static/circuit.js tells a pin that carries e
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] A test in tests/webui/test_circuit.py gives the bench above, alone and with a reversed LED beside: the pin is told it is past the 20 mA rating and not past the 40 mA absolute maximum. It fails on the code before
+- [ ] In the same way a part exactly at its rating, and at its absolute maximum, is neither warned of it, destroyed nor told "typically past" it, in a test that fails on the code before for each of the four comparisons
+- [ ] A current a microamp past each of those limits is still called past it, in a test that fails with a wider allowance
+- [ ] `atLeast` and the four comparisons share one number for the leakage, and random benches change no sentence but where a current is within that number of a limit
+- [ ] The change applies over OH-514's patch and over the others waiting for the same files, failing nothing there that they do not already fail
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies to origin/master after the patches it stands on and its tests pass from it
+
+**Note 2026-12-25:** Taken. webui/static/circuit.js and tests/webui/test_circuit.py are still OH-161's, so nothing is claimed. The change is built and tested in a copy outside the repository, over the patches waiting for those files.
