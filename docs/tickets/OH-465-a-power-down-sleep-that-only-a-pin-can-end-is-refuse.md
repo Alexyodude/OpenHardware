@@ -406,3 +406,5 @@ index f41e5dd1..3fac3c72 100644
  mode is refused, though on the part timer 2 can run on and end power-save and
  extended standby, and the watchdog can end them all.
 ```
+
+**Note 2026-12-24:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: The latest notes mark the first three milestones done, which means OH-446 and OH-451 have landed and are no longer a wait. The last milestone, the compiled-sketch check, is not marked done, and the ticket's own wait is the files it needs (core/avr/cpu.h, core/avr/cpu.cc, core/avr/exec.cc and the sle. The sweep rechecks it on 2026-12-31; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
