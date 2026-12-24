@@ -78,7 +78,7 @@ Those three files' tests pass over every branch in the table under "To land it",
 
 **If this lands first, other tickets' tests need its field.** A resistance in a test that states no `ohmsLow` is taken as possibly next to nothing, so a neighbour loses its figure. The branches here already have these edits: `ohmsLow: value` in the `ohms` helpers of the tests of OH-471, OH-520 and OH-517 over OH-471, `ohmsLow: 6500` on OH-520's trimmer, and `{ kind: "resistor", ohms: 1, ohmsLow: 1 }` in the `FAILED` of OH-522 and OH-531.
 
-**OH-527** may go before or after this one. It takes `solveWith(taken)` out of `leastAmps`. Together they read `solveWith(taken, better = new Map())`, whose map returns `better.get(element.id) ?? element` where no pin or drive is `taken`, and `leastAmps` calls `solveWith(taken, better)`. That is branch `oh-529-over-527`, and the reviewer found that it changes none of OH-527's answers.
+**OH-527** may go before or after this one. It takes `solveWith(taken)` out of `leastAmps`. Together they read `solveWith(taken, better = new Map())`, whose map returns `better.get(element.id) ?? element` where no pin or drive is `taken`, and `leastAmps` calls `solveWith(taken, better)`. That is branch `oh-529-over-527-at-9c221b5d`, on OH-527 as it was on 2026-12-25 while it was reviewed again: the three test files pass there (214), and 30,000 random benches gave no false minimum for a part (8,828 before) and one for a pin (584 before). The reviewer read this change over the version before that, `oh-529-over-527`, whose `solveWith` is the same, and found that it changes none of OH-527's answers. **Take the head that OH-527's ticket names when it lands, and pick this commit onto it.** No branch joins the two over OH-471: there the pick conflicts in webui/static/circuit.js, tests/webui/test_circuit.py and tests/webui/test_bench_drive.py. Begin from `oh-529-over-471`.
 
 ### Filed from this
 
@@ -95,7 +95,7 @@ Those three files' tests pass over every branch in the table under "To land it",
    | OH-524 and OH-525, as the order is | `oh-529-owner` | 54c18c62 |
    | the same and OH-471 | `oh-529-over-471` | b7bb0c4b |
    | the same, OH-471 and OH-520 | `oh-529-over-520-over-471` | c42affc6 |
-   | OH-527 as well | `oh-529-over-527` | 6958bc90 |
+   | OH-527 as well | `oh-529-over-527-at-9c221b5d` | 887bebaa |
    | OH-525, not OH-517 or OH-524 | `oh-529-over-525` | a5653aac |
    | that and OH-471 | `oh-529-over-525-over-471` | 8a35c593 |
    | that, OH-471 and OH-520 | `oh-529-over-525-over-520-over-471` | ca0af5b5 |
