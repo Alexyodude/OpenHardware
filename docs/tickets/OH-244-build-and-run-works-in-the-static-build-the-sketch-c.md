@@ -9,6 +9,8 @@ touches:
 - tools/build_compiler.py
 - tools/wasm_toolchain/**
 - webui/static/compiler/build.js
+- webui/static/compiler/worker.js
+- tests/webui/test_compiler_page.py
 - webui/static/inpage/compile.js
 - tests/webui/test_compile_wasm.py
 - docs/superpowers/plans/2026-10-16-web-compile.md
@@ -99,3 +101,5 @@ Left:
 **Note 2026-12-23:** Lends tools/build_site.py, tests/webui/test_site_build.py, tests/webui/test_site_browser.py and .github/workflows/pages.yml to OH-376, which moves the release to sim.haas-lab.com on Cloudflare Pages. This ticket's branch holds no unlanded work on them.
 
 **Note 2026-12-24:** Lends webui/static/compiler/worker.js and tests/webui/test_compiler_page.py to OH-401, whose fix for a dropped download is tested and waited only on this claim. No worktree or branch here held unlanded work on either file on 2026-12-24. The rest of webui/static/compiler/** is named file by file until they come back.
+
+**Note 2026-12-24:** Has worker.js and test_compiler_page.py back: OH-401 landed and is done.
