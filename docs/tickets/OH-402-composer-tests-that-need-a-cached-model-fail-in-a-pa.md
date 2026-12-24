@@ -2,7 +2,7 @@
 id: OH-402
 title: Composer tests that need a cached model fail in a partly fetched checkout instead
   of skipping by name
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-399-worktree
 created: '2026-12-24'
