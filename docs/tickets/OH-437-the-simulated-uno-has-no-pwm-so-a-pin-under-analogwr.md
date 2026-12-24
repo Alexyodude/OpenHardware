@@ -19,11 +19,11 @@ Split out of OH-435. analogWrite(pin, value) for a value of 1 to 254 hands the p
 
 ## Milestones
 
-- [ ] On the simulated Uno, the registers analogWrite(6, 128) writes report a duty of 129/256 for pin 6, and the inverting mode, a stopped clock and the modes that are not PWM each give their own answer: tests/avr/test_pwm.py passes, and fails on the board as it was.
-- [ ] A compiled Arduino sketch calling analogWrite(6, 128) reports 129/256 for pin 6: its test passes where a compiler is, and says SKIPPED where none is.
-- [ ] The pin panel writes the duty in the row of a pad that has one, and keeps its present words for every other pad: a test in tests/webui/test_board3d.py runs the panel and passes, and fails on the panel as it was.
+- [x] On the simulated Uno, the registers analogWrite(6, 128) writes report a duty of 129/256 for pin 6, and the inverting mode, a stopped clock and the modes that are not PWM each give their own answer: tests/avr/test_pwm.py passes, and fails on the board as it was.
+- [x] A compiled Arduino sketch calling analogWrite(6, 128) reports 129/256 for pin 6: its test passes where a compiler is, and says SKIPPED where none is.
+- [x] The pin panel writes the duty in the row of a pad that has one, and keeps its present words for every other pad: a test in tests/webui/test_board3d.py runs the panel and passes, and fails on the panel as it was.
 - [ ] The duty reaches the panel from a running board, through the state poll and the pin view: a test over webui/api.py passes, and fails without the change.
-- [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master.
+- [x] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master.
 
 **Note 2026-12-24:** The plan, confirmed by an opus critic with changes. The page wants a duty and not a waveform: a duty needs only TCCR0A, TCCR0B, OCR0x and the DDR bit, and no compare unit. It is a separate board export, `pin_duties(cpu) -> {label: (high, period)}` in timer counts, and not a fifth pin state, because `circuit.js` takes a state for a level. `pin_states` goes on answering `unknown` for the pad. The datasheet (7810D, 14.7.3 and 14.7.4) gives fast PWM (OCR0x + 1) / 256 and phase-correct PWM OCR0x / 255, and COM 3 inverts either. A pad with no duty that can be stated has no entry: an input, COM 0 and 1, the other modes, a stopped clock (CS 0, PRR's PRTIM0, GTCCR's TSM with PSRSYNC) and a clock from the T0 pin.
 
