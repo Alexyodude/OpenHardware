@@ -4160,14 +4160,15 @@ def test_the_usb_c_shell_is_an_obround_and_not_a_box():
     """
     from tools import model_from_datasheet
 
-    checked = 0
-    for spec in model_from_datasheet.SOCKETS:
+    sockets = model_from_datasheet.SOCKETS
+    assert len(sockets) == 3, f"SOCKETS lists {len(sockets)}, and there are three"
+    missing = []
+    for spec in sockets:
         made = compose.MODELLED / f"{spec.name}.obj"
-        if not made.is_file():
+        absent = [path for path in (spec.pcb, made) if not path.is_file()]
+        if absent:
+            missing += absent
             continue
-        if not spec.pcb.is_file():
-            continue
-        checked += 1
         plan = model_from_datasheet.socket_geometry(spec)
         length, across, height = plan["stated"]
         # The Description's first two numbers are in no fixed order -- the 16P
@@ -4197,9 +4198,51 @@ def test_the_usb_c_shell_is_an_obround_and_not_a_box():
                 f"{corner} of the envelope its vendor states, so its ends are "
                 f"square and it is not a Type-C"
             )
-    if checked == 0:
-        pytest.skip("SKIPPED: no USB socket is built; run python tools/model_from_datasheet.py")
-    assert checked == 3, f"{checked} sockets are built, and there are three"
+    if missing:
+        pytest.skip(
+            f"SKIPPED: not there: {', '.join(map(str, missing))}; run python "
+            f"tools/compose_board_3d.py (tools/get_board_sources.py <board> says "
+            f"where a board file it does not fetch comes from), then python "
+            f"tools/model_from_datasheet.py"
+        )
+
+
+def test_a_usb_c_socket_with_a_file_missing_skips_by_name(monkeypatch, tmp_path):
+    """Two sockets built and the third board not fetched failed on a count (OH-405).
+
+    Stand-in files and a stand-in mesh, so this runs with nothing fetched.
+    """
+    from tools import model_from_datasheet
+
+    specs = [types.SimpleNamespace(name=name, pcb=tmp_path / f"{name}.kicad_pcb")
+             for name in ("one", "two", "three")]
+    for spec in specs:
+        spec.pcb.touch()
+        (tmp_path / f"{spec.name}.obj").touch()
+    #: One vertex mid-section: above the feet and far from every corner.
+    steel = model_from_datasheet.SOCKET_COLOURS["shell"][0]
+    mesh = types.SimpleNamespace(groups={steel: ([0.0, 0.0, 1.5],)})
+    monkeypatch.setattr(compose, "MODELLED", tmp_path)
+    monkeypatch.setattr(compose, "read_obj", lambda made: (mesh, None))
+    monkeypatch.setattr(model_from_datasheet, "socket_geometry",
+                        lambda spec: {"stated": (9.0, 7.0, 3.0), "body": {"y": (0.0, 0.0)}})
+    check = test_the_usb_c_shell_is_an_obround_and_not_a_box
+
+    for listed in (specs[:2], specs + specs[:1]):
+        monkeypatch.setattr(model_from_datasheet, "SOCKETS", listed)
+        with pytest.raises(AssertionError, match="there are three"):
+            check()
+
+    monkeypatch.setattr(model_from_datasheet, "SOCKETS", specs)
+    try:
+        check()
+    except pytest.skip.Exception as skipped:
+        pytest.fail(f"skipped with everything there: {skipped}")
+    for gone in (tmp_path / "three.obj", specs[2].pcb):
+        gone.unlink()
+        with pytest.raises(pytest.skip.Exception, match=re.escape(gone.name)):
+            check()
+        gone.touch()
 
 
 def test_rounding_the_shell_did_not_move_the_part():
