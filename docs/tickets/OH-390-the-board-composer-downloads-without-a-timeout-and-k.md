@@ -6,6 +6,8 @@ status: in-progress
 priority: P2
 owner: oh-390-worktree
 created: '2026-12-24'
+touches:
+- tests/rules/test_import_3d_model.py
 ---
 
 OH-385 pinned the published boards' sources and KiCad's component library to

@@ -816,6 +816,17 @@ PALETTE_MODELS = {
 }
 
 
+def _composers_step(slug: str) -> pathlib.Path:
+    """Where the composer keeps the KiCad model of this slug. Asked of
+    `cached` and not spelled here, because a name it no longer gives is a
+    test that skips for good and says only that nothing is fetched (OH-390)."""
+    from tools import compose_board_3d as compose
+
+    part = next(c for c in compose.CORRESPONDENCE
+                if c.slug == slug and c.step is None)
+    return compose.cached(part, part.url, ".step")
+
+
 def test_the_palette_copied_here_is_the_one_the_cached_models_carry():
     """**`KICAD_PALETTE` is typed by hand, so it is held to the files**
     (OH-163's review).
@@ -831,13 +842,11 @@ def test_the_palette_copied_here_is_the_one_the_cached_models_carry():
     """
     import re
 
-    from tools.import_3d_model import CACHE
-
     assert set(PALETTE_MODELS) == set(KICAD_PALETTE), (
         f"palette names with no model to hold them to: "
         f"{sorted(set(KICAD_PALETTE) ^ set(PALETTE_MODELS))}")
-    steps = {name: CACHE / f"component-{stem}.step"
-             for name, stem in PALETTE_MODELS.items()}
+    steps = {name: _composers_step(slug)
+             for name, slug in PALETTE_MODELS.items()}
     missing = sorted(path.name for path in steps.values() if not path.is_file())
     if missing:
         pytest.skip(f"{missing} not fetched; run tools/compose_board_3d.py")
@@ -1409,9 +1418,9 @@ def test_a_step_colour_reaches_the_written_factor_converted_exactly_once(tmp_pat
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp_Explorer
 
-    from tools.import_3d_model import CACHE, Mesh, colour_of, read, topo_cast, write_glb
+    from tools.import_3d_model import Mesh, colour_of, read, topo_cast, write_glb
 
-    step = CACHE / "component-Resistor_SMD-R_0402_1005Metric.step"
+    step = _composers_step("Resistor_SMD-R_0402_1005Metric")
     if not step.is_file():
         pytest.skip(f"{step.name} not fetched; run tools/compose_board_3d.py")
     # PIN-01 as the file writes it -- the same triple KICAD_PALETTE holds.
