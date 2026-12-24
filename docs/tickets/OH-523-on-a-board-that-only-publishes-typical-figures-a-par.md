@@ -2,8 +2,9 @@
 id: OH-523
 title: On a board that only publishes typical figures, a part is told at least a current
   that a weaker pin would undercut
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-523
 created: '2026-12-25'
 ---
 
@@ -11,3 +12,15 @@ Found in OH-516 by its reviewer. It is so with OH-500's patch, with or without O
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] A new test in tests/webui/test_circuit.py gives the bench above: on the typical board the first LED is told no "at least" figure that a weaker pin undercuts, and the test fails on the code before
+- [ ] A test gives a part on a typical board that no pin can move, which still gets "at least", and the same bench on a board with worst-case figures keeps its words
+- [ ] On random benches with a typical supply, no "at least" and no "destroyed" is left that some weaker or stronger pin makes false, counted before and after
+- [ ] The change applies over the patches it stands on, OH-516's last, and over the others waiting for the same files, failing nothing there that they do not already fail
+- [ ] All of tests/webui passes with the change, or fails only where its base does
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies to origin/master after the patches it stands on and its tests pass from it
+
+**Note 2026-12-25:** Taken. webui/static/circuit.js and tests/webui/test_circuit.py are still OH-161's, so nothing is claimed. The change is built and tested in a copy outside the repository, over the patches waiting for those files.
