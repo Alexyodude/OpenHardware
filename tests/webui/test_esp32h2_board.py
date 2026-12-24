@@ -92,7 +92,7 @@ def test_a_program_sets_a_pin_and_prints_a_byte(cpu):
 
 def test_a_tick_of_the_timer_is_six_instructions(cpu):
     """96 MHz over the 16 MHz SYSTIMER. A C6's ten would read 30 here."""
-    assert esp32h2.CPU_HZ == 96_000_000
+    assert esp32h2.CHIP.cpu_hz == 96_000_000
     base = [e.lui("a4", SYSTIMER >> 12), e.lui("a5", 1 << 18)]
     ask = [e.sw("a5", "a4", 4)]
     read = [e.lw("a0", "a4", 0x44)]
@@ -118,10 +118,15 @@ def test_a_driven_pin_is_read_by_the_firmware(cpu):
 
 def test_each_pad_resets_to_what_table_6_13_1_gives_it(cpu):
     """MCU_SEL [14:12], FUN_DRV [11:10], FUN_IE 9, FUN_WPU 8, FUN_WPD 7."""
-    words = {gpio: cpu.read_word(pad(gpio)) for gpio in PADS}
-    assert words[27] & 0xF80 == 0xE00, "GPIO27: ~40 mA, input on, and no pull"
-    assert words[26] & 0xF80 == 0xE00, "GPIO26: the same, by code 1"
-    assert words[8] & 0xE00 == 0xA00, "GPIO8: ~20 mA, input on"
+    expected = {
+        **dict.fromkeys((0, 1, 10, 11, 12, 13, 14, 22), 0x800),   # 0: ~20 mA alone
+        **dict.fromkeys((2, 3, 5, 8, 25), 0xA00),                 # 1: input on
+        4: 0xB00,                                                 # 1*: and a pull-up
+        **dict.fromkeys((9, 23), 0xB00),                          # 3: the same two
+        24: 0x900,                                                # 4: the pull-up alone
+        26: 0xE00, 27: 0xE00,                                     # ~40 mA, input on
+    }
+    assert {gpio: cpu.read_word(pad(gpio)) & 0xF80 for gpio in PADS} == expected
     for gpio in (6, 7, 15, 21):
         assert not cpu.is_mapped(pad(gpio)), gpio
 
@@ -139,8 +144,8 @@ def test_two_pins_volts_reach_their_own_adc_channels(cpu):
         ) + [e.lui("a4", SARADC >> 12), e.lw("a0", "a4", 0x2C), e.lw("a1", "a4", 0x44)])
         code[channel] = regs[10] & 0xFFF
         assert regs[11] >> 31, "SARADC1_DONE"
-    assert 0 < code[0] < code[4] < 4095
-    assert code[4] == pytest.approx(3 * code[0], abs=2)
+    # V * 1/4 at 12 dB / 1.1 V * 4095: 465.3 and 1395.96.
+    assert code == {0: 465, 4: 1396}
 
 
 # ---- I2C -------------------------------------------------------------------
@@ -189,6 +194,8 @@ TRANSFER = [
 
 def test_a_register_is_read_over_i2c(cpu):
     part = Device()
+    assert [cpu.read_word(GPIO + at) for at in (0x208, 0x20C)] == [0x38, 0x38], (
+        "both lines read a constant high until a program routes them")
     esp32h2.hold_bus(cpu, ((12, 22, part),))
     regs = run(cpu, stores(*WIRED, *TRANSFER) + [
         e.lui("a4", I2C >> 12), e.lw("a0", "a4", 0x1C), e.lw("a1", "a4", 0x1C),

@@ -27,10 +27,6 @@ from webui.boards import esp32_riscv, esp32h2_regs
 if typing.TYPE_CHECKING:
     from webui.boards.esp32c6 import Cpu
 
-#: The datasheet's first page: "Clock speed: up to 96 MHz", which is six
-#: instructions to a SYSTIMER tick.
-CPU_HZ = 96_000_000
-
 #: ESP32-H2 pads: GPIO -> (reset drive, reset code). TRM Table 6.13-1, "IO MUX
 #: Functions List", p.236, whose `Reset` column's codes pp.236-237 define;
 #: the drive is Register 6.20 `IO_MUX_GPIOn_REG`'s FUN_DRV, pp.255-256.
@@ -51,7 +47,9 @@ CHIP = esp32_riscv.Esp32Riscv(
     regs=esp32h2_regs,
     # 320 KB, 0x40800000 to 0x4084FFFF: TRM 4.3.3, pp.144-146, and `soc.h:160-163`.
     sram_size=0x50000,
-    cpu_hz=CPU_HZ,
+    # The datasheet's first page: "Clock speed: up to 96 MHz", which is six
+    # instructions to a SYSTIMER tick.
+    cpu_hz=96_000_000,
     pads=PADS,
     # TRM Table 40.5-1, p.1236, and `adc_channel.h:10-22`.
     adc_channels={1: 0, 2: 1, 3: 2, 4: 3, 5: 4},

@@ -89,6 +89,16 @@ def test_a_file_with_its_own_entities_is_refused():
         S.read_svd(SMALL.replace("<device>", '<!DOCTYPE d [<!ENTITY a "b">]><device>', 1))
 
 
+def test_a_form_this_reader_would_drop_is_refused():
+    for old, new, said in (
+            ("<registers>", "<resetValue>5</resetValue><registers>", "sets a resetValue"),
+            ("<registers>", "<registers><cluster/>", "uses <cluster>"),
+            ("<register>", '<register derivedFrom="CTR">', "derivedFrom inside")):
+        assert old in SMALL
+        with pytest.raises(S.SvdError, match=said):
+            S.read_svd(SMALL.replace(old, new, 1))
+
+
 def test_an_absent_name_is_refused_by_name():
     port = S.read_svd(SMALL)["PORT0"]
     with pytest.raises(S.SvdError, match="PORT0 has no register NOPE"):
@@ -212,5 +222,6 @@ def test_every_generated_number_is_the_headers():
         if getattr(esp32h2_regs, name) != want:
             wrong[name] = (hex(getattr(esp32h2_regs, name)), hex(want))
     assert not wrong
-    assert esp32h2_regs.GPIO_IN_SEL_I2C_AT_RESET == 0x38
+    assert [S.header_reset(texts["gpio_reg.h"], f"GPIO_FUNC{signal}_IN_SEL_CFG_REG")
+            for signal in (45, 46)] == [esp32h2_regs.GPIO_IN_SEL_I2C_AT_RESET] * 2 == [0x38] * 2
     assert pathlib.Path(esp32h2_regs.__file__) == S.GENERATED["ESP32-H2"]

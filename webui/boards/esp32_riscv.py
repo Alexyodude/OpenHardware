@@ -275,6 +275,10 @@ def install_i2c(cpu: Cpu, chip: Esp32Riscv) -> None:
     """I2C0 far enough for a `Wire.endTransmission` and a `requestFrom`, and
     the pieces they need around it: the clock gate and the GPIO matrix."""
     regs = chip.regs
+    # The H2's PCR `_CONF` words carry a read-only READY at bit 2, which the
+    # C6's lack. The core has no read-only bits, so a program that stores a
+    # whole word with it clear reads it back clear; a field update, which is
+    # what ESP-IDF's `pcr_struct.h` makes, keeps it.
     cpu.map_register(regs.PCR + regs.PCR_I2C_CONF, regs.PCR_I2C_CONF_AT_RESET)
     cpu.map_register(regs.PCR + regs.PCR_I2C_SCLK_CONF, regs.PCR_I2C_SCLK_CONF_AT_RESET)
     for gpio in chip.pads:

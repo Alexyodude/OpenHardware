@@ -33,7 +33,7 @@ facts are written; it does not find them". There are now eight chips and
 about 200 calls, and three files are copies. This is not an engine or a
 schema: behaviour stays Python functions. The SVD is used for what it does
 do, which is to *find* that a new chip's block is one already modelled:
-Espressif's C6 and H2 files give GPIO, I2C0, SYSTIMER, APB_SARADC the same
+Espressif's C6 and H2 files give I2C0, SYSTIMER and APB_SARADC the same
 registers, offsets, fields and resets. OH-33's other rulings stand: no
 callback seam, no open-bus default, unmapped addresses fault.
 
@@ -105,8 +105,11 @@ api.load_firmware(board, image) -> catalogue.CHIPS["ESP32-H2"] -> esp32h2.instal
 ```
 
 `esp32h2.py` exposes what `api.py` and `compile.py` read from a chip module:
-the seven functions above, `GPIO`, `GPIO_ENABLE`, `GPIO_OUT`, `SUPPLY`,
-`CPU_HZ` and `IROM`. It has no `pin_states`, `HEADER`, `PIN_NAMES` or
+the seven functions above, `GPIO`, `GPIO_ENABLE`, `GPIO_OUT`, `SUPPLY` and
+`IROM`. Its clock is `CHIP.cpu_hz` until a board can be loaded; slice 4 adds
+`CPU_HZ = CHIP.cpu_hz` for `BoardSession.cpu_hz`, and with it the pointer to
+`esp32h2.py` that `test_clock.py` then asks of the comments in `clock.js` and
+`emulator.js`. It has no `pin_states`, `HEADER`, `PIN_NAMES` or
 `LED_PIN`: its only board is a manifest row, which `api.py` reads otherwise.
 
 Facts no SVD carries are constants in the shared module, each saying it is the
