@@ -787,7 +787,8 @@ bool Cpu::can_be_raised(const Interrupt& source) const {
         return (data_[adc_.control] & kAdcEnable) != 0;
     }
     // A TWI operation ends before the next instruction, so one that is not
-    // pending now is not under way either.
+    // pending now is not under way either. EEPROM ready has neither a flag nor a
+    // clock, and falls through to true, because a write under way always ends.
     return !(has_twi_ && source.flag == twi_.control);
 }
 

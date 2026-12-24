@@ -637,15 +637,16 @@ public:
     bool map_timer16(const Timer16& timer);
 
     /// True when something modelled could interrupt: SREG's I is set, and an
-    /// enabled source is pending, has a clock that will bring it round, or is an
-    /// ADC that is on, because `sleep` starts a conversion on one.
+    /// enabled source is pending, has a clock that will bring it round, is an
+    /// ADC that is on, because `sleep` starts a conversion on one, or is EEPROM
+    /// ready, because the write holding it back always ends.
     bool interrupt_possible() const;
 
     /// The source whose vector the next step must take instead of the next
     /// instruction, or null. Its flag is set, its enable is set, and SREG's I
     /// is set. All three, which is the ordering a program relies on when it
-    /// clears I around a read of a shared counter. EEPROM ready also waits for
-    /// the write under way to end.
+    /// clears I around a read of a shared counter. EEPROM ready has no flag: its
+    /// enable stands in for one, and it waits for a write under way to end.
     const Interrupt* pending_interrupt() const;
 
     /// Clear the source's flag when its vector is taken, where the hardware does,
@@ -873,7 +874,9 @@ private:
     void load_timer16_compares();
     void write_timer16(uint16_t offset, uint8_t value);
     void tick_timer16();
-    /// Whether anything running will ever set this source's flag.
+    /// Whether anything running will ever set this source's flag. EEPROM ready
+    /// has neither a flag nor a clock, and is always true: a write under way
+    /// always ends.
     bool can_be_raised(const Interrupt& source) const;
 
     bool inhibit_ = false;
