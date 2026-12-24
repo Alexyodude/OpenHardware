@@ -9,6 +9,15 @@ created: '2026-12-24'
 touches:
 - tests/avr/test_eeprom.py
 - tests/avr/arduino/eeprom.cpp
+- core/avr/cpu.h
+- core/avr/cpu.cc
+- core/avr/exec.cc
+- core/avr/abi.h
+- core/avr/abi.cc
+- core/avr/abi.py
+- core/avr/machine.py
+- webui/boards/atmega328p.py
+- tests/avr/test_ports.py
 ---
 
 Split out of OH-435. EECR, EEDR and EEARL/EEARH are plain bytes in core/avr. A read strobes EERE and takes EEDR, which holds whatever was last put there. A write sets EEPE and the next access polls it until the hardware clears it, so the second access never returns. Measured 2026-12-24: one EEPROM.write in setup() returned, and a second one had not after 3,000,000 instructions. Needs: 1 KB that starts erased at 0xFF, EERE, the EEMPE then EEPE sequence, and a decision, written down, on whether the contents survive a reset and a reload (on the part they do). Done when a compiled sketch reads 0xFF from a fresh cell, writes a value, reads it back, and carries on. Files it needs: core/avr/{cpu.h,cpu.cc,abi.h,abi.cc,abi.py}, webui/boards/atmega328p.py and a new test under tests/avr.
