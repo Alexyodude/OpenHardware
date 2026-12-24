@@ -1,7 +1,7 @@
 ---
 id: OH-530
 title: The SAMD21's absolute maximum table is cited to page 906 and is on page 907
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-530
 created: '2026-12-25'
