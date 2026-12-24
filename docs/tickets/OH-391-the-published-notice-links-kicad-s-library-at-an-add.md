@@ -208,3 +208,11 @@ index 46fa0cb..a05b98f 100644
      named = sorted({key for row in selection.shipped.values() for key in row.notices})
      for key in named:
 ```
+
+**Note 2026-12-24:** Milestone 5 landed; the rest waits for the owner. OH-245 is still in-progress and holds tools/site_licences.py and tests/rules/test_site_licences.py. Asked of the owner or the stand-in: close OH-245, or have it lend those two files, then hand this out again. Until then the NOTICE on master still links the address that answers 404, so do not push a v* tag.
+
+**Note 2026-12-24:** Duel criteria: 1. a test fails unless the parts paragraph names the library's page and the full commit: pass. 2. a test fails if a shipped board pinned to a commit is listed without it: pass. 3. a part at another commit, or at the pin with a character added, is refused: pass. 4. the address in a NOTICE build_site.models() wrote answers 200: pass. 5. test_site_build.py passes with site_licences.py unfixed and fixed: pass. 6. the patch cut from this file applies, and its tests and checkall pass in a scratch clone: pass. 7. the hand-off waits for OH-245, refreshes master and checks the claim: pass. 1 to 4 were checked with the patch applied, not on master.
+
+**Note 2026-12-24:** Duel ruling: none
+
+**Note 2026-12-24:** Duel verdict: PASS after 3 rounds. Rounds 1 and 2 failed on the hand-off commands only: the claim check read commits while the patch was still staged, and a failed fetch did not stop the script.
