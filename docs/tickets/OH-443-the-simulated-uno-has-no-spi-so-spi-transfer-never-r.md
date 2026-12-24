@@ -1,7 +1,7 @@
 ---
 id: OH-443
 title: The simulated Uno has no SPI, so SPI.transfer never returns
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-443
 created: '2026-12-24'
