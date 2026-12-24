@@ -2,7 +2,7 @@
 id: OH-510
 title: The bench says nothing when a pull-up holds a chip's pad above its own supply
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -18,3 +18,5 @@ It was not run on plain master, where the solver does not yet have the patches t
 What it takes: a figure for each chip that publishes one, beside `input_high_volts` in its `SUPPLY` and cited the same way (`webui/boards/esp32c3.py`, `esp32c5.py`, `esp32c6.py`, `samd21.py`, `atmega328p.py`, each from its own datasheet), and a sentence from `analyse` in `webui/static/circuit.js` where a pad is held past it. A chip that publishes none gets no sentence. The board modules cite v2.4 of the C3's datasheet; read the figure in the edition you cite.
 
 OH-161 claims `webui/static/circuit.js`, `tests/webui/test_circuit.py` and ESP32 board modules today, so this ticket names no touches. Take it after OH-161 gives them back and the waiting patches on circuit.js land.
+
+**Note 2026-12-25:** Skipped by the OH-506 batch on 2026-12-25: waits for OH-161, which is in progress and claims webui/static/circuit.js, tests/webui/test_circuit.py and the ESP32 board modules, and for the patches waiting on circuit.js. It is also more than one slice: a cited figure in five board modules and a new sentence from analyse. Nothing was changed.
