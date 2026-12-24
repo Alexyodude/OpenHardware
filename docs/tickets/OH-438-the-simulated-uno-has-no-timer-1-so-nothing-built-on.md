@@ -2,9 +2,23 @@
 id: OH-438
 title: The simulated Uno has no timer 1, so nothing built on its interrupts or its
   count runs
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-438
 created: '2026-12-24'
+touches:
+- tests/avr/test_timer1.py
+- tests/avr/arduino/timer1.cpp
 ---
 
 Split out of OH-435. Timer 1's registers (TCCR1A/B, TCNT1, OCR1A/B, ICR1, TIMSK1, TIFR1) are plain bytes in core/avr: TCNT1 never advances and no TIMER1 interrupt is raised, so the Servo library, a sketch with ISR(TIMER1_COMPA_vect), and one timing with TCNT1 all do nothing and report no error. It is 16 bits wide, and reading or writing it goes through the TEMP byte in high-then-low or low-then-high order, which the 8-bit timers do not have. Better after the timer 2 ticket split out of OH-435, which makes room for a second timer. Done when a compiled sketch with a TIMER1_COMPA handler toggles a pin at the rate its OCR1A and prescaler ask for, and a read of TCNT1 in two bytes is consistent. Files it needs: core/avr/{cpu.h,cpu.cc,exec.cc,abi.h,abi.cc,abi.py}, webui/boards/atmega328p.py and a new test under tests/avr.
+
+## Milestones
+
+- [ ] In core/avr, timer 1 counts sixteen bits at the rate TCCR1B's prescaler asks for, stands still with no clock selected, and in clear-on-compare mode wraps at OCR1A: tests/avr/test_timer1.py passes, and fails on the core as it was.
+- [ ] A sixteen-bit register read low byte first or written high byte first through TEMP is one consistent value, however the count moves between the two instructions: tests in tests/avr/test_timer1.py pass.
+- [ ] Compare A, compare B and overflow each set their TIFR1 flag, clear by writing one, and take their own vector in the part's priority order: tests in tests/avr/test_timer1.py pass.
+- [ ] A compiled Arduino sketch with ISR(TIMER1_COMPA_vect) toggles a pin at the rate its OCR1A and prescaler ask for, and its two-byte TCNT1 reads are consistent: tests/avr/test_timer1.py's sketch test passes, and fails on the core as it was.
+- [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's and OH-436's changes in it.
+
+**Note 2026-12-24:** OH-435 holds core/avr and webui/boards/atmega328p.py while it lands the input pins, and OH-436 is next in the same files with the change that makes room for a second timer. This ticket claims only its new test files until both are done; its core change goes on top of theirs and does not land before them.
