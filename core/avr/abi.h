@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 17
+#define AVR_ABI_VERSION 18
 
 typedef struct AvrCpu AvrCpu;
 
@@ -129,6 +129,14 @@ AVR_API int avr_map_port(AvrCpu* cpu, uint16_t pin, uint16_t direction,
 AVR_API int avr_drive_port(AvrCpu* cpu, uint16_t pin, uint8_t driven,
                            uint8_t levels);
 
+/// Say which pins of a port are held at a voltage, and which of those read
+/// `high` and which `low`; one in neither is between the input levels, and
+/// reads as an open pin does. Separate from `avr_drive_port`, and it wins where
+/// both name a pin. Survives `avr_reset`. Returns 0, changing nothing, if `pin`
+/// is not a mapped port's, a pin is in both, or one is not in `held`.
+AVR_API int avr_hold_port(AvrCpu* cpu, uint16_t pin, uint8_t held, uint8_t high,
+                          uint8_t low);
+
 /// Give the machine `bytes` of EEPROM, every cell 0xFF. Call AFTER
 /// `avr_configure`, which drops it. The cells survive `avr_reset`.
 ///
@@ -154,9 +162,18 @@ AVR_API int avr_map_adc(AvrCpu* cpu, uint16_t data, uint16_t control,
 /// Say what the ADC converts each selection to: 256 entries indexed by ADMUX
 /// with ADLAR and its reserved bit clear, each a ten-bit code or 0xFFFF for a
 /// selection with no answer. Starting a conversion on one of those is a refused
-/// access. Survives `avr_reset`. Returns 0, changing nothing, if no ADC is
-/// mapped or a code is neither.
+/// access. A channel given a pad by `avr_map_adc_pad` uses its code only as that
+/// says. Survives `avr_reset`. Returns 0, changing nothing, if no ADC is mapped
+/// or a code is neither.
 AVR_API int avr_hold_adc(AvrCpu* cpu, const uint16_t* codes);
+
+/// Say that ADC `channel`, 0 to 15, converts bit `bit` of the port mapped by
+/// `pin`. From then on it converts its `avr_hold_adc` code only while
+/// `avr_hold_port` holds that pin and the program does not drive it, and
+/// otherwise the level the pin reads. Call AFTER `avr_map_adc`, which drops
+/// every one. Returns 0 if there is no such ADC, channel, port or bit.
+AVR_API int avr_map_adc_pad(AvrCpu* cpu, uint8_t channel, uint16_t pin,
+                            uint8_t bit);
 
 /// Give the machine an SPI master. Call AFTER `avr_map_port` has mapped the
 /// port MISO is on; `avr_configure` drops both.

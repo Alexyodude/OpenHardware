@@ -36,7 +36,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 17
+ABI_VERSION = 18
 
 #: Must match avr::StepResult.
 OK = 0
@@ -173,6 +173,11 @@ _SIGNATURES = {
          ctypes.c_uint32],
         ctypes.c_int,
     ),
+    "avr_hold_port": (
+        [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint8, ctypes.c_uint8,
+         ctypes.c_uint8],
+        ctypes.c_int,
+    ),
     "avr_map_adc": (
         [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
          ctypes.c_uint32],
@@ -180,6 +185,10 @@ _SIGNATURES = {
     ),
     "avr_hold_adc": (
         [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint16)], ctypes.c_int
+    ),
+    "avr_map_adc_pad": (
+        [ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint16, ctypes.c_uint8],
+        ctypes.c_int,
     ),
     "avr_map_spi": (
         [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
@@ -525,8 +534,9 @@ class Cpu:
         """Hold the pins set in `driven` at their bits of `levels`.
 
         `pin` is the PINx address the port was mapped by. A bit clear in
-        `driven` is a pin with nothing on it, so each call says everything
-        that is wired to the port. It survives `reset`.
+        `driven` is a pin held at no level, so each call is a whole statement
+        of the levels. It survives `reset`. A voltage from `hold_port` is a
+        statement of its own, and decides a pin that has both.
         """
         if not (0 <= driven <= 0xFF and 0 <= levels <= 0xFF):
             raise AbiError(
@@ -579,6 +589,25 @@ class Cpu:
                 f"up to 65536"
             )
 
+    def hold_port(self, pin: int, *, held: int, high: int, low: int) -> None:
+        """Say the pins set in `held` are at a voltage, reading as given.
+
+        A held pin in neither `high` nor `low` is between the input levels, and
+        reads as an open pin does. `hold_adc` has what each converts to. A whole
+        statement that survives `reset`, apart from `drive_port`'s: a pin named
+        by both is at its voltage.
+        """
+        if not 0 <= held <= 0xFF or high & low or (high | low) & ~held:
+            raise AbiError(
+                f"a port is eight pins, and one held at a voltage reads high, "
+                f"low or neither: held=0x{held:x}, high=0x{high:x}, "
+                f"low=0x{low:x}"
+            )
+        # The bounds check is `map_port`'s, for the same reason.
+        if not 0 <= pin < self.data_bytes or not self._lib.avr_hold_port(
+                self._handle, pin, held, high, low):
+            raise AbiError(f"no port is mapped with pin=0x{pin:04x}")
+
     def map_adc(self, *, data: int, control: int, mux: int, vector: int) -> None:
         """Give the machine an ADC. Call after `configure`, which drops it.
 
@@ -605,7 +634,8 @@ class Cpu:
 
         Keyed by the REFS and MUX bits of ADMUX. Each call says everything: a
         selection left out has no answer, and starting a conversion on it raises
-        `MemoryFault` with the reason. It survives `reset`.
+        `MemoryFault` with the reason. It survives `reset`. A channel
+        `map_adc_pad` gave a pad uses its code only as that says.
         """
         table = (ctypes.c_uint16 * ADC_SELECTIONS)(
             *[ADC_NO_ANSWER] * ADC_SELECTIONS)
@@ -619,6 +649,24 @@ class Cpu:
             table[selection] = code
         if not self._lib.avr_hold_adc(self._handle, table):
             raise AbiError("no ADC is mapped")
+
+    def map_adc_pad(self, channel: int, *, pin: int, bit: int) -> None:
+        """Say that `channel`, MUX3:0, converts this bit of the port at `pin`.
+
+        It then converts its `hold_adc` code only while `hold_port` holds the
+        pin and the program does not drive it, and otherwise the level the pin
+        reads. Call after `map_adc`, which drops every one.
+        """
+        # Checked here as well as in C, for the reason `map_port` gives.
+        inside = (0 <= channel <= 0x0F and 0 <= bit <= 7
+                  and 0 <= pin < self.data_bytes)
+        if not inside or not self._lib.avr_map_adc_pad(
+                self._handle, channel, pin, bit):
+            raise AbiError(
+                f"cannot give ADC channel {channel} bit {bit} of a port with "
+                f"pin=0x{pin:04x}: the ADC and the port must be mapped, the "
+                f"channel 0 to 15 and the bit 0 to 7"
+            )
 
     def map_spi(
         self,

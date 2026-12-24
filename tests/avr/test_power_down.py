@@ -161,7 +161,6 @@ def test_eeprom_ready_does_not_end_a_power_down(uno):
 def test_a_power_down_starts_no_conversion_and_holds_one_under_way(uno):
     """Its clock has stopped. An idle sleep starts one, which is test_adc's."""
     uno.write_data(board.ADMUX, AVCC)
-    uno.hold_adc({AVCC: 0x2A5})
     enabled = ADEN | ADIE | 0x07   # clk/128, so a first conversion is 25 * 128
     for control in (enabled, enabled | ADSC):
         uno.pc = 0x100

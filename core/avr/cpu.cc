@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 namespace avr {
 
@@ -70,11 +71,13 @@ constexpr uint64_t kEempeSteps = 4;
 constexpr uint32_t kUsartFormat = 2;
 constexpr uint8_t kEightDataBits = 0x06;
 
-/// What each pin of `port` reads as an input: the level something outside
-/// drives it to, or its pull-up.
+/// What each pin of `port` reads as an input, by the rules `Port` lists after
+/// its first.
 uint8_t input_levels(const Port& port, uint8_t output) {
-    return static_cast<uint8_t>((port.levels & port.driven) |
-                                (output & ~port.driven));
+    const uint8_t driven = port.driven & ~port.held;
+    const uint8_t known = port.high | port.low | driven;
+    return static_cast<uint8_t>(port.high | (port.levels & driven) |
+                                (output & ~known));
 }
 
 }  // namespace
@@ -1038,6 +1041,7 @@ bool Cpu::map_adc(const Adc& adc) {
     adc_ = adc;
     has_adc_ = true;
     adc_codes_.assign(kAdcSelections, kAdcNoAnswer);
+    adc_pads_.fill({});
     adc_warm_ = false;
     adc_result_ = 0;
     data_[adc.control] = 0;
@@ -1052,6 +1056,14 @@ bool Cpu::hold_adc(const uint16_t* codes) {
         return false;
     }
     adc_codes_.assign(codes, codes + kAdcSelections);
+    return true;
+}
+
+bool Cpu::map_adc_pad(uint8_t channel, uint16_t pin, uint8_t bit) {
+    if (!has_adc_ || channel >= kAdcChannels || bit > 7 || !find_port(pin)) {
+        return false;
+    }
+    adc_pads_[channel] = {pin, static_cast<uint8_t>(1u << bit)};
     return true;
 }
 
@@ -1087,12 +1099,20 @@ bool Cpu::write_adc_control(uint8_t value) {
 /// conversion starts" (section 23.5).
 bool Cpu::start_conversion(uint8_t control) {
     const uint8_t mux = data_[adc_.mux];
-    const uint16_t code = adc_codes_[mux & kAdcSelection];
+    uint16_t code = adc_codes_[mux & kAdcSelection];
     if (code == kAdcNoAnswer) {
         refuse_adc("the ADC has no answer for channel " + std::to_string(mux & 0x0F) +
                    " with REFS1:0 at " + std::to_string(mux >> 6) +
                    ", because the board states no voltage for one of them");
         return false;
+    }
+    const AdcPad& pad = adc_pads_[mux & 0x0F];
+    if (pad.mask != 0) {
+        const Port& port = *find_port(pad.pin);
+        if (pad.mask & (data_[port.direction] | ~port.held)) {
+            // No outside voltage decides this pad, so it is at VCC or ground.
+            code = pin_levels(port) & pad.mask ? kAdcMaxCode : 0;
+        }
     }
     adc_sample_ = code;
     // Table 23-5, page 219: a division factor of 2 for ADPS at 0 and at 1, and
@@ -1290,26 +1310,35 @@ bool Cpu::map_port(uint16_t pin, uint16_t direction, uint16_t output) {
     port.direction = direction;
     port.output = output;
     port.seen = pin_levels(port);
-    for (Port& mapped : ports_) {
-        if (mapped.pin == pin) {
-            mapped = port;
-            return true;
-        }
+    if (Port* mapped = find_port(pin)) {
+        *mapped = port;
+    } else {
+        ports_.push_back(port);
     }
-    ports_.push_back(port);
     return true;
 }
 
 bool Cpu::drive_port(uint16_t pin, uint8_t driven, uint8_t levels) {
-    for (Port& port : ports_) {
-        if (port.pin == pin) {
-            port.driven = driven;
-            port.levels = levels;
-            note_pins(port);
-            return true;
-        }
+    Port* port = find_port(pin);
+    if (!port) {
+        return false;
     }
-    return false;
+    port->driven = driven;
+    port->levels = levels;
+    note_pins(*port);
+    return true;
+}
+
+bool Cpu::hold_port(uint16_t pin, uint8_t held, uint8_t high, uint8_t low) {
+    Port* port = find_port(pin);
+    if (!port || (high & low) || ((high | low) & ~held)) {
+        return false;
+    }
+    port->held = held;
+    port->high = high;
+    port->low = low;
+    note_pins(*port);
+    return true;
 }
 
 // --- the EEPROM --------------------------------------------------------------
@@ -1417,6 +1446,10 @@ const Port* Cpu::find_port(uint16_t pin) const {
         }
     }
     return nullptr;
+}
+
+Port* Cpu::find_port(uint16_t pin) {
+    return const_cast<Port*>(std::as_const(*this).find_port(pin));
 }
 
 uint8_t Cpu::pin_levels(const Port& port) const {

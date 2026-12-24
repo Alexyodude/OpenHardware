@@ -92,7 +92,7 @@ read the *electrical level on the pins*: a pin driven as an output follows its
 `PORTx`, and an input follows whatever is wired to it, or its pull-up. They
 used to be stored zeroes, so `digitalRead` answered low about every pin
 whatever was on it. `map_port` in `core/avr` answers for them now, and
-`drive_gpio` below says what is wired to the header.
+`drive_gpio` and `hold_volts` below say what is wired to the header.
 
 **A pad the USART, timer 1, the TWI or the SPI holds is still read from its
 port.** The pads in `USART_PINS`, `TIMER_PINS`, `TWI_PINS` and
@@ -125,10 +125,13 @@ sensor stopped there. `hold_volts` below says what is on `A0` to `A5`, and
 `ADC_REFERENCE_VOLTS` which references this board can put a number to. A
 conversion against any other is refused where it starts.
 
-**The ADC and the ports do not see each other.** On the part both look at one
-pad. Here `drive_gpio` and `hold_volts` are separate statements, and a pad
-neither drives converts to 0 even with its pull-up on or while the sketch
-itself drives it high, where the part would read near 1023.
+**The ADC and the ports look at one pad**, since OH-458, as on the part. A pad
+the sketch drives high, or pulls up with nothing on it, converts to 1023, and
+5 V held on A0 with `hold_volts` reads high through `digitalRead`. The core
+decides which of them the pad is at, because only it has DDRx and PORTx
+(`Port` in core/avr/cpu.h lists the order). This module turns volts into codes
+and levels, because only it has the volts. `INPUT_HIGH_VOLTS` below says what a
+voltage that is neither level reads as.
 
 **The watchdog is another**, added by OH-439. `WDTCSR` was a stored byte, so
 `wdt_enable(WDTO_15MS)` followed by `for (;;)` spun forever where the part
@@ -851,6 +854,17 @@ ADC_PADS: dict[int, tuple[str, int]] = {
     channel: HEADER[f"A{channel}"] for channel in range(6)
 }
 
+#: The voltage from which an input is ensured to read high, and the one up to
+#: which it is ensured to read low: 0.6 and 0.3 of VCC. Datasheet DS40002061B,
+#: Table 30-1, page 322, VIH and VIL for VCC at 2.4 V to 5.5 V.
+#:
+#: **Between the two, a pad reads as an open one does: its pull-up, or low.**
+#: The part promises neither answer there. This one is the page bench's, which
+#: posts such a pad as open and still posts its voltage. The ADC converts the
+#: voltage either way.
+INPUT_HIGH_VOLTS = 3.0
+INPUT_LOW_VOLTS = 1.5
+
 #: MUX3:0 to volts, for the selections that reach no header pad. ADC6 and ADC7
 #: have no pin on the DIP-28 the Uno carries, and read 0 here as an open pad
 #: does. 14 and 15 are the table's own 1.1 V and 0 V. **8 is the temperature
@@ -986,12 +1000,15 @@ class Cpu(typing.Protocol):
                      instructions: int, bootloader_clears: bool) -> None: ...
     def map_port(self, *, pin: int, direction: int, output: int) -> None: ...
     def drive_port(self, pin: int, *, driven: int, levels: int) -> None: ...
+    def hold_port(self, pin: int, *, held: int, high: int,
+                  low: int) -> None: ...
     def map_eeprom(self, *, control: int, data: int, address_low: int,
                    address_high: int, vector: int, write_steps: int,
                    split_steps: int, size: int) -> None: ...
     def map_adc(self, *, data: int, control: int, mux: int,
                 vector: int) -> None: ...
     def hold_adc(self, codes: typing.Mapping[int, int]) -> None: ...
+    def map_adc_pad(self, channel: int, *, pin: int, bit: int) -> None: ...
     def map_spi(self, *, control: int, status: int, data: int, miso_pin: int,
                 miso_bit: int, vector: int) -> None: ...
     def spi_output(self) -> bytes: ...
@@ -1093,6 +1110,8 @@ def install(cpu: Cpu) -> None:
         size=EEPROM_BYTES,
     )
     cpu.map_adc(data=ADCL, control=ADCSRA, mux=ADMUX, vector=ADC_VECTOR)
+    for channel, (port, bit) in ADC_PADS.items():
+        cpu.map_adc_pad(channel, pin=PORTS[port][0], bit=bit)
     hold_volts(cpu, {})
     miso_port, miso_bit = HEADER["12"]
     cpu.map_spi(
@@ -1126,7 +1145,7 @@ def drive_gpio(
 
     A whole statement, not an edit: a pin left out of `levels` is no longer
     driven, and reads its pull-up or low. A pin that is not on the header is
-    refused.
+    refused. A pad `hold_volts` holds is at that voltage, whatever this says.
 
     Named `drive_gpio` and not `drive_pins` because `webui/api.py` offers a
     board's `drive_pins` to the page, and the page's bench needs more than
@@ -1158,16 +1177,17 @@ def adc_code(volts: float, reference: float) -> int:
 def hold_volts(
     cpu: Cpu, volts: typing.Mapping[tuple[str, int], float]
 ) -> None:
-    """Hold the pads in `volts` at those voltages, as the ADC converts them.
+    """Hold the pads in `volts` at those voltages, for the ADC and for PINx.
 
     Keyed as `drive_gpio` is, by `HEADER["A0"]`, and a whole statement as that
-    is too. **A pad left out converts to 0**, which is a decision and not a
+    is too. A pad left out is at whatever `drive_gpio` or the sketch puts on
+    it. **With neither, it converts to 0**, which is a decision and not a
     measurement: an open pad on the part floats and reads whatever it last saw.
     `webui/boards/esp32c3.py` makes the same one.
 
-    A voltage on a pad with no ADC channel is accepted and converts nowhere, as
-    on the part. A pin that is not on the header is refused, and so is a voltage
-    that is negative or not a finite number.
+    A voltage on a pad with no ADC channel converts nowhere, as on the part,
+    and still reads high or low. A pin that is not on the header is refused, and
+    so is a voltage that is negative or not a finite number.
     """
     unknown = set(volts) - set(HEADER.values())
     if unknown:
@@ -1185,6 +1205,14 @@ def hold_volts(
         for selection, reference in ADC_REFERENCE_VOLTS.items()
         for channel, value in on.items()
     })
+    for letter, (pin, _, _) in PORTS.items():
+        held = high = low = 0
+        for (port, bit), value in volts.items():
+            if port == letter:
+                held |= 1 << bit
+                high |= (value >= INPUT_HIGH_VOLTS) << bit
+                low |= (value <= INPUT_LOW_VOLTS) << bit
+        cpu.hold_port(pin, held=held, high=high, low=low)
 
 
 def uart0_output(cpu: Cpu) -> bytes:

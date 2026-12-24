@@ -42,6 +42,7 @@
 
 #include <stdint.h>
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -321,14 +322,28 @@ struct Usart {
 ///
 /// ## The level on the pin, not a byte of storage
 ///
-/// PINx is not a latch a program writes. It is what the pad is at: the port's
-/// own PORTx bit, or the timer's level on a pad a timer drives, where DDRx
-/// makes it an output, and whatever is wired to the pin where it does not. An
-/// input with nothing wired to it reads high if its pull-up is on, which on this
-/// part is PORTx set while DDRx is clear.
+/// PINx is not a latch a program writes. It is what the pad is at, and the
+/// first of these that applies says so:
 ///
-/// **An input with neither reads low, and the silicon does not promise that.**
-/// A floating pin reads noise. Zero is this repository's answer because
+///     1. the port's own PORTx bit, or the timer's level on a pad a timer
+///        drives, where DDRx makes the pad an output
+///     2. a voltage held outside, `hold_port`
+///     3. a level held outside, `drive_port`
+///     4. the pull-up, which on this part is PORTx set while DDRx is clear
+///     5. nothing, which reads low
+///
+/// **The ADC asks the same question of the same pad** (OH-458), so a channel
+/// `map_adc_pad` gave a pad converts what PINx reads. Only rule 2 has more to
+/// say to it than high or low.
+///
+/// **A voltage between the input levels is not a level**, so for PINx rule 2
+/// is passed over with rule 3, and the pad reads as an open one does: its
+/// pull-up, or low. The part promises neither answer. This is the one the
+/// page's bench gives (`readInputs`, webui/static/circuit.js), which calls such
+/// a pad open.
+///
+/// **An open input with no pull-up reads low, and the silicon does not promise
+/// that.** A floating pin reads noise. Zero is this repository's answer because
 /// `rules/determinism.md` forbids the honest one, so a sketch that only works
 /// because a floating pin happened to read low works here too.
 ///
@@ -344,6 +359,8 @@ struct Usart {
 /// - The synchronizer, which makes a pin read one clock after it changed.
 /// - DIDR0 and DIDR1, which make the PINx bits of the analog pads they name
 ///   read zero.
+/// - Any resistance. A pull-up does not lift a voltage held through a weak
+///   source, and an output shorted to one reads its PORTx bit.
 /// - Which bits are bonded to a pin. PC7 does not exist on the part, and here
 ///   it reads its PORTC bit, or what a board drives it to.
 struct Port {
@@ -352,6 +369,9 @@ struct Port {
     uint16_t output = 0;      //< PORTx: the level driven, or the pull-up
     uint8_t driven = 0;       //< pins something outside is driving
     uint8_t levels = 0;       //< and what it drives them to
+    uint8_t held = 0;         //< pins something outside holds at a voltage
+    uint8_t high = 0;         //< of those, the ones that read high
+    uint8_t low = 0;          //< and low; one in neither is between the levels
     uint8_t seen = 0;         //< what the pins were last at, to see an edge by
 };
 
@@ -447,6 +467,12 @@ struct Twi {
 /// faults and `refusal` says which one. An invented number would read as a
 /// measurement.
 ///
+/// **A pad is one thing to the ADC and to its port**, so a channel with a pad
+/// uses that code only while a voltage is held on the pad and the sketch is not
+/// driving it. Otherwise it converts the level PINx reads. A high is VCC, which
+/// no reference can exceed, so it is full scale on every one of them and the
+/// core needs no volts to say it.
+///
 /// ## What is not modelled
 ///
 /// - The auto trigger, and with it free running: a write that sets ADATE is
@@ -496,6 +522,7 @@ constexpr uint32_t kAdcClocks = 13;
 constexpr uint32_t kAdcSelections = 256;
 constexpr uint16_t kAdcNoAnswer = 0xFFFF;
 constexpr uint16_t kAdcMaxCode = 0x3FF;
+constexpr uint8_t kAdcChannels = 16;       //< MUX3:0
 
 /// The watchdog: a counter that restarts the part unless `wdr` restarts it.
 ///
@@ -773,12 +800,22 @@ public:
     bool map_adc(const Adc& adc);
 
     /// What each selection converts to: `codes[ADMUX & kAdcSelection]`, or
-    /// `kAdcNoAnswer`. A whole statement of `kAdcSelections` entries, and like
-    /// `drive_port`'s it survives `reset`.
+    /// `kAdcNoAnswer`. For a channel `map_adc_pad` gave a pad, that is while a
+    /// voltage is held there and the program does not drive it. A whole
+    /// statement of `kAdcSelections` entries, and like `drive_port`'s it
+    /// survives `reset`.
     ///
     /// Returns false, keeping what was held, if no ADC is mapped or a code is
     /// more than ten bits.
     bool hold_adc(const uint16_t* codes);
+
+    /// Say which pad a channel converts: bit `bit` of the port whose PINx is
+    /// `pin`. A channel never given one converts its code and nothing else.
+    /// Call after `map_adc`, which drops them.
+    ///
+    /// Returns false if no ADC or no such port is mapped, or the channel or
+    /// the bit does not exist.
+    bool map_adc_pad(uint8_t channel, uint16_t pin, uint8_t bit);
 
     /// `sei`, `reti` and a store to SREG that sets I protect exactly one
     /// following instruction from an interrupt, which stops a handler that
@@ -860,15 +897,26 @@ public:
     /// already replaces it, and forgets what was driving it.
     bool map_port(uint16_t pin, uint16_t direction, uint16_t output);
 
-    /// Say what is wired to a mapped port: for each bit set in `driven`, that
-    /// pin is held at its bit of `levels`. A bit clear in `driven` is a pin
-    /// with nothing on it, so this is a whole statement and not an edit.
+    /// Say which pins of a mapped port are held at a level: for each bit set in
+    /// `driven`, its bit of `levels`. A bit clear in `driven` is a pin held at
+    /// none, so this is a whole statement of the levels and not an edit. A
+    /// voltage from `hold_port` is a statement of its own, and decides a pin
+    /// that has both.
     ///
     /// It survives `reset`, unlike the Arm and RISC-V cores' input levels: the
     /// wire is outside the chip, and resetting the chip does not unplug it.
     ///
     /// Returns false if `pin` is not a mapped PINx.
     bool drive_port(uint16_t pin, uint8_t driven, uint8_t levels);
+
+    /// Say which pins of a mapped port are held at a voltage, and which of
+    /// those voltages read high and which low. `hold_adc` has what they convert
+    /// to. A whole statement that survives `reset`, as `drive_port`'s is, and
+    /// neither changes the other: a pin in both is at its voltage.
+    ///
+    /// Returns false, changing nothing, if `pin` is not a mapped PINx, or a pin
+    /// is both high and low, or either without being held.
+    bool hold_port(uint16_t pin, uint8_t held, uint8_t high, uint8_t low);
 
     // --- the EEPROM -------------------------------------------------------
 
@@ -962,6 +1010,7 @@ private:
     bool watches_nothing(const PinInterrupt& interrupt) const;
 
     const Port* find_port(uint16_t pin) const;
+    Port* find_port(uint16_t pin);
 
     std::vector<uint16_t> program_;
     std::vector<uint8_t> data_ = std::vector<uint8_t>(kSmallestData);
@@ -1068,6 +1117,11 @@ private:
     Adc adc_;
     bool has_adc_ = false;
     std::vector<uint16_t> adc_codes_;
+    struct AdcPad {
+        uint16_t pin = 0;     //< PINx of its port
+        uint8_t mask = 0;     //< its bit there, or 0 for a channel with no pad
+    };
+    std::array<AdcPad, kAdcChannels> adc_pads_{};
     bool adc_warm_ = false;      //< one has started since ADEN was set
     uint16_t adc_sample_ = 0;    //< what the running conversion will give
     uint16_t adc_result_ = 0;    //< what the data register holds

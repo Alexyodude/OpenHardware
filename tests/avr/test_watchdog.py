@@ -359,7 +359,7 @@ def test_a_bite_ends_a_conversion_and_keeps_what_is_on_the_pads(cpu):
     map_dog(cpu)
     enable, start, taken = 0x80, 0x40, 0x3FF
     selection = 0x40   # A0 against AVCC
-    cpu.hold_adc({selection: taken})
+    board.hold_volts(cpu, {board.HEADER["A0"]: board.SUPPLY["volts"]})
     cpu.write_program(0x100, RJMP_SELF)
     cpu.write_program(0, RJMP_SELF)
 

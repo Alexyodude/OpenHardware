@@ -209,6 +209,11 @@ int avr_map_eeprom(AvrCpu* cpu, uint16_t control, uint16_t data,
     return as_handle(cpu)->cpu.map_eeprom(eeprom, bytes) ? 1 : 0;
 }
 
+int avr_hold_port(AvrCpu* cpu, uint16_t pin, uint8_t held, uint8_t high,
+                  uint8_t low) {
+    return as_handle(cpu)->cpu.hold_port(pin, held, high, low) ? 1 : 0;
+}
+
 int avr_map_adc(AvrCpu* cpu, uint16_t data, uint16_t control, uint16_t mux,
                 uint32_t vector) {
     avr::Adc adc;
@@ -221,6 +226,10 @@ int avr_map_adc(AvrCpu* cpu, uint16_t data, uint16_t control, uint16_t mux,
 
 int avr_hold_adc(AvrCpu* cpu, const uint16_t* codes) {
     return as_handle(cpu)->cpu.hold_adc(codes) ? 1 : 0;
+}
+
+int avr_map_adc_pad(AvrCpu* cpu, uint8_t channel, uint16_t pin, uint8_t bit) {
+    return as_handle(cpu)->cpu.map_adc_pad(channel, pin, bit) ? 1 : 0;
 }
 
 int avr_map_spi(AvrCpu* cpu, uint16_t control, uint16_t status, uint16_t data,
