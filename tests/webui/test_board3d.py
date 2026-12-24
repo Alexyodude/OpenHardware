@@ -3900,6 +3900,10 @@ const snapshot = () => ({
   lines: lines(), note: document.getElementById("bench-note").textContent,
   unwire: document.getElementById("bench-clear").disabled, calls: [...calls],
   rows: list().children.length, state_fetches: fetched.length,
+  // The pin table: what each row's State cell says (OH-437).
+  states: Object.fromEntries(document.getElementById("board-pins-rows").children
+    .map((row) => [row.dataset.pin, row.children.at(-1).textContent])),
+  count: document.getElementById("board-pins-note").textContent,
   fallback: { hidden: document.getElementById("board-pins-fallback").hidden,
               text: document.getElementById("board-pins-fallback").textContent },
 });
@@ -3938,7 +3942,9 @@ for (const one of given.scenarios) {
     if (step.state_delays) stateDelays.push(...step.state_delays);
     if (step.pick !== undefined) elements["board-pick"].value = step.pick;
     if (step.pins) pins = step.pins;
-    if (step.do === "levels") window.boardPins.levels({ D1: "input" }, step.devices);
+    if (step.do === "levels") {
+      window.boardPins.levels(step.levels ?? { D1: "input" }, step.devices, step.duties);
+    }
     if (step.do === "focus") document.activeElement = fields()[step.at ?? 0];
     if (step.do === "blur") {
       const held = document.activeElement;
@@ -4385,4 +4391,36 @@ def test_the_page_hands_the_devices_of_the_state_to_the_panel():
     emulator = stripped((STATIC / "emulator.js").read_text(encoding="utf-8"))
     assert "window.boardPins?.levels(state.pins, state.devices);" in emulator
     panel = stripped(PANEL.read_text(encoding="utf-8"))
-    assert "function levels(pins, devices)" in panel
+    assert "function levels(pins, devices, duties)" in panel
+
+
+def test_a_pad_with_a_duty_says_it_and_every_other_pad_keeps_its_words(tmp_path):
+    """**A pin under `analogWrite` says how much of the time it is high**
+    (OH-437). Its state stays `unknown`, because it has no one level, so the
+    duty is a second fact and the row says it in place of "in use elsewhere".
+    It is shown from the pin view and from each state poll, and goes when a
+    poll no longer carries it: a duty left on the row after `digitalWrite` took
+    the pin back would be a claim about a waveform that has stopped."""
+    def pad(pin, state, **more):
+        return {"pin": pin, "label": pin, "state": state, "x": 0, "y": 0,
+                "chip_pin": f"PD{pin}", "modelled": True, **more}
+
+    pads = [pad("5", "unknown"), pad("6", "unknown", duty=[129, 256]),
+            pad("7", "high"), pad("AREF", "unknown", modelled=False)]
+    polled = {"5": "unknown", "6": "unknown", "7": "low"}
+    step = {"do": "levels", "levels": polled}
+    [got] = run_panel(tmp_path, [{"bench": [], "steps": [
+        {"do": "reload", "pins": {"view": {"pads": pads}}},
+        {**step, "duties": {"5": [64, 255]}},
+        {**step, "levels": {**polled, "5": "high"}, "duties": {}},
+        step,
+    ]}])
+    viewed, swapped, taken_back, unsaid = got["snaps"]
+    rest = {"7": "low", "AREF": "not modelled"}
+    assert viewed["states"] == {"5": "in use elsewhere", "6": "PWM 129/256 (50.4%)",
+                                "7": "high", "AREF": "not modelled"}
+    assert viewed["count"].startswith("2 of 4 "), ("a duty is an answer", viewed)
+    assert swapped["states"] == {"5": "PWM 64/255 (25.1%)", "6": "in use elsewhere", **rest}
+    assert taken_back["states"] == {"5": "high", "6": "in use elsewhere", **rest}
+    assert unsaid["states"] == {"5": "in use elsewhere", "6": "in use elsewhere", **rest}, (
+        "a server that sends no duties", unsaid)

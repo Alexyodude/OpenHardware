@@ -113,6 +113,18 @@ function unknownWords(pad, readLevels) {
   return readLevels ? IN_USE : NOTHING_RUNNING;
 }
 
+/**
+ * What a pad under PWM says: the counter ticks it is high, out of the ticks
+ * in one period, and the same as a percentage (OH-437).
+ *
+ * The state beside it is still `unknown`, because a pad switching hundreds of
+ * times a second has no one level, and `circuit.js` must go on refusing to
+ * solve a part wired to it.
+ */
+function dutyWords([high, period]) {
+  return `PWM ${high}/${period} (${(100 * high / period).toFixed(1)}%)`;
+}
+
 let scene = null;      // the board3d module, once it has loaded
 let layout = null;     // the last /api/board/pins answer
 
@@ -321,12 +333,18 @@ function renderTable(pads) {
     }
 
     const state = document.createElement("td");
+    // A duty is the better answer where the board has one, so it goes first.
     // Only `unknown` takes the three-sentence path. Anything else falls back
     // to its own name, which is what makes a state this panel has never heard
     // of show up as itself rather than as one of these sentences.
-    state.textContent = pad.state === "unknown"
-      ? unknownWords(pad, readLevels)
-      : WORDS[pad.state] ?? pad.state;
+    if (pad.duty) {
+      row.dataset.duty = "";
+      state.textContent = dutyWords(pad.duty);
+    } else {
+      state.textContent = pad.state === "unknown"
+        ? unknownWords(pad, readLevels)
+        : WORDS[pad.state] ?? pad.state;
+    }
 
     row.append(label, pin, state);
     body.append(row);
@@ -463,15 +481,18 @@ async function reload() {
  * number a person would otherwise work out by reading every row.
  */
 function renderCount() {
-  const answerable = layout.pads.filter((p) => p.state !== "unknown").length;
+  const answerable = layout.pads.filter(
+    (p) => p.state !== "unknown" || p.duty).length;
   $(NOTE).textContent =
     `${answerable} of ${layout.pads.length} pads answerable · ${layout.board}`;
 }
 
 /** Repaint from a state poll. `pins` is `{pinName: state}`, or null, and
  *  `devices` is `{partId: view}` for the parts on the board's I2C bus (OH-161
- *  step 5), or absent from a server that has none. */
-function levels(pins, devices) {
+ *  step 5), or absent from a server that has none. `duties` is
+ *  `{pinName: [high, period]}` for the pads under PWM (OH-437), or absent in
+ *  the same way. */
+function levels(pins, devices, duties) {
   served = devices ?? {};
   if (!layout) return;
   if (!pins) return;
@@ -497,6 +518,7 @@ function levels(pins, devices) {
   // board happened to be on screen.
   for (const pad of layout.pads) {
     pad.state = pins[pad.pin] ?? "unknown";
+    pad.duty = duties?.[pad.pin];
   }
   renderTable(layout.pads);
   renderCount();

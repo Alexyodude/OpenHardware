@@ -746,6 +746,8 @@ table.grid tr.dim td { opacity: 0.72; }
 .pins-table tr[data-state="low"] td:last-child { color: var(--ink); }
 .pins-table tr[data-state="input"] td:last-child { color: var(--muted); }
 .pins-table tr[data-state="unknown"] td { color: var(--muted); opacity: 0.7; }
+/* A pad under PWM has no one level, but it is answered for. */
+.pins-table tr[data-duty] td { color: var(--ink); opacity: 1; }
 
 /* --- the bench: a folder tree and a wire list --------------------------- */
 
