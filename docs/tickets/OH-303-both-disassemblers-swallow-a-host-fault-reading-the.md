@@ -2,11 +2,13 @@
 id: OH-303
 title: Both disassemblers swallow a host fault reading the image and show it as the
   end of a region
-status: open
+status: in-progress
 priority: P2
+owner: '@oh-303'
 created: '2026-12-03'
 touches:
 - tests/webui/test_disasm_host_fault.py
+- core/cortexm0/disasm.py
 ---
 
 core/cortexm0/disasm.py (~1331, ~1335) and core/riscv32/disasm.py (~520, ~529) wrap cpu.read_block in except Exception: break, meaning a read off the end of a region. That also catches the OSError ctypes raises for a fault on the host inside the core's read, and the binding's HostFault, so a core that broke while being read shows a short listing and nothing else. OH-230 made BoardSession.state catch (OSError, HostFault) from listing_view and answer listing present:false with the fault, and stop the board as faulted; that path is reachable only once the disassemblers let those two through. Narrow each except to the core's MemoryFault (not AbiError, which is HostFault's parent too). Test: fault <core>_read_block from inside disassemble_range and expect GET /api/board/state to carry a 'listing' faults entry; tests/webui/test_board_state_fault.py (OH-230) has the fault_read helper.
@@ -25,3 +27,5 @@ core/cortexm0/disasm.py (~1331, ~1335) and core/riscv32/disasm.py (~520, ~529) w
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Milestones for this run (tools/tickets.py has no milestone command). core/cortexm0/disasm.py is free since OH-285 landed; core/riscv32/disasm.py is still OH-161's through core/riscv32/**, so the fix comes in two halves. [ ] R1: the host-fault tests name one core each, so each half can be held on its own; with today's disassemblers all of them fail under --runxfail. [ ] R2: with core/cortexm0/disasm.py narrowed to MemoryFault, the three Cortex-M tests pass with no xfail, and widening either of its two excepts again fails one of them. [ ] R3: tests/cortexm0, tests/webui and tools/checkall.py show no failure the base does not. [ ] R4: R1 to R3 are on master. [ ] R5: the RISC-V half is in this ticket as a patch that applies to master and turns its three tests green in a clone; it lands once OH-161 gives the file up.
