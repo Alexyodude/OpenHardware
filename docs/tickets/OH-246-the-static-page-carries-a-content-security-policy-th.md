@@ -1,7 +1,7 @@
 ---
 id: OH-246
 title: The static page carries a Content-Security-Policy that Pyodide still runs under
-status: in-progress
+status: done
 priority: P2
 owner: 7f6b1a85
 created: '2026-10-16'
@@ -43,4 +43,4 @@ From the security review of the static site (OH-243, 2026-10-16), LOW. The hoste
 - [x] With the same headers, the compiler's Worker builds the Uno's, the XIAO SAMD21's and the XIAO ESP32-C3's sketches in the tab
 - [x] A test shows script inside the Pyodide Worker is refused a request to another origin, and it fails on the old headers
 - [x] An opus reviewer who did not write the change approves it
-- [ ] The change is on origin/master with the full checks run
+- [x] The change is on origin/master with the full checks run
