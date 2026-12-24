@@ -29,7 +29,7 @@ Four places in core/avr refuse an address inside the space. The ADC's two (ADATE
 
 Checked on OH-440's commit with the patch: the whole suite, and every checker that runs here (three need a PICSimLab source checkout and skip). Both changed tests fail on the core as it was, and cutting any one of the four reasons fails a test. An architect review approved it.
 
-To land it once OH-440 is done: claim the five files in the patch, take the patch out of this file and `git apply --3way` it, rebuild the cores, and run the tests. OH-448 is done, so this ticket holds the two test files now. core/avr/cpu.cc, cpu.h and abi.py are OH-440's, and this ticket asks for them for one short turn when that lands. The ABI version does not move.
+To land it once OH-440 is done: claim the five files in the patch, take the patch out of this file and `git apply --3way` it, rebuild the cores, and run the tests. OH-448 is done, so this ticket holds the two test files now. OH-440 is done too. OH-467 claimed core/avr/cpu.cc, cpu.h and abi.py seconds before this ticket did, for one short turn; this ticket asks for the turn after it, ahead of the next long one. The patch applies to master at 071d9db7. The ABI version does not move.
 
 ## The patch
 
