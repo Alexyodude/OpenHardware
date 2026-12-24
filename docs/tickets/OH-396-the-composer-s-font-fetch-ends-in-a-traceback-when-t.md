@@ -14,15 +14,15 @@ Seen on 2026-12-24 with `NEWSTROKE` pointed at a local plain-http server that st
 
 The fix is to catch `http.client.HTTPException` there as well. Done when `test_a_font_server_that_fails_or_goes_silent_does_not_stop_the_run` in `tests/rules/test_compose_board_3d.py` has a case whose `read()` raises `IncompleteRead`, which fails without the fix.
 
-Waits for OH-393, which brings that test, and for OH-199, which claims `tools/compose_board_3d.py`; claim both files when those tickets are done. The fix is written and waits below as a patch.
+Waits for OH-393, which brings that test, for OH-199, which claims `tools/compose_board_3d.py`, and for OH-397, which claims `tests/rules/test_compose_board_3d.py`; claim both files when those tickets are done. The fix is written and waits below as a patch.
 
 ## Milestones
 
 - [x] 1. The font test has a case whose `read()` raises `IncompleteRead`: it fails with a traceback on master with OH-393's patch, and passes with the fix.
 - [x] 2. A real local server that states a length and closes partway ends in the "not fetched" line with the fix, and in a traceback without it.
-- [x] 3. `tests/rules/test_compose_board_3d.py` and every row of `tools/checkall.py` are as on master with the fix, but for the claim check on the file OH-199 holds.
+- [x] 3. `tests/rules/test_compose_board_3d.py` and every row of `tools/checkall.py` are as on master with the fix, but for the claim check on the files OH-199 and OH-397 hold.
 - [x] 4. The patch in this ticket applies with `git apply -3` to origin/master after OH-393's, with OH-390's in either order.
-- [ ] 5. The change is on origin/master, once OH-199 lets go of `tools/compose_board_3d.py` and OH-393 has landed, and the test passes there.
+- [ ] 5. The change is on origin/master, once OH-199 lets go of `tools/compose_board_3d.py`, OH-397 lets go of its test file and OH-393 has landed, and the test passes there.
 
 **Note 2026-12-24:** Skipped by the batch-oh-396 small-ticket run and raised to P2: the fix is in main() of tools/compose_board_3d.py, which OH-199 (in progress) claims, and the test this ticket extends is not on master yet, since OH-393 (blocked on the same file) brings it. Nothing was edited. tests/rules/test_compose_board_3d.py was unclaimed when read.
 
@@ -46,9 +46,14 @@ review by a second agent approved the patch; its two wording points are in it.
 which OH-199 claims, and its test extends one that OH-393 has yet to land, so the
 patch below waits. Whoever lands OH-393 can land this straight after it.
 
+**Note 2026-12-24:** OH-397 claimed `tests/rules/test_compose_board_3d.py` while
+this was in hand, so this waits for it as well. A second review found that; the
+patch applies after OH-393's on 57c7ba1e, which is before OH-397's change.
+
 ## To land it
 
-1. When OH-199 no longer claims `tools/compose_board_3d.py` and OH-393 is done,
+1. When OH-199 no longer claims `tools/compose_board_3d.py`, OH-397 no longer claims
+   `tests/rules/test_compose_board_3d.py` and OH-393 is done,
    `start` this ticket, which leaves it `blocked`, and then run `python
    tools/tickets.py set OH-396 --status in-progress --touch
    tools/compose_board_3d.py tests/rules/test_compose_board_3d.py`.
