@@ -1,9 +1,8 @@
 ---
 id: OH-492
 title: A sensor powered below its datasheet minimum is still a device on the bench
-status: in-progress
-priority: P3
-owner: worker/batch-oh-490
+status: open
+priority: P2
 created: '2026-12-24'
 ---
 
@@ -16,3 +15,5 @@ Reproduced on 2026-12-24 on OH-481's branch `oh-481-owner` (05fc1728), with the 
 What would be right: the part's catalogue entry carries its supply range with its citation, and the bench refuses a supply outside it with a sentence that names both voltages.
 
 It will need `webui/static/circuit.js`, `webui/static/parts.js`, `tools/import_3d_model.py` and `tests/webui/test_circuit.py`. OH-161 claims all of them but `tools/import_3d_model.py` today, and OH-471, OH-476 and OH-481 have waiting patches on them, so this ticket names no touches. Take it after those land.
+
+**Note 2026-12-25:** Skipped by the OH-490 batch, no code changed. The range belongs in the catalogue entry (webui/static/parts.js, fed by tools/import_3d_model.py) and the refusal in readDevices (webui/static/circuit.js, with tests in tests/webui/test_circuit.py). OH-161, in progress, claims all but tools/import_3d_model.py, and no unclaimed file can carry the fix. Still to take after OH-161 gives them back and the waiting patches of OH-471, OH-476 and OH-481 land.
