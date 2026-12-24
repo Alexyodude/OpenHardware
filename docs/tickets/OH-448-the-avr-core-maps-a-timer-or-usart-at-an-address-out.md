@@ -1,7 +1,7 @@
 ---
 id: OH-448
 title: The AVR core maps a timer or USART at an address outside its data space
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-448
 created: '2026-12-24'
