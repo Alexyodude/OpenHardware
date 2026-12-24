@@ -2,13 +2,14 @@
 id: OH-416
 title: A run of Pages that publishes nothing can cancel a waiting release, and build_site.fetch_pinned
   asks only once
-status: open
+status: in-progress
 priority: P2
-owner: owner
+owner: oh-416-worktree
 created: '2026-12-24'
 touches:
 - tools/build_site.py
 - tests/webui/test_site_build.py
+- tools/check_pinned_downloads.py
 ---
 
 Follow-ups of the review of OH-375, OH-379, OH-383, OH-386 and OH-388, which landed together on 2026-12-24. Four small changes:
@@ -27,3 +28,5 @@ The push needs a credential with GitHub's `workflow` scope.
 - [ ] 3. No step of `rules.yml` needs the token, its permissions are `contents: read`, and its checkout keeps no credentials.
 - [ ] 4. Both comments say 1.4 GB.
 - [ ] 5. The change is on origin/master and the rules run on it passes.
+
+**Note 2026-12-24:** Taken. This machine's GitHub token still has no workflow scope (gist, read:org, repo), so the work is in two parts: the retry and the comment in tools/check_pinned_downloads.py land from here; the three workflow files and their tests become a patch for the owner to push.
