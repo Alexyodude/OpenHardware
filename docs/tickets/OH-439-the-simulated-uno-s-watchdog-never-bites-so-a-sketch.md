@@ -2,9 +2,23 @@
 id: OH-439
 title: The simulated Uno's watchdog never bites, so a sketch waiting for it to restart
   hangs
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-439
 created: '2026-12-24'
+touches:
+- tests/avr/test_watchdog.py
+- tests/avr/arduino/watchdog.cpp
 ---
 
 Split out of OH-435. wdr executes, but WDTCSR (0x60) is a plain byte, so wdt_enable(WDTO_15MS) followed by for(;;) spins forever, where the part resets. Needs: the timeout from the WDP bits measured in this model's virtual time, the WDCE timed change sequence, a reset that keeps program memory and SRAM (Cpu::reset() clears both, and refills flash with 0xFFFF, so it is not that call), WDRF set in MCUSR, and the WDIE interrupt mode or a loud refusal of it. Done when a compiled sketch that prints a line, enables the watchdog and hangs prints that line a second time and finds WDRF set, and one that calls wdt_reset() in time does not. Files it needs: core/avr/{cpu.h,cpu.cc,exec.cc,abi.h,abi.cc,abi.py}, webui/boards/atmega328p.py and a new test under tests/avr.
+
+## Milestones
+
+- [ ] In core/avr, a mapped watchdog bites only after the timeout its WDP bits ask for, counted from the last `wdr`, and WDTCSR changes only through the WDCE timed sequence: tests/avr/test_watchdog.py passes, and fails on the core as it was.
+- [ ] The bite restarts the program at the reset vector with WDRF set in MCUSR and the watchdog still running, keeps program memory, SRAM and what the USART has sent, and puts the IO registers back to their reset values: tests in tests/avr/test_watchdog.py pass.
+- [ ] With WDIE set the time-out takes the WDT vector instead, and with WDE set as well the next one resets, or that mode is refused out loud: tests in tests/avr/test_watchdog.py pass.
+- [ ] A compiled Arduino sketch that prints a line, enables the watchdog and hangs prints that line a second time and finds WDRF set, and one that calls `wdt_reset()` in time does not: tests/avr/test_watchdog.py passes with avr-g++ present, and fails on the core as it was.
+- [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
+
+**Note 2026-12-24:** Taken. OH-435 holds core/avr and webui/boards/atmega328p.py while it lands the input pins, so this ticket claims only its new test files until then; its core change is built on top of OH-435's in the meantime and does not land before it. tools/tickets.py has no milestone command, so the milestones are the list above.
