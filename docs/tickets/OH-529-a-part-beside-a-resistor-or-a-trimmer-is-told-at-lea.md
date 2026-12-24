@@ -16,3 +16,6 @@ Measured under node on the Uno supply the tests use, with an LED (2.2 V, 30 ohm)
 Done when a test in tests/webui/test_circuit.py gives an LED beside a resistor and one beside a trimmer, claims no more than the low end leaves, and fails on the code before; and a fuzz over the tolerance bands finds no false "at least", with the count before the change beside it. Take it after OH-515. Files it needs: webui/static/circuit.js, webui/static/parts.js and tests/webui/test_circuit.py, which OH-161 claims now, and tools/import_3d_model.py with tests/rules/test_import_3d_model.py. So touches is empty and this waits for OH-161.
 
 **Note 2026-12-25:** Skipped by the batch-oh-524 worker, no code changed. The reason above still holds: in-progress OH-161 claims webui/static/circuit.js, webui/static/parts.js and tests/webui/test_circuit.py, and OH-515, which this goes after, is still blocked.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
