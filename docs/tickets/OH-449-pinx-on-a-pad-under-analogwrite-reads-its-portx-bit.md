@@ -1,8 +1,9 @@
 ---
 id: OH-449
 title: PINx on a pad under analogWrite reads its PORTx bit, not the compare output
-status: open
+status: in-progress
 priority: P3
+owner: worker/oh-449-batch
 created: '2026-12-24'
 touches:
 - tests/avr/test_compare_output.py
