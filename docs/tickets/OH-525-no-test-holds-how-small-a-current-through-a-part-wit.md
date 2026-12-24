@@ -102,6 +102,7 @@ One small thing is left, which the reviewer called optional. No test holds what 
 3. Without OH-471, take `oh-525-owner`, the first patch. On 2026-12-25 it went on after those ten commits on origin/master c4db6ab3 with no conflict, and `test_circuit.py` passed, 113 tests.
 4. With OH-471 in, take the second patch, which adds the pull-up bench: `oh-525-over-523-over-471`, or `oh-525-over-520-over-523-over-471` once OH-520 is in. If OH-471 lands after this one, bring that test, `test_a_part_with_no_model_across_a_pulled_up_resistor_leaves_no_minimum`, with it, and let `noMinimum` ask `solves.some((at) => carries(at, id))` in place of `carries(at, id)`, with `solves = [solved, strongest]`.
 5. If OH-517 landed first, take its row of the table.
+6. OH-517 conflicts with this one in `carries`, which OH-524 then uses. Both are resolved on top of it, in that order: `oh-525-then-517-then-524` d1cc7016 (115 tests pass) and, over OH-471 and OH-520, `oh-525-over-520-over-471-then-517-then-524` 898461bd (147 pass). Take their last two commits in place of OH-517's and OH-524's own. The reviewers saw neither.
 
 ## The patch
 
