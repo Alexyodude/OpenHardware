@@ -37,3 +37,5 @@ Split out of OH-435. Wire is driven wholly by the TWI interrupt (libraries/Wire/
 **Note 2026-12-24:** OH-435 is done, so the files are claimed here. core/avr/cpu.cc and webui/boards/atmega328p.py are not: OH-445 and OH-437 hold them, both near landing, and this change lands after them. The new sketch is tests/avr/arduino/scanner.cpp and its tests sit beside the other sketches' in tests/avr/test_arduino_sketch.py.
 
 **Note 2026-12-24:** The change is written and in review. OH-436 (timer 2) edits the same core files and has agreed to land after this one and take the next ABI number.
+
+**Note 2026-12-24:** OH-445 is done and OH-437 let go of the board file, so both are claimed here and the change is rebased onto them. The whole suite passes on it, and so does every checker of tools/checkall.py except check_layering, check_board_contract and check_part_schemas, which say SKIPPED because no PICSimLab source is on this machine. An empty bus is all this models: a simulated device to find on it is still a further step.
