@@ -295,7 +295,7 @@ def test_the_timer_goes_first_when_both_are_waiting(uno):
 
 
 def test_a_write_under_way_does_not_hold_back_a_later_vector(uno):
-    """TWI's vector is the one after EEPROM ready's."""
+    """TWI's vector comes after EEPROM ready's."""
     start_write(uno, 0, 0)
     uno.write_data(board.EECR, EERIE)
     uno.write_data(board.TWCR, TWINT | TWSTA | TWEN | TWIE)
@@ -303,6 +303,19 @@ def test_a_write_under_way_does_not_hold_back_a_later_vector(uno):
     run(uno, NOP)
     assert busy(uno)
     assert uno.pc == board.TWI_VECTOR
+
+
+def test_eeprom_ready_goes_before_the_twi_when_both_are_waiting(uno):
+    """The TWI's vector, 24, comes after EEPROM ready's, 22."""
+    uno.write_data(board.EECR, EERIE)
+    uno.write_data(board.TWCR, TWINT | TWSTA | TWEN | TWIE)
+    uno.write_data(SREG, 0x80)
+    run(uno, NOP)
+    assert uno.pc == board.EE_READY_VECTOR
+    uno.write_data(board.EECR, 0)
+    uno.write_data(SREG, 0x80)
+    run(uno, NOP)
+    assert uno.pc == board.TWI_VECTOR, "which was waiting all along"
 
 
 def test_an_interrupt_after_eempe_loses_the_write(uno):
@@ -329,6 +342,18 @@ def test_the_end_of_a_write_wakes_an_idle_sleep(uno):
         uno.step()
     assert uno.pc == board.EE_READY_VECTOR
     assert not busy(uno)
+
+
+def test_a_sleep_during_a_write_is_refused_with_eerie_or_i_off(uno):
+    """The write will end, and with either one off nothing wakes for it."""
+    start_write(uno, 0, 0)
+    uno.write_data(SMCR, 1)
+    for control, sreg in ((0, 0x80), (EERIE, 0)):
+        uno.write_data(board.EECR, control)
+        uno.write_data(SREG, sreg)
+        with pytest.raises(abi.Unimplemented, match="0x9588"):
+            run(uno, SLEEP)
+        assert busy(uno), (control, sreg)
 
 
 # --- what outlives what -------------------------------------------------------
