@@ -196,6 +196,7 @@ PAGE_FILES = (
     "board3d.js",
     "wires.js",
     "circuit.js",
+    "pad-labels.js",
     "parts.js",
     "clock.js",
     "vendor/three.module.js",

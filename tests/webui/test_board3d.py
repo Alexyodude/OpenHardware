@@ -2726,10 +2726,15 @@ globalThis.fetch = async (file) => {
   return { ok: true, arrayBuffer: async () => bytes.buffer.slice(
     bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
 };
+// A canvas for the names a board without a model draws (OH-384): it measures
+// and paints nothing. What it would show is `test_pad_labels.py`'s business.
+globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, {
+  get: (_, name) => name === "measureText" ? () => ({ width: 0 }) : () => {},
+  set: () => true }) }) };
 // What `mount` would have made: enough of a scene for `showBoard` to draw in,
 // and a canvas that keeps the refusals it is told of (OH-298).
 const refusals = [];
-view.renderer = { domElement: { dispatchEvent(event) {
+view.renderer = { capabilities: { getMaxAnisotropy: () => 1 }, domElement: { dispatchEvent(event) {
   if (event.type === "model-refused") {
     refusals.push({ bubbles: event.bubbles, ...event.detail });
   }
@@ -2739,7 +2744,18 @@ view.camera = new THREE.PerspectiveCamera();
 view.controls = { target: new THREE.Vector3(), update() {} };
 const grey = new THREE.Color(0.5, 0.5, 0.5);
 view.palette = { surface: grey, line: grey,
-                 states: { unknown: grey, high: grey, low: grey, input: grey } };
+                 states: { unknown: grey, high: new THREE.Color(1, 0, 0), low: grey,
+                           input: grey } };
+
+// Every flat mark on the board and the pads they stand on (OH-384).
+const marksOf = () => ({
+  sheets: view.marks.children.filter((m) => m.geometry.type === "PlaneGeometry").length,
+  rings: view.marks.children.filter((m) => m.geometry.type === "RingGeometry").length,
+  discs: [...view.pads].flatMap(([pin, posts]) => posts.map((post) => ({
+    pin, on: view.marks.children.includes(post.userData.mark),
+    off: Math.hypot(post.userData.mark.position.x - post.position.x,
+                    post.userData.mark.position.z - post.position.z),
+    colour: post.userData.mark.material.color.getHex() }))) });
 
 const out = [];
 const at = new THREE.Vector3();
@@ -2748,9 +2764,12 @@ for (const { layout, file } of JSON.parse(readFileSync(CASES, "utf-8"))) {
   refusals.length = 0;
   await loadModel(layout, { file });
   if (view.placement?.by === "refused") {
-    out.push({ board: layout.board, placement: view.placement,
+    const before = marksOf();
+    page.setLevels({ [layout.pads[0].pin]: "high" });
+    out.push({ marks: [before, marksOf()], board: layout.board, placement: view.placement,
                refused_events: [...refusals], model: Boolean(view.model),
-               slab_visible: view.board.children[0].visible, pads: [] });
+               slab_visible: view.board.children[0].visible,
+               marks_visible: view.marks.visible, pads: [] });
     continue;
   }
   const model = view.model;
@@ -2795,7 +2814,8 @@ for (const { layout, file } of JSON.parse(readFileSync(CASES, "utf-8"))) {
                     `placed layout pads`);
   }
   out.push({ board: layout.board, turn: model.rotation.y, scale: model.scale.x,
-             pcb: view.slab.max[1], placement: view.placement, pads });
+             pcb: view.slab.max[1], placement: view.placement,
+             marks_visible: view.marks.visible, pads });
 }
 console.log(JSON.stringify(out));
 """
@@ -3442,9 +3462,10 @@ def test_a_refused_placement_keeps_the_footprint_and_tells_the_page_why(tmp_path
         {"layout": named_pad_map("thin", 200, 100, [("A", -4, 0), ("B", 4, 0)]),
          "file": str(thin)},
         {"layout": named_pad_map("nowhere", 200, 100,
-                                 [("A", -4, 0), ("B", 1, 0), ("C", 0, 3)]),
+                                 [("A", -4, 0), ("B", 1, 0), ("B", 0, 3)]),
          "file": str(far)},
     ])
+    pads = {"thin": 2, "nowhere": 3}
     causes = {"thin": "the model does not say how thick its PCB is",
               "nowhere": "nowhere: no quarter turn lands every pad"}
     for case in placed:
@@ -3456,6 +3477,16 @@ def test_a_refused_placement_keeps_the_footprint_and_tells_the_page_why(tmp_path
         assert case["refused_events"][0]["reason"] == case["placement"]["reason"], case
         assert case["refused_events"][0]["file"].endswith(".glb"), case
         assert case["slab_visible"] is True and case["model"] is False, case
+        assert case["marks_visible"] is True, case
+        # A flat mark on every pad, two that share a name included, one sheet
+        # of names, and a mark that follows its own pin's level (OH-384).
+        before, after = case["marks"]
+        for marks in (before, after):
+            assert marks["sheets"] == 1, case
+            assert marks["rings"] == len(marks["discs"]) == pads[board], case
+            assert all(d["on"] and d["off"] < 1e-6 for d in marks["discs"]), case
+        assert len({d["colour"] for d in before["discs"]}) == 1, case
+        assert {d["pin"] for d in after["discs"] if d["colour"] == 0xFF0000} == {"A"}, case
     assert [case["board"] for case in placed] == ["thin", "nowhere"], placed
 
 
@@ -3506,6 +3537,7 @@ def test_a_model_whose_names_share_nothing_with_its_board_is_placed_by_its_pads(
     got = (placement["by"], placement.get("turn"), placement.get("named"),
            placement.get("landed"))
     assert got == ("header pads", 90, 0, 3), placement
+    assert case["marks_visible"] is False, "OH-384's marks are drawn over a model's pins"
 
 
 #: How near a pad must land to its namesake where the board file and the

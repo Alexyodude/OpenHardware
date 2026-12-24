@@ -11,6 +11,8 @@ touches:
 - tools/build_site.py
 - tests/webui/test_board3d.py
 - tests/webui/test_pad_labels.py
+- tests/webui/test_bench_drive.py
+- tests/webui/test_board_led.py
 ---
 
 Seen on the live site, sim.haas-lab.com, 2026-12-24: XIAO-ESP32-C3-SMD and Arduino Uno both draw as plain white slabs. The hosted build carries no models, so this is every board there. OH-95 stopped drawing the pad cylinders at the owner's request (wires should use the real pins) and decided no cylinder on a footprint board either, leaving pad geometry for the footprint as 'a different ticket'. This is that ticket.

@@ -241,12 +241,17 @@ globalThis.fetch = async (file) => {
 };
 // The stylesheet the page's own `readPalette` reads, one theme at a time.
 let sheet = {};
-globalThis.document = { documentElement: {} };
+// A canvas for the names a board without a model draws (OH-384): it measures
+// and paints nothing.
+globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, {
+  get: (_, name) => name === "measureText" ? () => ({ width: 0 }) : () => {},
+  set: () => true }) }),
+  documentElement: {} };
 globalThis.getComputedStyle = () => ({
   getPropertyValue: (name) => sheet[name] ?? "" });
 // What `mount` would have made: enough of a scene for `showBoard` to draw in
 // and frame. three's default near plane, 0.1, is the page's.
-view.renderer = {};
+view.renderer = { capabilities: { getMaxAnisotropy: () => 1 } };
 view.scene = new THREE.Scene();
 view.camera = new THREE.PerspectiveCamera();
 view.controls = { target: new THREE.Vector3(), update() {} };

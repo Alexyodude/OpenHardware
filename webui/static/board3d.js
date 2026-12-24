@@ -45,6 +45,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Rope } from "./wires.js";
 import { analyse } from "./circuit.js";
+import { placeLabels } from "./pad-labels.js";
 import { dressPart, makeTarget, setPartState, terminalPoint, BENCH_GAP,
          BENCH_PITCH } from "./parts.js";
 
@@ -77,6 +78,18 @@ const BOARD_THICKNESS = BOARD_MM * PX_PER_MM * SCALE;
 const PAD_RADIUS = 0.42;
 const PAD_HEIGHT = 0.06;
 const PAD_LIFT = 0.01;
+
+//: The flat mark a board with no model wears where each pad is (OH-384): its
+//: ring's share of the radius, the fraction of the closest pair's gap a mark
+//: may fill, and how fine its names are painted, in texels per pin-view pixel
+//: and at most per side.
+const MARK_RING = 0.22;
+const MARK_FILL = 0.46;
+const NAME_TEXELS = 8;
+const NAME_LIMIT = 4096;
+const NAME_FONT = "600 100px system-ui, sans-serif";
+//: How far above a name's middle an active-low bar sits, in that font's pixels.
+const NAME_BAR = 52;
 
 //: Millimetres from a pad's centre that a triangle may be and still be that
 //: pad's pin.
@@ -1162,6 +1175,8 @@ function castShadows(box, centre) {
 /** Throw away one object's geometry and material. */
 function release(object) {
   object.geometry?.dispose();
+  // Only a board's own names: a material does not dispose of its map.
+  object.material?.map?.dispose();
   if (Array.isArray(object.material)) object.material.forEach((m) => m.dispose());
   else object.material?.dispose();
 }
@@ -1297,6 +1312,7 @@ export function showBoard(layout, model = null) {
     view.board.add(post);
     addPad(pad.pin, post);
   }
+  markPads(layout);
 
   view.scene.add(view.board);
 
@@ -1322,6 +1338,112 @@ export function showBoard(layout, model = null) {
   // arrived. Waiting for it would leave the panel blank on a slow connection
   // for the sake of a picture, and the table beside it is already correct.
   if (model && model.file) loadModel(layout, model);
+}
+
+/**
+ * Mark and name every pad on a board drawn without a model (OH-384).
+ *
+ * A bare slab says nothing about where its pins are. Each pad gets a flat
+ * disc in its state's colour, ringed so an unknown one still shows, at the
+ * position the board file gives, and its name beside it. **Flat, and not the
+ * cylinder OH-95 removed**; the post under it is still the unseen collider a
+ * wire starts from. The files give no pad size, so every mark on a board is
+ * the same one. `placeModel` hides the lot: a vendor's own pins replace it.
+ */
+function markPads(layout) {
+  view.marks = new THREE.Group();
+  view.unnamed = [];
+  view.board.add(view.marks);
+  const here = layout.pads.filter((pad) => pad.x !== null && pad.y !== null);
+  const posts = padMeshes();
+  for (const under of [false, true]) {
+    const pads = here.filter((pad) => (pad.group === UNDERSIDE) === under);
+    if (!pads.length) continue;
+    let closest = Infinity;
+    pads.forEach((a, i) => pads.slice(0, i).forEach((b) => {
+      closest = Math.min(closest, Math.hypot(a.x - b.x, a.y - b.y));
+    }));
+    const radius = Math.min(PAD_RADIUS / SCALE, closest * MARK_FILL);
+    // A flat mesh faces +z; this lays it on the face it belongs to.
+    const lie = under ? Math.PI / 2 : -Math.PI / 2;
+    const face = (under ? -1 : 1) * (BOARD_THICKNESS / 2 + PAD_LIFT);
+    for (const pad of pads) {
+      const at = [pad.x * SCALE - layout.width * SCALE / 2, face,
+                  pad.y * SCALE - layout.height * SCALE / 2];
+      const post = posts.find((one) => one.userData.pin === pad.pin && !one.userData.mark
+        && Math.abs(one.position.x - at[0]) < 1e-6 && Math.abs(one.position.z - at[2]) < 1e-6);
+      const inner = radius * SCALE * (1 - MARK_RING);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(inner, 28), flat());
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(inner, radius * SCALE, 28), flat());
+      ring.userData.ink = true;
+      for (const mesh of [disc, ring]) {
+        mesh.rotation.x = lie;
+        mesh.position.set(...at);
+        view.marks.add(mesh);
+      }
+      post.userData.mark = disc;
+      repaint(post);
+    }
+    nameFace(layout, pads, under, radius, lie, face);
+  }
+  inkMarks();
+}
+
+/** An unlit material: a mark is the panel's own drawing, so it takes the
+ *  stylesheet's colour exactly, as the table's swatch does. Pulled toward
+ *  the camera in depth alone, as a lamp is: `PAD_LIFT` over a large board seen
+ *  from far off is less than one step of the depth buffer. */
+function flat(more = {}) {
+  return new THREE.MeshBasicMaterial({ toneMapped: false, polygonOffset: true,
+    polygonOffsetFactor: 0, polygonOffsetUnits: -4, ...more });
+}
+
+/** One transparent sheet over a face, carrying its pads' names. */
+function nameFace(layout, pads, under, radius, lie, face) {
+  const sheet = document.createElement("canvas");
+  const fine = Math.min(NAME_TEXELS, NAME_LIMIT / Math.max(layout.width, layout.height));
+  sheet.width = Math.round(layout.width * fine);
+  sheet.height = Math.round(layout.height * fine);
+  const pen = sheet.getContext("2d");
+  pen.font = NAME_FONT;
+  const { placed, missed } = placeLabels(pads, layout.width, layout.height, radius,
+    (text, height) => pen.measureText(text).width * height / 100);
+  view.unnamed.push(...missed);
+  pen.textBaseline = "middle";
+  // White, and coloured by the material, so a theme change repaints nothing.
+  pen.fillStyle = "white";
+  for (const name of placed) {
+    pen.save();
+    // Seen from below the sheet's top edge is the board's far one.
+    pen.translate(name.x * fine, (under ? layout.height - name.y : name.y) * fine);
+    if (name.upright) pen.rotate(-Math.PI / 2);
+    pen.scale(name.height * fine / 100, name.height * fine / 100);
+    let from = -pen.measureText(name.text).width / 2;
+    for (const run of name.runs) {
+      const long = pen.measureText(run.text).width;
+      pen.fillText(run.text, from, 0);
+      if (run.over) pen.fillRect(from, -NAME_BAR, long, NAME_BAR / 8);
+      from += long;
+    }
+    pen.restore();
+  }
+  const map = new THREE.CanvasTexture(sheet);
+  map.anisotropy = view.renderer.capabilities.getMaxAnisotropy();
+  const names = new THREE.Mesh(
+    new THREE.PlaneGeometry(layout.width * SCALE, layout.height * SCALE),
+    flat({ map, transparent: true, depthWrite: false }));
+  names.rotation.x = lie;
+  names.position.y = face;
+  names.userData.ink = true;
+  view.marks.add(names);
+}
+
+/** Rings and names in the ink of whichever theme is on. */
+function inkMarks() {
+  for (const mesh of view.marks?.children ?? []) {
+    if (mesh.userData.ink) mesh.material.color.copy(view.palette.states.low);
+  }
 }
 
 /**
@@ -1799,6 +1921,7 @@ function placeModel(loaded, layout) {
   const [slab, edges] = view.board.children;
   slab.visible = false;
   edges.visible = false;
+  view.marks.visible = false;
   view.board.add(group);
   view.model = group;
   // After `view.model` and `view.solids` are both set, because it joins them.
@@ -2019,6 +2142,7 @@ function lightLeds(levels) {
 function repaint(post) {
   const colour =
     view.palette.states[post.userData.state] ?? view.palette.states.unknown;
+  post.userData.mark?.material.color.copy(colour);
   // **A carved pin KEEPS the metal the vendor gave it and emits the state.**
   // It is still made of brass; what changed is that it is doing something.
   // Painting the state into the colour was tried first and measured -- see
@@ -2088,6 +2212,7 @@ export function refreshTheme() {
   // stay theme-coloured because they are this repository's own reading of a
   // register, which is exactly the distinction the palette is for.
   for (const post of padMeshes()) repaint(post);
+  inkMarks();
   // **And so do the board's own lamps** (OH-227), for the same reason: what
   // one emits is this repository's `high`. Until this a lamp kept the theme it
   // was drawn in, so a board drawn light and switched dark lit its LED in the
@@ -2107,6 +2232,8 @@ function clearBoard() {
   view.scene.remove(view.board);
   view.board = null;
   view.model = null;
+  view.marks = null;
+  view.unnamed = [];
   // The meshes themselves were released by the traverse above -- they are
   // children of the model, which is a child of the board. What is dropped
   // here is the list holding them, which would otherwise be a handful of
@@ -2259,6 +2386,9 @@ export function describe() {
     // Each underside pad, and whether it found metal under the board or kept
     // only its invisible collider (OH-216). Never topside metal: `carvePins`.
     underside: view.underside ?? [],
+    // The flat marks of a board with no model (OH-384): whether they show,
+    // and the names that fit nowhere on it.
+    marks: { shown: Boolean(view.marks?.visible), unnamed: view.unnamed ?? [] },
     // The number of PADS, against `pads` above which is keyed by NAME.
     // They differ wherever a name means several pads -- an Uno's three
     // GND, which OH-117 stopped losing. 32 against 30 there.

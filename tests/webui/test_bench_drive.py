@@ -105,7 +105,12 @@ globalThis.fetch = async (url, options = {}) => {
 const warned = [];
 console.warn = (...words) => warned.push(words.map(String).join(" "));
 
-view.renderer = {};
+// A canvas for the names a board without a model draws (OH-384): it measures
+// and paints nothing.
+globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, {
+  get: (_, name) => name === "measureText" ? () => ({ width: 0 }) : () => {},
+  set: () => true }) }) };
+view.renderer = { capabilities: { getMaxAnisotropy: () => 1 } };
 view.scene = new THREE.Scene();
 view.camera = new THREE.PerspectiveCamera();
 view.controls = { target: new THREE.Vector3(), update() {} };
