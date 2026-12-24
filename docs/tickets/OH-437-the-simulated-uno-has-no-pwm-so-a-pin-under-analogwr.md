@@ -2,7 +2,7 @@
 id: OH-437
 title: The simulated Uno has no PWM, so a pin under analogWrite says nothing about
   its duty
-status: in-progress
+status: blocked
 priority: P2
 owner: worker/oh-437
 created: '2026-12-24'
@@ -22,18 +22,29 @@ Split out of OH-435. analogWrite(pin, value) for a value of 1 to 254 hands the p
 
 **Note 2026-12-24:** The plan, confirmed by an opus critic with changes. The page wants a duty and not a waveform: a duty needs only TCCR0A, TCCR0B, OCR0x and the DDR bit, and no compare unit. It is a separate board export, `pin_duties(cpu) -> {label: (high, period)}` in timer counts, and not a fifth pin state, because `circuit.js` takes a state for a level. `pin_states` goes on answering `unknown` for the pad. The datasheet (7810D, 14.7.3 and 14.7.4) gives fast PWM (OCR0x + 1) / 256 and phase-correct PWM OCR0x / 255, and COM 3 inverts either. A pad with no duty that can be stated has no entry: an input, COM 0 and 1, the other modes, a stopped clock (CS 0, PRR's PRTIM0, GTCCR's TSM with PSRSYNC) and a clock from the T0 pin.
 
-**Note 2026-12-24:** The board half and the panel half land now. **Until the join below lands, `pin_duties` has no caller and the page never hands the panel a duty, so a user still sees `unknown`.** The join edits webui/api.py and webui/static/emulator.js, which OH-161 claims, and the owner ruled on 2026-12-03 (OH-302) that its claim on emulator.js is not to be freed. So once both halves are on master this ticket is `blocked` on OH-161, with milestone 4 open, and keeps only tests/avr/test_pwm.py. Whoever takes it next: check that OH-161 is done or claims neither file, `tickets.py set OH-437 --touch tests/avr/test_pwm.py tests/webui/test_board3d.py webui/api.py webui/static/emulator.js`, and apply the patch. In a copy with it applied to OH-435's branch, on 2026-12-24, the whole suite passed (3250 passed, 766 skipped, 6 xfailed), and with its tests but not its webui/ changes two failed: the new one in tests/avr/test_pwm.py and test_the_page_hands_the_devices_of_the_state_to_the_panel in tests/webui/test_board3d.py.
+**Note 2026-12-24:** (What this says of the files, the touches and the patch is out of date; the section with the patch has what holds now.) The board half and the panel half land now. **Until the join below lands, `pin_duties` has no caller and the page never hands the panel a duty, so a user still sees `unknown`.** The join edits webui/api.py and webui/static/emulator.js, which OH-161 claims, and the owner ruled on 2026-12-03 (OH-302) that its claim on emulator.js is not to be freed. So once both halves are on master this ticket is `blocked` on OH-161, with milestone 4 open, and keeps only tests/avr/test_pwm.py. Whoever takes it next: check that OH-161 is done or claims neither file, `tickets.py set OH-437 --touch tests/avr/test_pwm.py tests/webui/test_board3d.py webui/api.py webui/static/emulator.js`, and apply the patch. In a copy with it applied to OH-435's branch, on 2026-12-24, the whole suite passed (3250 passed, 766 skipped, 6 xfailed), and with its tests but not its webui/ changes two failed: the new one in tests/avr/test_pwm.py and test_the_page_hands_the_devices_of_the_state_to_the_panel in tests/webui/test_board3d.py.
 
 **Note 2026-12-24:** The sentence above about PINx is left to a ticket of its own. TCNT0 here counts one sawtooth whatever the mode and the prescaler say, so comparing it with OCR0x cannot give a phase-correct waveform; the compare unit has to come first.
 
 ### The join, as a patch
 
+`webui/api.py` never calls `pin_duties`, and that is all that is left: the panel reads `state.duties` and a pad's `duty` by itself since OH-485, so `webui/static/emulator.js` and `tests/webui/test_board3d.py` need no change. The patch changes `webui/api.py` and `tests/avr/test_pwm.py` only. It is also the commit 9373023a on the local branch `oh-437-owner`.
+
+**It waits for OH-161 to be done or to give back `webui/api.py`, or for the owner to lend that file.** Then:
+
+1. `python3 tools/tickets.py owner webui/api.py` names no other ticket.
+2. `python3 tools/tickets.py set OH-437 --touch tests/avr/test_pwm.py webui/api.py`
+3. Take the patch out of this file and `git apply --3way` it, build the cores (`python3 tools/build_core.py`), and run `tests/avr/test_pwm.py`, `tests/webui/test_pin_view.py` and `tests/webui/test_board_state_fault.py`, then the whole suite.
+4. Tick milestone 4, take the patch out of this file and land.
+
+The waiting branches of OH-444, OH-455 and OH-459 merge with it as text without a conflict (their tests were not run with it). OH-471's conflicts in `webui/api.py`, each time as two additions side by side, and both stay. If OH-471 lands first, take 2c6ead40 on the local branch `oh-437-over-471` in place of the patch.
+
 ```diff
 diff --git a/tests/avr/test_pwm.py b/tests/avr/test_pwm.py
-index 937fc347..c80d0133 100644
+index 935e94c7..19329332 100644
 --- a/tests/avr/test_pwm.py
 +++ b/tests/avr/test_pwm.py
-@@ -99,6 +99,19 @@ def test_every_running_clock_gives_the_same_duty(cpu):
+@@ -104,6 +104,19 @@ def test_every_running_clock_gives_the_same_duty(cpu):
      )
  
  
@@ -53,21 +64,8 @@ index 937fc347..c80d0133 100644
  def test_a_compiled_sketch_reports_the_duty_it_asked_for():
      """SKIPPED where no AVR compiler is. The build is `test_arduino_sketch.py`'s,
      loaded by path because `tests/` is not a package."""
-diff --git a/tests/webui/test_board3d.py b/tests/webui/test_board3d.py
-index 3fb42b5a..ed76c5fd 100644
---- a/tests/webui/test_board3d.py
-+++ b/tests/webui/test_board3d.py
-@@ -4389,7 +4389,7 @@ def test_the_page_hands_the_devices_of_the_state_to_the_panel():
-     else: the pass-through is the whole of its part, and it stays optional
-     (`?.`) as every call into the panel is."""
-     emulator = stripped((STATIC / "emulator.js").read_text(encoding="utf-8"))
--    assert "window.boardPins?.levels(state.pins, state.devices);" in emulator
-+    assert "window.boardPins?.levels(state.pins, state.devices, state.duties);" in emulator
-     panel = stripped(PANEL.read_text(encoding="utf-8"))
-     assert "function levels(pins, devices, duties)" in panel
- 
 diff --git a/webui/api.py b/webui/api.py
-index b5894f82..6edd3ef4 100644
+index b5894f82..e6e52872 100644
 --- a/webui/api.py
 +++ b/webui/api.py
 @@ -870,6 +870,17 @@ def pin_levels(runtime: Runtime, cpu: Core) -> dict[str, str] | None:
@@ -88,7 +86,7 @@ index b5894f82..6edd3ef4 100644
  def is_row(board: str) -> bool:
      """A board from `tools/board_manifest.py`, whose chip module's pin table
      is keyed by another board's labels (rules/board-claims.md §6)."""
-@@ -1060,7 +1071,9 @@ def supply_view(board: str, description: types.ModuleType | None,
+@@ -1060,14 +1071,17 @@ def supply_view(board: str, description: types.ModuleType | None,
  
  
  def pad_view(board: str, description: types.ModuleType | None,
@@ -99,7 +97,16 @@ index b5894f82..6edd3ef4 100644
      """Where a board's pads are, and what each one is doing if anything is.
  
      Two sources joined on the pad label, and neither of them is this function's
-@@ -1160,6 +1173,7 @@ def pad_view(board: str, description: types.ModuleType | None,
+     own opinion. **Position** comes from `webui/pinmap.py`, which reads
+     `webui/boards/<board>.json` -- coordinates the vendor's own KiCad footprint
+     produced, exact to three decimals. **State** comes from the board module's
+-    `pin_states`, read by `pin_levels` for a caller that has a session.
++    `pin_states`, read by `pin_levels` for a caller that has a session, and a
++    PWM pad's `duty` from its `pin_duties` in the same way.
+ 
+     **`live` is None when nothing is running, and that is now a picture rather
+     than a refusal.** It used to mean `present: False` -- draw nothing -- and
+@@ -1160,6 +1174,7 @@ def pad_view(board: str, description: types.ModuleType | None,
                  "y": pad.y,
                  "group": pad.group,
                  "state": live.get(name, "unknown"),
@@ -107,7 +114,7 @@ index b5894f82..6edd3ef4 100644
              })
      # Pins the board can answer for that the pad map has nowhere to put. Listed
      # after the placed ones so a caller can render them in order and stop.
-@@ -1171,6 +1185,7 @@ def pad_view(board: str, description: types.ModuleType | None,
+@@ -1171,6 +1186,7 @@ def pad_view(board: str, description: types.ModuleType | None,
                  "modelled": True,
                  "x": None, "y": None,
                  "group": "on-board", "state": live[name],
@@ -115,7 +122,7 @@ index b5894f82..6edd3ef4 100644
              })
  
      return {
-@@ -1253,7 +1268,8 @@ def pin_view(runtime: Runtime, cpu: Core, board: str) -> dict[str, object]:
+@@ -1253,7 +1269,8 @@ def pin_view(runtime: Runtime, cpu: Core, board: str) -> dict[str, object]:
      # nothing more -- the answer a board with no module gets. So the coalesce
      # changes no word on the page. What it keeps is `read_levels` true for a
      # board that is running, which is the fact that field states.
@@ -125,7 +132,7 @@ index b5894f82..6edd3ef4 100644
  
  
  #: How many instructions a listing carries. Enough to fill the pane without
-@@ -1953,8 +1969,9 @@ class BoardSession:
+@@ -1953,8 +1970,9 @@ class BoardSession:
                      "note": faulted("uart", "reading the UART's output", error)}
          try:
              pins = pin_levels(self.runtime, self.cpu)
@@ -136,7 +143,7 @@ index b5894f82..6edd3ef4 100644
              faulted("pins", "reading the pin levels", error)
          if view is None:
              listing = {"present": False, "lines": [],
-@@ -1999,6 +2016,7 @@ class BoardSession:
+@@ -1999,6 +2017,7 @@ class BoardSession:
              # geometry comes once from `/api/board/pins`; see `pin_levels` for
              # why the two are not one call.
              "pins": pins,
@@ -144,19 +151,6 @@ index b5894f82..6edd3ef4 100644
              # Around the program counter rather than the load address: what a
              # debugger shows is where execution *is*, and after a run that is
              # nowhere near where the image started.
-diff --git a/webui/static/emulator.js b/webui/static/emulator.js
-index 232e89e9..89fce598 100644
---- a/webui/static/emulator.js
-+++ b/webui/static/emulator.js
-@@ -1227,7 +1227,7 @@ function renderBoardState(state) {
-   // -- behaves exactly as this file did before the pin view existed.
-   // `devices` rides the same poll: the parts the bench has put on the board's
-   // I2C bus, and what each would report (OH-161 step 5).
--  window.boardPins?.levels(state.pins, state.devices);
-+  window.boardPins?.levels(state.pins, state.devices, state.duties);
-   previousBoard = Object.fromEntries(
-     state.registers.map((register) => [register.name, register.value]),
-   );
 ```
 
 **Note 2026-12-24:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: The ticket's blocker is not named. The only unchecked milestone (the state-poll test) now has a matching test and code in the diff, but the diff has no commit sha, and the text is cut off at the rebase milestone ([…]), so it can't be confirmed whether the change has landed or what it is waiting on. The sweep rechecks it on 2026-12-31; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
@@ -167,3 +161,7 @@ index 232e89e9..89fce598 100644
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken after the sweep reopened it. The sweep's step does not finish it: the assertion in tests/webui/test_board3d.py is already right on master, and what is missing is in webui/api.py, which OH-161 (P1, in-progress) claims. So the old patch is replaced above by one without the emulator.js and test_board3d.py hunks. An opus architect approved it. Checked with it applied to 8d2f39dd: the whole suite passes (3598 passed, 825 skipped, 6 xfailed) and no row of tools/checkall.py fails; check_layering, check_board_contract and check_part_schemas say SKIPPED, having no PICSimLab source here. With master's webui/api.py the new test fails with KeyError 'duties'. In Chromium against a throwaway server, a compiled sketch's analogWrite(6, 128) gives the row `~6 PD6 PWM 129/256 (50.4%)`. On `oh-437-over-471`, the pin-view, state-fault, bench-drive and PWM tests pass except test_what_an_uno_cannot_hold_does_not_stop_a_button_beside_it, which fails on OH-471's branch without this change too, as that ticket says.
+
+**Note 2026-12-25:** Waits for OH-161 to be done or to release webui/api.py, or for the owner to lend that file. Nothing else is left to write. The branch is `oh-437-owner` at 9373023a. Files: webui/api.py and tests/avr/test_pwm.py.
