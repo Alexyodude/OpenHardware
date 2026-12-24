@@ -1,13 +1,31 @@
 ---
 id: OH-449
 title: PINx on a pad under analogWrite reads its PORTx bit, not the compare output
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-449
 created: '2026-12-24'
 touches:
 - tests/avr/test_compare_output.py
 - tests/avr/arduino/pwm_read.cpp
+- core/avr/abi.cc
+- core/avr/abi.h
+- core/avr/abi.py
+- core/avr/cpu.cc
+- core/avr/cpu.h
+- tests/avr/test_adc.py
+- tests/avr/test_arduino_sketch.py
+- tests/avr/test_datasheet_edges.py
+- tests/avr/test_eeprom.py
+- tests/avr/test_pin_interrupts.py
+- tests/avr/test_ports.py
+- tests/avr/test_spi_interrupt.py
+- tests/avr/test_timer.py
+- tests/avr/test_timer1.py
+- tests/avr/test_timer2.py
+- tests/avr/test_twi.py
+- tests/avr/test_watchdog.py
+- webui/boards/atmega328p.py
 ---
 
 Split out of OH-437, whose ticket asked for it. On the simulated Uno a pad that timer 0 drives (pins 5 and 6 with their COM bits set in TCCR0A and DDR set) reads its PORTx bit through PINx since OH-435, so digitalRead(6) after analogWrite(6, 128) answers 0 however often it is asked, unless PORTD bit 6 was set before; on the part it follows the waveform. It needs a compare unit in core/avr: timer 0 there counts one sawtooth at a fixed rate whatever WGM and CS say, so TCNT0 against OCR0x is not enough and phase-correct PWM cannot be had from it. OH-436 adds a compare match and a prescaler for timer 2, so take this after it. pin_duties in webui/boards/atmega328p.py already reads the mode, the clock and the COM bits, and says which pads have a waveform. Done when, on a board running fast PWM at OCR0A = 128, PIND bit 6 read across one period is high for 129 of 256 timer counts, phase-correct PWM gives 128 of 255, and a pad with COM 0 still reads its port. Files it needs: core/avr/{cpu.h,cpu.cc,exec.cc}, which OH-436 and OH-445 are working in, and webui/boards/atmega328p.py.
@@ -1856,3 +1874,5 @@ index acff9049..ab432e82 100644
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken again. OH-448, OH-440, OH-439, OH-443 and OH-446 are done and nothing open claims the core files, so the change lands now, from ceb742fc on the local branch oh-478-on-oh-469, where it is already resolved against OH-446's pin_levels.
