@@ -34,3 +34,6 @@ facts; one behaviour module, held to esp32c6.py; and the ESP32-H2 on both.
 Done when tests/rules/test_import_svd.py, tests/webui/test_esp32_riscv.py and
 tests/webui/test_esp32h2_board.py pass. No board and no compiled sketch: that
 is the next ticket.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
