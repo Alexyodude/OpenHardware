@@ -26,7 +26,7 @@ Done when: a test shows the URL once in the message of a download that fails for
 - [x] 1. A download whose request fails for good names its URL once in what `tools/get_blender.py` says, and the test for it fails on the code before the change
 - [x] 2. A failure of the disk still stops it with a message that starts `get_blender:`, shown by a test
 - [x] 3. OH-408's stored patch still applies to the changed files, and the tests of both files pass with it on top, so this need not wait for it
-- [ ] 4. `python tools/checkall.py` gives the same result as on master before the change
+- [x] 4. `python tools/checkall.py` gives the same result as on master before the change
 
 **Note 2026-12-24:** Taken before OH-408 after all. OH-388 gave up its claims on both files, so nobody claims them, and OH-408's patch touches none of the lines this changes; milestone 3 is the check of that.
 
