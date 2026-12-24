@@ -22,9 +22,13 @@ Proof it is done: tests/rules/test_pinned_downloads.py, with no network, fails i
 
 ## Milestones
 
-- [ ] 1. tools/check_pinned_downloads.py finds every pin of the three modules by reading them, and the test fails when one is left out
-- [ ] 2. With no network, one refused pin and one wrong-content pin are both named in one run that exits non-zero, and the pins after them are still asked for
-- [ ] 3. A server that accepts and then says nothing fails its own pin instead of hanging the run
-- [ ] 4. A real run from this machine, starting from an empty cache, gets every pin, the PlatformIO one by the route Pages uses
-- [ ] 5. The daily workflow is written, with a test that it runs daily, uses Pages' own PlatformIO step and runs the checker
+- [x] 1. tools/check_pinned_downloads.py finds every pin of the three modules by reading them, and the test fails when one is left out
+- [x] 2. With no network, one refused pin and one wrong-content pin are both named in one run that exits non-zero, and the pins after them are still asked for
+- [x] 3. A server that accepts and then says nothing fails its own pin instead of hanging the run
+- [ ] 4. A real run from this machine, starting from an empty cache, gets every pin, the PlatformIO one by the build's own route (OH-378)
+- [ ] 5. The daily workflow is written, with a test that it runs daily and runs the checker
 - [ ] 6. A run of the workflow on master gets every pin
+
+**Note 2026-12-24:** Milestones 4 and 5 reworded: OH-378 puts the PlatformIO route in tools/compiler_pins.py, with a fetch(pin) that raises on failure, agreed with its worker today. The checker calls that, so the workflow needs no copy of Pages' PlatformIO step. The checker imports compiler_pins, so it cannot land before OH-378.
+
+**Note 2026-12-24:** Milestones 1 to 3 checked: tests/rules/test_pinned_downloads.py passes, and fails when any one of the three modules, or pins kept in a dict, is left out, when a failure exits 0, when the build's real cache is used, and when the PlatformIO route is skipped. With the silence limit taken out the silent-server test hangs.

@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: MIT
+"""`tools/check_pinned_downloads.py` asks for every pin, and names each that fails.
+
+No network: the servers here are on loopback.
+"""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import http.server
+import pathlib
+import socket
+import threading
+
+import pytest
+
+from tools import (
+    build_compiler, build_site, check_pinned_downloads, compiler_pins, site_licences)
+
+BODY = b"the pinned bytes"
+SHA256 = hashlib.sha256(BODY).hexdigest()
+
+
+def _urls_written_in(module) -> set[str]:
+    """The URL of each `Pinned(...)` in a module's source, wherever it is kept."""
+    found = set()
+    for node in ast.walk(ast.parse(pathlib.Path(module.__file__).read_text("utf-8"))):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "Pinned"):
+            continue
+        if any(isinstance(arg, ast.Starred) for arg in node.args):
+            continue  # a pin made from another pin
+        values = [*node.args, *(keyword.value for keyword in node.keywords)]
+        urls = [value.value for value in values if isinstance(value, ast.Constant)
+                and str(value.value).startswith(("https://", "http://"))]
+        assert len(urls) == 1, f"{module.__file__}:{node.lineno}: no URL this test can read"
+        found.update(urls)
+    return found
+
+
+def test_every_pin_written_in_the_builds_modules_is_asked_for():
+    asked = {pin.url for pin in check_pinned_downloads.pins()}
+    for module in (build_compiler, build_site, site_licences):
+        written = _urls_written_in(module)
+        assert written, module.__name__
+        assert written <= asked, f"{module.__name__}: {sorted(written - asked)}"
+
+
+def test_no_two_pins_share_a_cache_file():
+    """The second of them would be found in the cache and never asked for."""
+    files = [pin.name if isinstance(pin, build_compiler.Pinned)
+             else (pin.sha256, pin.url.rsplit("/", 1)[1])
+             for pin in check_pinned_downloads.pins()]
+    assert len(set(files)) == len(files)
+
+
+@pytest.fixture
+def served(monkeypatch, tmp_path):
+    """A loopback server's address, and the paths it was asked for."""
+    asked = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            first = asked.count(self.path) == 1
+            self.send_response(
+                403 if self.path == "/refused" or self.path == "/refused-once" and first
+                else 200)
+            self.end_headers()
+            self.wfile.write(
+                b"other bytes" if self.path == "/wrong"
+                or self.path.startswith("/wrong-once") and first else BODY)
+
+        def log_message(self, *args):
+            pass
+
+    # main() replaces these for the life of its process; this puts them back.
+    monkeypatch.setattr(build_compiler, "CACHE", tmp_path / "compiler-cache")
+    monkeypatch.setattr(build_site, "CACHE", tmp_path / "site-cache")
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}", asked
+    server.shutdown()
+    server.server_close()
+    socket.setdefaulttimeout(None)
+
+
+def _run(monkeypatch, capsys, pins):
+    monkeypatch.setattr(check_pinned_downloads, "pins", lambda: pins)
+    code = check_pinned_downloads.main()
+    return code, capsys.readouterr().out
+
+
+def _compiler_pin(at: str, name: str) -> build_compiler.Pinned:
+    return build_compiler.Pinned(name, f"{at}/{name}", SHA256, len(BODY))
+
+
+def test_a_refused_pin_and_a_wrong_one_are_both_named_and_the_rest_still_asked(
+        served, monkeypatch, capsys):
+    at, asked = served
+    pins = [_compiler_pin(at, "refused"),
+            site_licences.Pinned(f"{at}/wrong", SHA256, len(BODY)),
+            _compiler_pin(at, "good"),
+            build_site.Pinned(f"{at}/last", SHA256, len(BODY))]
+    code, out = _run(monkeypatch, capsys, pins)
+    assert code == 1
+    assert sorted(asked) == ["/good", "/last", "/refused", "/refused", "/wrong", "/wrong"]
+    summary = out.split("2 of 4 pinned downloads failed twice:")[1]
+    assert f"{at}/refused\n    CompilerError: " in summary
+    assert "HTTP Error 403" in summary
+    assert f"{at}/wrong\n    SiteError: " in summary
+    assert f"{at}/good" not in summary and f"{at}/last" not in summary
+
+
+def test_a_pin_that_fails_for_a_moment_is_asked_for_again(served, monkeypatch, capsys):
+    """Or one lost lookup among 41 downloads reads as a withdrawn one."""
+    at, asked = served
+    once = [_compiler_pin(at, "refused-once"), _compiler_pin(at, "wrong-once"),
+            build_site.Pinned(f"{at}/wrong-once-site", SHA256, len(BODY))]
+    code, out = _run(monkeypatch, capsys, [*once, _compiler_pin(at, "good")])
+    assert code == 0
+    assert sorted(asked) == sorted(["/good", *2 * [pin.url[len(at):] for pin in once]])
+    for pin in once:
+        assert f"FAILED {pin.url}: " in out and f"ok     {pin.url}\n" in out
+
+
+def test_a_file_the_builds_cache_already_holds_is_asked_for_again(
+        served, monkeypatch, capsys):
+    at, asked = served
+    build_compiler.CACHE.mkdir()
+    (build_compiler.CACHE / "good").write_bytes(BODY)
+    code, _ = _run(monkeypatch, capsys, [_compiler_pin(at, "good")])
+    assert code == 0
+    assert asked == ["/good"]
+
+
+def test_a_pin_with_a_route_of_its_own_goes_by_that_route(served, monkeypatch, capsys):
+    """`test_compiler_pins.py` holds the route itself; this, that it is taken."""
+    at, asked = served
+    routed = []
+
+    def from_platformio(pin):
+        routed.append(pin)
+        (build_compiler.CACHE / pin.name).write_bytes(BODY)
+
+    monkeypatch.setattr(compiler_pins, "from_platformio", from_platformio)
+    pin = build_compiler.CMSIS_ATMEL._replace(sha256=SHA256, size=len(BODY))
+    code, _ = _run(monkeypatch, capsys, [pin, _compiler_pin(at, "good")])
+    assert code == 0
+    assert routed == [pin] and asked == ["/good"]
+
+
+def test_a_server_that_never_answers_fails_its_own_pin(served, monkeypatch, capsys):
+    at, _ = served
+    monkeypatch.setattr(check_pinned_downloads, "SILENCE_S", 0.5)
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        silent_at = f"http://127.0.0.1:{silent.getsockname()[1]}"
+        code, out = _run(monkeypatch, capsys,
+                         [_compiler_pin(silent_at, "silent"), _compiler_pin(at, "good")])
+    assert code == 1
+    assert "1 of 2 pinned downloads failed twice:" in out
+    assert f"FAILED {silent_at}/silent" in out
+    assert f"ok     {at}/good" in out
