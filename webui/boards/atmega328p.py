@@ -382,16 +382,17 @@ TIMER2_PRESCALERS = (0, 1, 8, 32, 64, 128, 256, 1024)
 
 #: The two `COMnx1:COMnx0` bits of one compare output, as a mask.
 #:
-#: **Zero means the pin is the port's and anything else means it is the
-#: timer's**, which is the whole of the test: the datasheet's table gives
-#: `00` as "normal port operation, OCnx disconnected" and every other value
-#: connects the compare output.
+#: `00` leaves the pin to its port, `10` and `11` give it to the timer, and
+#: what `01` does depends on the waveform mode: see `COM_01_PORT_MODES`.
 #:
 #: The same two pairs of bit numbers in all three timers -- `COM0B0 4`,
 #: `COM0B1 5`, `COM0A0 6`, `COM0A1 7` at `iom328p.h:224-227`, repeated exactly
 #: at 519-522 for timer 1 and 628-631 for timer 2.
 COM_B_MASK = (1 << 4) | (1 << 5)
 COM_A_MASK = (1 << 6) | (1 << 7)
+
+#: `COMnx0` alone, for both channels: what `COMnx1:COMnx0 = 01` leaves set.
+COM_01 = (1 << 4) | (1 << 6)
 
 #: `#define TOV0 0` at `iom328p.h:142` and `#define TOIE0 0` at 439. The same
 #: number in both registers, as every event of the three timers is.
@@ -900,6 +901,22 @@ TIMER_PINS: dict[str, tuple[int, int]] = {
     "11": (TCCR2A, COM_A_MASK),   # OC2A, PB3
 }
 
+#: label -> the waveform modes in which `COMnx1:COMnx0 = 01` leaves the pad to
+#: its port (OH-450). From the datasheet's compare output mode tables (7810D):
+#: 14-3 and 14-4 for OC0A, 15-3 and 15-4 for timer 1, 17-3 and 17-4 for OC2A,
+#: each of which says "normal port operation" of these and no others. Tables
+#: 14-8, 15-5 and 17-8 number the modes.
+#:
+#: Pins 3 and 5 have no row. For OC2B and OC0B `01` toggles the pad in normal
+#: and CTC modes, and the tables call it "Reserved" in the PWM modes, which is
+#: no answer about the pad.
+COM_01_PORT_MODES: dict[str, frozenset[int]] = {
+    "6": frozenset({1, 3}),
+    "9": frozenset({1, 2, 3, 5, 6, 7, 8, 10}),
+    "10": frozenset({1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 15}),
+    "11": frozenset({1, 3}),
+}
+
 #: label -> the compare register behind that pad and the position of its COM
 #: bits in TCCR0A. Timer 0's two pads only: nothing reads a duty from timer 1
 #: or timer 2.
@@ -1179,6 +1196,16 @@ def spi_output(cpu: Cpu) -> bytes:
     return cpu.spi_output()
 
 
+def waveform_mode(cpu: Cpu, control: int) -> int:
+    """The mode number of the timer whose `TCCRnA` is at `control`.
+
+    `TCCRnB` is the next address on all three timers and holds the mode's high
+    bits in bits 4:3. Bit 4 is timer 1's alone: timers 0 and 2 read it as zero.
+    """
+    return (cpu.read_data(control) & WGM0_LOW_MASK
+            | (cpu.read_data(control + 1) >> WGM02 & 0b11) << 2)
+
+
 def pin_states(cpu: Cpu) -> dict[str, str]:
     """What every header pin this board knows about is doing, right now.
 
@@ -1207,7 +1234,8 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
     bit 3, leaves `PORTD` bit 3 clear and hands the pad to timer 2's compare
     output, so reading `PORTD` answers `low` about a pin carrying a square
     wave. See `TIMER_PINS` for the six pads and the vendor table they come
-    from.
+    from, and `COM_01_PORT_MODES` for the one setting that leaves a pad to its
+    port in some modes (OH-450).
 
     **The direction register is asked FIRST, and that is not just ordering.**
     A compare output only reaches the pin when the DDR bit says output -- the
@@ -1220,7 +1248,7 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
     inputs whatever DDRB says. The ones it drives come after, since DDRB has to
     make them outputs. See `SPI_MASTER_OUTPUTS` for which.
     """
-    control = cpu.read_data(UCSR0B)
+    usart = cpu.read_data(UCSR0B)
     twi_on = cpu.read_data(TWCR) & (1 << TWEN)
     spi = cpu.read_data(SPCR)
     spi_inputs: tuple[str, ...] = ()
@@ -1234,7 +1262,7 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
     for label, (port, bit) in HEADER.items():
         mask = 1 << bit
         enable = USART_PINS.get(label)
-        if enable is not None and control & (1 << enable):
+        if enable is not None and usart & (1 << enable):
             states[label] = "unknown"
             continue
         if twi_on and (port, bit) in TWI_PINS:
@@ -1248,9 +1276,16 @@ def pin_states(cpu: Cpu) -> dict[str, str]:
             states[label] = "unknown"
             continue
         timer = TIMER_PINS.get(label)
-        if timer is not None and cpu.read_data(timer[0]) & timer[1]:
-            states[label] = "unknown"
-            continue
+        if timer is not None:
+            control, channel = timer
+            com = cpu.read_data(control) & channel
+            left_to_port = (
+                com == channel & COM_01
+                and waveform_mode(cpu, control) in COM_01_PORT_MODES.get(label, ())
+            )
+            if com and not left_to_port:
+                states[label] = "unknown"
+                continue
         states[label] = "high" if cpu.read_data(output) & mask else "low"
     return states
 
@@ -1275,7 +1310,7 @@ def pin_duties(cpu: Cpu) -> dict[str, tuple[int, int]]:
     """
     control = cpu.read_data(TCCR0A)
     clock = cpu.read_data(TCCR0B)
-    mode = (control & WGM0_LOW_MASK) | (clock >> WGM02 & 1) << 2
+    mode = waveform_mode(cpu, TCCR0A)
     select = clock & CS0_MASK
     held = cpu.read_data(GTCCR) & PRESCALER_HELD == PRESCALER_HELD
     # Select 1 is the undivided clock, which does not go through the prescaler.
