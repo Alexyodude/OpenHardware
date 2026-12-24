@@ -2,8 +2,9 @@
 id: OH-405
 title: A USB-C shell test fails rather than skips when one socket's board file is
   not fetched
-status: open
+status: in-progress
 priority: P3
+owner: batch-oh-405-worktree
 created: '2026-12-24'
 touches:
 - tests/rules/test_compose_board_3d.py
