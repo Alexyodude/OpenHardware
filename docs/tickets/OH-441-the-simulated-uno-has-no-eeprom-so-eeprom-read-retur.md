@@ -2,8 +2,9 @@
 id: OH-441
 title: The simulated Uno has no EEPROM, so EEPROM.read returns zero and a second EEPROM.write
   hangs
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-441
 created: '2026-12-24'
 touches:
 - tests/avr/test_eeprom.py
