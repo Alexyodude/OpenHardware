@@ -40,3 +40,5 @@ Split out of OH-435. wdr executes, but WDTCSR (0x60) is a plain byte, so wdt_ena
 **Note 2026-12-24:** The current commit is f23da159 on the local branch oh-439, joined onto OH-441's EEPROM and OH-461; it replaces 9ec40628. ABI version 10, and tests/avr has 286 passed. A restart leaves an EEPROM write under way to finish, as sections 7.4 and 7.6.3 of the datasheet say. An opus architect approved 9ec40628; the joined version is reviewed again before it lands. It still waits for OH-448 and OH-440, and takes the next ABI version after theirs.
 
 **Note 2026-12-24:** OH-440 is done, so it is this ticket's turn in the landing order once OH-467 lands its short change to the core files. Until then this ticket claims the files it needs that nobody holds, and the change is being fitted over OH-448 and OH-440.
+
+**Note 2026-12-24:** The current commit is a916b257 on the local branch oh-439, joined onto OH-448 and OH-440's ADC; it replaces f23da159. ABI version 11, and tests/avr has 333 passed. A restart drops an ADC conversion and keeps what is held on the pads. It goes after OH-467 and then OH-457, as agreed with OH-457's worker, and is being reviewed again meanwhile.
