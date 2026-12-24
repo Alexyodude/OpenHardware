@@ -140,9 +140,9 @@ def test_a_register_read_that_faults_leaves_no_pc_to_list_from(
 
 def test_a_listing_that_faults_says_so_where_the_listing_is(
         live_server, monkeypatch):
-    """Both disassemblers catch their own reads today (OH-303), so this
-    raises from `disassemble_range` itself: the listing's own `present:
-    false` carries it, and the rest of the state arrives."""
+    """Raised from `disassemble_range` itself, whatever in it faulted: the
+    listing's own `present: false` carries it, and the rest of the state
+    arrives. `test_disasm_host_fault.py` reaches this through the read."""
     for (board, path, base, _, _), disasm in zip(
             BOARDS, (m0_disasm, rv_disasm)):
         before = loaded(live_server, board, path, base)
