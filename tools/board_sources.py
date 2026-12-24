@@ -1184,9 +1184,10 @@ SOURCES: tuple[Source, ...] = (
             "6bb7a3ca51ebee82a252f60c0b418787/A000066-cad-files.zip",
             wanted=(),
             skipped=(),
-            # The composer reads both out of this zip; the schematic says which
-            # kind each passive is.
-            extract=("UNO-TH_Rev3e.brd", "UNO-TH_Rev3e.sch"),
+            # The composer reads the first two out of this zip; the schematic
+            # says which kind each passive is. The licence above is read from
+            # the third.
+            extract=("UNO-TH_Rev3e.brd", "UNO-TH_Rev3e.sch", "License.txt"),
         ),
         artefacts=Artefacts(
             schematic_source=Artefact(

@@ -523,6 +523,24 @@ def test_the_uno_hand_download_line_names_the_board_and_the_schematic(tmp_path):
         )
 
 
+def test_a_hand_download_names_the_file_the_licence_is_read_from(tmp_path):
+    """OH-447. The licence test fails on a source's directory that lacks the
+    named file, so the printed lines have to put it there."""
+    rows = [
+        row
+        for row in SOURCES
+        if row.fetch.transport is Transport.HTTPS_ARCHIVE and row.licence.file
+    ]
+    assert rows
+    for row in rows:
+        with pytest.raises(SourceError) as caught:
+            fetch(row, tmp_path)
+        name = row.licence.file
+        assert f"extract {name} from it to {row.dest(tmp_path) / name}." in str(
+            caught.value
+        ), row.name
+
+
 # --- the fetch itself ------------------------------------------------------
 
 
