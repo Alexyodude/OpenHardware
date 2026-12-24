@@ -15,9 +15,11 @@ Split out of OH-435. core/avr maps one timer, timer 0, and only its overflow. Ar
 
 ## Milestones
 
-- [ ] In core/avr, timer 2 counts at the rate TCCR2B's prescaler asks for, stands still with no clock selected, and in clear-on-compare mode wraps at OCR2A: tests/avr/test_timer2.py passes, and fails on the core as it was.
-- [ ] A timer 2 compare match sets OCF2A, takes the TIMER2_COMPA vector when OCIE2A and I are set, and goes ahead of a timer 0 overflow pending at the same time, which is then taken next: tests in tests/avr/test_timer2.py pass.
-- [ ] A compiled Arduino sketch calling tone(pin, frequency, duration) toggles its pin at the requested frequency in this model's virtual time and stops after its duration: tests/avr/test_tone.py passes, and fails on the core as it was.
+- [x] In core/avr, timer 2 counts at the rate TCCR2B's prescaler asks for, stands still with no clock selected, and in clear-on-compare mode wraps at OCR2A: tests/avr/test_timer2.py passes, and fails on the core as it was.
+- [x] A timer 2 compare match sets OCF2A, takes the TIMER2_COMPA vector when OCIE2A and I are set, and goes ahead of a timer 0 overflow pending at the same time, which is then taken next: tests in tests/avr/test_timer2.py pass.
+- [x] A compiled Arduino sketch calling tone(pin, frequency, duration) toggles its pin at the requested frequency in this model's virtual time and stops after its duration: tests/avr/test_tone.py passes, and fails on the core as it was.
 - [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
 
 **Note 2026-12-24:** OH-435 holds core/avr and webui/boards/atmega328p.py while it lands the input pins. This ticket claims only its new test files until OH-435 is done; its core change is built in the meantime and rebased onto OH-435's, and does not land before it.
+
+**Note 2026-12-24:** The change is written and committed on branch oh-436, and waits for its files. Timer 2 is a second counter in core/avr with its own prescaler list, OCR2A and OCR2B, and every interrupt source is now a row in one list sorted by vector, which decides who goes first and which flag a vector clears. The first three milestones are ticked from this commit: tests/avr passes on it, and none of test_timer2.py or test_tone.py passes on the core as it was. Agreed landing order, because all of these edit the same files: OH-445 (cpu.cc), OH-437 (the board file), OH-442 (the TWI, ABI 6), then this one at ABI 7, then OH-438 (timer 1, ABI 8). A trial merge of the four in a scratch clone passes all of tests/avr. This ticket claims the core and board files once those three are done.
