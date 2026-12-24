@@ -2,8 +2,9 @@
 id: OH-379
 title: 'A pinned download that stops answering is found only while releasing: fetch
   every pin daily into an empty cache'
-status: open
+status: in-progress
 priority: P2
+owner: oh-379-worktree
 created: '2026-12-23'
 touches:
 - tools/check_pinned_downloads.py
@@ -18,3 +19,12 @@ The change: a daily scheduled workflow of its own, .github/workflows/pinned-down
 Land it after OH-378: before that it is red every day for a known reason. All three files it claims are new, so it needs no other ticket's claim. The push adds a file under .github/workflows/, which needs a credential with GitHub's workflow scope; MOI's Linux workers' gh token has none (OH-346, OH-375), so a worker without it hands the push to the owner.
 
 Proof it is done: tests/rules/test_pinned_downloads.py, with no network, fails if a pin of any of the three modules is left out, and shows one refused and one wrong-content pin both named in one run with a non-zero exit; and a run of the workflow on master gets every pin.
+
+## Milestones
+
+- [ ] 1. tools/check_pinned_downloads.py finds every pin of the three modules by reading them, and the test fails when one is left out
+- [ ] 2. With no network, one refused pin and one wrong-content pin are both named in one run that exits non-zero, and the pins after them are still asked for
+- [ ] 3. A server that accepts and then says nothing fails its own pin instead of hanging the run
+- [ ] 4. A real run from this machine, starting from an empty cache, gets every pin, the PlatformIO one by the route Pages uses
+- [ ] 5. The daily workflow is written, with a test that it runs daily, uses Pages' own PlatformIO step and runs the checker
+- [ ] 6. A run of the workflow on master gets every pin
