@@ -1,8 +1,9 @@
 ---
 id: OH-492
 title: A sensor powered below its datasheet minimum is still a device on the bench
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-490
 created: '2026-12-24'
 ---
 
