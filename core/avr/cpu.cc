@@ -284,6 +284,7 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
     }
     if (in_timer16(address)) {
         write_timer16(static_cast<uint16_t>(address - timer16_.registers), value);
+        timers_moved_ = true;
         return true;
     }
     if (has_adc_) {
@@ -476,7 +477,8 @@ bool Cpu::map_timer16(const Timer16& timer) {
     // Checked once here, for the reason `map_compare_timer` gives.
     const uint32_t size = static_cast<uint32_t>(data_.size());
     if (timer.registers + kTimer16Bytes > size || timer.flag >= size ||
-        timer.enable >= size) {
+        timer.enable >= size || timer.pad_a.pin >= size ||
+        timer.pad_b.pin >= size) {
         return false;
     }
     for (uint32_t vector : {timer.capture_vector, timer.compare_a_vector,
@@ -513,6 +515,33 @@ const Waveform& Cpu::waveform() const {
     const uint8_t a = data_[timer16_.registers];
     const uint8_t b = data_[timer16_.registers + kControlB];
     return kWaveforms[(a & 0x03) | ((b >> 1) & 0x0C)];
+}
+
+uint8_t Cpu::with_timer16_outputs(uint16_t pin, uint8_t output) const {
+    if (!has_timer16_ || waveform().slope == Slope::Clear) {
+        return output;
+    }
+    const Timer16State& state = timer16_state_;
+    // A match changes the pad on the tick that leaves the value, so the
+    // matching count still has the level from before it: the one under the
+    // match on the way up, and the one above it on the way down. The bottom,
+    // where the count turns, belongs to the way down.
+    const bool rising = waveform().slope == Slope::Fast ||
+                        (!state.counting_down && state.count != 0);
+    const uint8_t control = data_[timer16_.registers];
+    const auto drive = [&](const ComparePad& pad, uint8_t connection,
+                           uint16_t compare) {
+        // Two is non-inverting and three is the same waveform inverted.
+        if (pad.pin != pin || connection < 2) {
+            return;
+        }
+        const bool under = rising ? state.count <= compare : state.count < compare;
+        const bool high = under == (connection == 2);
+        output = static_cast<uint8_t>(high ? output | pad.mask : output & ~pad.mask);
+    };
+    drive(timer16_.pad_a, control >> 6, state.compare_a);
+    drive(timer16_.pad_b, (control >> 4) & 0x03, state.compare_b);
+    return output;
 }
 
 void Cpu::load_timer16_compares() {
@@ -585,6 +614,7 @@ void Cpu::tick_timer16() {
         (io_clock_ & (prescaler - 1u)) != 0) {
         return;
     }
+    timers_moved_ = true;
     const Waveform& wave = waveform();
     const bool matching = !state.match_blocked;
     state.match_blocked = false;
@@ -1668,7 +1698,8 @@ uint8_t Cpu::pin_levels(const Port& port) const {
     const uint8_t direction = data_[port.direction];
     const uint8_t output = data_[port.output];
     const uint8_t input = input_levels(port, output);
-    const uint8_t driven = with_compare_outputs(port.pin, output);
+    const uint8_t driven =
+        with_timer16_outputs(port.pin, with_compare_outputs(port.pin, output));
     return static_cast<uint8_t>((driven & direction) | (input & ~direction));
 }
 

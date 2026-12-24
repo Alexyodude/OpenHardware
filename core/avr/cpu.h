@@ -253,12 +253,19 @@ struct CompareTimer {
 /// sets its flag one count later, which is the datasheet's timing and why
 /// clear-on-compare takes OCR1A + 1 counts.
 ///
+/// In a PWM mode a pad whose compare output is non-inverting or inverting reads
+/// the level the count makes with the OCR1x in force, where its DDRx bit is
+/// set. It is worked out when the pad is read, so a program that writes TCNT1
+/// or the mode in the middle of a period, or that never starts the clock, sees
+/// at once a level the part would reach later or not at all.
+///
 /// ## What is not
 ///
-/// - The pins. No mode drives OC1A or OC1B.
+/// - The other compare outputs: a toggle in any mode, and a set or clear on
+///   match in the modes that are not PWM. A pad given one reads its PORTx.
 /// - Input capture. Nothing is wired to ICP1.
 /// - The T1 pin: a clock select naming it is a stopped timer.
-/// - The force-compare strobes, which only act on the pins above. They read
+/// - The force-compare strobes, which only act on the outputs above. They read
 ///   zero, as they do on the part.
 /// - GTCCR's prescaler reset, and PRR's bit that stops this timer's clock.
 ///
@@ -276,6 +283,8 @@ struct Timer16 {
     uint32_t compare_a_vector = 0;
     uint32_t compare_b_vector = 0;
     uint32_t overflow_vector = 0;
+    ComparePad pad_a;              //< OC1A
+    ComparePad pad_b;              //< OC1B
 };
 
 /// Where a timer's events sit in its flag and enable registers. The first
@@ -359,9 +368,9 @@ struct Usart {
 ///
 /// ## What is not modelled
 ///
-/// - A pad that timer 1, the USART or the SPI has taken over still reads its
-///   PORTx and DDRx here. TXD reads as the port left it, not as the byte going
-///   out. The 8-bit timers' pads read their waveform: see `CompareTimer`.
+/// - A pad that the USART or the SPI has taken over still reads its PORTx and
+///   DDRx here. TXD reads as the port left it, not as the byte going out. The
+///   timers' pads read their waveform: see `CompareTimer` and `Timer16`.
 /// - MCUCR's PUD bit, which turns every pull-up off at once.
 /// - The synchronizer, which makes a pin read one clock after it changed.
 /// - DIDR0 and DIDR1, which make the PINx bits of the analog pads they name
@@ -403,8 +412,8 @@ struct Port {
 /// - How long a level or pulse must last to be noticed. Every edge is.
 /// - A flag that changing EICRA or a PCMSKn sets by itself, which the
 ///   datasheet warns of for EICRA.
-/// - The pads `Port` above says it does not model: an edge timer 1, the
-///   USART or the SPI makes on a pad it has taken over raises nothing.
+/// - The pads `Port` above says it does not model: an edge the USART
+///   or the SPI makes on a pad it has taken over raises nothing.
 struct PinInterrupt {
     enum class Kind : uint8_t { Edge, Change };
 
@@ -788,8 +797,9 @@ public:
 
     /// Give this machine timer 1. Call after `configure`, which drops it.
     ///
-    /// Returns false and maps nothing if the register block, the flag or the
-    /// enable is outside the data space, or a vector outside program memory.
+    /// Returns false and maps nothing if the register block, the flag, the
+    /// enable or a pad's PINx is outside the data space, or a vector outside
+    /// program memory.
     bool map_timer16(const Timer16& timer);
 
     /// Give this machine a pin interrupt. Call after `map_port`, for the port
@@ -1147,6 +1157,9 @@ private:
     /// Instructions per count of timer 1; zero when its clock is stopped.
     uint16_t timer16_prescaler() const;
     const Waveform& waveform() const;
+    /// `output`, a port's PORTx, with the bits of the pads timer 1 is driving
+    /// replaced by the levels its count makes.
+    uint8_t with_timer16_outputs(uint16_t pin, uint8_t output) const;
     /// One of timer 1's 16-bit registers as `data_` holds it.
     uint16_t timer16_word(uint16_t offset) const;
     /// Put OCR1A and OCR1B in force.

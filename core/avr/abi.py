@@ -36,7 +36,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 18
+ABI_VERSION = 19
 
 #: Must match avr::StepResult.
 OK = 0
@@ -131,7 +131,8 @@ _SIGNATURES = {
     "avr_configure": ([ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32], None),
     "avr_map_timer16": (
         [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
-         ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32],
+         ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32]
+        + [ctypes.c_uint16, ctypes.c_uint8] * 2,
         ctypes.c_int,
     ),
     "avr_map_compare_timer": (
@@ -388,29 +389,36 @@ class Cpu:
         compare_a_vector: int,
         compare_b_vector: int,
         overflow_vector: int,
+        pad_a: tuple[int, int] = (0, 0),
+        pad_b: tuple[int, int] = (0, 0),
     ) -> None:
         """Give the machine a 16-bit timer. Call after `configure`.
 
         `registers` is the DATA address of TCCRnA, which the rest of the block
         follows. `flag` and `enable` are DATA addresses too, and the vectors
-        are WORD addresses. Keyword-only for the reason `map_compare_timer` is.
+        are WORD addresses. The pads and the keywords are as in
+        `map_compare_timer`.
         """
         # Checked here as well as in C, for the reason `map_port` gives.
         inside = (all(0 <= address < self.data_bytes
-                      for address in (registers, flag, enable))
+                      for address in (registers, flag, enable, pad_a[0], pad_b[0]))
+                  and all(0 <= mask <= 0xFF for mask in (pad_a[1], pad_b[1]))
                   and all(0 <= vector < self.program_words for vector in (
                       capture_vector, compare_a_vector, compare_b_vector,
                       overflow_vector)))
         if not inside or not self._lib.avr_map_timer16(
                 self._handle, registers, flag, enable, capture_vector,
-                compare_a_vector, compare_b_vector, overflow_vector):
+                compare_a_vector, compare_b_vector, overflow_vector,
+                *pad_a, *pad_b):
             raise AbiError(
                 f"cannot map a 16-bit timer with registers=0x{registers:04x}, "
                 f"flag=0x{flag:04x}, enable=0x{enable:04x} in "
                 f"{self.data_bytes} bytes of data, vectors "
                 f"0x{capture_vector:04x}, 0x{compare_a_vector:04x}, "
                 f"0x{compare_b_vector:04x} and 0x{overflow_vector:04x} in "
-                f"{self.program_words} words of program"
+                f"{self.program_words} words of program, and pads read at "
+                f"0x{pad_a[0]:04x} mask 0x{pad_a[1]:02x} and "
+                f"0x{pad_b[0]:04x} mask 0x{pad_b[1]:02x}"
             )
 
     def map_usart(

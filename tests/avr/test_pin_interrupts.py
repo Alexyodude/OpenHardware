@@ -351,6 +351,20 @@ def test_a_write_to_a_stopped_timer_that_moves_its_pad_is_an_edge(uno):
         assert flags(uno) == ((0b10, 0b100) if moved else (0, 0)), what
 
 
+def test_an_edge_timer_1_makes_on_its_pad_counts(uno):
+    """Pin 9 is PCINT1 and OC1A."""
+    uno.write_data(board.DDRB, 1 << 1)
+    uno.write_data(board.OCR1A, 99)
+    uno.write_data(board.TCCR1A, 0b1000_0001)  # COM1A1, and 8-bit fast PWM
+    uno.write_data(board.TCCR1B, 0b1001)       # a count for each instruction
+    while uno.read_data(board.TCNT1) != 10:    # clear of either edge
+        uno.step()
+    uno.write_data(board.PCMSK0, 1 << 1)
+    uno.write_data(board.PCIFR, 1)
+    uno.write_data(board.PCICR, 1)
+    assert taken(uno, 1024).count(PCINT0) == 4 * 2
+
+
 def test_a_mapping_the_core_cannot_honour_is_refused(uno):
     external = dict(flag=board.EIFR, enable=board.EIMSK, bit=0, vector=INT0,
                     pin=board.PIND, pin_bit=2, sense=board.EICRA)

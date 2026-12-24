@@ -72,18 +72,18 @@ from this timer's compare interrupt and was silent without it. It and timer 0
 are one mechanism in the core. `ASSR`'s external clock, `GTCCR`'s prescaler
 reset and `PRR`'s switches for the timers store what is written and do nothing.
 
-**Timers 0 and 2 drive their four pads** (OH-449, OH-470). A program that reads
-`PINx` on a pad `analogWrite` has taken sees it go high and low, as it does on
-the part, and so does one that has a timer toggle, clear or set the pad on a
-match. `core/avr/cpu.h`'s `CompareTimer` says what moves a pad.
+**The timers drive their six pads** (OH-449, OH-470, and OH-469 for timer 1's
+two). A program that reads `PINx` on a pad `analogWrite` has taken sees it go
+high and low, as it does on the part. So does one that has timer 0 or 2 toggle,
+clear or set the pad on a match, which timer 1 does not do here yet.
+`core/avr/cpu.h`'s `CompareTimer` and `Timer16` say what moves a pad.
 
 **Timer 1 is the fourth**, added by OH-438 for the libraries that own it:
 `Servo` moves its pins from this timer's compare interrupt, and `TimerOne`
 calls the sketch back from its overflow. It follows its own registers as timer
 2 does, and the 16-bit ones go through the byte the datasheet calls TEMP, so a
-count read in two halves is one count. Its two output pads are not driven, and
-nothing is wired to its capture pin or its clock pin. `core/avr/cpu.h`'s
-`Timer16` lists what else it leaves out.
+count read in two halves is one count. Nothing is wired to its capture pin or
+its clock pin. `core/avr/cpu.h`'s `Timer16` lists what else it leaves out.
 
 **The three ports are the fifth**, added by OH-435. `PINB`, `PINC` and `PIND`
 read the *electrical level on the pins*: a pin driven as an output follows its
@@ -92,12 +92,11 @@ used to be stored zeroes, so `digitalRead` answered low about every pin
 whatever was on it. `map_port` in `core/avr` answers for them now, and
 `drive_gpio` and `hold_volts` below say what is wired to the header.
 
-**A pad the USART, timer 1, the TWI or the SPI holds is still read from its
-port.** The pads in `USART_PINS`, `TIMER_PINS`, `TWI_PINS` and
-`SPI_MASTER_OUTPUTS` are `unknown` to `pin_states` once a peripheral has them,
-and a program reading `PINx` on one of those gets the port's answer instead,
-because the core has no level for them. `core/avr/cpu.h`'s `Port` lists what
-else it does not model.
+**A pad the USART, the TWI or the SPI holds is still read from its port.** The
+pads in `USART_PINS`, `TWI_PINS` and `SPI_MASTER_OUTPUTS` are `unknown` to
+`pin_states` once a peripheral has them, and a program reading `PINx` on one of
+those gets the port's answer instead, because the core has no level for them.
+`core/avr/cpu.h`'s `Port` lists what else it does not model.
 
 **The TWI is another**, added by OH-442. `Wire` waits for its interrupt
 without a timeout, so with none the first `endTransmission()` never returned.
@@ -168,12 +167,11 @@ the three pin change interrupts now watch the ports' pins; `core/avr/cpu.h`'s
 
 ## What is deliberately absent
 
-Timer 1's PWM waveform, a clock from the T0 or T1 pin, USART reception and the
-analog comparator, so the ADC's auto trigger refuses it. Same growth rule the
-other two boards keep: a peripheral is added when a real image needs it and not
-before -- timer 0 is here because a real image spun forever without it, and
-USART0's transmitter is here because a real image printed into a register
-nothing read.
+A clock from the T0 or T1 pin, USART reception and the analog comparator, so the
+ADC's auto trigger refuses it. Same growth rule the other two boards keep: a
+peripheral is added when a real image needs it and not before -- timer 0 is here
+because a real image spun forever without it, and USART0's transmitter is here
+because a real image printed into a register nothing read.
 
 Reception is absent on purpose rather than by omission: nothing is wired to
 the other end, so `Serial.available()` answering false forever is the truth
@@ -906,13 +904,12 @@ USART_PINS: dict[str, int] = {"0": RXEN0, "1": TXEN0}
 #: pin carrying a square wave. Measured 2026-08-26: `analogWrite(3, 128)` leaves
 #: `DDRD` 0b00001000, `PORTD` 0b00000000 and `TCCR2A` 0b00100001, `COM2B1` set.
 #:
-#: **`unknown` is the answer about the LEVEL.** `core/avr` drives four of these
-#: pads, so `PINx` has the level at this instant; timer 1's two it does not. But
-#: a view that samples a square wave now and then would show a steady `high` or
-#: `low` that the pad does not have, and reporting `low` is the confident wrong
-#: answer this ranks below a loud one. OH-71. How long
-#: the pad is high is another question, and `pin_duties` answers it for the two
-#: pads of timer 0.
+#: **`unknown` is the answer about the LEVEL.** `core/avr` drives these pads in
+#: the PWM modes, so `PINx` has the level at this instant there. But a view that
+#: samples a square wave now and then would show a steady `high` or `low` that
+#: the pad does not have, and reporting `low` is the confident wrong answer this
+#: ranks below a loud one. OH-71. How long the pad is high is another question,
+#: and `pin_duties` answers it for the two pads of timer 0.
 #:
 #: **Which pad belongs to which output is the vendor's own table**, not a
 #: recollection: `digital_pin_to_timer_PGM` in
@@ -990,8 +987,8 @@ class Cpu(typing.Protocol):
         pad_b: tuple[int, int]) -> None: ...
     def map_timer16(
         self, *, registers: int, flag: int, enable: int, capture_vector: int,
-        compare_a_vector: int, compare_b_vector: int,
-        overflow_vector: int) -> None: ...
+        compare_a_vector: int, compare_b_vector: int, overflow_vector: int,
+        pad_a: tuple[int, int], pad_b: tuple[int, int]) -> None: ...
     def map_usart(self, *, data: int, status: int, control: int,
                   enable_bit: int, ready_mask: int) -> None: ...
     def usart_output(self) -> bytes: ...
@@ -1080,6 +1077,8 @@ def install(cpu: Cpu) -> None:
         compare_a_vector=TIMER1_COMPA_VECTOR,
         compare_b_vector=TIMER1_COMPB_VECTOR,
         overflow_vector=TIMER1_OVF_VECTOR,
+        pad_a=_pad("9"),
+        pad_b=_pad("10"),
     )
     cpu.map_usart(
         data=UDR0,
