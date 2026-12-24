@@ -1,8 +1,9 @@
 ---
 id: OH-543
 title: Two pads whose pull-ups differ can leave a part less than the least it is told
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-543
 created: '2026-12-25'
 ---
 
@@ -29,3 +30,15 @@ The files are `webui/static/circuit.js` and `tests/webui/test_circuit.py`, which
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/circuit.js and tests/webui/test_circuit.py are still OH-161's, so nothing is claimed. The change is built and tested in a copy outside the repository, over OH-520's two branches.
+
+## Milestones
+
+- [ ] What each board's datasheet says of two pads of one chip, whether their pull-ups may differ, is quoted with its table and written down where the range is
+- [ ] A new test in tests/webui/test_circuit.py gives the ticket's bench: the 1 kohm between pads 2 and 3 is told no "at least" figure and its reason says why, and the test fails on OH-520's code
+- [ ] A test gives a part from one pulled pad to GND with nothing else on that pad, which keeps its "at least" figure
+- [ ] On random benches with up to four pulled pads, no "at least" figure is false at any mix of the two ends of the range, counted before and after
+- [ ] The change applies over both of OH-520's branches, and all of tests/webui passes with it or fails only where its base does
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies after the patches it stands on and its tests pass from it
