@@ -2,7 +2,7 @@
 id: OH-245
 title: The hosted static build ships KiCad's bench parts, and its empty bench stops
   telling a visitor to run a tool
-status: in-progress
+status: done
 priority: P2
 owner: oh-245-worker
 created: '2026-10-16'
@@ -49,3 +49,5 @@ Found while closing OH-242. The 3D models are gitignored and built per machine, 
 **Note 2026-12-24:** Reopened by what the trial build found (run 51490078279, 1 of 115 failed): with the board models in the site, the page drew the whole scene every frame and, where WebGL is software, left the simulation too little time. board3d.js, lent by OH-161, now draws only when something in the scene changed. The Uno on four cores without a GPU: 114,175 instructions a second with its model before, 843,554 after. OH-391 needs this ticket's tools/site_licences.py and tests/rules/test_site_licences.py before the next tag; they go to it as soon as this lands.
 
 **Note 2026-12-24:** The redraw fix is on master (72f4a98). Let go of tools/site_licences.py and tests/rules/test_site_licences.py for OH-391, and of tools/site_models.py and tests/rules/test_site_models.py for OH-394. The rest stays claimed until a trial build passes; then .github/workflows/pages.yml is free for OH-386 and OH-388, and webui/static/board3d.js goes back to OH-161.
+
+**Note 2026-12-24:** Done: the trial build on master passed (run 51511979136 at ba61b78, 116 site tests, none skipped), with the 10 board models and 7 bench parts in the site. .github/workflows/pages.yml is free for OH-386 and OH-388; webui/static/board3d.js goes back to OH-161.
