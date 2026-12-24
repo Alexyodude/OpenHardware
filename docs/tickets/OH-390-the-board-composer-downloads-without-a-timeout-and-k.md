@@ -2,8 +2,9 @@
 id: OH-390
 title: The board composer downloads without a timeout, and keeps a KiCad model when
   its pinned commit moves
-status: open
+status: in-progress
 priority: P2
+owner: oh-390-worktree
 created: '2026-12-24'
 ---
 
@@ -26,3 +27,12 @@ another shows that a changed `KICAD_3D` commit fetches a KiCad model afresh.
 Waits for OH-199, which claims `tools/compose_board_3d.py`; claim it when that
 ticket is done.
 The tests belong in `tests/rules/test_compose_board_3d.py`.
+
+## Milestones
+
+- [ ] 1. A test fails for any `urlopen` in `tools/compose_board_3d.py` without a timeout: it names the three calls on today's master and passes with the fix.
+- [ ] 2. A test shows that a changed `KICAD_3D` commit fetches a KiCad model afresh through `component_mesh`, and that an unchanged one does not: it fails on today's master and passes with the fix.
+- [ ] 3. The rest of `tests/rules` and every row of `tools/checkall.py` are as on master with the fix, but for the claim check on files other open tickets hold.
+- [ ] 4. The change is on origin/master, once OH-199 lets go of `tools/compose_board_3d.py` and OH-392 of `tests/rules/test_compose_board_3d.py`, and both tests pass there.
+
+**Note 2026-12-24:** Taken. OH-199 (in progress) still claims tools/compose_board_3d.py, and OH-392 (taken today) claims tests/rules/test_compose_board_3d.py, so neither is claimed or edited here. The fix is built and tested on a scratch clone. tools/tickets.py has no milestone command, so the milestones are the list above.
