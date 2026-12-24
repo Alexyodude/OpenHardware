@@ -42,7 +42,7 @@ Done when a Pages run on a runner whose build asks none of the pinned servers bu
 - [x] 3. The checker prints one cache key from `pins()`, and a test fails when a changed pin leaves the key as it was
 - [ ] 4. The daily workflow and pages.yml name the same key and the same paths, neither has `restore-keys`, and pages.yml has no PlatformIO step (tests read both files)
 - [x] 5. After a real run of the checker, every pinned file a Pages build asks for is found with the network taken away
-- [ ] 6. On GitHub: a Pages run builds from the restored files, and one with no saved entry downloads them (needs OH-388 and OH-379 closed, and a push with the `workflow` scope)
+- [ ] 6. On GitHub: a Pages run builds from the restored files, and one with no saved entry downloads them (needs the patch below pushed)
 
 ## The patch
 
@@ -56,7 +56,9 @@ Then prove milestone 6, which nothing here could:
 
 1. `gh workflow run Pages -R Alexyodude/OpenHardware --ref master` before any daily run has saved an entry: its log says the cache was not found, and it downloads.
 2. `gh workflow run "Pinned downloads" -R Alexyodude/OpenHardware --ref master`, and wait for it to pass. `gh cache list -R Alexyodude/OpenHardware --key pinned-downloads-` then shows one entry.
-3. The Pages run again: its log says the cache was restored, and no line of the build says it is fetching a pinned file.
+3. The Pages run again: its log says the cache was restored, and no line starts with `fetching`. That line covers the 35 compiler pins only. The site's 8, Blender's among them, print nothing when they are downloaded; for those, see that the entry `gh cache list` shows is about 1.4 GB, since the compiler's files alone are 1.0 GB.
+
+Both of those runs are on master. That a tag's run can read master's entry is from GitHub's documentation, and the first release after the push is what shows it.
 
 ```diff
 diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
@@ -254,6 +256,6 @@ index 088041e7..89284c5d 100644
 
 **Note 2026-12-24:** In two halves, because this machine's GitHub token has no `workflow` scope. On master from here: the checker leaves each file that passed where the build looks for it, `--key` names exactly these pins, and tools/site_models.py gets the Uno's archive through the shared cache. Until the patch above is pushed nothing saves or restores those files, so a release still downloads everything. That is why this ticket is blocked and not done.
 
-**Note 2026-12-24:** What was checked. A real run of the checker got all 43 pins and exited 0 (970 MB for the compilers, 368 MB for the site). With those files and no network at all, in a container, every pin was found, tools/compiler_pins.py and tools/get_blender.py exited 0, and the Uno's archive was found; with an empty cache all 43 were missing. The real run was made before OH-416's retry and OH-389's change to tools/build_compiler.py reached master, the run without a network after both. Fourteen deliberate faults, one at a time, in the checker and in both workflows each turn a test red. `actionlint` 1.7.7 finds nothing in the two files that it does not find on master. Milestone 4's tests pass with the patch applied; it stays unticked until the patch is on master.
+**Note 2026-12-24:** What was checked. A real run of the checker got all 43 pins and exited 0 (1,017 MB for the compilers, 385 MB for the site). With those files and no network at all, in a container, every pin was found, tools/compiler_pins.py and tools/get_blender.py exited 0, and the Uno's archive was found; with an empty cache all 43 were missing. The real run was made before OH-416's retry and OH-389's change to tools/build_compiler.py reached master, the run without a network after both. Fourteen deliberate faults, one at a time, in the checker and in both workflows each turn a test red. `actionlint` 1.7.7 finds nothing in the two files that it does not find on master. Milestone 4's tests pass with the patch applied; it stays unticked until the patch is on master.
 
 **Note 2026-12-24:** What an Opus critic's review left open. The key does not cover how the two `fetch_pinned` functions name their files: a change to that makes every restored file useless, and the build downloads as it does today, until the entry is deleted or a pin changes. A restore that breaks off while unpacking can leave a cut file, which stops that one build at its size check; run it again. The PlatformIO step of pages.yml goes with the patch, since OH-389's build gets that file itself. IT WAITS above is out of date: OH-388's and OH-379's changes are on master. This ticket gives up its claims with this note, as what is left is the owner's push.
