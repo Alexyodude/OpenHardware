@@ -34,7 +34,8 @@ AVR_API void avr_free(AvrCpu* cpu);
 AVR_API void avr_reset(AvrCpu* cpu);
 
 /// Size the two spaces. `program_words` is in 16-bit WORDS, because that is
-/// what the PC counts; `data_bytes` is in bytes.
+/// what the PC counts; `data_bytes` is in bytes. A size past what an AVR has, or
+/// fewer than 0x60 bytes of data, which SREG needs, is refused: nothing changes.
 AVR_API void avr_configure(AvrCpu* cpu, uint32_t program_words, uint32_t data_bytes);
 AVR_API uint32_t avr_program_words(const AvrCpu* cpu);
 AVR_API uint32_t avr_data_bytes(const AvrCpu* cpu);

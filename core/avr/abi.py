@@ -61,6 +61,16 @@ ADC_NO_ANSWER = 0xFFFF
 #: The largest code ten bits hold.
 ADC_MAX_CODE = 0x3FF
 
+#: The least data a machine can have: SREG, at 0x5F, is the last register the
+#: core uses without being asked. `kSmallestData` in cpu.h.
+SMALLEST_DATA = 0x60
+#: `kLargestData` and `kLargestProgram`, there.
+LARGEST_DATA = 0x10000
+LARGEST_PROGRAM = 1 << 22
+
+#: How many registers `in` and `out` reach.
+IO_SIZE = 0x40
+
 #: How many program words a `HostFault` shows from where its step began: the
 #: longest AVR instruction (LDS, STS, JMP, CALL) is two.
 FAULT_WORDS = 2
@@ -275,6 +285,14 @@ class Cpu:
         -- the latter covering the register file, the IO window and 2 KB of
         SRAM, which is why it is one span rather than three.
         """
+        if not (0 <= program_words <= LARGEST_PROGRAM
+                and SMALLEST_DATA <= data_bytes <= LARGEST_DATA):
+            raise AbiError(
+                f"cannot size a machine with {program_words} words of program "
+                f"and {data_bytes} bytes of data: an AVR has at most "
+                f"{LARGEST_PROGRAM} words, and from {SMALLEST_DATA} bytes, "
+                f"which SREG needs, to {LARGEST_DATA}"
+            )
         self._lib.avr_configure(self._handle, program_words, data_bytes)
 
     def map_timer(
@@ -475,7 +493,7 @@ class Cpu:
                 f"cannot map a port with pin=0x{pin:04x}, "
                 f"direction=0x{direction:04x}, output=0x{output:04x} in "
                 f"{self.data_bytes} bytes of data: each must be inside it and "
-                f"no two the same"
+                f"no two the same, after `configure`"
             )
 
     def drive_port(self, pin: int, *, driven: int, levels: int) -> None:
@@ -606,14 +624,21 @@ class Cpu:
     def data_bytes(self) -> int:
         return int(self._lib.avr_data_bytes(self._handle))
 
+    # These check what ctypes would cut to the argument's width, and the core
+    # checks the rest against the size of the space.
+
     def read_program(self, address: int) -> int:
         out = ctypes.c_uint16()
-        if not self._lib.avr_read_program(self._handle, address, ctypes.byref(out)):
+        if not 0 <= address < 1 << 32 or not self._lib.avr_read_program(
+                self._handle, address, ctypes.byref(out)):
             raise MemoryFault(self._fault_message(address, program=True))
         return int(out.value)
 
     def write_program(self, address: int, value: int) -> None:
-        if not self._lib.avr_write_program(self._handle, address, value):
+        if not 0 <= value <= 0xFFFF:
+            raise AbiError(f"0x{value:x} does not fit in a word of program")
+        if not 0 <= address < 1 << 32 or not self._lib.avr_write_program(
+                self._handle, address, value):
             raise MemoryFault(self._fault_message(address, program=True))
 
     def write_program_block(self, address: int, data: bytes) -> None:
@@ -625,9 +650,8 @@ class Cpu:
                 f"one, and which half is a question this cannot answer"
             )
         buffer = (ctypes.c_uint8 * len(data)).from_buffer_copy(data)
-        if not self._lib.avr_write_program_block(
-            self._handle, address, buffer, len(data)
-        ):
+        if not 0 <= address < 1 << 32 or not self._lib.avr_write_program_block(
+                self._handle, address, buffer, len(data)):
             raise MemoryFault(
                 f"{len(data)} bytes at word {address} does not fit in "
                 f"{self.program_words} words of program memory"
@@ -635,20 +659,32 @@ class Cpu:
 
     def read_data(self, address: int) -> int:
         out = ctypes.c_uint8()
-        if not self._lib.avr_read_data(self._handle, address, ctypes.byref(out)):
+        if not 0 <= address <= 0xFFFF or not self._lib.avr_read_data(
+                self._handle, address, ctypes.byref(out)):
             raise MemoryFault(self._fault_message(address, program=False))
         return int(out.value)
 
     def write_data(self, address: int, value: int) -> None:
-        if not self._lib.avr_write_data(self._handle, address, value):
+        if not 0 <= value <= 0xFF:
+            raise AbiError(f"0x{value:x} does not fit in a byte of data")
+        if not 0 <= address <= 0xFFFF or not self._lib.avr_write_data(
+                self._handle, address, value):
             raise MemoryFault(self._fault_message(address, program=False))
 
     def read_io(self, address: int) -> int:
         """A register by its `in`/`out` address rather than its data address."""
-        return self.read_data(IO_BASE + address)
+        return self.read_data(self._io_address(address))
 
     def write_io(self, address: int, value: int) -> None:
-        self.write_data(IO_BASE + address, value)
+        self.write_data(self._io_address(address), value)
+
+    def _io_address(self, address: int) -> int:
+        if not 0 <= address < IO_SIZE:
+            raise MemoryFault(
+                f"0x{address:02x} is outside the {IO_SIZE} registers `in` and "
+                f"`out` reach"
+            )
+        return IO_BASE + address
 
     # --- state ------------------------------------------------------------
 
@@ -785,7 +821,7 @@ class Cpu:
         space = "program" if program else "data"
         size = self.program_words if program else self.data_bytes
         unit = "words" if program else "bytes"
-        if address < size:
+        if 0 <= address < size:
             # Inside it, so a peripheral refused a write: TCNT0 at any time,
             # or TWCR asking an empty bus for a byte after a refused read.
             return (

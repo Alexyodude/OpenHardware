@@ -66,6 +66,13 @@ constexpr uint16_t kSmcr = 0x0053;
 constexpr uint16_t kSpl = 0x005D;
 constexpr uint16_t kSph = 0x005E;
 constexpr uint16_t kSreg = 0x005F;
+/// The accessors of SP and SREG index the data space without a check, so it is
+/// never smaller than this.
+constexpr uint32_t kSmallestData = kSreg + 1;
+/// The most of each space an AVR has: a data address is 16 bits, and the
+/// longest program counter in the family 22.
+constexpr uint32_t kLargestData = 0x10000;
+constexpr uint32_t kLargestProgram = 1u << 22;
 
 /// SMCR, the sleep mode control register: SE, and the three SM bits, which
 /// read zero for idle mode.
@@ -485,7 +492,9 @@ public:
     ///
     /// Both are sized rather than mapped, because unlike the Arm cores this
     /// one models a single part family whose spaces start at zero. A board
-    /// description here chooses sizes, not bases.
+    /// description here chooses sizes, not bases. Data below
+    /// `kSmallestData` or above `kLargestData`, or a program above
+    /// `kLargestProgram`, is refused, and changes nothing.
     void configure(uint32_t program_words, uint32_t data_bytes);
 
     uint32_t program_words() const { return static_cast<uint32_t>(program_.size()); }
@@ -711,7 +720,7 @@ private:
     void refuse_adc(const std::string& why) const;
 
     std::vector<uint16_t> program_;
-    std::vector<uint8_t> data_;
+    std::vector<uint8_t> data_ = std::vector<uint8_t>(kSmallestData);
     uint32_t pc_ = 0;
     uint64_t executed_ = 0;
 

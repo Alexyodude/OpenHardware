@@ -99,15 +99,17 @@ void Cpu::reset() {
     // image built with -nostartfiles does not -- so a model that left SP at
     // zero would push the first `push` off the bottom of the space and fault
     // on an image the silicon runs.
-    if (!data_.empty()) {
-        set_sp(static_cast<uint16_t>(data_.size() - 1));
-    }
+    set_sp(static_cast<uint16_t>(data_.size() - 1));
     if (has_twi_) {
         reset_twi();
     }
 }
 
 void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
+    if (data_bytes < kSmallestData || data_bytes > kLargestData ||
+        program_words > kLargestProgram) {
+        return;
+    }
     // 0xFFFF is an erased flash word AND is not a defined AVR opcode, so a
     // program that runs off the end of its image stops rather than executing
     // something plausible. The same argument core/cortexm0 makes for filling
@@ -975,7 +977,9 @@ bool Cpu::write_twi_control(uint8_t value) {
 
 bool Cpu::map_port(uint16_t pin, uint16_t direction, uint16_t output) {
     const uint32_t size = static_cast<uint32_t>(data_.size());
-    if (pin >= size || direction >= size || output >= size ||
+    // With no program nothing has configured the machine, and `configure`
+    // would drop the port.
+    if (program_.empty() || pin >= size || direction >= size || output >= size ||
         pin == direction || pin == output || direction == output) {
         return false;
     }

@@ -282,8 +282,8 @@ def test_every_machine_view_carries_a_register_called_pc():
     instead of leaving the pane to render `undefined`.
 
     Each board is installed onto a real core first, because `view()` reads a
-    configured machine: an AVR that has never been sized has no data space, and
-    its register file *is* data space.
+    configured machine: an AVR that has never been sized has no program and
+    no SRAM.
     """
     import importlib
 
