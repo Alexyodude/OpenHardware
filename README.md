@@ -14,15 +14,15 @@ pass without having actually checked something.
 
 ## Try it in your browser
 
-Once 0.1.0 is released, the emulator page will be at
-**https://sim.haas-lab.com/**, with no server behind it: it runs the i8086
+The emulator page is at **https://sim.haas-lab.com/**, with no server
+behind it: it runs the i8086
 sample programs, and on a board you pick it runs a firmware image you built
 yourself or, for the Arduino Uno and some Seeed XIAOs, a sketch it compiles,
 all in your tab.
 
 The source of the compiler that page carries is on the same version's
 [GitHub release](https://github.com/Alexyodude/OpenHardware/releases), as one
-archive. `docs/releases/0.1.0.md` says what is in that release, what it cannot
+archive. `docs/releases/0.1.1.md` says what is in that release, what it cannot
 do, and how to build the same thing yourself with `python tools/build_site.py`.
 
 ## This is not a fork of PICSimLab
