@@ -6,8 +6,6 @@ status: in-review
 priority: P2
 owner: owner
 created: '2026-12-24'
-touches:
-- tests/webui/test_pages_workflow.py
 ---
 
 Filed from MOI-2551. The site's browser tests run in CI only in `.github/workflows/pages.yml`, which starts on a v* tag or by hand. `rules.yml` runs on every push but installs no Playwright and builds no site, so they skip there. So a site test that passes on the desktop it was written on first meets a hosted runner while a release is being made. Its first two finished runs, 51273453969 and 51378007260, both by hand on 2026-12-23, each found something that was already there: OH-378's refused download, then the two races in `tests/webui/test_compiler_page.py` (OH-380 and OH-382).
@@ -117,3 +115,5 @@ index 1095fdcd..be324de6 100644
      names = [step.get("name") for step in _jobs()["build"]["steps"]]
      fetch = "The pinned file PlatformIO's registry gives only its own client"
 ```
+
+**Note 2026-12-24:** Applied on the local branch workflow-tickets, from origin/master a6575c1, OH-245 being done; the patch went on unchanged. This commit edits .github/workflows/pages.yml, which no open ticket claimed. The claim on tests/webui/test_pages_workflow.py ends in it: both files go to OH-386, next on the branch. M5 waits for the push and M6 for the first Saturday run after it.

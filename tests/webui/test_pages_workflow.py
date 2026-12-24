@@ -47,6 +47,17 @@ def test_the_site_leaves_the_build_only_with_its_source_and_only_from_a_tag():
     assert upload["with"]["path"].split() == ["build/site", "build/release"]
 
 
+def test_the_site_is_built_and_tested_every_week():
+    """The site's browser tests run in no other workflow, so without this a test
+    first meets a hosted runner while a release is being made. A scheduled run
+    is on a branch, so the two tests above hold it to publishing nothing."""
+    # YAML 1.1 reads the key `on` as true.
+    [weekly] = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))[True]["schedule"]
+    minute, hour, day, month, weekday = weekly["cron"].split()
+    assert minute.isdigit() and hour.isdigit(), "once in its day"
+    assert (day, month) == ("*", "*") and weekday.isalnum(), "one day of every week"
+
+
 def test_the_file_only_platformio_can_fetch_is_there_before_the_site_is_built():
     names = [step.get("name") for step in _jobs()["build"]["steps"]]
     fetch = "The pinned file PlatformIO's registry gives only its own client"

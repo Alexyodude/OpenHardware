@@ -19,9 +19,17 @@
 #
 # ## When it runs
 #
-# On a v* tag, and by hand. Not on every push: what is on the page is a
-# release, and the tag must name the version pyproject.toml states. Run by
-# hand from a branch it builds and tests, and publishes nothing.
+# On a v* tag, every Saturday, and by hand. Not on every push: what is on the
+# page is a release, and the tag must name the version pyproject.toml states.
+# Run weekly, or by hand from a branch, it builds and tests, and publishes
+# nothing.
+#
+# The weekly run is there because the site's browser tests run in no other
+# workflow: without it a test first meets a hosted runner while a release is
+# being made (OH-383). Saturday has the fewest commits of any day, and next
+# to none from 08:00 to 11:00 UTC. The hour matters because a run that starts
+# to wait replaces one already waiting in the `pages` group below, which
+# could be a release.
 #
 # ## Before the first run
 #
@@ -34,6 +42,8 @@ name: Pages
 on:
   push:
     tags: ["v*"]
+  schedule:
+    - cron: "17 8 * * 6"
   workflow_dispatch:
 
 permissions:
@@ -53,9 +63,10 @@ jobs:
     # from new Docker volumes, 616 s for the AVR toolchain with its bundle,
     # 11 min for the Arm one and 12.5 min for the RISC-V one, 30 min for the
     # whole site build (docs/research/web-compile/README.md), and it fetches
-    # about 1 GB of pinned sources and releases. A hosted runner has four
-    # cores, so twice that is the guess; no run of this workflow has measured
-    # it yet, and nothing is cached between runs.
+    # about 1 GB of pinned sources and releases. On a hosted runner, which has
+    # four cores, the whole job took 53, 54 and 61 minutes (runs 51397618709,
+    # 51412199538 and 51378007260) before it built the 3D models too. Nothing
+    # is cached between runs.
     timeout-minutes: 150
     steps:
       # Nothing later pushes, so the token is not left in .git/config
