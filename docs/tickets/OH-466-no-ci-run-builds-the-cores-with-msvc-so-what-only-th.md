@@ -2,8 +2,9 @@
 id: OH-466
 title: No CI run builds the cores with MSVC, so what only that compiler gets wrong
   is found by hand
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-466
 created: '2026-12-24'
 touches:
 - .github/workflows/windows-cores.yml
