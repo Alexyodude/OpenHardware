@@ -329,7 +329,7 @@ StepResult step(Cpu& cpu) {
         return enter_interrupt(cpu, *source);
     }
 
-    // Asleep with nothing due: the clock moves and the machine does not.
+    // Asleep with nothing due: `executed()` moves and the program does not.
     if (cpu.sleeping()) {
         return StepResult::Ok;
     }
@@ -501,9 +501,13 @@ StepResult step(Cpu& cpu) {
     //
     // Power-down stops the IO clock too, so the timers stand still, and a
     // conversion of the ADC with them, and it starts none. It is accepted only
-    // when the watchdog can end it; a pin interrupt may end it sooner. An
-    // EEPROM write goes on to its end, and EEPROM ready, which is not among
-    // what the datasheet lets end a power-down, waits until the part is awake.
+    // when the watchdog can end it; a pin interrupt may end it sooner. On INT0
+    // and INT1 that includes an edge, which is a choice between editions of the
+    // datasheet: 7810D says only a level ends a power-down, and DS40002061B
+    // says in its interrupt chapter that an edge is noticed without the IO
+    // clock, though its power-down section still names a level. An EEPROM
+    // write goes on to its end, and EEPROM ready, which is not among what the
+    // datasheet lets end a power-down, waits until the part is awake.
     // Any other interrupt already waiting when `sei; sleep` halts, such as an
     // overflow, is taken on the next step. That is this model's choice: the
     // datasheet does not list it either, and does not speak of the case.

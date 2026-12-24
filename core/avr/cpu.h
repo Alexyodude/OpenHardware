@@ -778,9 +778,10 @@ public:
     bool interrupt_inhibited() const { return inhibit_; }
     void allow_interrupts() { inhibit_ = false; }
 
-    /// Asleep: `step` runs nothing, and only the clock moves, until an
-    /// interrupt is pending or the watchdog restarts the part. The PC is already
-    /// past the `sleep`, because that is where the handler returns to.
+    /// Asleep: `step` runs no instruction, though it still counts in
+    /// `executed()`, until an interrupt is pending or the watchdog restarts the
+    /// part. The PC is already past the `sleep`, because that is where the
+    /// handler returns to.
     ///
     /// Falling asleep starts a conversion if the ADC and its interrupt are
     /// enabled. False, and awake, if that conversion is refused.
