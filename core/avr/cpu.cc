@@ -70,14 +70,7 @@ constexpr uint64_t kEempeSteps = 4;
 Cpu::Cpu() { reset(); }
 
 void Cpu::reset() {
-    pc_ = 0;
     executed_ = 0;
-    timer_ticks_ = 0;
-    counting_down_ = false;
-    count_written_ = false;
-    timer16_state_ = {};
-    inhibit_ = false;
-    sleeping_ = false;
     // A reset is a new run of the program, so what the last one printed is not
     // this one's output. The MAPPING survives -- a board wires the peripheral
     // once -- but the bytes do not.
@@ -85,15 +78,36 @@ void Cpu::reset() {
     // The cells are not touched: they are what a reset does not erase. A write
     // under way put its byte in when it started, so it is complete at once.
     eeprom_busy_until_ = 0;
+    note_fault(0, false);
+    std::fill(data_.begin(), data_.end(), static_cast<uint8_t>(0));
+    std::fill(program_.begin(), program_.end(), static_cast<uint16_t>(0xFFFF));
+    restart();
+}
+
+void Cpu::restart() {
+    pc_ = 0;
+    inhibit_ = false;
+    sleeping_ = false;
+    restarted_ = executed_;
+    timer_ticks_ = 0;
+    counting_down_ = false;
+    count_written_ = false;
+    timer16_state_ = {};
+    watchdog_start_ = executed_;
     eeprom_armed_until_ = 0;
-    // What is on the pads survives, as `drive_port`'s levels do.
+    // What is on the ADC's pads survives, as `drive_port`'s levels do.
     adc_warm_ = false;
     adc_sample_ = 0;
     adc_result_ = 0;
     adc_done_at_ = 0;
-    note_fault(0, false);
-    std::fill(data_.begin(), data_.end(), static_cast<uint8_t>(0));
-    std::fill(program_.begin(), program_.end(), static_cast<uint16_t>(0xFFFF));
+    // An EEPROM write under way goes on to its end, and EEPM is then not reset.
+    const uint8_t mode = eeprom_busy() ? data_[eeprom_.control] & kEepm : 0;
+    for (uint32_t at = kIoBase; at < kSramBase && at < data_.size(); ++at) {
+        data_[at] = 0;
+    }
+    if (eeprom_busy()) {
+        data_[eeprom_.control] = mode;
+    }
     // The stack pointer comes up at the top of data memory, which on this part
     // is RAMEND. avr-libc's startup code writes it again, and a bare-metal
     // image built with -nostartfiles does not -- so a model that left SP at
@@ -126,6 +140,7 @@ void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
     has_twi_ = false;
     cells_.clear();
     has_adc_ = false;
+    has_watchdog_ = false;
     list_interrupts();
     reset();
 }
@@ -279,6 +294,11 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
             return true;
         }
     }
+    // WDTCSR holds WDIF beside the watchdog's controls, so it is not one of the
+    // flag registers below.
+    if (has_watchdog_ && address == watchdog_.control) {
+        return write_watchdog(value);
+    }
     // **The flag registers are write-one-to-clear.** Not a quirk of this model:
     // the datasheet says TOV0 "is cleared by writing a logic one to the flag",
     // and every AVR interrupt flag register works that way. A model that
@@ -302,6 +322,12 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
         if (data_[usart_.control] & (1u << usart_.enable_bit)) {
             usart_output_.push_back(value);
         }
+        return true;
+    }
+    // MCUSR's flags say what reset the part. A program clears one by writing
+    // a zero to it and cannot set one.
+    if (has_watchdog_ && address == watchdog_.status) {
+        data_[address] &= value;
         return true;
     }
     for (const Port& port : ports_) {
@@ -377,16 +403,22 @@ bool Cpu::map_timer(const Timer& timer) {
 }
 
 uint8_t Cpu::timer_count() const {
-    return static_cast<uint8_t>(executed_ / timer_.instructions_per_tick);
+    return static_cast<uint8_t>((executed_ - restarted_) /
+                                timer_.instructions_per_tick);
 }
 
 void Cpu::note_executed() {
     ++executed_;
+    if (has_watchdog_) {
+        clock_watchdog();
+    }
     if (has_compare_timer_) {
-        // The prescaler runs freely, so a tick falls where `executed_` is a
-        // multiple of it and not that long after the clock was selected.
+        // The prescaler runs freely, so a tick falls where the clock since the
+        // last reset is a multiple of it and not that long after the clock was
+        // selected.
         const uint16_t prescaler = compare_timer_prescaler();
-        if (prescaler != 0 && (executed_ & (prescaler - 1u)) == 0) {
+        if (prescaler != 0 &&
+            ((executed_ - restarted_) & (prescaler - 1u)) == 0) {
             tick_compare_timer();
         }
     }
@@ -405,7 +437,8 @@ void Cpu::note_executed() {
     // because that is what makes `micros()` correct: it reads the flag
     // directly to notice an overflow that has happened but not yet been
     // serviced, and adds one to the count itself.
-    const uint64_t now = executed_ / timer_.instructions_per_tick;
+    const uint64_t now =
+        (executed_ - restarted_) / timer_.instructions_per_tick;
     if ((now >> 8) != (timer_ticks_ >> 8)) {
         data_[timer_.flag] |= static_cast<uint8_t>(1u << timer_.bit);
     }
@@ -523,7 +556,8 @@ void Cpu::tick_timer16() {
     // A write to the count has priority over the clock it lands on.
     const bool written = state.written;
     state.written = false;
-    if (written || prescaler == 0 || (executed_ & (prescaler - 1)) != 0) {
+    if (written || prescaler == 0 ||
+        ((executed_ - restarted_) & (prescaler - 1u)) != 0) {
         return;
     }
     const Waveform& wave = waveform();
@@ -712,6 +746,10 @@ void Cpu::list_interrupts() {
         interrupts_.push_back(
             {adc_.control, kAdcFlag, adc_.control, kAdcInterrupt, adc_.vector, true});
     }
+    if (has_watchdog_) {
+        interrupts_.push_back({watchdog_.control, kWdif, watchdog_.control, kWdie,
+                               watchdog_.vector, true});
+    }
     std::sort(interrupts_.begin(), interrupts_.end(),
               [](const Interrupt& a, const Interrupt& b) { return a.vector < b.vector; });
 }
@@ -774,6 +812,97 @@ void Cpu::acknowledge_interrupt(const Interrupt& source) {
     }
     // Getting here takes the part the whole four clocks EEMPE has.
     eeprom_armed_until_ = 0;
+    if (has_watchdog_ && source.flag == watchdog_.control &&
+        (data_[source.flag] & kWde) != 0) {
+        data_[source.flag] &= static_cast<uint8_t>(~kWdie);
+    }
+}
+
+bool Cpu::can_wake() const {
+    return interrupt_possible() ||
+           (has_watchdog_ && (data_[watchdog_.control] & kWde) != 0);
+}
+
+// --- the watchdog ------------------------------------------------------------
+
+bool Cpu::map_watchdog(const Watchdog& watchdog) {
+    // Checked once here rather than on every step, as `map_timer` does.
+    const uint32_t size = static_cast<uint32_t>(data_.size());
+    if (watchdog.control >= size || watchdog.status >= size ||
+        watchdog.control == watchdog.status || watchdog.instructions == 0 ||
+        watchdog.vector >= program_.size()) {
+        return false;
+    }
+    watchdog_ = watchdog;
+    has_watchdog_ = true;
+    watchdog_start_ = executed_;
+    list_interrupts();
+    return true;
+}
+
+namespace {
+
+/// WDP3:0 as one number, out of a WDTCSR value.
+uint8_t watchdog_prescale(uint8_t control) {
+    return static_cast<uint8_t>(((control & kWdp3) != 0 ? 8 : 0) |
+                                (control & kWdpLow));
+}
+
+}  // namespace
+
+bool Cpu::write_watchdog(uint8_t value) {
+    const uint8_t was = data_[watchdog_.control];
+    uint8_t now = static_cast<uint8_t>((was & ~kWdie) | (value & (kWdie | kWde)));
+    if ((value & kWdce) != 0) {
+        if ((value & kWde) != 0) {
+            now |= kWdce;
+            watchdog_unlocked_ = executed_;
+        }
+    } else if ((was & kWdce) != 0) {
+        // The second half of the timed sequence: WDE and WDP as written.
+        if (watchdog_prescale(value) > 9) {
+            note_fault(watchdog_.control, false,
+                       "WDP3:0 at " + std::to_string(watchdog_prescale(value)) +
+                           " is a watchdog time-out the datasheet reserves");
+            return false;
+        }
+        constexpr uint8_t timed = kWde | kWdp3 | kWdpLow;
+        now = static_cast<uint8_t>((now & ~(timed | kWdce)) | (value & timed));
+    }
+    if ((data_[watchdog_.status] & kWdrf) != 0) {
+        now |= kWde;
+    }
+    now &= static_cast<uint8_t>(~(value & kWdif));
+    if ((was & (kWde | kWdie)) == 0) {
+        restart_watchdog();   // it was stopped
+    }
+    data_[watchdog_.control] = now;
+    return true;
+}
+
+void Cpu::clock_watchdog() {
+    uint8_t& control = data_[watchdog_.control];
+    if ((control & kWdce) != 0 && executed_ - watchdog_unlocked_ > 4) {
+        control &= static_cast<uint8_t>(~kWdce);
+    }
+    if ((control & (kWde | kWdie)) == 0 ||
+        executed_ - watchdog_start_ <
+            static_cast<uint64_t>(watchdog_.instructions)
+                << watchdog_prescale(control)) {
+        return;
+    }
+    restart_watchdog();
+    const bool unanswered = (control & kWde) != 0 && (control & kWdif) != 0;
+    if ((control & kWdie) != 0 && !unanswered) {
+        control |= kWdif;
+        return;
+    }
+    // The bite. It leaves the watchdog running at its shortest time-out,
+    // because WDRF holds WDE set and every other bit is back at zero.
+    const uint8_t causes = data_[watchdog_.status];
+    restart();
+    data_[watchdog_.status] = static_cast<uint8_t>(causes | kWdrf);
+    data_[watchdog_.control] = kWde;
 }
 
 // --- the converter -----------------------------------------------------------

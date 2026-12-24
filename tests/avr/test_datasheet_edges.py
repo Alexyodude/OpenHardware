@@ -283,7 +283,7 @@ def data_space(cpu) -> list[int]:
 
 
 def test_wdr_break_and_a_disabled_sleep_only_move_the_pc(cpu):
-    """`wdr` restarts a watchdog this core does not have. `break` is a NOP
+    """`wdr` restarts the watchdog, and this `cpu` has none. `break` is a NOP
     where on-chip debug is not enabled, in the manual's words. `sleep` sleeps
     only if SMCR.SE is set, and it is clear out of reset."""
     for encoding in (WDR, BREAK, SLEEP):

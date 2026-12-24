@@ -96,13 +96,13 @@ once a peripheral has them, and a program reading `PINx` there gets the port's
 answer instead, because the core has no level for them. `core/avr/cpu.h`'s
 `Port` lists what else it does not model.
 
-**The TWI is the sixth**, added by OH-442. `Wire` waits for its interrupt
+**The TWI is another**, added by OH-442. `Wire` waits for its interrupt
 without a timeout, so with none the first `endTransmission()` never returned.
 `map_twi` answers as a bus with nothing on it: every address goes
 unacknowledged, a scanner finds nothing, and no operation takes any time.
 A device to find is a further step.
 
-**The EEPROM is the seventh**, added by OH-441. `EEPROM.read` answered whatever
+**The EEPROM is another**, added by OH-441. `EEPROM.read` answered whatever
 was last put in `EEDR`, and a second `EEPROM.write` waited forever for `EEPE`
 to clear.
 
@@ -114,7 +114,7 @@ run that the page does not show. The core does keep them across `reset` and
 across another image written into the same machine, as the part does; the page
 offers neither for a board.
 
-**The ADC is the last**, added by OH-440. `analogRead` sets a start bit and
+**The ADC is another**, added by OH-440. `analogRead` sets a start bit and
 waits for it to clear, and a stored bit never does, so every sketch that read a
 sensor stopped there. `hold_volts` below says what is on `A0` to `A5`, and
 `ADC_REFERENCE_VOLTS` which references this board can put a number to. A
@@ -125,30 +125,42 @@ pad. Here `drive_gpio` and `hold_volts` are separate statements, and a pad
 neither drives converts to 0 even with its pull-up on or while the sketch
 itself drives it high, where the part would read near 1023.
 
+**The watchdog is the last**, added by OH-439. `WDTCSR` was a stored byte, so
+`wdt_enable(WDTO_15MS)` followed by `for (;;)` spun forever where the part
+restarts. It restarts here now, `wdt_reset()` holds it off, and `WDRF` in
+`MCUSR` says afterwards what happened. The program, SRAM and everything
+`Serial` printed are still there. See `core/avr/cpu.h`'s `Watchdog`.
+
+**There is no bootloader here, and on an Uno that shows.** Its optiboot runs
+first after every reset, clears `MCUSR` and turns the watchdog off before the
+sketch starts. Here the sketch starts straight at its own reset vector, as it
+does on a chip programmed without a bootloader: `WDRF` reads set, and the
+watchdog is still running at its shortest time-out. So a sketch that does not
+turn it off, feed it or lengthen it within 16 ms of starting keeps restarting
+here, and on an Uno would not. An Uno's sketch, in turn, never sees `WDRF`,
+unless its bootloader is replaced.
+
 ## What is deliberately absent
 
 Timer 0's compare-match interrupts, the PWM waveform (`pin_duties` reads timer
 0's duty from its registers, and nothing here toggles a pin), USART reception,
-the ADC's auto trigger, SPI (OH-443), pin interrupts (OH-446) and the watchdog
-(OH-439). Same growth rule the other two boards keep: a peripheral is added
-when a real image needs it and not before -- timer 0 is here because a real
-image spun forever without it, and USART0's transmitter is here because a real
-image printed into a register nothing read.
+the ADC's auto trigger, SPI (OH-443) and pin interrupts (OH-446). Same growth
+rule the other two boards keep: a peripheral is added when a real image needs it
+and not before -- timer 0 is here because a real image spun forever without it,
+and USART0's transmitter is here because a real image printed into a register
+nothing read.
 
 Reception is absent on purpose rather than by omission: nothing is wired to
 the other end, so `Serial.available()` answering false forever is the truth
 and not a gap.
 
-**The watchdog is absent, and `wdr` still executes**, because a sketch that
-feeds one is correct with nothing there to feed. What is missing is the bite: a
-program that enables the watchdog and then hangs is never reset here.
-
 **`sleep` works in idle mode only.** Any other mode is refused at the
-instruction, power-save and extended standby among them, though on the part
-timer 2 can run on and end those two. So is an idle sleep with no interrupt
-enabled on a running timer, the EEPROM or the ADC and none already due, because
-nothing here could end it. Timer 1's capture interrupt counts only in the modes
-ICR1 is the top of, because nothing drives the capture pin.
+instruction, though on the part timer 2 can run on and end power-save and
+extended standby, and the watchdog can end them all. So is an idle sleep that
+nothing here could end: no interrupt already due and none that anything
+running could raise, or interrupts off altogether, with the watchdog not set
+to restart the part. Timer 1's capture interrupt counts only in the modes ICR1
+is the top of, because nothing drives the capture pin.
 
 Here the rule bites differently, because a missing peripheral on this core
 does not fault -- it reads zero. `TCCR0A` and `TCCR0B` are the live example:
@@ -186,7 +198,7 @@ RAMSTART = 0x0100
 RAMEND = 0x08FF
 DATA_BYTES = RAMEND + 1
 
-#: Where SP comes up. Not configured here -- `core/avr/cpu.cc`'s `reset()`
+#: Where SP comes up. Not configured here -- `core/avr/cpu.cc`'s `restart()`
 #: derives it from the size above -- but named because a bare-metal image built
 #: with `-nostartfiles` never writes SP itself, so this is the value the first
 #: `push` uses and a test asserts it.
@@ -514,6 +526,19 @@ ADC_VECTOR = 21 * VECTOR_WORDS
 #: it is 1.0 to 1.2 V on a real part.
 ADC_INTERNAL_VOLTS = 1.1
 
+#: The watchdog, as **data** addresses. From `iom328p.h:328,353`:
+#:
+#:     #define MCUSR  _SFR_IO8(0x34)
+#:     #define WDTCSR _SFR_MEM8(0x60)
+#:
+#: One takes the +0x20 and the other does not, as with timer 0.
+MCUSR_IO, MCUSR = 0x34, 0x54
+WDTCSR = 0x60
+
+#: `#define WDT_vect _VECTOR(6)` at `iom328p.h:818`.
+WDT_VECTOR_NUMBER = 6
+WDT_VECTOR = WDT_VECTOR_NUMBER * VECTOR_WORDS
+
 #: The Uno's crystal. A fact about the BOARD, not the chip -- an ATmega328P
 #: runs from 1 MHz internal by default and the Uno puts a 16 MHz crystal beside
 #: it. Named because `baud_rate` divides by it.
@@ -527,6 +552,14 @@ F_CPU_HZ = 16_000_000
 #: so `millis()` sees the write last as long as it should.
 EEPROM_WRITE_STEPS = F_CPU_HZ * 34 // 10_000
 EEPROM_SPLIT_STEPS = F_CPU_HZ * 18 // 10_000
+
+#: The watchdog's shortest time-out, `WDTO_15MS`, in instructions: 256,000.
+#:
+#: 2,048 cycles of its own 128 kHz oscillator, from the datasheet's table of
+#: watchdog prescalers (Atmel 7810D, Table 10-3), which is 16 ms. As a
+#: number of clocks at `F_CPU_HZ`, counting an instruction as a clock the way
+#: `INSTRUCTIONS_PER_TICK` does, so `delay()` and the watchdog agree.
+WATCHDOG_INSTRUCTIONS = 2048 * F_CPU_HZ // 128_000
 
 #: The Uno's user LED. From Arduino's own variant file,
 #: `framework-arduino-avr/variants/standard/pins_arduino.h:54`, which defines
@@ -815,6 +848,8 @@ class Cpu(typing.Protocol):
     def usart_output(self) -> bytes: ...
     def map_twi(self, *, status: int, address: int, data: int, control: int,
                 vector: int) -> None: ...
+    def map_watchdog(self, *, control: int, status: int, vector: int,
+                     instructions: int) -> None: ...
     def map_port(self, *, pin: int, direction: int, output: int) -> None: ...
     def drive_port(self, pin: int, *, driven: int, levels: int) -> None: ...
     def map_eeprom(self, *, control: int, data: int, address_low: int,
@@ -827,8 +862,8 @@ class Cpu(typing.Protocol):
 
 
 def install(cpu: Cpu) -> None:
-    """Size both address spaces, and map the timers, USART0, the TWI, the ports,
-    the EEPROM and the ADC.
+    """Size both address spaces, and map the timers, USART0, the TWI, the
+    watchdog, the ports, the EEPROM and the ADC.
 
     **Postcondition, and `core/avr/machine.py` depends on it:** `configure`
     resets the machine -- data zeroed, program filled with the erased word
@@ -880,6 +915,12 @@ def install(cpu: Cpu) -> None:
     )
     cpu.map_twi(
         status=TWSR, address=TWAR, data=TWDR, control=TWCR, vector=TWI_VECTOR,
+    )
+    cpu.map_watchdog(
+        control=WDTCSR,
+        status=MCUSR,
+        vector=WDT_VECTOR,
+        instructions=WATCHDOG_INSTRUCTIONS,
     )
     for pin, direction, output in PORTS.values():
         cpu.map_port(pin=pin, direction=direction, output=output)

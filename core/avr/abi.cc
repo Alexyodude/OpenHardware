@@ -174,6 +174,16 @@ int avr_map_twi(AvrCpu* cpu, uint16_t status, uint16_t address, uint16_t data,
     return as_handle(cpu)->cpu.map_twi(twi) ? 1 : 0;
 }
 
+int avr_map_watchdog(AvrCpu* cpu, uint16_t control, uint16_t status,
+                     uint32_t vector, uint32_t instructions) {
+    avr::Watchdog watchdog;
+    watchdog.control = control;
+    watchdog.status = status;
+    watchdog.vector = vector;
+    watchdog.instructions = instructions;
+    return as_handle(cpu)->cpu.map_watchdog(watchdog) ? 1 : 0;
+}
+
 int avr_map_port(AvrCpu* cpu, uint16_t pin, uint16_t direction, uint16_t output) {
     return as_handle(cpu)->cpu.map_port(pin, direction, output) ? 1 : 0;
 }

@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 10
+#define AVR_ABI_VERSION 11
 
 typedef struct AvrCpu AvrCpu;
 
@@ -108,6 +108,15 @@ AVR_API uint32_t avr_usart_output(const AvrCpu* cpu, uint8_t* out, uint32_t max)
 AVR_API int avr_map_twi(AvrCpu* cpu, uint16_t status, uint16_t address,
                         uint16_t data, uint16_t control, uint32_t vector);
 
+/// Give the machine a watchdog. Call AFTER `avr_configure`, which drops it.
+///
+/// `control` is WDTCSR and `status` is MCUSR, both DATA addresses; `vector` is
+/// a WORD address. `instructions` is the shortest time-out, the one WDP 0
+/// asks for. Returns 0 and maps nothing if an address or the vector is out of
+/// range, the two addresses are the same, or `instructions` is zero.
+AVR_API int avr_map_watchdog(AvrCpu* cpu, uint16_t control, uint16_t status,
+                             uint32_t vector, uint32_t instructions);
+
 /// Make `pin` read the level on each of a port's pins. Call AFTER
 /// `avr_configure`, which drops every port.
 ///
@@ -152,10 +161,10 @@ AVR_API int avr_map_adc(AvrCpu* cpu, uint16_t data, uint16_t control,
 /// mapped or a code is neither.
 AVR_API int avr_hold_adc(AvrCpu* cpu, const uint16_t* codes);
 
-/// 1 while an interrupt cannot be taken on the next step because `sei` or
-/// `reti` just ran. A property of the machine and not an implementation
-/// detail: it is the difference between the next step being an instruction
-/// and the next step being a vector.
+/// 1 while an interrupt cannot be taken on the next step because `sei`, `reti`
+/// or a store to SREG just set I. A property of the machine and not an
+/// implementation detail: it is the difference between the next step being an
+/// instruction and the next step being a vector.
 AVR_API int avr_interrupt_inhibited(const AvrCpu* cpu);
 
 /// 0 on a refused access, having read or written nothing.

@@ -203,6 +203,22 @@ void set_fractional_product(Cpu& cpu, uint16_t product) {
     cpu.set_flag(kFlagZ, shifted == 0);
 }
 
+/// What `out`, `sts` and `st` do: a write, which protects the next instruction
+/// as `sei` does if it turned I on. The datasheet says that only of `sei` and
+/// `reti`. avr-libc's `wdt_enable` needs it here too, because it restores SREG
+/// between the two halves of the watchdog's timed sequence, where a handler
+/// would outlast the window.
+bool store_data(Cpu& cpu, uint16_t address, uint8_t value) {
+    const bool enabled = cpu.flag(kFlagI);
+    if (!cpu.write_data(address, value)) {
+        return false;
+    }
+    if (!enabled && cpu.flag(kFlagI)) {
+        cpu.inhibit_interrupts();
+    }
+    return true;
+}
+
 /// Write at SP, then decrement — the order the datasheet specifies, and the
 /// order `ret` reads back in.
 bool push_byte(Cpu& cpu, uint8_t value) {
@@ -299,11 +315,12 @@ StepResult step(Cpu& cpu) {
     // Before the fetch, because an interrupt is taken *instead of* the next
     // instruction rather than between two of them.
     //
-    // **`sei` and `reti` protect exactly one following instruction.** The
-    // datasheet says so, and the reason is a handler that re-enables early: a
+    // **`sei` and `reti` protect exactly one following instruction**, and so
+    // does a store to SREG that sets I (`store_data`). The datasheet says so of
+    // the first two, and the reason is a handler that re-enables early: a
     // source still asserting would re-enter it before the interrupted code
     // advanced a single word, and the machine would make no progress while
-    // looking perfectly busy. So the step after either instruction spends the
+    // looking perfectly busy. So the step after any of them spends the
     // inhibit rather than testing for a vector.
     if (cpu.interrupt_inhibited()) {
         cpu.allow_interrupts();
@@ -459,10 +476,9 @@ StepResult step(Cpu& cpu) {
 
     // --- wdr -- 1001 0101 1010 1000 ---------------------------------------
     //
-    // Restarts the watchdog, and **no watchdog is modelled**, so there is
-    // nothing to restart. The gap is the timer and not this instruction: a
-    // program that enables a watchdog and then hangs is never reset here.
+    // Restarts the watchdog's time-out. See `Watchdog` in cpu.h.
     if (encoding == 0x95A8) {
+        cpu.restart_watchdog(1);
         return StepResult::Ok;
     }
 
@@ -477,23 +493,24 @@ StepResult step(Cpu& cpu) {
     // --- sleep -- 1001 0101 1000 1000 -------------------------------------
     //
     // A no-op unless SMCR's SE is set. In idle mode the CPU halts, the clock
-    // runs on, and the top of `step` wakes it when an interrupt is due. The
-    // four cycles the silicon takes to wake are not modelled; nothing here
-    // counts cycles.
+    // runs on, and the top of `step` wakes it when an interrupt is due or the
+    // watchdog restarts the part. The four cycles the silicon takes to wake are
+    // not modelled; nothing here counts cycles.
     //
     // **A sleep that nothing modelled could end falls through and refuses.**
     // The deeper modes stop timer 0's clock. Power-save and extended standby
-    // can leave timer 2 running and are refused too, because only idle is
-    // modelled. Idle needs I set, and one of these enabled: EEPROM ready, or an
-    // interrupt of a timer that is running or of an ADC that is on, whose
-    // conversion this sleep starts. A TWI operation ends before the next
-    // instruction, so none is ever under way in a sleep, and its interrupt
-    // wakes one only if it is due already. Halting with none of those would
-    // spin a run loop forever with no sign of why; a refusal names the word.
-    // An event a timer's registers can never reach, such as OCR2B or OCR1B
-    // above TOP, is not looked for: that sleep halts here as it does on the
-    // part. ICF1 is, where ICR1 is not the top, because then only the capture
-    // pin sets it and nothing drives that pin.
+    // can leave timer 2 running, and the watchdog runs on in all of them; they
+    // are refused too, because only idle is modelled. Idle needs the watchdog
+    // set to restart the part, or I set and one of these enabled: EEPROM ready,
+    // the watchdog's interrupt, or an interrupt of a timer that is running or
+    // of an ADC that is on, whose conversion this sleep starts. A TWI operation
+    // ends before the next instruction, so none is ever under way in a sleep,
+    // and its interrupt wakes one only if it is due already. Halting with none
+    // of those would spin a run loop forever with no sign of why; a refusal
+    // names the word. An event a timer's registers can never reach, such as
+    // OCR2B or OCR1B above TOP, is not looked for: that sleep halts here as it
+    // does on the part. ICF1 is, where ICR1 is not the top, because then only
+    // the capture pin sets it and nothing drives that pin.
     if (encoding == 0x9588) {
         uint8_t smcr = 0;
         if (!cpu.load_data(kSmcr, smcr)) {
@@ -502,7 +519,7 @@ StepResult step(Cpu& cpu) {
         if ((smcr & kSleepEnable) == 0) {
             return StepResult::Ok;
         }
-        if ((smcr & kSleepModeMask) == 0 && cpu.interrupt_possible()) {
+        if ((smcr & kSleepModeMask) == 0 && cpu.can_wake()) {
             return cpu.sleep() ? StepResult::Ok : StepResult::MemoryFault;
         }
     }
@@ -716,7 +733,7 @@ StepResult step(Cpu& cpu) {
             }
             cpu.set_pc(cpu.pc() + 1);
             if (store) {
-                if (!cpu.write_data(address, cpu.reg(rd))) {
+                if (!store_data(cpu, address, cpu.reg(rd))) {
                     return StepResult::MemoryFault;
                 }
                 return StepResult::Ok;
@@ -782,7 +799,7 @@ StepResult step(Cpu& cpu) {
             cpu.set_reg_pair(pointer, address);
         }
         if (store) {
-            if (!cpu.write_data(address, cpu.reg(rd))) {
+            if (!store_data(cpu, address, cpu.reg(rd))) {
                 return StepResult::MemoryFault;
             }
         } else {
@@ -1034,7 +1051,7 @@ StepResult step(Cpu& cpu) {
         const uint8_t rr = (encoding >> 4) & 0x1F;
         const uint8_t a = static_cast<uint8_t>(((encoding >> 5) & 0x30) |
                                                (encoding & 0x0F));
-        if (!cpu.write_data(static_cast<uint16_t>(kIoBase + a), cpu.reg(rr))) {
+        if (!store_data(cpu, static_cast<uint16_t>(kIoBase + a), cpu.reg(rr))) {
             return StepResult::MemoryFault;
         }
         return StepResult::Ok;
@@ -1124,7 +1141,7 @@ StepResult step(Cpu& cpu) {
         const uint8_t pointer = (encoding & 0x0008) ? kY : kZ;
         const uint16_t address = static_cast<uint16_t>(cpu.reg_pair(pointer) + q);
         if (encoding & 0x0200) {
-            if (!cpu.write_data(address, cpu.reg(rd))) {
+            if (!store_data(cpu, address, cpu.reg(rd))) {
                 return StepResult::MemoryFault;
             }
         } else {

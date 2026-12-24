@@ -36,7 +36,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 10
+ABI_VERSION = 11
 
 #: Must match avr::StepResult.
 OK = 0
@@ -157,6 +157,11 @@ _SIGNATURES = {
     "avr_map_twi": (
         [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
          ctypes.c_uint16, ctypes.c_uint32],
+        ctypes.c_int,
+    ),
+    "avr_map_watchdog": (
+        [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint32,
+         ctypes.c_uint32],
         ctypes.c_int,
     ),
     "avr_map_port": (
@@ -477,6 +482,27 @@ class Cpu:
                 f"program: each must be inside it and no two registers the same"
             )
 
+    def map_watchdog(self, *, control: int, status: int, vector: int,
+                     instructions: int) -> None:
+        """Give the machine a watchdog. Call after `configure`.
+
+        `control` is WDTCSR and `status` is MCUSR, both DATA addresses;
+        `vector` is a WORD address. `instructions` is the shortest time-out.
+        """
+        # Checked here for `map_port`'s reason: ctypes cuts each to its width.
+        inside = (all(0 <= address < min(self.data_bytes, 0x1_0000)
+                      for address in (control, status))
+                  and 0 <= vector < self.program_words
+                  and 0 < instructions <= 0xFFFF_FFFF)
+        if not inside or not self._lib.avr_map_watchdog(
+                self._handle, control, status, vector, instructions):
+            raise AbiError(
+                f"cannot map a watchdog with control=0x{control:04x}, "
+                f"status=0x{status:04x} in {self.data_bytes} bytes of data, "
+                f"vector=0x{vector:04x} in {self.program_words} words of "
+                f"program, instructions={instructions}"
+            )
+
     def map_port(self, *, pin: int, direction: int, output: int) -> None:
         """Make PINx read the level on each pin. Call after `configure`.
 
@@ -607,12 +633,11 @@ class Cpu:
 
     @property
     def interrupt_inhibited(self) -> bool:
-        """True while `sei` or `reti` is protecting the next instruction.
+        """True while the instruction that set I protects the next one.
 
-        The datasheet rule that one instruction runs after either before an
-        interrupt can be taken. Exposed so a test can ask for the rule itself:
-        without it, showing the rule takes a second source left pending while
-        a handler returns.
+        One instruction runs after that one before an interrupt can be taken.
+        Exposed so a test can ask for the rule itself: without it, showing the
+        rule takes a second source left pending while a handler returns.
         """
         return bool(self._lib.avr_interrupt_inhibited(self._handle))
 

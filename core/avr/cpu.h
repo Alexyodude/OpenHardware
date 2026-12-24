@@ -62,6 +62,7 @@ constexpr uint8_t kFlagI = 1u << 7;
 /// the toolchain's own `iom328p.h`.
 constexpr uint16_t kRegisterBase = 0x0000;
 constexpr uint16_t kIoBase = 0x0020;   //< `in`/`out` address + this = data address
+constexpr uint16_t kSramBase = 0x0100;   //< the first byte that is not a register
 constexpr uint16_t kSmcr = 0x0053;
 constexpr uint16_t kSpl = 0x005D;
 constexpr uint16_t kSph = 0x005E;
@@ -92,6 +93,18 @@ constexpr uint8_t kTwint = 1u << 7;
 constexpr uint8_t kTwiStatusMask = 0xF8;
 constexpr uint8_t kTwiPrescalerMask = 0x03;
 
+/// WDTCSR, the watchdog's control register. WDP3 is not beside the other
+/// three: it is bit 5, above WDCE.
+constexpr uint8_t kWdif = 1u << 7;
+constexpr uint8_t kWdie = 1u << 6;
+constexpr uint8_t kWdp3 = 1u << 5;
+constexpr uint8_t kWdce = 1u << 4;
+constexpr uint8_t kWde = 1u << 3;
+constexpr uint8_t kWdpLow = 0x07;
+
+/// MCUSR's flag for a reset the watchdog made.
+constexpr uint8_t kWdrf = 1u << 3;
+
 /// The X, Y and Z pointer pairs, by their low register number.
 ///
 /// They are ordinary registers -- r26 through r31 -- and the only thing that
@@ -118,9 +131,10 @@ enum class StepResult : int {
 /// kept in vector order, because that is the part's priority: of two sources
 /// pending at once, the one with the lower vector is taken first.
 struct Interrupt {
-    uint16_t flag = 0;          //< TIFRn, TWCR, EECR or ADCSRA, as a DATA address
+    /// TIFRn, TWCR, EECR, ADCSRA or WDTCSR, as a DATA address.
+    uint16_t flag = 0;
     uint8_t flag_mask = 0;
-    uint16_t enable = 0;        //< TIMSKn, or TWCR, EECR or ADCSRA again
+    uint16_t enable = 0;        //< TIMSKn, or one of the others again
     uint8_t enable_mask = 0;
     uint32_t vector = 0;        //< the handler, as a WORD address
     /// Taking the vector clears the flag, and so does writing a one to it. The
@@ -437,6 +451,47 @@ constexpr uint32_t kAdcSelections = 256;
 constexpr uint16_t kAdcNoAnswer = 0xFFFF;
 constexpr uint16_t kAdcMaxCode = 0x3FF;
 
+/// The watchdog: a counter that restarts the part unless `wdr` restarts it.
+///
+/// ## Its clock is this core's
+///
+/// The silicon's runs from an oscillator of its own, near 128 kHz. Here the
+/// time-out is a number of instructions, counted by `executed()` like
+/// everything else, so a program bites at the same instruction every run.
+///
+/// ## WDTCSR is not a byte that stores what is written
+///
+/// - **Clearing WDE or changing WDP takes the timed sequence**: WDCE and WDE
+///   written as ones together, then the new value with WDCE clear, within
+///   four clocks. A clock is an instruction here. Outside it, setting WDE and
+///   writing WDIE work and the rest of the write is ignored, as on the part.
+/// - WDE stays set while MCUSR's WDRF is set, so a program must clear WDRF
+///   before it can turn off the watchdog that restarted it.
+/// - WDIF is cleared by writing a one.
+/// - A WDP the datasheet reserves (10 to 15) is refused as a fault.
+///
+/// ## A time-out
+///
+/// With WDIE set it sets WDIF and the interrupt is taken from there. With WDE
+/// set too, taking it clears WDIE, so the next time-out restarts the part;
+/// and so does a time-out that finds the last one's interrupt still waiting.
+/// With WDE alone the first time-out restarts the part.
+///
+/// With WDIE alone, taking the interrupt leaves WDIE set. That is a reading of
+/// the datasheet, which describes the clearing only for WDE and WDIE together.
+///
+/// ## What is not modelled
+///
+/// - The WDTON fuse, which forces the watchdog on. The Uno leaves it unset.
+/// - That a stopped watchdog's counter is not at zero when it is started.
+/// - MCUSR's other flags. A new machine reads 0, where power-on sets PORF.
+struct Watchdog {
+    uint16_t control = 0;       //< WDTCSR, as a DATA address
+    uint16_t status = 0;        //< MCUSR, holding WDRF
+    uint32_t vector = 0;        //< the interrupt handler, as a WORD address
+    uint32_t instructions = 0;  //< the time-out with WDP 0; each step doubles it
+};
+
 /// How a waveform mode moves the 16-bit count. Defined in cpu.cc.
 struct Waveform;
 
@@ -451,7 +506,8 @@ struct Waveform;
 ///
 /// The cells outlive `reset`, as they do on the part, and so they outlive
 /// loading another program into the same machine: a new sketch finds what the
-/// last one wrote. A write under way at a reset is complete at once.
+/// last one wrote. A write under way at a `reset` is complete at once, and one
+/// under way when the watchdog restarts the part runs on to its end.
 /// `configure` drops the EEPROM, and `map_eeprom` makes a new one: every cell
 /// 0xFF and its four registers zero.
 ///
@@ -484,6 +540,9 @@ class Cpu {
 public:
     Cpu();
 
+    /// A new machine: both spaces erased, and the clock back at zero. **Not
+    /// what the part's own resets do** -- those keep the program and SRAM.
+    /// See `Watchdog`.
     void reset();
 
     // --- the two address spaces ------------------------------------------
@@ -562,6 +621,7 @@ public:
 
     /// What `TCNT0` reads: retired instructions divided by the tick, low eight
     /// bits. Computed rather than stored, so it cannot drift from `executed()`.
+    /// A reset of the part starts it from zero again.
     uint8_t timer_count() const;
 
     /// Give this machine timer 2. Call after `configure`, which drops it.
@@ -591,7 +651,8 @@ public:
     /// Clear the source's flag when its vector is taken, where the hardware does,
     /// and disarm an EEPROM write that EEMPE had just allowed.
     /// **Not the enable and not I** — those are the program's business, and
-    /// `reti` is what restores I.
+    /// `reti` is what restores I. The one exception is the datasheet's: with
+    /// WDE set, taking the watchdog's vector clears WDIE.
     void acknowledge_interrupt(const Interrupt& source);
 
     // --- the converter ----------------------------------------------------
@@ -611,22 +672,43 @@ public:
     /// more than ten bits.
     bool hold_adc(const uint16_t* codes);
 
-    /// `sei` and `reti` protect exactly one following instruction from an
-    /// interrupt. A datasheet rule, and the one that stops a handler which
-    /// re-enables early from re-entering before it has made any progress.
+    /// `sei`, `reti` and a store to SREG that sets I protect exactly one
+    /// following instruction from an interrupt, which stops a handler that
+    /// re-enables early from re-entering before it has made any progress. The
+    /// datasheet states it of `sei` and `reti`; `store_data` in exec.cc says why
+    /// a store.
     void inhibit_interrupts() { inhibit_ = true; }
     bool interrupt_inhibited() const { return inhibit_; }
     void allow_interrupts() { inhibit_ = false; }
 
     /// Asleep: `step` runs nothing, and only the clock moves, until an
-    /// interrupt is pending. The PC is already past the `sleep`, because that
-    /// is where the handler returns to.
+    /// interrupt is pending or the watchdog restarts the part. The PC is already
+    /// past the `sleep`, because that is where the handler returns to.
     ///
     /// Falling asleep starts a conversion if the ADC and its interrupt are
     /// enabled. False, and awake, if that conversion is refused.
     bool sleep();
     void wake() { sleeping_ = false; }
     bool sleeping() const { return sleeping_; }
+
+    /// True when something modelled could end an idle sleep: an interrupt, or
+    /// the watchdog restarting the part, which it does with I clear too.
+    bool can_wake() const;
+
+    // --- the watchdog -----------------------------------------------------
+
+    /// Give this machine a watchdog. Call after `configure`, which drops it.
+    ///
+    /// Returns false and maps nothing if either address is outside the sized
+    /// space, the two are the same, the time-out is zero, or the vector is
+    /// outside program memory.
+    bool map_watchdog(const Watchdog& watchdog);
+
+    /// Count the time-out from here, or from `after` instructions on: `wdr` is
+    /// itself still to be counted, so it passes 1. Harmless with none mapped.
+    void restart_watchdog(uint32_t after = 0) {
+        watchdog_start_ = executed_ + after;
+    }
 
     // --- the transmitter --------------------------------------------------
 
@@ -691,8 +773,8 @@ public:
 
     /// Instructions retired. The other cores grew this for a timer; here it is
     /// the only way a test can say how far a program got — and, with a timer,
-    /// an EEPROM or an ADC mapped, it is also the clock, so a step spent asleep
-    /// counts too.
+    /// an EEPROM, an ADC or a watchdog mapped, it is also the clock, so a step
+    /// spent asleep counts too.
     uint64_t executed() const { return executed_; }
     void note_executed();
 
@@ -711,6 +793,15 @@ public:
     const std::string& refusal() const { return refusal_; }
 
 private:
+    /// What every reset of the part does: PC to zero, the IO registers to what
+    /// they are on a new machine, SP to the top. Program memory, r0 to r31, SRAM,
+    /// the EEPROM and `executed_` are left alone, and so is what is outside the
+    /// chip: the bytes the USART has sent, the wires on the ports and the codes
+    /// on the ADC's pads. An EEPROM write under way goes on, EEPE and EEPM with it.
+    void restart();
+
+    bool write_watchdog(uint8_t value);
+    void clock_watchdog();
     void reset_twi();
     bool write_twi_control(uint8_t value);
     bool eeprom_busy() const { return executed_ < eeprom_busy_until_; }
@@ -732,6 +823,7 @@ private:
     /// between two observations — which is why comparing the high bits is
     /// enough and no modular arithmetic is needed.
     uint64_t timer_ticks_ = 0;
+    uint64_t restarted_ = 0;   //< `executed_` at the last reset of the part
 
     CompareTimer compare_timer_;
     bool has_compare_timer_ = false;
@@ -814,6 +906,10 @@ private:
     uint16_t adc_sample_ = 0;    //< what the running conversion will give
     uint16_t adc_result_ = 0;    //< what the data register holds
     uint64_t adc_done_at_ = 0;   //< `executed_` when the running one ends
+    Watchdog watchdog_;
+    bool has_watchdog_ = false;
+    uint64_t watchdog_start_ = 0;   //< `executed_` when the time-out began
+    uint64_t watchdog_unlocked_ = 0;   //< and when WDCE was last written
 
     // `mutable` because the read path is const and a fault address is a
     // diagnostic rather than state the program can see — the same reasoning
