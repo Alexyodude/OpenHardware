@@ -937,3 +937,5 @@ index 4cb194f6..88051c38 100644
  // ## The part is a real part
  //
 ```
+
+**Note 2026-12-24:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: The ticket is cut off at the third milestone, so the rest of its done-criteria are not visible. The only blocker it names is OH-161, and the newer parts.js comment in the diff describes OH-161's ESP32 work as done, so that hold looks lifted. The diff also shows OH-444's changes already in the tree,. The sweep rechecks it on 2026-12-31; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
