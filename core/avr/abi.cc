@@ -256,7 +256,8 @@ int avr_map_external_interrupt(AvrCpu* cpu, uint16_t flag, uint16_t enable,
 }
 
 int avr_map_pin_change(AvrCpu* cpu, uint16_t flag, uint16_t enable, uint8_t bit,
-                       uint32_t vector, uint16_t pin, uint16_t mask) {
+                       uint32_t vector, uint16_t pin, uint16_t mask,
+                       uint8_t last_bit) {
     avr::PinInterrupt interrupt;
     interrupt.kind = avr::PinInterrupt::Kind::Change;
     interrupt.flag = flag;
@@ -264,6 +265,7 @@ int avr_map_pin_change(AvrCpu* cpu, uint16_t flag, uint16_t enable, uint8_t bit,
     interrupt.bit = bit;
     interrupt.vector = vector;
     interrupt.pin = pin;
+    interrupt.pin_bit = last_bit;
     interrupt.select = mask;
     return as_handle(cpu)->cpu.map_pin_interrupt(interrupt) ? 1 : 0;
 }

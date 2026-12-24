@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 14
+#define AVR_ABI_VERSION 15
 
 typedef struct AvrCpu AvrCpu;
 
@@ -194,11 +194,12 @@ AVR_API int avr_map_external_interrupt(AvrCpu* cpu, uint16_t flag,
 /// Make either edge on some of a port's pins raise its pin change interrupt.
 ///
 /// `flag`, `enable` and `bit` are PCIFR, PCICR and the port's bit in both, and
-/// `mask` is the PCMSKn that names the pins watched. Otherwise as above, with
-/// `bit` 0-7.
+/// `mask` is the PCMSKn that names the pins watched. `last_bit`, 0-7, is the
+/// highest bit it has: those past it read zero. Otherwise as above, with `bit`
+/// 0-7.
 AVR_API int avr_map_pin_change(AvrCpu* cpu, uint16_t flag, uint16_t enable,
                                uint8_t bit, uint32_t vector, uint16_t pin,
-                               uint16_t mask);
+                               uint16_t mask, uint8_t last_bit);
 
 /// 1 while an interrupt cannot be taken on the next step because `sei`, `reti`
 /// or a store to SREG just set I. A property of the machine and not an

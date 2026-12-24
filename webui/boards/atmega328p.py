@@ -452,16 +452,18 @@ EXTERNAL_INTERRUPTS = (
     (1, 2 * VECTOR_WORDS, "D", 3),
 )
 
-#: Each pin change interrupt: its bit, its vector, its port and its mask.
+#: Each pin change interrupt: its bit, its vector, its port, its mask and the
+#: last bit that mask has.
 #:
 #: `PCIF0 0` to `PCIF2 2` at `iom328p.h:158-160`, the same numbers for `PCIE0`
 #: to `PCIE2` at 399-401, and `_VECTOR(3)` to `_VECTOR(5)` at 809-815. PCINT0-7
 #: are port B, PCINT8-14 port C and PCINT16-23 port D:
-#: `digitalPinToPCMSK` in `pins_arduino.h`.
+#: `digitalPinToPCMSK` in `pins_arduino.h`. Bit 7 of PCMSK1 is reserved and
+#: reads zero: the ATmega328P datasheet, DS40002061B section 13.2.7.
 PIN_CHANGE_INTERRUPTS = (
-    (0, 3 * VECTOR_WORDS, "B", PCMSK0),
-    (1, 4 * VECTOR_WORDS, "C", PCMSK1),
-    (2, 5 * VECTOR_WORDS, "D", PCMSK2),
+    (0, 3 * VECTOR_WORDS, "B", PCMSK0, 7),
+    (1, 4 * VECTOR_WORDS, "C", PCMSK1, 6),
+    (2, 5 * VECTOR_WORDS, "D", PCMSK2, 7),
 )
 
 #: How many retired instructions make one tick of TCNT0.
@@ -959,7 +961,7 @@ class Cpu(typing.Protocol):
                                vector: int, pin: int, pin_bit: int,
                                sense: int) -> None: ...
     def map_pin_change(self, *, flag: int, enable: int, bit: int, vector: int,
-                       pin: int, mask: int) -> None: ...
+                       pin: int, mask: int, last_bit: int) -> None: ...
     def read_data(self, address: int) -> int: ...
 
 
@@ -1052,10 +1054,10 @@ def install(cpu: Cpu) -> None:
             flag=EIFR, enable=EIMSK, bit=bit, vector=vector,
             pin=PORTS[port][0], pin_bit=pin_bit, sense=EICRA,
         )
-    for bit, vector, port, mask in PIN_CHANGE_INTERRUPTS:
+    for bit, vector, port, mask, last_bit in PIN_CHANGE_INTERRUPTS:
         cpu.map_pin_change(
             flag=PCIFR, enable=PCICR, bit=bit, vector=vector,
-            pin=PORTS[port][0], mask=mask,
+            pin=PORTS[port][0], mask=mask, last_bit=last_bit,
         )
 
 

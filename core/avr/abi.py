@@ -36,7 +36,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 14
+ABI_VERSION = 15
 
 #: Must match avr::StepResult.
 OK = 0
@@ -202,7 +202,7 @@ _SIGNATURES = {
     ),
     "avr_map_pin_change": (
         [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint8,
-         ctypes.c_uint32, ctypes.c_uint16, ctypes.c_uint16],
+         ctypes.c_uint32, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint8],
         ctypes.c_int,
     ),
     "avr_interrupt_inhibited": ([ctypes.c_void_p], ctypes.c_int),
@@ -713,16 +713,19 @@ class Cpu:
         vector: int,
         pin: int,
         mask: int,
+        last_bit: int,
     ) -> None:
         """Make a port's pins raise its pin change interrupt, either edge.
 
-        `mask` is the PCMSKn that names the pins watched, `flag` and `enable`
-        are PCIFR and PCICR, and the rest is `map_external_interrupt`'s.
+        `mask` is the PCMSKn that names the pins watched, and `last_bit` the
+        highest bit it has: those past it read zero. `flag` and `enable` are
+        PCIFR and PCICR, and the rest is `map_external_interrupt`'s.
         """
         self._map_interrupt(
             self._lib.avr_map_pin_change,
-            data=(flag, enable, pin, mask), bits=(bit,), vector=vector,
-            arguments=(flag, enable, bit, vector, pin, mask),
+            data=(flag, enable, pin, mask), bits=(bit, last_bit),
+            vector=vector,
+            arguments=(flag, enable, bit, vector, pin, mask, last_bit),
         )
 
     def _map_interrupt(self, call, *, data: tuple[int, ...],

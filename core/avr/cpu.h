@@ -389,7 +389,8 @@ struct PinInterrupt {
     uint8_t bit = 0;       //< this interrupt's bit, the same in both
     uint32_t vector = 0;   //< the handler, as a WORD address
     uint16_t pin = 0;      //< PINx of the port watched
-    uint8_t pin_bit = 0;   //< `Edge`: the pin watched
+    uint8_t pin_bit = 0;   //< `Edge`: the pin watched. `Change`: the last
+                           //< bit PCMSKn has, and those past it read zero
     uint16_t select = 0;   //< EICRA, or the PCMSKn
 };
 

@@ -422,10 +422,15 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
         return false;
     }
     data_[address] = value;
-    // INTFn is always clear in low level mode, so going into it drops an edge
-    // that was waiting.
     for (const PinInterrupt& interrupt : pin_interrupts_) {
-        if (address == interrupt.select && level_mode(interrupt)) {
+        if (address != interrupt.select) {
+            continue;
+        }
+        if (interrupt.kind == PinInterrupt::Kind::Change) {
+            data_[address] &= static_cast<uint8_t>(0xFF >> (7 - interrupt.pin_bit));
+        } else if (level_mode(interrupt)) {
+            // INTFn is always clear in low level mode, so going into it drops
+            // an edge that was waiting.
             data_[interrupt.flag] &= static_cast<uint8_t>(~(1u << interrupt.bit));
         }
     }

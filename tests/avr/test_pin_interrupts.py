@@ -244,6 +244,23 @@ def test_a_sleep_no_watched_pin_could_end_is_refused(uno):
         uno.step()
 
 
+def test_bit_7_of_pcmsk1_reads_zero(uno):
+    """Port C has no PCINT15: DS40002061B section 13.2.7."""
+    masks = (board.PCMSK0, board.PCMSK1, board.PCMSK2)
+    for mask in masks:
+        uno.write_data(mask, 0xFF)
+    assert [uno.read_data(mask) for mask in masks] == [0xFF, 0x7F, 0xFF]
+
+
+def test_a_sleep_only_pcmsk1s_reserved_bit_could_end_is_refused(uno):
+    uno.write_data(SMCR, 1)  # sleep enabled, idle
+    uno.write_data(board.PCICR, 0b010)
+    uno.write_data(board.PCMSK1, 0x80)
+    uno.write_program(MAIN, SLEEP)
+    with pytest.raises(abi.Unimplemented, match="0x9588"):
+        uno.step()
+
+
 def test_a_reset_or_a_new_mapping_is_not_an_edge(uno):
     pd2 = 1 << D2[1]
     uno.write_data(board.PORTD, pd2)
@@ -292,7 +309,7 @@ def test_a_mapping_the_core_cannot_honour_is_refused(uno):
     external = dict(flag=board.EIFR, enable=board.EIMSK, bit=0, vector=INT0,
                     pin=board.PIND, pin_bit=2, sense=board.EICRA)
     change = dict(flag=board.PCIFR, enable=board.PCICR, bit=0, vector=PCINT0,
-                  pin=board.PINB, mask=board.PCMSK0)
+                  pin=board.PINB, mask=board.PCMSK0, last_bit=7)
     # 0x10000 is 0 once ctypes has cut it to 16 bits, and 256 is 0 in 8.
     addresses = (board.DATA_BYTES, 0x10000, -1)
     bits = (8, 256, -1)
@@ -304,7 +321,7 @@ def test_a_mapping_the_core_cannot_honour_is_refused(uno):
               pin=(board.PORTD, *addresses))),
         (uno.map_pin_change, change,
          dict(flag=addresses, enable=addresses, mask=addresses, bit=bits,
-              vector=vectors, pin=(board.PORTB, *addresses))),
+              last_bit=bits, vector=vectors, pin=(board.PORTB, *addresses))),
     ):
         call(**good)
         for name, values in bad.items():
@@ -321,8 +338,8 @@ def test_the_library_itself_refuses_what_is_outside_the_part(uno):
          (board.EIFR, board.EIMSK, 0, INT0, board.PIND, 2, board.EICRA),
          (size, size, 4, words, size, 8, size)),
         (uno._lib.avr_map_pin_change,
-         (board.PCIFR, board.PCICR, 0, PCINT0, board.PINB, board.PCMSK0),
-         (size, size, 8, words, size, size)),
+         (board.PCIFR, board.PCICR, 0, PCINT0, board.PINB, board.PCMSK0, 7),
+         (size, size, 8, words, size, size, 8)),
     ):
         assert call(uno._handle, *good)
         for i, value in enumerate(bad):
