@@ -1,0 +1,9 @@
+---
+id: OH-481
+title: A bus line held near ground by a small resistor is still reported as a device
+status: open
+priority: P3
+created: '2026-12-24'
+---
+
+Found in OH-476, with that fix applied. `readDevices` in webui/static/circuit.js decides a bus line by its wires alone, so a small resistor from the line to a rail is not looked at. Measured with `analyse` under node: the MCP9808 bench of tests/webui/test_circuit.py with the 220 ohm resistor (231 ohm in its model) from D4 to GND still gives the device, "SDA on D4", with no note. A board with a pull-up of kilohms on that line would have it held near ground, so it never reads high and nothing answers (reasoned, not measured). Needs: a line that its resistors hold below the logic-high level gives no device and a reason naming the line, with the level and the pull-up taken from a cited source, and a line pulled up to 3.3 V is still a device. Done when a test in tests/webui/test_circuit.py gives that bench and fails on the code before. Files it needs: webui/static/circuit.js and tests/webui/test_circuit.py. OH-161 claims them now, so touches is empty and this waits for it. OH-471 puts the own pull-ups of the pads on the bench, and OH-476 checks for a rail in the same loop, so take this after both.
