@@ -2,8 +2,9 @@
 id: OH-388
 title: 'The daily pin check leaves out the two pinned downloads outside its three
   modules: the Uno''s archive and Blender'
-status: open
+status: in-progress
 priority: P3
+owner: oh-388-worker
 created: '2026-12-24'
 ---
 
