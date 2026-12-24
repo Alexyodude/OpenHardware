@@ -2,8 +2,9 @@
 id: OH-455
 title: The page cannot reset a loaded board, so a sketch's EEPROM is never seen to
   survive one
-status: open
+status: in-progress
 priority: P3
+owner: worker/oh-455-batch
 created: '2026-12-24'
 touches:
 - tests/webui/test_board_reset.py
