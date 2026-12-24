@@ -8,6 +8,10 @@ created: '2026-12-24'
 touches:
 - tests/avr/test_adc.py
 - tests/avr/arduino/analog.cpp
+- core/avr/abi.cc
+- core/avr/machine.py
+- webui/boards/atmega328p.py
+- tests/avr/test_ports.py
 ---
 
 Split out of OH-435. analogRead sets ADSC in ADCSRA and spins until the hardware clears it (cores/arduino/wiring_analog.c: `while (bit_is_set(ADCSRA, ADSC));`). ADCSRA is a plain byte in core/avr, so the bit stays set and the sketch hangs there, which is worse than a wrong reading. Measured 2026-12-24: a sketch that calls analogRead(A0) and then sets pin 13 had not set it after 3,000,000 instructions. Needs: a conversion that finishes, ADCL and ADCH with the ADLAR bit, the ADMUX channel and reference, and a voltage per channel that the board can state, as webui/boards/esp32c3.py's hold_volts does. A channel nothing drives needs a stated answer rather than an invented one. Done when a compiled sketch's analogRead(A0) returns 512 for half of the reference held on A0 and the sketch goes on. Files it needs: core/avr/{cpu.h,cpu.cc,abi.h,abi.cc,abi.py}, webui/boards/atmega328p.py and a new test under tests/avr.
@@ -27,3 +31,5 @@ Split out of OH-435. analogRead sets ADSC in ADCSRA and spins until the hardware
 **Note 2026-12-24:** Decided. The core knows no volts: the board hands it a code for each reference and channel, and starting a conversion on one with no code faults with the reason. A pad nobody holds reads 0, a stated choice and not a measurement. The AREF pin, the temperature sensor and the reserved channels have no answer, and neither has the auto trigger. For OH-444: `hold_volts(cpu, {HEADER["A0"]: 2.5})` is keyed by port and bit as `drive_gpio` is, and each call states every pad.
 
 **Note 2026-12-24:** Landing order agreed with OH-443 and OH-446, following the one OH-436 records: OH-442, OH-436, OH-438, OH-441, then this one, OH-439, OH-443, OH-446. A ticket that is not ready at its turn says so in its ticket and the next ready one goes. This one takes the next ABI version after OH-441's, and its interrupt becomes a row in OH-436's list. Filed from it: OH-456 (the auto trigger), OH-457 (a store to TCNT0 refused with a false reason), OH-458 (the ADC does not see a pull-up).
+
+**Note 2026-12-24, after OH-441:** This ticket is next for the AVR core files, and holds the ones nobody else does. Two short fixes claimed the rest first: OH-448 has core/avr/abi.h, abi.py, cpu.cc and cpu.h, and OH-461 has core/avr/exec.cc. This lands when both are done. The change is written, reviewed and on the local branch `oh-440-adc-on-master`.
