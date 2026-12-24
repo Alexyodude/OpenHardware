@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """The camera's controls keep count of their pointers (OH-490).
 
-`vendor/OrbitControls.js` is three.js's, with a change of ours: the bench
+`vendor/OrbitControls.js` is three.js's, with changes of ours: the bench
 switches it off while a wire is drawn, and a mouse and a finger can be down at
 once. This drives the vendored file under node with a stand-in for the canvas.
 """
@@ -59,9 +59,10 @@ function bench() {
   camera.position.set(0, 60, 80);
   const controls = new OrbitControls(camera, canvas);
   controls.enablePan = false;   // as the bench has it
-  const event = (pointerId, pointerType, x) => ({
-    pointerId, pointerType, button: 0, pageX: x, pageY: 300,
-    clientX: x, clientY: 300, preventDefault() {},
+  // A zoom drag reads y and a turn reads x, so one number moves both.
+  const event = (pointerId, pointerType, x, button = 0) => ({
+    pointerId, pointerType, button, pageX: x, pageY: 200 + x,
+    clientX: x, clientY: 200 + x, preventDefault() {},
   });
   /** How far the camera goes while `act` runs. */
   const travel = (act) => {
@@ -111,6 +112,63 @@ const seen = {};
   up(2, "mouse", 401);
 }
 
+// A mouse turns the board (left button), zooms it (middle), or pans (right,
+// where panning is on, as in the 3D scene).
+for (const [name, button] of [["turn", 0], ["zoom", 1], ["pan", 2]]) {
+  {  // The mouse holds the board, a finger draws a wire, the mouse moves (OH-502).
+    const { controls, travel, down, move, up } = bench();
+    controls.enablePan = button === 2;
+    down(1, "mouse", 100, button);
+    const step = travel(() => move(1, "mouse", 101));
+    controls.enabled = false;
+    down(2, "touch", 400);
+    const whileDrawing = travel(() => move(1, "mouse", 201));
+    controls.enabled = true;
+    up(2, "touch", 400);
+    const after = travel(() => move(1, "mouse", 202));
+    up(1, "mouse", 202);
+    seen[name + "MouseDrawn"] = { step, whileDrawing, after };
+  }
+  {  // A finger is down, a mouse is pressed, the finger moves and lifts.
+    const { controls, travel, down, move, up } = bench();
+    controls.enablePan = button === 2;
+    down(1, "touch", 100);
+    down(2, "mouse", 400, button);
+    const finger = travel(() => move(1, "touch", 150));
+    up(1, "touch", 150);
+    const mouse = travel(() => move(2, "mouse", 401));
+    up(2, "mouse", 401);
+    seen[name + "FingerFirst"] = { finger, mouse };
+  }
+}
+
+{  // Two fingers zoom the board, a third draws a wire, both move (OH-502). The
+   // bench does not pan, so two fingers only zoom, by how far apart they are.
+  const { controls, travel, down, move, up } = bench();
+  down(1, "touch", 100);
+  down(2, "touch", 200);
+  const step = travel(() => move(1, "touch", 101));
+  controls.enabled = false;
+  down(3, "touch", 600);
+  const whileDrawing = travel(() => { move(1, "touch", 150); move(2, "touch", 300); });
+  controls.enabled = true;
+  const onLift = travel(() => up(3, "touch", 600));
+  const after = travel(() => move(1, "touch", 151));
+  seen.twoFingersDrawn = { step, whileDrawing, onLift, after };
+}
+
+{  // A mouse clicks among three fingers, then presses the button that would pan.
+  const { travel, down, move, up } = bench();
+  down(1, "touch", 100);
+  down(2, "touch", 200);
+  down(3, "touch", 300);
+  down(4, "mouse", 400);
+  up(4, "mouse", 400);
+  move(1, "touch", 101);
+  down(4, "mouse", 500, 2);
+  seen.clickAmongFingers = travel(() => move(4, "mouse", 600));
+}
+
 console.log(JSON.stringify({ ...seen, errors }));
 """
 
@@ -144,3 +202,35 @@ def test_a_finger_does_not_take_the_board_from_a_held_mouse(seen):
     assert seen["fingerMoves"] == 0
     assert seen["mouseAfterFinger"] == pytest.approx(seen["mouseStep"], rel=0.01)
     assert seen["mouseTurns"] > 0
+
+
+def test_a_held_mouse_does_not_jump_after_a_finger_draws_a_wire(seen):
+    """**The next pixel took the camera 80 units** (OH-502): the mouse's start
+    point stayed where it was when the controls were switched off."""
+    for name in ("turnMouseDrawn", "zoomMouseDrawn", "panMouseDrawn"):
+        got = seen[name]
+        assert got["step"] > 0 and got["whileDrawing"] == 0, (name, got)
+        assert got["after"] == pytest.approx(got["step"], rel=0.01), (name, got)
+
+
+def test_two_fingers_do_not_jump_after_a_third_draws_a_wire(seen):
+    """With two pointers left, the lift started no gesture again (OH-502), so
+    the next pixel zoomed by all the fingers had moved apart meanwhile."""
+    got = seen["twoFingersDrawn"]
+    assert got["step"] > 0 and got["whileDrawing"] == 0, got
+    assert got["onLift"] == pytest.approx(0, abs=1e-9), got
+    assert 0 < got["after"] < 2 * got["step"], got
+
+
+def test_a_moving_finger_does_not_stop_a_mouse_pressed_after_it(seen):
+    """The finger's move set the state the mouse had made to none (OH-502)."""
+    for name in ("turnFingerFirst", "zoomFingerFirst", "panFingerFirst"):
+        got = seen[name]
+        assert got["finger"] == 0, (name, got)
+        assert got["mouse"] > 0, (name, got)
+
+
+def test_a_mouse_lifted_among_fingers_takes_its_drag_with_it(seen):
+    """Nothing else ends it with three fingers down, so a button that starts no
+    drag turned the board from where the last one stopped (OH-502)."""
+    assert seen["clickAmongFingers"] == 0

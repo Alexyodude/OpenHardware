@@ -1593,7 +1593,20 @@ function onPointerMove( event ) {
 
 	if ( this.enabled === false ) {
 
-		if ( event.pointerType === 'touch' ) this._trackPointer( event );
+		if ( event.pointerType === 'touch' ) {
+
+			this._trackPointer( event );
+
+		} else {
+
+			// OpenHardware (OH-502): a mouse's drag goes on from where the mouse
+			// is, or its next move makes up all it moved meanwhile. A finger's
+			// gesture has a state that is not in this table.
+			const start = { [ _STATE.ROTATE ]: this._rotateStart, [ _STATE.DOLLY ]: this._dollyStart, [ _STATE.PAN ]: this._panStart }[ this.state ];
+			if ( start ) start.set( event.clientX, event.clientY );
+
+		}
+
 		return;
 
 	}
@@ -1613,6 +1626,10 @@ function onPointerMove( event ) {
 function onPointerUp( event ) {
 
 	this._removePointer( event );
+
+	// OpenHardware (OH-502): a mouse's drag ends with the mouse, when only
+	// fingers are left. No finger's move ends it now.
+	if ( event.pointerType !== 'touch' && this._pointers.every( ( id ) => this._pointerPositions[ id ] !== undefined ) ) this.state = _STATE.NONE;
 
 	switch ( this._pointers.length ) {
 
@@ -1636,13 +1653,14 @@ function onPointerUp( event ) {
 			break;
 
 		case 1:
-
-			const pointerId = this._pointers[ 0 ];
-			const position = this._pointerPositions[ pointerId ];
+		case 2: // OpenHardware (OH-502): two fingers left start theirs again too.
 
 			// OpenHardware (OH-490): a mouse is left, which has no place recorded
 			// and no touch gesture to restart.
-			if ( position === undefined ) break;
+			if ( this._pointers.some( ( id ) => this._pointerPositions[ id ] === undefined ) ) break;
+
+			const pointerId = this._pointers[ 0 ];
+			const position = this._pointerPositions[ pointerId ];
 
 			// minimal placeholder event - allows state correction on pointer-up
 			this._onTouchStart( { pointerId: pointerId, pageX: position.x, pageY: position.y } );
@@ -1934,9 +1952,8 @@ function onTouchMove( event ) {
 
 			break;
 
-		default:
-
-			this.state = _STATE.NONE;
+		// OpenHardware (OH-502): no default. It set the state to none, which
+		// stopped a mouse pressed after the finger.
 
 	}
 

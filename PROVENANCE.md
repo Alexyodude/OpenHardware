@@ -447,11 +447,13 @@ licence text, unmodified. Vendored rather than fetched because
 **Never given a header of ours.** Relabelling a dependency misstates its
 origin, which is worse than the missing-header case the checker looks for.
 
-**`OrbitControls.js` is not verbatim (OH-490).** It lost count of its pointers
-when the bench switched it off to draw a wire, and when a finger joined a held
-mouse. three.js 0.188.0, the newest on 2026-12-25, still did. Each changed
-place is marked `OpenHardware (OH-490)`, and a new three.js needs them carried
-over; `tests/webui/test_orbit_pointers.py` fails without them.
+**`OrbitControls.js` is not verbatim (OH-490, OH-502).** It lost count of its
+pointers when the bench switched it off to draw a wire, and when a finger joined
+a held mouse; a mouse or two fingers jumped after a wire, and a moving finger
+stopped a mouse pressed after it. three.js 0.188.0, the newest on 2026-12-25,
+still lost count. Each changed place is marked `OpenHardware (OH-490)` or
+`OpenHardware (OH-502)`, and a new three.js needs them carried over;
+`tests/webui/test_orbit_pointers.py` fails without them.
 
 ### `tests/fixtures/sst8088/` — eleven test cases
 
