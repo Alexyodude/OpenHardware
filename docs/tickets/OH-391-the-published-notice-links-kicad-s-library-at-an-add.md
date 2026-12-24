@@ -51,10 +51,12 @@ master. The diff waits for OH-245, which claims both files. That ticket's last
 note says its work has landed and nobody is on it, so what is missing is that
 it be closed, or lend the two files. A worker may do neither for another
 ticket. **Once it has, and before the next `v*` tag**, on a branch with nothing
-uncommitted:
+uncommitted, run this as a script, which stops at the first line that fails:
 
 ```bash
-git fetch origin && git rebase origin/master
+set -e
+git fetch origin
+git rebase origin/master
 python tools/tickets.py start OH-391
 python tools/tickets.py set OH-391 --status in-progress --touch tools/site_licences.py tests/rules/test_site_licences.py
 sed -n '/^```diff$/,/^```$/p' docs/tickets/OH-391-*.md | sed '1d;$d' | git apply --index
