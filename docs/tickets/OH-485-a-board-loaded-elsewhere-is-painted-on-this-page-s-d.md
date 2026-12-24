@@ -2,9 +2,8 @@
 id: OH-485
 title: A board loaded elsewhere is painted on this page's drawn board until the pins
   are fetched again
-status: in-progress
-priority: P3
-owner: worker/batch-oh-485
+status: open
+priority: P2
 created: '2026-12-24'
 touches:
 - webui/static/board3d-panel.js
@@ -15,3 +14,5 @@ Found while fixing OH-479, by reading the code; not reproduced. levels() in webu
 **Note 2026-12-24:** The fix also needs webui/emulator_server.py, which OH-161 claims, so it is not in this ticket's touches. Take it after OH-161 is done.
 
 **Note 2026-12-24:** Waits for OH-161: the fix needs webui/static/emulator.js, and likely webui/emulator_server.py, which OH-161 claims, so the claim check refuses them here. Add them with `tickets.py set OH-485 --touch` once OH-161 is done.
+
+**Note 2026-12-24:** Skipped by batch-oh-485 and set open at P2. The fix needs webui/static/emulator.js, which OH-161 (in progress) still claims on origin/master. It does not need webui/emulator_server.py: BoardSession.state() in webui/api.py already answers 'board', so emulator.js passing state.board to levels(), and levels() in webui/static/board3d-panel.js comparing it with layout.board, is the whole change (read, not built or tested). Nothing was changed. Take it once OH-161 gives emulator.js up.
