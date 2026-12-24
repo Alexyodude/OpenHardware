@@ -42,6 +42,7 @@
 
 #include <stdint.h>
 
+#include <string>
 #include <vector>
 
 namespace avr {
@@ -110,9 +111,9 @@ enum class StepResult : int {
 /// kept in vector order, because that is the part's priority: of two sources
 /// pending at once, the one with the lower vector is taken first.
 struct Interrupt {
-    uint16_t flag = 0;          //< TIFRn, TWCR or EECR, as a DATA address
+    uint16_t flag = 0;          //< TIFRn, TWCR, EECR or ADCSRA, as a DATA address
     uint8_t flag_mask = 0;
-    uint16_t enable = 0;        //< TIMSKn, or TWCR or EECR again
+    uint16_t enable = 0;        //< TIMSKn, or TWCR, EECR or ADCSRA again
     uint8_t enable_mask = 0;
     uint32_t vector = 0;        //< the handler, as a WORD address
     /// Taking the vector clears the flag, and so does writing a one to it. The
@@ -362,6 +363,73 @@ struct Twi {
     uint32_t vector = 0;      //< the handler, as a WORD address
 };
 
+/// The analog converter: a start bit, a wait, and ten bits of answer.
+///
+/// ## Why the wait is modelled
+///
+/// Arduino's `analogRead` sets ADSC and spins until it reads clear. As plain
+/// storage the bit stayed set and the sketch never came back (OH-440). So a
+/// conversion here takes the ADC clocks the datasheet gives it, times the
+/// prescaler ADPS asks for, counted in `executed()` as timer 0 is.
+///
+/// ## The core knows no volts
+///
+/// A board hands `hold_adc` a code for each selection ADMUX can make, because
+/// the voltage on a pad and on the reference are facts about the board. **A
+/// selection with no code is refused where the conversion starts**: the store
+/// faults and `refusal` says which one. An invented number would read as a
+/// measurement.
+///
+/// ## What is not modelled
+///
+/// - The auto trigger, and with it free running: a write that sets ADATE is
+///   refused rather than stored, because nothing here would trigger. ADCSRB is
+///   an ordinary byte.
+/// - The lock that reading ADCL puts on the data register until ADCH is read.
+///   A sketch that reads them the wrong way round, or ADCL alone, loses
+///   results on the part and not here.
+/// - The wait for the next edge of the ADC clock, and a prescaler changed while
+///   a conversion runs, which here changes the next one.
+/// - The input is taken when the conversion starts, not 1.5 ADC clocks later
+///   (13.5 the first time), and a reference or the bandgap channel is settled
+///   at once, where the part's first answer after switching may be wrong.
+/// - PRADC, which would stop it, and DIDR0.
+/// - ADC noise reduction sleep, which `step` refuses. Idle sleep starts a
+///   conversion as section 23.6 says, **but only with ADIE set**. Section 9.3
+///   starts one whenever ADEN is, and Arduino's `init()` leaves ADEN set in
+///   every sketch, so a sketch that only sleeps would be refused for a channel
+///   it never asked about.
+struct Adc {
+    uint16_t data = 0;        //< ADCL, as a DATA address; ADCH is the next one
+    uint16_t control = 0;     //< ADCSRA
+    uint16_t mux = 0;         //< ADMUX
+    uint32_t vector = 0;      //< the handler, as a WORD address
+};
+
+/// ADCSRA's and ADMUX's bits. ATmega328P datasheet 7810D, sections 23.9.1 and
+/// 23.9.2, pages 217 to 219.
+constexpr uint8_t kAdcPrescaler = 0x07;    //< ADPS2:0
+constexpr uint8_t kAdcInterrupt = 1u << 3; //< ADIE
+constexpr uint8_t kAdcFlag = 1u << 4;      //< ADIF
+constexpr uint8_t kAdcAutoTrigger = 1u << 5;
+constexpr uint8_t kAdcStart = 1u << 6;     //< ADSC, reads one while converting
+constexpr uint8_t kAdcEnable = 1u << 7;    //< ADEN
+constexpr uint8_t kAdcReservedMux = 1u << 4;  //< "will always read as zero"
+constexpr uint8_t kAdcLeftAdjust = 1u << 5;   //< ADLAR
+/// What picks an answer: REFS1:0 and MUX3:0.
+constexpr uint8_t kAdcSelection = 0xCF;
+
+/// How long a conversion takes, in ADC clocks. Table 23-1, page 210: the first
+/// after ADEN is set also initialises the analog circuitry.
+constexpr uint32_t kAdcFirstClocks = 25;
+constexpr uint32_t kAdcClocks = 13;
+
+/// `hold_adc`'s table: one entry for each value of ADMUX, and the entry that
+/// says there is no answer. Ten bits is the most an answer can be.
+constexpr uint32_t kAdcSelections = 256;
+constexpr uint16_t kAdcNoAnswer = 0xFFFF;
+constexpr uint16_t kAdcMaxCode = 0x3FF;
+
 /// How a waveform mode moves the 16-bit count. Defined in cpu.cc.
 struct Waveform;
 
@@ -500,7 +568,8 @@ public:
     bool map_timer16(const Timer16& timer);
 
     /// True when something modelled could interrupt: SREG's I is set, and an
-    /// enabled source is pending or has a clock that will bring it round.
+    /// enabled source is pending, has a clock that will bring it round, or is an
+    /// ADC that is on, because `sleep` starts a conversion on one.
     bool interrupt_possible() const;
 
     /// The source whose vector the next step must take instead of the next
@@ -516,6 +585,23 @@ public:
     /// `reti` is what restores I.
     void acknowledge_interrupt(const Interrupt& source);
 
+    // --- the converter ----------------------------------------------------
+
+    /// Give this machine an ADC. Call after `configure`, which drops it.
+    ///
+    /// Returns false and maps nothing if a register is outside the sized space,
+    /// two are the same, or the vector is outside program memory. Every
+    /// selection starts with no answer.
+    bool map_adc(const Adc& adc);
+
+    /// What each selection converts to: `codes[ADMUX & kAdcSelection]`, or
+    /// `kAdcNoAnswer`. A whole statement of `kAdcSelections` entries, and like
+    /// `drive_port`'s it survives `reset`.
+    ///
+    /// Returns false, keeping what was held, if no ADC is mapped or a code is
+    /// more than ten bits.
+    bool hold_adc(const uint16_t* codes);
+
     /// `sei` and `reti` protect exactly one following instruction from an
     /// interrupt. A datasheet rule, and the one that stops a handler which
     /// re-enables early from re-entering before it has made any progress.
@@ -526,7 +612,10 @@ public:
     /// Asleep: `step` runs nothing, and only the clock moves, until an
     /// interrupt is pending. The PC is already past the `sleep`, because that
     /// is where the handler returns to.
-    void sleep() { sleeping_ = true; }
+    ///
+    /// Falling asleep starts a conversion if the ADC and its interrupt are
+    /// enabled. False, and awake, if that conversion is refused.
+    bool sleep();
     void wake() { sleeping_ = false; }
     bool sleeping() const { return sleeping_; }
 
@@ -592,8 +681,9 @@ public:
     bool write_bit(uint16_t address, uint8_t bit, bool on);
 
     /// Instructions retired. The other cores grew this for a timer; here it is
-    /// the only way a test can say how far a program got — and, with a timer
-    /// or an EEPROM mapped, it is also the clock, so a step spent asleep counts too.
+    /// the only way a test can say how far a program got — and, with a timer,
+    /// an EEPROM or an ADC mapped, it is also the clock, so a step spent asleep
+    /// counts too.
     uint64_t executed() const { return executed_; }
     void note_executed();
 
@@ -603,7 +693,12 @@ public:
     void note_fault(uint32_t address, bool program) const {
         fault_address_ = address;
         fault_was_program_ = program;
+        refusal_.clear();
     }
+
+    /// Why a peripheral refused the most recent refused access. Empty when the
+    /// address was the reason.
+    const std::string& refusal() const { return refusal_; }
 
 private:
     void reset_twi();
@@ -611,6 +706,9 @@ private:
     bool eeprom_busy() const { return executed_ < eeprom_busy_until_; }
     bool eeprom_armed() const { return executed_ < eeprom_armed_until_; }
     void write_eeprom_control(uint8_t value);
+    bool write_adc_control(uint8_t value);
+    bool start_conversion(uint8_t control);
+    void refuse_adc(const std::string& why) const;
 
     std::vector<uint16_t> program_;
     std::vector<uint8_t> data_;
@@ -697,11 +795,22 @@ private:
     uint64_t eeprom_busy_until_ = 0;
     uint64_t eeprom_armed_until_ = 0;
 
+    // A conversion is running exactly while ADSC is set in ADCSRA, so there is
+    // no second flag for it here.
+    Adc adc_;
+    bool has_adc_ = false;
+    std::vector<uint16_t> adc_codes_;
+    bool adc_warm_ = false;      //< one has started since ADEN was set
+    uint16_t adc_sample_ = 0;    //< what the running conversion will give
+    uint16_t adc_result_ = 0;    //< what the data register holds
+    uint64_t adc_done_at_ = 0;   //< `executed_` when the running one ends
+
     // `mutable` because the read path is const and a fault address is a
     // diagnostic rather than state the program can see — the same reasoning
     // core/cortexm0/cpu.h gives for its own.
     mutable uint32_t fault_address_ = 0;
     mutable bool fault_was_program_ = false;
+    mutable std::string refusal_;
 };
 
 }  // namespace avr

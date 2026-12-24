@@ -477,22 +477,23 @@ StepResult step(Cpu& cpu) {
     // --- sleep -- 1001 0101 1000 1000 -------------------------------------
     //
     // A no-op unless SMCR's SE is set. In idle mode the CPU halts, the clock
-    // runs on, and the top of `step` wakes it when a timer interrupts or an
-    // EEPROM write ends. The four cycles the silicon takes to wake are not
-    // modelled; nothing here counts cycles.
+    // runs on, and the top of `step` wakes it when an interrupt is due. The
+    // four cycles the silicon takes to wake are not modelled; nothing here
+    // counts cycles.
     //
     // **A sleep that nothing modelled could end falls through and refuses.**
     // The deeper modes stop timer 0's clock. Power-save and extended standby
     // can leave timer 2 running and are refused too, because only idle is
-    // modelled. In idle with I off, or neither EEPROM ready enabled nor an
-    // interrupt of a timer that is running, nothing is left to wake for: a TWI
-    // operation ends before the next instruction, so none is ever under way in
-    // a sleep, and its interrupt wakes one only if it is due already. Halting
-    // would spin a run loop forever with no sign of why; a refusal names the
-    // word. An event a timer's registers can never reach, such as OCR2B or
-    // OCR1B above TOP, is not looked for: that sleep halts here as it does on
-    // the part. ICF1 is, where ICR1 is not the top, because then only the
-    // capture pin sets it and nothing drives that pin.
+    // modelled. Idle needs I set, and one of these enabled: EEPROM ready, or an
+    // interrupt of a timer that is running or of an ADC that is on, whose
+    // conversion this sleep starts. A TWI operation ends before the next
+    // instruction, so none is ever under way in a sleep, and its interrupt
+    // wakes one only if it is due already. Halting with none of those would
+    // spin a run loop forever with no sign of why; a refusal names the word.
+    // An event a timer's registers can never reach, such as OCR2B or OCR1B
+    // above TOP, is not looked for: that sleep halts here as it does on the
+    // part. ICF1 is, where ICR1 is not the top, because then only the capture
+    // pin sets it and nothing drives that pin.
     if (encoding == 0x9588) {
         uint8_t smcr = 0;
         if (!cpu.load_data(kSmcr, smcr)) {
@@ -502,8 +503,7 @@ StepResult step(Cpu& cpu) {
             return StepResult::Ok;
         }
         if ((smcr & kSleepModeMask) == 0 && cpu.interrupt_possible()) {
-            cpu.sleep();
-            return StepResult::Ok;
+            return cpu.sleep() ? StepResult::Ok : StepResult::MemoryFault;
         }
     }
 

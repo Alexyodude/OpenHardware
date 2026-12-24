@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 9
+#define AVR_ABI_VERSION 10
 
 typedef struct AvrCpu AvrCpu;
 
@@ -136,6 +136,21 @@ AVR_API int avr_map_eeprom(AvrCpu* cpu, uint16_t control, uint16_t data,
                            uint32_t vector, uint32_t write_steps,
                            uint32_t split_steps, uint32_t bytes);
 
+/// Give the machine an ADC. Call AFTER `avr_configure`, which drops it.
+///
+/// `data` is ADCL's DATA address and ADCH is the byte after it; `control` is
+/// ADCSRA and `mux` is ADMUX. `vector` is a WORD address. Returns 0 and maps
+/// nothing if one is out of range or two registers are the same.
+AVR_API int avr_map_adc(AvrCpu* cpu, uint16_t data, uint16_t control,
+                        uint16_t mux, uint32_t vector);
+
+/// Say what the ADC converts each selection to: 256 entries indexed by ADMUX
+/// with ADLAR and its reserved bit clear, each a ten-bit code or 0xFFFF for a
+/// selection with no answer. Starting a conversion on one of those is a refused
+/// access. Survives `avr_reset`. Returns 0, changing nothing, if no ADC is
+/// mapped or a code is neither.
+AVR_API int avr_hold_adc(AvrCpu* cpu, const uint16_t* codes);
+
 /// 1 while an interrupt cannot be taken on the next step because `sei` or
 /// `reti` just ran. A property of the machine and not an implementation
 /// detail: it is the difference between the next step being an instruction
@@ -175,6 +190,11 @@ AVR_API uint32_t avr_step_entry(const AvrCpu* cpu);
 
 AVR_API uint32_t avr_fault_address(const AvrCpu* cpu);
 AVR_API int avr_fault_was_program(const AvrCpu* cpu);
+
+/// Why a peripheral refused the most recent refused access, or "" when the
+/// address was outside the space. Owned by the machine and good until the next
+/// call on it.
+AVR_API const char* avr_fault_reason(const AvrCpu* cpu);
 
 #ifdef __cplusplus
 }

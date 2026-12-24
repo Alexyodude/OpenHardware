@@ -196,6 +196,20 @@ int avr_map_eeprom(AvrCpu* cpu, uint16_t control, uint16_t data,
     return as_handle(cpu)->cpu.map_eeprom(eeprom, bytes) ? 1 : 0;
 }
 
+int avr_map_adc(AvrCpu* cpu, uint16_t data, uint16_t control, uint16_t mux,
+                uint32_t vector) {
+    avr::Adc adc;
+    adc.data = data;
+    adc.control = control;
+    adc.mux = mux;
+    adc.vector = vector;
+    return as_handle(cpu)->cpu.map_adc(adc) ? 1 : 0;
+}
+
+int avr_hold_adc(AvrCpu* cpu, const uint16_t* codes) {
+    return as_handle(cpu)->cpu.hold_adc(codes) ? 1 : 0;
+}
+
 int avr_interrupt_inhibited(const AvrCpu* cpu) {
     return as_handle(cpu)->cpu.interrupt_inhibited() ? 1 : 0;
 }
@@ -226,6 +240,9 @@ uint32_t avr_fault_address(const AvrCpu* cpu) {
 }
 int avr_fault_was_program(const AvrCpu* cpu) {
     return as_handle(cpu)->cpu.fault_was_program() ? 1 : 0;
+}
+const char* avr_fault_reason(const AvrCpu* cpu) {
+    return as_handle(cpu)->cpu.refusal().c_str();
 }
 
 }  // extern "C"

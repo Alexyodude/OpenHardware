@@ -102,7 +102,7 @@ without a timeout, so with none the first `endTransmission()` never returned.
 unacknowledged, a scanner finds nothing, and no operation takes any time.
 A device to find is a further step.
 
-**The EEPROM is the last**, added by OH-441. `EEPROM.read` answered whatever
+**The EEPROM is the seventh**, added by OH-441. `EEPROM.read` answered whatever
 was last put in `EEDR`, and a second `EEPROM.write` waited forever for `EEPE`
 to clear.
 
@@ -114,15 +114,26 @@ run that the page does not show. The core does keep them across `reset` and
 across another image written into the same machine, as the part does; the page
 offers neither for a board.
 
+**The ADC is the last**, added by OH-440. `analogRead` sets a start bit and
+waits for it to clear, and a stored bit never does, so every sketch that read a
+sensor stopped there. `hold_volts` below says what is on `A0` to `A5`, and
+`ADC_REFERENCE_VOLTS` which references this board can put a number to. A
+conversion against any other is refused where it starts.
+
+**The ADC and the ports do not see each other.** On the part both look at one
+pad. Here `drive_gpio` and `hold_volts` are separate statements, and a pad
+neither drives converts to 0 even with its pull-up on or while the sketch
+itself drives it high, where the part would read near 1023.
+
 ## What is deliberately absent
 
 Timer 0's compare-match interrupts, the PWM waveform (`pin_duties` reads timer
 0's duty from its registers, and nothing here toggles a pin), USART reception,
-the ADC (OH-440), SPI (OH-443), pin interrupts (OH-446) and the watchdog
-(OH-439). Same growth rule the other two boards keep: a
-peripheral is added when a real image needs it and not before -- timer 0 is
-here because a real image spun forever without it, and USART0's transmitter is
-here because a real image printed into a register nothing read.
+the ADC's auto trigger, SPI (OH-443), pin interrupts (OH-446) and the watchdog
+(OH-439). Same growth rule the other two boards keep: a peripheral is added
+when a real image needs it and not before -- timer 0 is here because a real
+image spun forever without it, and USART0's transmitter is here because a real
+image printed into a register nothing read.
 
 Reception is absent on purpose rather than by omission: nothing is wired to
 the other end, so `Serial.available()` answering false forever is the truth
@@ -135,9 +146,9 @@ program that enables the watchdog and then hangs is never reset here.
 **`sleep` works in idle mode only.** Any other mode is refused at the
 instruction, power-save and extended standby among them, though on the part
 timer 2 can run on and end those two. So is an idle sleep with no interrupt
-enabled on a running timer or the EEPROM and none already due, because nothing
-here could end it. Timer 1's capture interrupt counts only in the modes ICR1 is
-the top of, because nothing drives the capture pin.
+enabled on a running timer, the EEPROM or the ADC and none already due, because
+nothing here could end it. Timer 1's capture interrupt counts only in the modes
+ICR1 is the top of, because nothing drives the capture pin.
 
 Here the rule bites differently, because a missing peripheral on this core
 does not fault -- it reads zero. `TCCR0A` and `TCCR0B` are the live example:
@@ -149,6 +160,7 @@ both, for the waveform they ask for and not for its speed.
 
 from __future__ import annotations
 
+import sys
 import typing
 
 #: Flash, from `iom328p.h:889`:
@@ -484,6 +496,24 @@ EEPROM_BYTES = 0x0400
 #: `#define EE_READY_vect _VECTOR(22)` at `iom328p.h:866`.
 EE_READY_VECTOR = 22 * VECTOR_WORDS
 
+#: The ADC, as **data** addresses. From `iom328p.h:459,479,495`:
+#:
+#:     #define ADCL   _SFR_MEM8(0x78)
+#:     #define ADCSRA _SFR_MEM8(0x7A)
+#:     #define ADMUX  _SFR_MEM8(0x7C)
+#:
+#: ADCH is 0x79, the byte after ADCL. All `_SFR_MEM8`, so no +0x20.
+ADCL = 0x78
+ADCSRA = 0x7A
+ADMUX = 0x7C
+
+#: `#define ADC_vect _VECTOR(21)` at `iom328p.h:863`, so word 42.
+ADC_VECTOR = 21 * VECTOR_WORDS
+
+#: The internal reference, typical. ATmega328P datasheet 7810D, section 28.9:
+#: it is 1.0 to 1.2 V on a real part.
+ADC_INTERNAL_VOLTS = 1.1
+
 #: The Uno's crystal. A fact about the BOARD, not the chip -- an ATmega328P
 #: runs from 1 MHz internal by default and the Uno puts a 16 MHz crystal beside
 #: it. Named because `baud_rate` divides by it.
@@ -669,6 +699,35 @@ SUPPLY: dict[str, object] = {
     },
 }
 
+#: REFS1:0, in place in ADMUX (`REFS0` 6 and `REFS1` 7, `iom328p.h:501-502`),
+#: to the volts each selects. ATmega328P datasheet 7810D, Table 23-3, page 217.
+#:
+#: **Two of the four are missing on purpose.** 00 is the AREF pin, and what a
+#: user wires to that header pin is not stated anywhere here. 10 is reserved.
+#: AVCC is the board's supply: on the Uno it is the same 5 V as VCC.
+ADC_REFERENCE_VOLTS: dict[int, float] = {
+    0b01 << 6: SUPPLY["volts"],
+    0b11 << 6: ADC_INTERNAL_VOLTS,
+}
+
+#: MUX3:0 to the header pad it converts, from Table 23-4 of the same datasheet,
+#: page 218: ADC0 to ADC5 are PC0 to PC5.
+ADC_PADS: dict[int, tuple[str, int]] = {
+    channel: HEADER[f"A{channel}"] for channel in range(6)
+}
+
+#: MUX3:0 to volts, for the selections that reach no header pad. ADC6 and ADC7
+#: have no pin on the DIP-28 the Uno carries, and read 0 here as an open pad
+#: does. 14 and 15 are the table's own 1.1 V and 0 V. **8 is the temperature
+#: sensor and 9 to 13 are reserved**: this board states no temperature, so none
+#: of those is here and converting one is refused.
+ADC_FIXED_VOLTS: dict[int, float] = {
+    6: 0.0,
+    7: 0.0,
+    14: ADC_INTERNAL_VOLTS,
+    15: 0.0,
+}
+
 #: Header label -> the `UCSR0B` bit that takes the pad away from PORTD.
 #:
 #: **`Serial.begin()` never writes `DDRD`, and this is the measurement that
@@ -761,11 +820,15 @@ class Cpu(typing.Protocol):
     def map_eeprom(self, *, control: int, data: int, address_low: int,
                    address_high: int, vector: int, write_steps: int,
                    split_steps: int, size: int) -> None: ...
+    def map_adc(self, *, data: int, control: int, mux: int,
+                vector: int) -> None: ...
+    def hold_adc(self, codes: typing.Mapping[int, int]) -> None: ...
     def read_data(self, address: int) -> int: ...
 
 
 def install(cpu: Cpu) -> None:
-    """Size both address spaces, and map the timers, USART0, TWI, ports and EEPROM.
+    """Size both address spaces, and map the timers, USART0, the TWI, the ports,
+    the EEPROM and the ADC.
 
     **Postcondition, and `core/avr/machine.py` depends on it:** `configure`
     resets the machine -- data zeroed, program filled with the erased word
@@ -775,7 +838,7 @@ def install(cpu: Cpu) -> None:
 
     **Everything is mapped after `configure` and not before.** The core checks
     each address against the size `configure` gave it, and `configure` drops
-    timers 1 and 2, the ports, the TWI and the EEPROM.
+    timers 1 and 2, the ports, the TWI, the EEPROM and the ADC.
     """
     cpu.configure(program_words=PROGRAM_WORDS, data_bytes=DATA_BYTES)
     cpu.map_timer(
@@ -830,6 +893,8 @@ def install(cpu: Cpu) -> None:
         split_steps=EEPROM_SPLIT_STEPS,
         size=EEPROM_BYTES,
     )
+    cpu.map_adc(data=ADCL, control=ADCSRA, mux=ADMUX, vector=ADC_VECTOR)
+    hold_volts(cpu, {})
 
 
 def drive_gpio(
@@ -859,6 +924,49 @@ def drive_gpio(
                 driven |= 1 << bit
                 high |= bool(level) << bit
         cpu.drive_port(pin, driven=driven, levels=high)
+
+
+def adc_code(volts: float, reference: float) -> int:
+    """The ten-bit code for `volts`: `VIN * 1024 / VREF`, from section 23.7 of
+    datasheet 7810D, and 0x3FF for anything above the reference. Section
+    23.5.2 says such a voltage gives a code close to 0x3FF.
+
+    Rounded to a millionth of a code before it is cut down to a whole one,
+    because 0.825 V of 1.1 V is 768 and floating point makes it 767.99.
+    """
+    return int(min(1023, round(float(volts) * 1024 / reference, 6)))
+
+
+def hold_volts(
+    cpu: Cpu, volts: typing.Mapping[tuple[str, int], float]
+) -> None:
+    """Hold the pads in `volts` at those voltages, as the ADC converts them.
+
+    Keyed as `drive_gpio` is, by `HEADER["A0"]`, and a whole statement as that
+    is too. **A pad left out converts to 0**, which is a decision and not a
+    measurement: an open pad on the part floats and reads whatever it last saw.
+    `webui/boards/esp32c3.py` makes the same one.
+
+    A voltage on a pad with no ADC channel is accepted and converts nowhere, as
+    on the part. A pin that is not on the header is refused, and so is a voltage
+    that is negative or not a finite number.
+    """
+    unknown = set(volts) - set(HEADER.values())
+    if unknown:
+        raise ValueError(f"no header pin of the Uno is {sorted(unknown, key=repr)}")
+    for pad, value in volts.items():
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or not 0 <= value <= sys.float_info.max):
+            raise ValueError(
+                f"an ADC converts a finite voltage of 0 V or more, got {value!r} "
+                f"on {pad!r}")
+    on = ADC_FIXED_VOLTS | {
+        channel: volts.get(pad, 0.0) for channel, pad in ADC_PADS.items()}
+    cpu.hold_adc({
+        selection | channel: adc_code(value, reference)
+        for selection, reference in ADC_REFERENCE_VOLTS.items()
+        for channel, value in on.items()
+    })
 
 
 def uart0_output(cpu: Cpu) -> bytes:

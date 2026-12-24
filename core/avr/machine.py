@@ -299,11 +299,12 @@ def is_register(cpu: Cpu, address: int) -> bool:
     """Is `address` a memory-mapped register rather than bulk memory?
 
     **Always false, and that is a claim rather than a stub.** The timer's
-    counter, the USART's status, the EEPROM's EECR and the ports' PINx are
-    answered by a peripheral and not by storage, but they are answered a byte
-    at a time at ordinary data addresses, by the same call `read` makes. There
-    is nothing here that `read` cannot reach, so the `words=` hint the Arm path
-    gives would send a caller somewhere that is not better.
+    counter, the USART's status, the EEPROM's EECR, the ports' PINx and the
+    ADC's result are answered by a peripheral and not by storage, but they are
+    answered a byte at a time at ordinary data addresses, by the same call
+    `read` makes. There is nothing here that `read` cannot reach, so the
+    `words=` hint the Arm path gives would send a caller somewhere that is not
+    better.
     """
     return False
 

@@ -27,6 +27,7 @@ import ctypes
 import pathlib
 import sys
 from collections.abc import Sequence
+import typing
 
 try:
     from tools.build_core import BuildError, ensure_built, library_path
@@ -35,7 +36,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 9
+ABI_VERSION = 10
 
 #: Must match avr::StepResult.
 OK = 0
@@ -49,6 +50,16 @@ FLAGS = {"C": 0, "Z": 1, "N": 2, "V": 3, "S": 4, "H": 5, "T": 6, "I": 7}
 #: register. The single most likely off-by-something in an AVR model, so it is
 #: named here as well as in the C.
 IO_BASE = 0x20
+
+#: The bits of ADMUX that pick what is converted: REFS1:0 and MUX3:0. Must match
+#: avr::kAdcSelection, as the two below must match kAdcSelections and
+#: kAdcNoAnswer.
+ADC_SELECTION = 0xCF
+ADC_SELECTIONS = 256
+ADC_NO_ANSWER = 0xFFFF
+
+#: The largest code ten bits hold.
+ADC_MAX_CODE = 0x3FF
 
 #: How many program words a `HostFault` shows from where its step began: the
 #: longest AVR instruction (LDS, STS, JMP, CALL) is two.
@@ -70,7 +81,8 @@ class Unimplemented(AbiError):
 
 
 class MemoryFault(AbiError):
-    """An access outside the sized space."""
+    """A refused access: outside the sized space, or one a peripheral cannot
+    answer."""
 
 
 class HostFault(AbiError):
@@ -151,6 +163,14 @@ _SIGNATURES = {
          ctypes.c_uint32],
         ctypes.c_int,
     ),
+    "avr_map_adc": (
+        [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
+         ctypes.c_uint32],
+        ctypes.c_int,
+    ),
+    "avr_hold_adc": (
+        [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint16)], ctypes.c_int
+    ),
     "avr_interrupt_inhibited": ([ctypes.c_void_p], ctypes.c_int),
     "avr_program_words": ([ctypes.c_void_p], ctypes.c_uint32),
     "avr_data_bytes": ([ctypes.c_void_p], ctypes.c_uint32),
@@ -184,6 +204,7 @@ _SIGNATURES = {
     "avr_step_entry": ([ctypes.c_void_p], ctypes.c_uint32),
     "avr_fault_address": ([ctypes.c_void_p], ctypes.c_uint32),
     "avr_fault_was_program": ([ctypes.c_void_p], ctypes.c_int),
+    "avr_fault_reason": ([ctypes.c_void_p], ctypes.c_char_p),
 }
 
 _library: ctypes.CDLL | None = None
@@ -515,6 +536,47 @@ class Cpu:
                 f"up to 65536"
             )
 
+    def map_adc(self, *, data: int, control: int, mux: int, vector: int) -> None:
+        """Give the machine an ADC. Call after `configure`, which drops it.
+
+        `data` is ADCL and ADCH is the byte after it; `control` is ADCSRA and
+        `mux` is ADMUX, all DATA addresses. `vector` is a WORD address. Until
+        `hold_adc` says what is on the pins, no selection has an answer.
+        """
+        # The bounds check is `map_port`'s, for the same reason.
+        inside = (all(0 <= address < self.data_bytes
+                      for address in (data, control, mux))
+                  and 0 <= vector < self.program_words)
+        if not inside or not self._lib.avr_map_adc(
+                self._handle, data, control, mux, vector):
+            raise AbiError(
+                f"cannot map an ADC with data=0x{data:04x} and the byte after "
+                f"it, control=0x{control:04x}, mux=0x{mux:04x} in "
+                f"{self.data_bytes} bytes of data, vector=0x{vector:04x} in "
+                f"{self.program_words} words of program: each must be inside "
+                f"its space and no two registers the same"
+            )
+
+    def hold_adc(self, codes: typing.Mapping[int, int]) -> None:
+        """Say what the ADC converts each selection to.
+
+        Keyed by the REFS and MUX bits of ADMUX. Each call says everything: a
+        selection left out has no answer, and starting a conversion on it raises
+        `MemoryFault` with the reason. It survives `reset`.
+        """
+        table = (ctypes.c_uint16 * ADC_SELECTIONS)(
+            *[ADC_NO_ANSWER] * ADC_SELECTIONS)
+        for selection, code in codes.items():
+            if selection & ~ADC_SELECTION or not 0 <= code <= ADC_MAX_CODE:
+                raise AbiError(
+                    f"ADMUX selection 0x{selection:x} cannot convert to {code}: "
+                    f"a selection is REFS1:0 and MUX3:0 only, and a code is 0 "
+                    f"to {ADC_MAX_CODE}"
+                )
+            table[selection] = code
+        if not self._lib.avr_hold_adc(self._handle, table):
+            raise AbiError("no ADC is mapped")
+
     @property
     def timer_count(self) -> int:
         """What the counter register reads. 0 with no timer mapped.
@@ -717,6 +779,9 @@ class Cpu:
         return HostFault(message, at, tuple(code), left)
 
     def _fault_message(self, address: int, program: bool) -> str:
+        reason = self._lib.avr_fault_reason(self._handle).decode()
+        if reason:
+            return f"the access to 0x{address:04x} was refused: {reason}"
         space = "program" if program else "data"
         size = self.program_words if program else self.data_bytes
         unit = "words" if program else "bytes"

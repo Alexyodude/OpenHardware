@@ -86,8 +86,12 @@ void Cpu::reset() {
     // under way put its byte in when it started, so it is complete at once.
     eeprom_busy_until_ = 0;
     eeprom_armed_until_ = 0;
-    fault_address_ = 0;
-    fault_was_program_ = false;
+    // What is on the pads survives, as `drive_port`'s levels do.
+    adc_warm_ = false;
+    adc_sample_ = 0;
+    adc_result_ = 0;
+    adc_done_at_ = 0;
+    note_fault(0, false);
     std::fill(data_.begin(), data_.end(), static_cast<uint8_t>(0));
     std::fill(program_.begin(), program_.end(), static_cast<uint16_t>(0xFFFF));
     // The stack pointer comes up at the top of data memory, which on this part
@@ -119,6 +123,7 @@ void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
     has_usart_ = false;
     has_twi_ = false;
     cells_.clear();
+    has_adc_ = false;
     list_interrupts();
     reset();
 }
@@ -164,6 +169,14 @@ bool Cpu::read_data(uint16_t address, uint8_t& out) const {
             out = 0;
             return true;
         }
+    }
+    // ADLAR moves the ten bits when they are read, not when they are stored:
+    // changing it "will affect the ADC data register immediately".
+    if (has_adc_ && (address == adc_.data || address == adc_.data + 1)) {
+        const bool left = (data_[adc_.mux] & kAdcLeftAdjust) != 0;
+        const uint16_t shown = static_cast<uint16_t>(adc_result_ << (left ? 6 : 0));
+        out = static_cast<uint8_t>(address == adc_.data ? shown : shown >> 8);
+        return true;
     }
     for (const Port& port : ports_) {
         if (address == port.pin) {
@@ -247,6 +260,20 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
     if (in_timer16(address)) {
         write_timer16(static_cast<uint16_t>(address - timer16_.registers), value);
         return true;
+    }
+    if (has_adc_) {
+        // Ahead of the flag registers below: ADIF shares ADCSRA with plain bits.
+        if (address == adc_.control) {
+            return write_adc_control(value);
+        }
+        if (address == adc_.mux) {
+            data_[address] = static_cast<uint8_t>(value & ~kAdcReservedMux);
+            return true;
+        }
+        // The data register is read only.
+        if (address == adc_.data || address == adc_.data + 1) {
+            return true;
+        }
     }
     // **The flag registers are write-one-to-clear.** Not a quirk of this model:
     // the datasheet says TOV0 "is cleared by writing a logic one to the flag",
@@ -361,6 +388,11 @@ void Cpu::note_executed() {
     }
     if (has_timer16_) {
         tick_timer16();
+    }
+    if (has_adc_ && (data_[adc_.control] & kAdcStart) && executed_ >= adc_done_at_) {
+        adc_result_ = adc_sample_;
+        data_[adc_.control] = static_cast<uint8_t>(
+            (data_[adc_.control] & ~kAdcStart) | kAdcFlag);
     }
     if (!has_timer_) {
         return;
@@ -672,6 +704,10 @@ void Cpu::list_interrupts() {
         interrupts_.push_back({eeprom_.control, kEerie, eeprom_.control, kEerie,
                                eeprom_.vector, false});
     }
+    if (has_adc_) {
+        interrupts_.push_back(
+            {adc_.control, kAdcFlag, adc_.control, kAdcInterrupt, adc_.vector, true});
+    }
     std::sort(interrupts_.begin(), interrupts_.end(),
               [](const Interrupt& a, const Interrupt& b) { return a.vector < b.vector; });
 }
@@ -703,6 +739,11 @@ bool Cpu::can_be_raised(const Interrupt& source) const {
                (source.flag_mask != 1u << kCaptureBit ||
                 waveform().top == Waveform::Capture);
     }
+    if (has_adc_ && source.flag == adc_.control) {
+        // An ADC that is on is not idle even at rest, because `sleep` starts a
+        // conversion.
+        return (data_[adc_.control] & kAdcEnable) != 0;
+    }
     // A TWI operation ends before the next instruction, so one that is not
     // pending now is not under way either.
     return !(has_twi_ && source.flag == twi_.control);
@@ -729,6 +770,99 @@ void Cpu::acknowledge_interrupt(const Interrupt& source) {
     }
     // Getting here takes the part the whole four clocks EEMPE has.
     eeprom_armed_until_ = 0;
+}
+
+// --- the converter -----------------------------------------------------------
+
+bool Cpu::map_adc(const Adc& adc) {
+    // Checked once here, as `map_timer` does and for its reason.
+    const uint32_t size = static_cast<uint32_t>(data_.size());
+    const uint32_t high = adc.data + 1u;
+    if (high >= size || adc.control >= size || adc.mux >= size ||
+        adc.control == adc.data || adc.control == high || adc.mux == adc.data ||
+        adc.mux == high || adc.mux == adc.control || adc.vector >= program_.size()) {
+        return false;
+    }
+    adc_ = adc;
+    has_adc_ = true;
+    adc_codes_.assign(kAdcSelections, kAdcNoAnswer);
+    adc_warm_ = false;
+    adc_result_ = 0;
+    data_[adc.control] = 0;
+    list_interrupts();
+    return true;
+}
+
+bool Cpu::hold_adc(const uint16_t* codes) {
+    if (!has_adc_ || std::any_of(codes, codes + kAdcSelections, [](uint16_t code) {
+            return code > kAdcMaxCode && code != kAdcNoAnswer;
+        })) {
+        return false;
+    }
+    adc_codes_.assign(codes, codes + kAdcSelections);
+    return true;
+}
+
+void Cpu::refuse_adc(const std::string& why) const {
+    note_fault(adc_.control, false);
+    refusal_ = why;
+}
+
+bool Cpu::write_adc_control(uint8_t value) {
+    if (value & kAdcAutoTrigger) {
+        refuse_adc("ADATE asks the ADC to start conversions by itself, and "
+                   "nothing here models the auto trigger");
+        return false;
+    }
+    const uint8_t was = data_[adc_.control];
+    // ADIF is cleared by writing a one to it, as every interrupt flag here is.
+    uint8_t now = static_cast<uint8_t>((value & ~(kAdcFlag | kAdcStart)) |
+                                       (was & ~value & kAdcFlag));
+    if ((value & kAdcEnable) == 0) {
+        // Off, which ends a conversion that was running.
+        adc_warm_ = false;
+    } else if (was & kAdcStart) {
+        // Already converting. Writing a zero to ADSC "has no effect".
+        now |= kAdcStart;
+    } else if (value & kAdcStart) {
+        return start_conversion(now);
+    }
+    data_[adc_.control] = now;
+    return true;
+}
+
+/// Start converting what ADMUX selects, with ADCSRA at `control` and ADSC. The
+/// channel and reference are taken here, because they are locked "once the
+/// conversion starts" (section 23.5).
+bool Cpu::start_conversion(uint8_t control) {
+    const uint8_t mux = data_[adc_.mux];
+    const uint16_t code = adc_codes_[mux & kAdcSelection];
+    if (code == kAdcNoAnswer) {
+        refuse_adc("the ADC has no answer for channel " + std::to_string(mux & 0x0F) +
+                   " with REFS1:0 at " + std::to_string(mux >> 6) +
+                   ", because the board states no voltage for one of them");
+        return false;
+    }
+    adc_sample_ = code;
+    // Table 23-5, page 219: a division factor of 2 for ADPS at 0 and at 1, and
+    // two to the power of ADPS after that.
+    const uint32_t divide = 1u << std::max<int>(1, control & kAdcPrescaler);
+    adc_done_at_ = executed_ + (adc_warm_ ? kAdcClocks : kAdcFirstClocks) * divide;
+    adc_warm_ = true;
+    data_[adc_.control] = static_cast<uint8_t>(control | kAdcStart);
+    return true;
+}
+
+bool Cpu::sleep() {
+    if (has_adc_) {
+        const uint8_t control = data_[adc_.control];
+        const uint8_t both = kAdcEnable | kAdcInterrupt;
+        if ((control & (both | kAdcStart)) == both && !start_conversion(control)) {
+            return false;
+        }
+    }
+    sleeping_ = true;
+    return true;
 }
 
 // --- the transmitter ---------------------------------------------------------
@@ -954,8 +1088,12 @@ bool Cpu::write_bit(uint16_t address, uint8_t bit, bool on) {
     // specified bit, and can therefore be used on registers containing such
     // status flags". So `sbi` clears the flag it names and `cbi` clears none;
     // writing the byte back whole would clear every flag that was pending.
+    // ADCSRA is not one of them: section 23.9.2 warns that a read-modify-write
+    // of it, `sbi` and `cbi` included, clears a pending ADIF. It is out of their
+    // reach on this part and not on every AVR.
     for (const Interrupt& source : interrupts_) {
-        if (source.vector_clears && address == source.flag) {
+        if (source.vector_clears && address == source.flag &&
+            !(has_adc_ && address == adc_.control)) {
             return on ? write_data(address, mask) : true;
         }
     }
