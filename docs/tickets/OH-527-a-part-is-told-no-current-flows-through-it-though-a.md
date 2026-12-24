@@ -18,3 +18,6 @@ With OH-471 it also happens with one pull-up: an LED from pad 11, an input with 
 What to change: say a part is off, or carries nothing, only where no allowed pin drive or pull-up gives it a current. Elsewhere say that a stronger pin could. The test is the first bench, which must fail on the code before, and one that keeps its answer: a part with both legs on one pad. The files are `webui/static/circuit.js` and `tests/webui/test_circuit.py`, which OH-161 claims. Take it after OH-500 and OH-517.
 
 **Note 2026-12-25:** Skipped by the batch-oh-524 worker, no code changed. The fix is in analyse in webui/static/circuit.js with its test in tests/webui/test_circuit.py, and in-progress OH-161 claims both. It also goes after OH-500 and OH-517, both blocked, so it is not on master to build on. Take it once OH-161, OH-500 and OH-517 are done; touches stays empty until then.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
