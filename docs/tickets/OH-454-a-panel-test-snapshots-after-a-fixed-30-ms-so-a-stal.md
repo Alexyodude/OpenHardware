@@ -2,7 +2,7 @@
 id: OH-454
 title: A panel test snapshots after a fixed 30 ms, so a stalled event loop fails it
   before the refetch answers
-status: in-progress
+status: done
 priority: P3
 owner: worker/oh-449-batch
 created: '2026-12-24'
