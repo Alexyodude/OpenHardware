@@ -26,6 +26,7 @@ from __future__ import annotations
 import ctypes
 import pathlib
 import sys
+from collections.abc import Sequence
 
 try:
     from tools.build_core import BuildError, ensure_built, library_path
@@ -34,7 +35,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 6
+ABI_VERSION = 7
 
 #: Must match avr::StepResult.
 OK = 0
@@ -112,6 +113,11 @@ _SIGNATURES = {
         ctypes.c_int,
     ),
     "avr_timer_count": ([ctypes.c_void_p], ctypes.c_uint8),
+    "avr_map_compare_timer": (
+        [ctypes.c_void_p] + [ctypes.c_uint16] * 7 + [ctypes.c_uint32] * 3
+        + [ctypes.POINTER(ctypes.c_uint16)],
+        ctypes.c_int,
+    ),
     "avr_map_usart": (
         [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint16,
          ctypes.c_uint8, ctypes.c_uint8],
@@ -269,6 +275,49 @@ class Cpu:
                 f"program, instructions_per_tick={instructions_per_tick}"
             )
 
+    def map_compare_timer(
+        self,
+        *,
+        counter: int,
+        control_a: int,
+        control_b: int,
+        compare_a: int,
+        compare_b: int,
+        flag: int,
+        enable: int,
+        compare_a_vector: int,
+        compare_b_vector: int,
+        overflow_vector: int,
+        prescalers: Sequence[int],
+    ) -> None:
+        """Give the machine timer 2. Call after `configure`, which drops it.
+
+        `counter` to `enable` are DATA addresses and the vectors are WORD
+        addresses. `prescalers` is instructions per tick for each of the eight
+        values of the clock select bits, 0 where they stop the counter.
+        Keyword-only for the reason `map_timer` is.
+        """
+        addresses = (counter, control_a, control_b, compare_a, compare_b,
+                     flag, enable)
+        vectors = (compare_a_vector, compare_b_vector, overflow_vector)
+        # Checked here as well as in C, for the reason `map_port` gives.
+        inside = (all(0 <= address < self.data_bytes for address in addresses)
+                  and all(0 <= word < self.program_words for word in vectors)
+                  and len(prescalers) == 8
+                  and all(0 <= count <= 0xFFFF for count in prescalers))
+        if not inside or not self._lib.avr_map_compare_timer(
+                self._handle, *addresses, *vectors,
+                (ctypes.c_uint16 * 8)(*prescalers)):
+            raise AbiError(
+                f"cannot map timer 2 with registers "
+                f"{[f'0x{address:04x}' for address in addresses]} in "
+                f"{self.data_bytes} bytes of data, vectors "
+                f"{[f'0x{word:04x}' for word in vectors]} in "
+                f"{self.program_words} words of program, and prescalers "
+                f"{list(prescalers)}, which must be eight, each 0 or a power "
+                f"of two"
+            )
+
     def map_usart(
         self,
         *,
@@ -388,10 +437,9 @@ class Cpu:
         """True while `sei` or `reti` is protecting the next instruction.
 
         The datasheet rule that one instruction runs after either before an
-        interrupt can be taken. Exposed because with timer 0 alone it is
-        otherwise unobservable -- the flag is cleared on entry, so a handler
-        cannot be re-entered soon enough to show the difference -- and an ISA
-        rule nothing can assert is an ISA rule that quietly rots.
+        interrupt can be taken. Exposed so a test can ask for the rule itself:
+        without it, showing the rule takes a second source left pending while
+        a handler returns.
         """
         return bool(self._lib.avr_interrupt_inhibited(self._handle))
 

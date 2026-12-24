@@ -16,6 +16,8 @@ void Cpu::reset() {
     pc_ = 0;
     executed_ = 0;
     timer_ticks_ = 0;
+    counting_down_ = false;
+    count_written_ = false;
     inhibit_ = false;
     sleeping_ = false;
     // A reset is a new run of the program, so what the last one printed is not
@@ -46,10 +48,13 @@ void Cpu::configure(uint32_t program_words, uint32_t data_bytes) {
     // flash with 0xFF, arriving here as a word rather than a byte.
     program_.assign(program_words, 0xFFFF);
     data_.assign(data_bytes, 0);
-    // The ports and the TWI were checked against the old size, and `data_` is
-    // indexed through them without checking again -- by `reset`, below, too.
+    // The ports, timer 2 and the TWI were checked against the old size, and
+    // `data_` is indexed through them without checking again -- by `reset`,
+    // below, too.
     ports_.clear();
+    has_compare_timer_ = false;
     has_twi_ = false;
+    list_interrupts();
     reset();
 }
 
@@ -125,21 +130,33 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
     // conclude its own arithmetic was wrong.
     //
     // Nothing in `framework-arduino-avr` writes TCNT0; `analogWrite` touches
-    // OCR0A and OCR0B, and `Tone` uses timer 2. The day something does, this
+    // OCR0A and OCR0B. The day something does, this
     // faults and names the address, which is the loud answer.
     if (has_timer_ && address == timer_.counter) {
         note_fault(address, false);
         return false;
     }
-    // **The flag register is write-one-to-clear.** Not a quirk of this model:
+    // Timer 2's count is stored, so it takes the write. The datasheet hides a
+    // compare match on the timer clock that follows one.
+    if (has_compare_timer_ && address == compare_timer_.counter) {
+        count_written_ = true;
+    }
+    // FOC2A and FOC2B are strobes that read as zero, and the two bits below
+    // them are reserved. Only the mode and the clock select are kept.
+    if (has_compare_timer_ && address == compare_timer_.control_b) {
+        value &= 0x0F;
+    }
+    // **The flag registers are write-one-to-clear.** Not a quirk of this model:
     // the datasheet says TOV0 "is cleared by writing a logic one to the flag",
     // and every AVR interrupt flag register works that way. A model that
     // stored the byte would let a program *set* a pending interrupt by writing
     // the bit it meant to acknowledge -- the exact inversion, and one that
     // would show up as a handler that fires forever.
-    if (has_timer_ && address == timer_.flag) {
-        data_[address] &= static_cast<uint8_t>(~value);
-        return true;
+    for (const Interrupt& source : interrupts_) {
+        if (source.vector_clears && address == source.flag) {
+            data_[address] &= static_cast<uint8_t>(~value);
+            return true;
+        }
     }
     // A write to the data register is a byte transmitted -- **but only while
     // the transmitter is enabled.** A write made before `Serial.begin()` is
@@ -190,34 +207,10 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
     return true;
 }
 
-// --- the interrupts ----------------------------------------------------------
-
-bool Cpu::timer_due() const {
-    const uint8_t mask = static_cast<uint8_t>(1u << timer_.bit);
-    return has_timer_ && (data_[timer_.enable] & data_[timer_.flag] & mask) != 0;
-}
-
-bool Cpu::twi_due() const {
-    const uint8_t both = kTwint | kTwie;
-    return has_twi_ && (data_[twi_.control] & both) == both;
-}
-
-bool Cpu::interrupt_pending() const {
-    return flag(kFlagI) && (timer_due() || twi_due());
-}
-
-uint32_t Cpu::acknowledge_interrupt() {
-    if (twi_due() && !(timer_due() && timer_.vector < twi_.vector)) {
-        return twi_.vector;
-    }
-    data_[timer_.flag] &= static_cast<uint8_t>(~(1u << timer_.bit));
-    return timer_.vector;
-}
-
 // --- timer 0 -----------------------------------------------------------------
 
 bool Cpu::map_timer(const Timer& timer) {
-    // `note_executed` and `timer_due` index `data_` without bounds
+    // `note_executed` and `pending_interrupt` index `data_` without bounds
     // checks -- they run on every step and a check there would be paid a
     // hundred million times to catch a mistake that can only be made once.
     // So it is caught once, here, and refused rather than trusted.
@@ -230,6 +223,7 @@ bool Cpu::map_timer(const Timer& timer) {
     timer_ = timer;
     has_timer_ = true;
     timer_ticks_ = 0;
+    list_interrupts();
     return true;
 }
 
@@ -239,6 +233,14 @@ uint8_t Cpu::timer_count() const {
 
 void Cpu::note_executed() {
     ++executed_;
+    if (has_compare_timer_) {
+        // The prescaler runs freely, so a tick falls where `executed_` is a
+        // multiple of it and not that long after the clock was selected.
+        const uint16_t prescaler = compare_timer_prescaler();
+        if (prescaler != 0 && (executed_ & (prescaler - 1u)) == 0) {
+            tick_compare_timer();
+        }
+    }
     if (!has_timer_) {
         return;
     }
@@ -253,9 +255,165 @@ void Cpu::note_executed() {
     timer_ticks_ = now;
 }
 
-bool Cpu::interrupt_enabled() const {
-    return has_timer_ && flag(kFlagI) &&
-           (data_[timer_.enable] & (1u << timer_.bit)) != 0;
+// --- timer 2 -----------------------------------------------------------------
+
+bool Cpu::map_compare_timer(const CompareTimer& timer) {
+    // Checked once here, for the reason `map_timer` gives.
+    for (uint16_t address :
+         {timer.counter, timer.control_a, timer.control_b, timer.compare_a,
+          timer.compare_b, timer.flag, timer.enable}) {
+        if (address >= data_.size()) {
+            return false;
+        }
+    }
+    for (uint32_t vector : {timer.compare_a_vector, timer.compare_b_vector,
+                            timer.overflow_vector}) {
+        if (vector >= program_.size()) {
+            return false;
+        }
+    }
+    for (uint16_t prescaler : timer.prescalers) {
+        // Zero passes, which is a clock select that stops the counter.
+        if ((prescaler & (prescaler - 1)) != 0) {
+            return false;
+        }
+    }
+    compare_timer_ = timer;
+    has_compare_timer_ = true;
+    counting_down_ = false;
+    count_written_ = false;
+    list_interrupts();
+    return true;
+}
+
+uint16_t Cpu::compare_timer_prescaler() const {
+    return compare_timer_.prescalers[data_[compare_timer_.control_b] & 0x07];
+}
+
+void Cpu::tick_compare_timer() {
+    const CompareTimer& timer = compare_timer_;
+    const uint16_t max = 0xFF;
+    const uint16_t compare_a = data_[timer.compare_a];
+    uint16_t count = data_[timer.counter];
+    uint8_t raised = 0;
+
+    // Before the count moves: see `CompareTimer` for why a flag belongs to the
+    // tick that leaves the value. All three go up whether or not the interrupt
+    // is enabled, as timer 0's does.
+    const bool matched_a = !count_written_ && count == compare_a;
+    if (matched_a) {
+        raised |= 1u << kCompareABit;
+    }
+    if (!count_written_ && count == data_[timer.compare_b]) {
+        raised |= 1u << kCompareBBit;
+    }
+    count_written_ = false;
+
+    // WGM22:20 as the datasheet's table numbers the modes. OCR2A is TOP in
+    // clear-on-compare (2) and in the second of each PWM pair (5 and 7). Modes
+    // 4 and 6 are reserved, and count as normal mode does.
+    const uint8_t mode = static_cast<uint8_t>(
+        (data_[timer.control_a] & 0x03) | ((data_[timer.control_b] >> 1) & 0x04));
+    const bool compare_a_is_top = mode == 2 || mode == 5 || mode == 7;
+
+    if (mode == 1 || mode == 5) {
+        // Phase correct: up to TOP and back down, overflowing at BOTTOM. The
+        // ends are tested before the move, so a counter that enters this mode
+        // at 0 goes up and one left above TOP comes down.
+        const uint16_t top = compare_a_is_top ? compare_a : max;
+        if (count >= top) {
+            counting_down_ = true;
+        }
+        if (count == 0) {
+            counting_down_ = false;
+            raised |= 1u << kOverflowBit;
+        }
+        if (counting_down_) {
+            --count;
+        } else if (count < top) {
+            ++count;
+        }
+    } else {
+        counting_down_ = false;
+        // It is the match that clears the count at OCR2A, so a count past it,
+        // or one written there, runs on to 0xFF and wraps. Clearing at OCR2A is
+        // an overflow in fast PWM and not in clear-on-compare.
+        const bool wraps = count == max || (compare_a_is_top && matched_a);
+        const bool fast_pwm = mode == 3 || mode == 7;
+        if (count == max || (fast_pwm && wraps)) {
+            raised |= 1u << kOverflowBit;
+        }
+        count = wraps ? 0 : count + 1;
+    }
+
+    data_[timer.counter] = static_cast<uint8_t>(count);
+    data_[timer.flag] |= raised;
+}
+
+// --- interrupts --------------------------------------------------------------
+
+void Cpu::list_interrupts() {
+    interrupts_.clear();
+    const auto add_timer_event = [this](uint16_t flag, uint16_t enable, uint8_t bit,
+                                        uint32_t vector) {
+        const uint8_t mask = static_cast<uint8_t>(1u << bit);
+        interrupts_.push_back({flag, mask, enable, mask, vector, true});
+    };
+    if (has_timer_) {
+        add_timer_event(timer_.flag, timer_.enable, timer_.bit, timer_.vector);
+    }
+    if (has_compare_timer_) {
+        const CompareTimer& timer = compare_timer_;
+        add_timer_event(timer.flag, timer.enable, kCompareABit, timer.compare_a_vector);
+        add_timer_event(timer.flag, timer.enable, kCompareBBit, timer.compare_b_vector);
+        add_timer_event(timer.flag, timer.enable, kOverflowBit, timer.overflow_vector);
+    }
+    if (has_twi_) {
+        interrupts_.push_back(
+            {twi_.control, kTwint, twi_.control, kTwie, twi_.vector, false});
+    }
+    std::sort(interrupts_.begin(), interrupts_.end(),
+              [](const Interrupt& a, const Interrupt& b) { return a.vector < b.vector; });
+}
+
+const Interrupt* Cpu::pending_interrupt() const {
+    if (!flag(kFlagI)) {
+        return nullptr;
+    }
+    for (const Interrupt& source : interrupts_) {
+        if ((data_[source.flag] & source.flag_mask) &&
+            (data_[source.enable] & source.enable_mask)) {
+            return &source;
+        }
+    }
+    return nullptr;
+}
+
+bool Cpu::interrupt_possible() const {
+    if (pending_interrupt() != nullptr) {
+        return true;
+    }
+    if (!flag(kFlagI)) {
+        return false;
+    }
+    for (const Interrupt& source : interrupts_) {
+        // A TWI operation ends before the next instruction, so one that is not
+        // pending now is not under way either.
+        const bool idle =
+            (has_twi_ && source.flag == twi_.control) ||
+            (has_compare_timer_ && source.flag == compare_timer_.flag &&
+             compare_timer_prescaler() == 0);
+        if (!idle && (data_[source.enable] & source.enable_mask)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Cpu::acknowledge_interrupt(const Interrupt& source) {
+    if (source.vector_clears) {
+        data_[source.flag] &= static_cast<uint8_t>(~source.flag_mask);
+    }
 }
 
 // --- the transmitter ---------------------------------------------------------
@@ -302,6 +460,7 @@ bool Cpu::map_twi(const Twi& twi) {
     }
     twi_ = twi;
     has_twi_ = true;
+    list_interrupts();
     reset_twi();
     return true;
 }
@@ -408,8 +567,10 @@ bool Cpu::write_bit(uint16_t address, uint8_t bit, bool on) {
     // specified bit, and can therefore be used on registers containing such
     // status flags". So `sbi` clears the flag it names and `cbi` clears none;
     // writing the byte back whole would clear every flag that was pending.
-    if (has_timer_ && address == timer_.flag) {
-        return on ? write_data(address, mask) : true;
+    for (const Interrupt& source : interrupts_) {
+        if (source.vector_clears && address == source.flag) {
+            return on ? write_data(address, mask) : true;
+        }
     }
     uint8_t value = 0;
     if (!read_data(address, value)) {

@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 6
+#define AVR_ABI_VERSION 7
 
 typedef struct AvrCpu AvrCpu;
 
@@ -55,6 +55,19 @@ AVR_API int avr_map_timer(AvrCpu* cpu, uint16_t counter, uint16_t flag,
 
 /// What `counter` reads. 0 with no timer mapped.
 AVR_API uint8_t avr_timer_count(const AvrCpu* cpu);
+
+/// Give the machine timer 2. Call AFTER `avr_configure`, which drops it.
+///
+/// `counter` to `enable` are DATA addresses, in the order TCNT2, TCCR2A,
+/// TCCR2B, OCR2A, OCR2B, TIFR2 and TIMSK2. The three vectors are WORD
+/// addresses. `prescalers` is instructions per tick for each value of the
+/// clock select bits: 0 where they stop the counter, otherwise a power of two.
+/// Returns 0 and maps nothing if any of them is out of range.
+AVR_API int avr_map_compare_timer(
+    AvrCpu* cpu, uint16_t counter, uint16_t control_a, uint16_t control_b,
+    uint16_t compare_a, uint16_t compare_b, uint16_t flag, uint16_t enable,
+    uint32_t compare_a_vector, uint32_t compare_b_vector,
+    uint32_t overflow_vector, const uint16_t prescalers[8]);
 
 /// Give the machine a USART. Call AFTER `avr_configure`, which resets.
 ///

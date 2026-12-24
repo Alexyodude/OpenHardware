@@ -103,7 +103,25 @@ enum class StepResult : int {
     MemoryFault = 2,
 };
 
-/// An 8-bit timer in the data space, and the one interrupt it raises.
+/// One interrupt source: the bit that asks, the bit that allows it, and where
+/// the machine goes.
+///
+/// The peripherals below each add theirs when they are mapped. The table is
+/// kept in vector order, because that is the part's priority: of two sources
+/// pending at once, the one with the lower vector is taken first.
+struct Interrupt {
+    uint16_t flag = 0;          //< TIFRn or TWCR, as a DATA address
+    uint8_t flag_mask = 0;
+    uint16_t enable = 0;        //< TIMSKn, or TWCR again
+    uint8_t enable_mask = 0;
+    uint32_t vector = 0;        //< the handler, as a WORD address
+    /// Taking the vector clears the flag, and so does writing a one to it. The
+    /// TWI's is false: TWINT stays set until the program clears it, and that
+    /// write starts the next operation, so `write_twi_control` has it.
+    bool vector_clears = true;
+};
+
+/// Timer 0: an 8-bit counter in the data space, and its overflow interrupt.
 ///
 /// It is one struct rather than three calls — a counter, a flag, an
 /// interrupt — because those three are one mechanism. **The flag byte is what
@@ -113,14 +131,14 @@ enum class StepResult : int {
 ///
 /// `webui/boards/rp2040.py` records the same shape from the other side. Its
 /// ALARM registers are deliberately unmapped, because "modelling ALARM0-3
-/// needs an IRQ to deliver, and this core has no exceptions". This is that
-/// IRQ, sized to the one peripheral that needs it.
+/// needs an IRQ to deliver, and this core has no exceptions". This core has
+/// them, and `Interrupt` above is this timer's.
 ///
 /// ## What it does not model
 ///
-/// A prescaler that can be changed, the compare-match interrupts, the PWM
-/// output modes, and any timer but 0. `TCCR0A` and `TCCR0B` are ordinary
-/// bytes: Arduino's `init()` writes them and nothing reads them back, so the
+/// A prescaler that can be changed, the compare-match interrupts and the PWM
+/// output modes. `TCCR0A` and `TCCR0B` are ordinary
+/// bytes: Arduino's `init()` writes them and the core never reads them, so the
 /// *number* below is what the prescaler means here and the register is not
 /// consulted. That is an approximation and it is stated rather than implied —
 /// a sketch that set a different prescaler would be believed and ignored.
@@ -132,6 +150,52 @@ struct Timer {
     uint32_t vector = 0;              //< the handler, as a WORD address
     uint32_t instructions_per_tick = 1;
 };
+
+/// Timer 2: an 8-bit counter that a program configures, which is what `tone`
+/// needs of it.
+///
+/// Unlike `Timer`, everything it does is read out of its registers as they
+/// stand: the clock select bits pick a prescaler or stop it, the waveform mode
+/// says where it turns, and the count is a byte the program may write.
+///
+/// ## A flag is set on the tick that LEAVES the value
+///
+/// A counter in clear-on-compare mode with OCR2A at 249 holds each value from
+/// 0 to 249 for one tick, so its period is 250. The compare flag goes up on
+/// the tick that takes it from 249 back to 0, not the one that brought it to
+/// 249, and the overflow flag works the same way. Raising it on arrival gives
+/// the same period and makes the first interval after a start one tick short.
+///
+/// ## What it does not model
+///
+/// - The OC2A and OC2B pins. A sketch that hands one to the timer sees no
+///   waveform on it.
+/// - The OCR2A and OCR2B double buffers. In the PWM modes the silicon holds a
+///   new value until the counter reaches TOP or BOTTOM; here it takes effect
+///   at once.
+/// - ASSR's external clock, GTCCR's prescaler reset, and PRR switching the
+///   timer off. Those registers store what is written, and this timer reads
+///   none of them.
+struct CompareTimer {
+    uint16_t counter = 0;          //< TCNT2; all seven are DATA addresses
+    uint16_t control_a = 0;        //< TCCR2A: WGM21:20 in bits 1:0
+    uint16_t control_b = 0;        //< TCCR2B: WGM22 in bit 3, CS22:20 in 2:0
+    uint16_t compare_a = 0;        //< OCR2A
+    uint16_t compare_b = 0;        //< OCR2B
+    uint16_t flag = 0;             //< TIFR2
+    uint16_t enable = 0;           //< TIMSK2
+    uint32_t compare_a_vector = 0; //< all three are WORD addresses
+    uint32_t compare_b_vector = 0;
+    uint32_t overflow_vector = 0;
+    /// Instructions per tick for each value of the clock select bits: zero
+    /// where they stop the counter, otherwise a power of two.
+    uint16_t prescalers[8] = {};
+};
+
+/// Where an 8-bit timer's three events sit in its flag and enable registers.
+constexpr uint8_t kOverflowBit = 0;   //< TOV2, TOIE2
+constexpr uint8_t kCompareABit = 1;   //< OCF2A, OCIE2A
+constexpr uint8_t kCompareBBit = 2;   //< OCF2B, OCIE2B
 
 /// A transmitter: somewhere for a program's bytes to go.
 ///
@@ -303,9 +367,9 @@ public:
     uint32_t pc() const { return pc_; }
     void set_pc(uint32_t value) { pc_ = value; }
 
-    // --- timer 0, and the interrupt it raises -----------------------------
+    // --- the timers, and the interrupts they raise ------------------------
 
-    /// Give this machine a timer. Call after `configure`, which resets.
+    /// Give this machine timer 0. Call after `configure`, which resets.
     ///
     /// Returns false and maps nothing if any address is outside the sized
     /// space, the bit is not a bit, the tick is zero, or the vector is outside
@@ -314,30 +378,31 @@ public:
     bool map_timer(const Timer& timer);
 
     bool has_timer() const { return has_timer_; }
-    const Timer& timer() const { return timer_; }
 
     /// What `TCNT0` reads: retired instructions divided by the tick, low eight
     /// bits. Computed rather than stored, so it cannot drift from `executed()`.
     uint8_t timer_count() const;
 
-    /// True when an overflow would interrupt: a timer is mapped, its overflow
-    /// interrupt is enabled, and SREG's I is set.
-    bool interrupt_enabled() const;
-
-    /// True when the next step must take a vector instead of the next
-    /// instruction: some source's flag is set, its interrupt is enabled, and
-    /// SREG's I is set. All three, which is the ordering a program relies on
-    /// when it clears I around a read of a shared counter.
-    bool interrupt_pending() const;
-
-    /// The vector to take, for a caller that has seen `interrupt_pending`:
-    /// the lowest of those due, which is the part's priority order.
+    /// Give this machine timer 2. Call after `configure`, which drops it.
     ///
-    /// Clears the timer's overflow flag when the timer's is the one taken, as
-    /// the hardware does. TWINT it leaves alone, as the hardware does too.
+    /// Returns false and maps nothing if any address or vector is outside its
+    /// space, or a prescaler is neither zero nor a power of two.
+    bool map_compare_timer(const CompareTimer& timer);
+
+    /// True when something modelled could interrupt: SREG's I is set, and an
+    /// enabled source is pending or has a clock that will bring it round.
+    bool interrupt_possible() const;
+
+    /// The source whose vector the next step must take instead of the next
+    /// instruction, or null. Its flag is set, its enable is set, and SREG's I
+    /// is set. All three, which is the ordering a program relies on when it
+    /// clears I around a read of a shared counter.
+    const Interrupt* pending_interrupt() const;
+
+    /// Clear the source's flag when its vector is taken, where the hardware does.
     /// **Not the enable and not I** — those are the program's business, and
     /// `reti` is what restores I.
-    uint32_t acknowledge_interrupt();
+    void acknowledge_interrupt(const Interrupt& source);
 
     /// `sei` and `reti` protect exactly one following instruction from an
     /// interrupt. A datasheet rule, and the one that stops a handler which
@@ -419,8 +484,6 @@ public:
     }
 
 private:
-    bool timer_due() const;
-    bool twi_due() const;
     void reset_twi();
     bool write_twi_control(uint8_t value);
 
@@ -436,6 +499,24 @@ private:
     /// between two observations — which is why comparing the high bits is
     /// enough and no modular arithmetic is needed.
     uint64_t timer_ticks_ = 0;
+
+    CompareTimer compare_timer_;
+    bool has_compare_timer_ = false;
+    /// Counting down, in the two phase correct modes.
+    bool counting_down_ = false;
+    /// The program has just written the count, which hides the next compare.
+    bool count_written_ = false;
+
+    /// Every mapped peripheral's sources, lowest vector first.
+    std::vector<Interrupt> interrupts_;
+
+    /// Rebuild `interrupts_` from the peripherals that are mapped.
+    void list_interrupts();
+    /// Instructions per tick of timer 2 as its clock select bits stand; zero
+    /// when they stop it.
+    uint16_t compare_timer_prescaler() const;
+    void tick_compare_timer();
+
     bool inhibit_ = false;
     bool sleeping_ = false;
 
