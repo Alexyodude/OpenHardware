@@ -1,7 +1,7 @@
 ---
 id: OH-451
 title: A power-down sleep that the watchdog wakes is refused on the simulated Uno
-status: in-progress
+status: blocked
 priority: P2
 owner: worker/oh-451
 created: '2026-12-24'
@@ -16,9 +16,18 @@ Found in OH-439, which models the watchdog. The common low-power sketch sets WDI
 
 ## Milestones
 
-- [ ] In core/avr, a sleep in SLEEP_MODE_PWR_DOWN with the watchdog's interrupt enabled halts until the time-out and then takes the WDT vector, and timer 0's count is what it was when the part went to sleep, where an idle sleep of the same length advances it: tests/avr/test_power_down.py passes, and fails on the core as it was.
-- [ ] A power-down that nothing modelled can end is still refused, a running timer 0 with its interrupt enabled included, and so is every other sleep mode but idle: tests in tests/avr/test_power_down.py pass.
-- [ ] A compiled Arduino sketch that sleeps in SLEEP_MODE_PWR_DOWN and wakes on WDT_vect prints a line per wake, and its millis() has not counted the time asleep: a test in tests/avr/test_power_down.py passes with avr-g++ present, and fails on the core as it was.
+- [x] In core/avr, a sleep in SLEEP_MODE_PWR_DOWN with the watchdog's interrupt enabled halts until the time-out and then takes the WDT vector, and timer 0's count is what it was when the part went to sleep, where an idle sleep of the same length advances it: tests/avr/test_power_down.py passes, and fails on the core as it was.
+- [x] A power-down that the watchdog will not end is still refused, a running timer 0 with its interrupt enabled included, and so is every other sleep mode but idle: tests in tests/avr/test_power_down.py pass.
+- [x] A compiled Arduino sketch that sleeps in SLEEP_MODE_PWR_DOWN and wakes on WDT_vect prints a line per wake, and its millis() has not counted the time asleep: a test in tests/avr/test_power_down.py passes with avr-g++ present, and fails on the core as it was.
 - [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-439's change in it.
 
 **Note 2026-12-24:** Taken. OH-439's watchdog is written and not landed, and core/avr/{cpu.h,cpu.cc,exec.cc} are claimed by the tickets of the landing order OH-436 records. This ticket claims only its new test files until then; its core change is built on the local branch oh-439 in the meantime and does not land before it. It goes after OH-446, last in that order, or as soon as OH-439 is on master and the three core files are free.
+
+**Note 2026-12-24, later:** Written, reviewed and tested on the local branch `oh-451-power-down` (c5647a02), one commit on top of OH-439's f23da159, which has OH-441's EEPROM and ABI version 10; this change moves no ABI version. It is not on master, and the ticks above are for that branch. There the whole suite passes, and so do the checkers, except the three that skip without a PICSimLab source checkout. Nineteen one-line breaks of the change each fail a test, and without the change six of the eight new tests fail, the compiled sketch among them. How it works: `Cpu` counts the steps its IO clock has run, `io_clock_`, which stands still in power-down and starts again at a reset. All three timers count from it; the watchdog and the EEPROM's write still count every step. A power-down is accepted only when the watchdog can end it (WDE, or WDIE with I set), and EEPROM ready does not end one: it is taken after the watchdog's wake. Milestone 2 said "that nothing modelled can end"; a pin is modelled once OH-446 lands, so it now names the watchdog, and a power-down only a pin can end is OH-465, whose worker should build on this branch. An opus critic accepted the plan and an opus architect approved the change; its two findings, both comments, are fixed.
+
+Not modelled: the start-up delay after a power-down. Not checked against the datasheet: that an interrupt already waiting at `sleep` is taken at once, and that an EEPROM write finishes during a power-down, as both do here.
+
+It waits for OH-448, OH-440 and OH-439, in that order as they stand now; it can land as soon as OH-439 is on master and the core files are free, before OH-443 and OH-446 if they are not ready. It then needs core/avr/{cpu.h,cpu.cc,exec.cc}, webui/boards/atmega328p.py and tests/avr/test_timer.py (two comments; OH-448 holds that file now). What the others mean for its rebase:
+
+- OH-440, the ADC: `sleep` starts a conversion there. A power-down must not start one, and both ends of `adc_done_at_` are to be counted on `io_clock_`.
+- OH-446, the pins: a pin change and low-level INT0/1 wake a power-down that the watchdog bounds; edge-triggered INT0/1 must not.
