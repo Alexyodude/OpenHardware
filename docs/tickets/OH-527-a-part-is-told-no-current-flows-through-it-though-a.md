@@ -3,9 +3,8 @@ id: OH-527
 title: A part is told no current flows through it, though a stronger pin than the
   worst case gives it one
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
-touches: []
 ---
 
 Found in OH-517 by its reviewer, and not in its code: it is so on master for every kind of part.
@@ -17,3 +16,5 @@ On the Uno: pins 12 and 13 both outputs driven low, 231 ohm from 5V to each, and
 With OH-471 it also happens with one pull-up: an LED from pad 11, an input with its pull-up on, through 5 ohm to GND, and 20 kohm from pad 11 to GND. At a 50 kohm pull-up the 5 ohm is told "no current: both its leads are at the same voltage". At 20 kohm, which the datasheet allows, it carries 0.03 mA.
 
 What to change: say a part is off, or carries nothing, only where no allowed pin drive or pull-up gives it a current. Elsewhere say that a stronger pin could. The test is the first bench, which must fail on the code before, and one that keeps its answer: a part with both legs on one pad. The files are `webui/static/circuit.js` and `tests/webui/test_circuit.py`, which OH-161 claims. Take it after OH-500 and OH-517.
+
+**Note 2026-12-25:** Skipped by the batch-oh-524 worker, no code changed. The fix is in analyse in webui/static/circuit.js with its test in tests/webui/test_circuit.py, and in-progress OH-161 claims both. It also goes after OH-500 and OH-517, both blocked, so it is not on master to build on. Take it once OH-161, OH-500 and OH-517 are done; touches stays empty until then.
