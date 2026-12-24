@@ -79,6 +79,7 @@ constexpr uint32_t kLargestProgram = 1u << 22;
 /// read zero for idle mode.
 constexpr uint8_t kSleepEnable = 1u << 0;
 constexpr uint8_t kSleepModeMask = 0x0E;
+constexpr uint8_t kSleepPowerDown = 0x04;
 
 /// TWCR, the TWI control register. Bit 1 is reserved and reads zero, and
 /// TWEA (6) is stored and has no effect here.
@@ -433,7 +434,7 @@ struct Twi {
 /// Arduino's `analogRead` sets ADSC and spins until it reads clear. As plain
 /// storage the bit stayed set and the sketch never came back (OH-440). So a
 /// conversion here takes the ADC clocks the datasheet gives it, times the
-/// prescaler ADPS asks for, counted in `executed()` as timer 0 is.
+/// prescaler ADPS asks for, counted on the IO clock as timer 0 is.
 ///
 /// ## The core knows no volts
 ///
@@ -498,8 +499,9 @@ constexpr uint16_t kAdcMaxCode = 0x3FF;
 /// ## Its clock is this core's
 ///
 /// The silicon's runs from an oscillator of its own, near 128 kHz. Here the
-/// time-out is a number of instructions, counted by `executed()` like
-/// everything else, so a program bites at the same instruction every run.
+/// time-out is a number of instructions, counted by `executed()`, so a program
+/// bites at the same instruction every run. `executed()` goes on through every
+/// sleep; the timers count the IO clock, which stops in power-down.
 ///
 /// ## WDTCSR is not a byte that stores what is written
 ///
@@ -555,11 +557,11 @@ struct Waveform;
 ///
 /// ## Times are counted in instructions
 ///
-/// `executed()` is the only clock here, so a write takes the number of
-/// instructions a board gives, and the four CLOCKS the part allows between
-/// EEMPE and EEPE are four INSTRUCTIONS. A program a little too slow for the
-/// part therefore writes here. Taking an interrupt between the two does lose
-/// the write, as the datasheet warns.
+/// A write is timed by `executed()`, which goes on through every sleep, so it
+/// takes the number of instructions a board gives, and the four CLOCKS the part
+/// allows between EEMPE and EEPE are four INSTRUCTIONS. A program a little too
+/// slow for the part therefore writes here. Taking an interrupt between the two
+/// does lose the write, as the datasheet warns.
 ///
 /// ## What is not modelled
 ///
@@ -567,7 +569,7 @@ struct Waveform;
 /// - A write spoiled by low voltage, and wear.
 /// - EEPM set to its reserved value: such a write never starts.
 /// - Waking from ADC noise reduction, which this interrupt also does on the
-///   part: `sleep` refuses every mode but idle.
+///   part: `sleep` refuses that mode.
 struct Eeprom {
     uint16_t control = 0;        //< EECR, as a DATA address
     uint16_t data = 0;           //< EEDR
@@ -740,7 +742,7 @@ public:
     /// set, and SREG's I is set. All three, which is the ordering a program
     /// relies on when it clears I around a read of a shared counter. EEPROM
     /// ready has no flag: its enable stands in for one, and it waits for a write
-    /// under way to end.
+    /// under way to end. It does not end a power-down.
     const Interrupt* pending_interrupt() const;
 
     /// Clear the source's flag when its vector is taken, where the hardware does,
@@ -782,13 +784,20 @@ public:
     ///
     /// Falling asleep starts a conversion if the ADC and its interrupt are
     /// enabled. False, and awake, if that conversion is refused.
-    bool sleep();
-    void wake() { sleeping_ = false; }
+    ///
+    /// `power_down` stops the IO clock instead, and with it the timers and a
+    /// conversion under way. The watchdog has an oscillator of its own and
+    /// counts on.
+    bool sleep(bool power_down);
+    void wake() { sleeping_ = io_stopped_ = false; }
     bool sleeping() const { return sleeping_; }
 
     /// True when something modelled could end an idle sleep: an interrupt, or
     /// the watchdog restarting the part, which it does with I clear too.
     bool can_wake() const;
+
+    /// The watchdog's part of that, and all that a power-down is accepted for.
+    bool watchdog_can_wake() const;
 
     // --- the watchdog -----------------------------------------------------
 
@@ -882,9 +891,9 @@ public:
     bool write_bit(uint16_t address, uint8_t bit, bool on);
 
     /// Instructions retired. The other cores grew this for a timer; here it is
-    /// the only way a test can say how far a program got — and, with a timer,
-    /// an EEPROM, an ADC or a watchdog mapped, it is also the clock, so a step
-    /// spent asleep counts too.
+    /// the only way a test can say how far a program got — and it is the clock
+    /// of the watchdog and the EEPROM, so a step spent asleep counts too, in
+    /// every mode.
     uint64_t executed() const { return executed_; }
     void note_executed();
 
@@ -912,6 +921,7 @@ private:
     void restart();
 
     bool write_watchdog(uint8_t value);
+    void clock_io();
     void clock_watchdog();
     void reset_twi();
     bool write_twi_control(uint8_t value);
@@ -944,8 +954,10 @@ private:
     std::vector<uint8_t> data_ = std::vector<uint8_t>(kSmallestData);
     uint32_t pc_ = 0;
     uint64_t executed_ = 0;
-
-    uint64_t restarted_ = 0;   //< `executed_` at the last reset of the part
+    /// Steps the IO clock has run since the part was last reset. The timers and
+    /// the ADC count these and not `executed_`, which goes on through a
+    /// power-down.
+    uint64_t io_clock_ = 0;
 
     /// A `CompareTimer`, and what it holds that `data_` does not.
     struct MappedCompareTimer {
@@ -1018,6 +1030,7 @@ private:
 
     bool inhibit_ = false;
     bool sleeping_ = false;
+    bool io_stopped_ = false;
 
     Usart usart_;
     bool has_usart_ = false;
@@ -1045,7 +1058,7 @@ private:
     bool adc_warm_ = false;      //< one has started since ADEN was set
     uint16_t adc_sample_ = 0;    //< what the running conversion will give
     uint16_t adc_result_ = 0;    //< what the data register holds
-    uint64_t adc_done_at_ = 0;   //< `executed_` when the running one ends
+    uint64_t adc_done_at_ = 0;   //< `io_clock_` when the running one ends
     Watchdog watchdog_;
     bool has_watchdog_ = false;
     uint64_t watchdog_start_ = 0;   //< `executed_` when the time-out began

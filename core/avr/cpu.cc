@@ -95,8 +95,8 @@ void Cpu::reset() {
 void Cpu::restart() {
     pc_ = 0;
     inhibit_ = false;
-    sleeping_ = false;
-    restarted_ = executed_;
+    wake();
+    io_clock_ = 0;
     for (MappedCompareTimer& mapped : compare_timers_) {
         mapped.counting_down = false;
         mapped.count_written = false;
@@ -423,16 +423,23 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
 
 void Cpu::note_executed() {
     ++executed_;
+    if (!io_stopped_) {
+        ++io_clock_;
+        clock_io();
+    }
+    // Last, because a bite puts the IO clock back to zero.
     if (has_watchdog_) {
         clock_watchdog();
     }
+}
+
+void Cpu::clock_io() {
     for (MappedCompareTimer& mapped : compare_timers_) {
         // The prescaler runs freely, so a tick falls where the clock since the
         // last reset is a multiple of it and not that long after the clock was
         // selected.
         const uint16_t prescaler = compare_timer_prescaler(mapped.map);
-        if (prescaler != 0 &&
-            ((executed_ - restarted_) & (prescaler - 1u)) == 0) {
+        if (prescaler != 0 && (io_clock_ & (prescaler - 1u)) == 0) {
             tick_compare_timer(mapped);
             timers_moved_ = true;
         }
@@ -446,7 +453,7 @@ void Cpu::note_executed() {
             note_pins(port);
         }
     }
-    if (has_adc_ && (data_[adc_.control] & kAdcStart) && executed_ >= adc_done_at_) {
+    if (has_adc_ && (data_[adc_.control] & kAdcStart) && io_clock_ >= adc_done_at_) {
         adc_result_ = adc_sample_;
         data_[adc_.control] = static_cast<uint8_t>(
             (data_[adc_.control] & ~kAdcStart) | kAdcFlag);
@@ -565,7 +572,7 @@ void Cpu::tick_timer16() {
     const bool written = state.written;
     state.written = false;
     if (written || prescaler == 0 ||
-        ((executed_ - restarted_) & (prescaler - 1u)) != 0) {
+        (io_clock_ & (prescaler - 1u)) != 0) {
         return;
     }
     const Waveform& wave = waveform();
@@ -820,7 +827,7 @@ const Interrupt* Cpu::pending_interrupt() const {
         return nullptr;
     }
     for (const Interrupt& source : interrupts_) {
-        if (eeprom_busy() && source.flag == eeprom_.control) {
+        if (source.flag == eeprom_.control && (eeprom_busy() || io_stopped_)) {
             continue;
         }
         if ((data_[source.enable] & source.enable_mask) &&
@@ -912,8 +919,15 @@ void Cpu::acknowledge_interrupt(const Interrupt& source) {
 }
 
 bool Cpu::can_wake() const {
-    return interrupt_possible() ||
-           (has_watchdog_ && (data_[watchdog_.control] & kWde) != 0);
+    return interrupt_possible() || watchdog_can_wake();
+}
+
+bool Cpu::watchdog_can_wake() const {
+    if (!has_watchdog_) {
+        return false;
+    }
+    const uint8_t control = data_[watchdog_.control];
+    return (control & kWde) != 0 || ((control & kWdie) != 0 && flag(kFlagI));
 }
 
 // --- the watchdog ------------------------------------------------------------
@@ -1072,14 +1086,14 @@ bool Cpu::start_conversion(uint8_t control) {
     // Table 23-5, page 219: a division factor of 2 for ADPS at 0 and at 1, and
     // two to the power of ADPS after that.
     const uint32_t divide = 1u << std::max<int>(1, control & kAdcPrescaler);
-    adc_done_at_ = executed_ + (adc_warm_ ? kAdcClocks : kAdcFirstClocks) * divide;
+    adc_done_at_ = io_clock_ + (adc_warm_ ? kAdcClocks : kAdcFirstClocks) * divide;
     adc_warm_ = true;
     data_[adc_.control] = static_cast<uint8_t>(control | kAdcStart);
     return true;
 }
 
-bool Cpu::sleep() {
-    if (has_adc_) {
+bool Cpu::sleep(bool power_down) {
+    if (has_adc_ && !power_down) {
         const uint8_t control = data_[adc_.control];
         const uint8_t both = kAdcEnable | kAdcInterrupt;
         if ((control & (both | kAdcStart)) == both && !start_conversion(control)) {
@@ -1087,6 +1101,7 @@ bool Cpu::sleep() {
         }
     }
     sleeping_ = true;
+    io_stopped_ = power_down;
     return true;
 }
 

@@ -168,14 +168,17 @@ Reception is absent on purpose rather than by omission: nothing is wired to
 the other end, so `Serial.available()` answering false forever is the truth
 and not a gap.
 
-**`sleep` works in idle mode only.** Any other mode is refused at the
-instruction, though on the part timer 2 can run on and end power-save and
-extended standby, and the watchdog or a pin interrupt can end them all. So is
-an idle sleep that nothing here could end: no interrupt already due and none
-that a watched pin or anything running could raise, or interrupts off
-altogether, with the watchdog not set to restart the part. Timer 1's capture
-interrupt counts only in the modes ICR1 is the top of, because nothing drives
-the capture pin.
+**`sleep` works in idle mode and in power-down.** Power-down stops the timers
+and the ADC, and so `millis()`. A sleep that nothing here could end is refused
+at the instruction. In idle that is with no interrupt already due and none that
+a watched pin or anything running could raise, or interrupts off altogether,
+with the watchdog not set to restart the part. In power-down it is with the
+watchdog off, or set only to interrupt with interrupts off: a pin interrupt ends
+one sooner, but does not count towards this, though on the part it alone is
+enough. Timer 1's capture interrupt counts only in the modes ICR1 is the top of,
+because nothing drives the capture pin. Every other mode is refused, though on
+the part timer 2 can run on and end power-save and extended standby, and the
+watchdog or a pin interrupt can end them all.
 
 Here the rule bites differently, because a missing peripheral on this core
 does not fault -- it reads zero, or whatever the program stored there. A

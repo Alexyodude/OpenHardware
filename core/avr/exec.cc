@@ -496,26 +496,35 @@ StepResult step(Cpu& cpu) {
     // runs on, and the top of `step` wakes it when an interrupt is due or the
     // watchdog restarts the part. With only a pin's enabled that is when
     // something moves the pin, and a run loop spends its budget waiting, as the
-    // part does. The four cycles the silicon takes to wake are not modelled;
-    // nothing here counts cycles.
+    // part does. The four cycles the silicon takes to wake are not modelled, nor
+    // is the start-up time after a power-down; nothing here counts cycles.
     //
-    // **A sleep that nothing modelled could end falls through and refuses.**
-    // The deeper modes stop timer 0's clock. Power-save and extended standby
-    // can leave timer 2 running, and the watchdog runs on and a pin can wake
-    // the part in all of them; they are refused too, because only idle is
-    // modelled. Idle needs the watchdog set to restart the part, or I set and
-    // one of these enabled: EEPROM ready, the watchdog's interrupt, or an
-    // interrupt of a watched pin, of a timer that is running or of an ADC that
-    // is on, whose conversion this sleep starts. A TWI operation and an SPI
-    // transfer end before the next instruction, so neither is ever under way in
-    // a sleep, and the interrupt of either wakes one only if it is due already.
-    // Halting with none of those would spin a run loop forever with no sign of
-    // why; a refusal names the word. An event a timer's registers can never
-    // reach, such as OCR2B or OCR1B above TOP, is not looked for, nor is a
-    // watched pin that nothing can move, such as one the sketch drives: that
-    // sleep halts here as it does on the part. ICF1 is, where ICR1 is not the
-    // top, because then only the capture pin sets it and nothing drives that
-    // pin.
+    // Power-down stops the IO clock too, so the timers stand still, and a
+    // conversion of the ADC with them, and it starts none. It is accepted only
+    // when the watchdog can end it; a pin interrupt may end it sooner. An
+    // EEPROM write goes on to its end, and EEPROM ready, which is not among
+    // what the datasheet lets end a power-down, waits until the part is awake.
+    // Any other interrupt already waiting when `sei; sleep` halts, such as an
+    // overflow, is taken on the next step. That is this model's choice: the
+    // datasheet does not list it either, and does not speak of the case.
+    //
+    // **A sleep that nothing modelled could end falls through and refuses.** So
+    // does a power-down with the watchdog off, though on the part a pin can end
+    // one. The other modes are refused whatever could wake them, though timer 2
+    // can run on in power-save and extended standby, and the watchdog and the
+    // pins can end them all. Idle needs the watchdog set to restart the part,
+    // or I set and one of these enabled: EEPROM ready, the watchdog's
+    // interrupt, or an interrupt of a watched pin, of a timer that is running
+    // or of an ADC that is on, whose conversion this sleep starts. A TWI
+    // operation and an SPI transfer end before the next instruction, so neither
+    // is ever under way in a sleep, and the interrupt of either wakes one only
+    // if it is due already. Halting with none of those would spin a run loop
+    // forever with no sign of why; a refusal names the word. An event a timer's
+    // registers can never reach, such as OCR2B or OCR1B above TOP, is not
+    // looked for, nor is a watched pin that nothing can move, such as one the
+    // sketch drives: that sleep halts here as it does on the part. ICF1 is,
+    // where ICR1 is not the top, because then only the capture pin sets it and
+    // nothing drives that pin.
     if (encoding == 0x9588) {
         uint8_t smcr = 0;
         if (!cpu.load_data(kSmcr, smcr)) {
@@ -524,8 +533,10 @@ StepResult step(Cpu& cpu) {
         if ((smcr & kSleepEnable) == 0) {
             return StepResult::Ok;
         }
-        if ((smcr & kSleepModeMask) == 0 && cpu.can_wake()) {
-            return cpu.sleep() ? StepResult::Ok : StepResult::MemoryFault;
+        const uint8_t mode = smcr & kSleepModeMask;
+        const bool power_down = mode == kSleepPowerDown;
+        if (power_down ? cpu.watchdog_can_wake() : mode == 0 && cpu.can_wake()) {
+            return cpu.sleep(power_down) ? StepResult::Ok : StepResult::MemoryFault;
         }
     }
 
