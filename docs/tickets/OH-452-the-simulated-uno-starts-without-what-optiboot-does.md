@@ -1,7 +1,7 @@
 ---
 id: OH-452
 title: The simulated Uno starts without what Optiboot does to MCUSR and the watchdog
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-452
 created: '2026-12-24'
@@ -443,3 +443,5 @@ index ccd53bb7..90dce018 100644
      for pin, direction, output in PORTS.values():
          cpu.map_port(pin=pin, direction=direction, output=output)
 ```
+
+**Note 2026-12-24:** Reopened by MOI's blocked sweep: what it waited on holds: OH-439 is done, OH-438 is done.
