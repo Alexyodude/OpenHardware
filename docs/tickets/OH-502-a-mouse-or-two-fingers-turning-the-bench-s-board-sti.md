@@ -2,7 +2,7 @@
 id: OH-502
 title: A mouse, or two fingers, turning the bench's board still jump after a wire
   is drawn, and a moving finger stops a mouse pressed after it
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-501
 created: '2026-12-25'
