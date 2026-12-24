@@ -1,0 +1,29 @@
+---
+id: OH-393
+title: The composer's font fetch ends in a traceback when the author's wiki connects
+  and goes silent
+status: open
+priority: P3
+created: '2026-12-24'
+---
+
+Found under OH-390. `main()` in `tools/compose_board_3d.py` fetches the
+newstroke font before composing and catches `urllib.error.URLError`, so that a
+wiki that does not answer leaves each KiCad board with text SKIPPED and the
+rest compose. `urlopen` wraps only a failure to connect or to send in
+`URLError`. A server that takes the connection and then sends nothing raises a
+bare `TimeoutError`, which goes past the `except` and ends the run in a
+traceback with no board composed.
+
+Seen on 2026-12-24 by pointing `NEWSTROKE` at a local socket that accepts and
+never answers, with `FETCH_TIMEOUT_S` at 1: `main` raised
+`TimeoutError: timed out`.
+
+The fix is to catch `OSError` there, which both are. Done when a test in
+`tests/rules/test_compose_board_3d.py` that raises `TimeoutError` from `urlopen`
+shows `main` naming the fetch and going on; it fails today.
+
+Waits for the tickets that hold the two files: OH-199 has
+`tools/compose_board_3d.py` and OH-392 has
+`tests/rules/test_compose_board_3d.py`. OH-390 also has a patch waiting for both.
+Claim them once those are done.
