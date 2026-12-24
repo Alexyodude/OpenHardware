@@ -436,6 +436,9 @@ export class Scene3D {
     this.canvas.addEventListener(
       "pointerdown",
       (event) => {
+        // One wire is drawn at a time: a second finger's press starts nothing,
+        // and the camera, stopped by the first, ignores it too (OH-489).
+        if (this.drag) return;
         this._at(event);
         const anchor = this._hitAnchor();
         if (!anchor) {
@@ -459,7 +462,9 @@ export class Scene3D {
         event.preventDefault();
         this.canvas.setPointerCapture(event.pointerId);
         this.controls.enabled = false;
-        this.drag = { anchor, to: anchor.world.clone(), pad: null };
+        this.drag = {
+          anchor, to: anchor.world.clone(), pad: null, pointerId: event.pointerId,
+        };
         anchor.tint.material.color.setHex(COLOUR.anchorHot);
         this.onNote(
           `${anchor.partName}.${anchor.label} — drop on a gold header pin, ` +
@@ -470,7 +475,7 @@ export class Scene3D {
     );
 
     this.canvas.addEventListener("pointermove", (event) => {
-      if (!this.drag) return;
+      if (event.pointerId !== this.drag?.pointerId) return;
       this._at(event);
 
       const pad = this._hitPad();
@@ -491,7 +496,7 @@ export class Scene3D {
     });
 
     const finish = async (event) => {
-      if (!this.drag) return;
+      if (event.pointerId !== this.drag?.pointerId) return;
       const { anchor, pad } = this.drag;
       this.drag = null;
       this.controls.enabled = true;
