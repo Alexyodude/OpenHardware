@@ -1,7 +1,7 @@
 ---
 id: OH-403
 title: ticket_guard.py ignores OH_SESSION_ID when the hook payload names a session
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-399-worktree
 created: '2026-12-24'
