@@ -1,7 +1,7 @@
 ---
 id: OH-436
 title: The simulated Uno has no timer 2, so tone() makes no sound
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-436
 created: '2026-12-24'
