@@ -92,11 +92,15 @@ int avr_write_program_block(AvrCpu* cpu, uint32_t address, const uint8_t* data,
     return 1;
 }
 
+// Checked here and not in `Cpu::reg`, which every instruction uses: past r31
+// that reads the IO registers and SRAM, and on a small machine past them all.
 uint8_t avr_reg(const AvrCpu* cpu, uint8_t index) {
-    return as_handle(cpu)->cpu.reg(index);
+    return index < 32 ? as_handle(cpu)->cpu.reg(index) : 0;
 }
 void avr_set_reg(AvrCpu* cpu, uint8_t index, uint8_t value) {
-    as_handle(cpu)->cpu.set_reg(index, value);
+    if (index < 32) {
+        as_handle(cpu)->cpu.set_reg(index, value);
+    }
 }
 uint8_t avr_sreg(const AvrCpu* cpu) { return as_handle(cpu)->cpu.sreg(); }
 uint16_t avr_sp(const AvrCpu* cpu) { return as_handle(cpu)->cpu.sp(); }

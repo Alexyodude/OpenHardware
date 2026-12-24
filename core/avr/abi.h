@@ -218,6 +218,7 @@ AVR_API int avr_write_data(AvrCpu* cpu, uint16_t address, uint8_t value);
 AVR_API int avr_write_program_block(AvrCpu* cpu, uint32_t address,
                                     const uint8_t* data, uint32_t length);
 
+/// r0 to r31. An index past r31 reads 0, and writing one changes nothing.
 AVR_API uint8_t avr_reg(const AvrCpu* cpu, uint8_t index);
 AVR_API void avr_set_reg(AvrCpu* cpu, uint8_t index, uint8_t value);
 AVR_API uint8_t avr_sreg(const AvrCpu* cpu);

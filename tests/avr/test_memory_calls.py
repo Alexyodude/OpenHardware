@@ -135,6 +135,17 @@ def test_the_core_itself_refuses_a_size_no_avr_has(cpu):
     assert cpu.read_data(0x100) == 0x5A
 
 
+def test_the_core_itself_refuses_an_index_past_r31(cpu):
+    """Asked past the binding, whose own check keeps to 0 to 31."""
+    cpu.set_reg(31, 0xAB)
+    for index in range(32, 256):
+        cpu.write_data(index, 0x77)
+        assert cpu._lib.avr_reg(cpu._handle, index) == 0, index
+        cpu._lib.avr_set_reg(cpu._handle, index, 0x12)
+        assert cpu.read_data(index) == 0x77, index
+    assert cpu.reg(31) == cpu._lib.avr_reg(cpu._handle, 31) == 0xAB
+
+
 def test_a_machine_nobody_configured_has_an_sreg():
     """It had no data at all, and reading SREG ended the process."""
     with abi.Cpu() as cpu:
