@@ -2,7 +2,7 @@
 id: OH-477
 title: The page posts its empty bench for the board before when a sketch is built
   for another
-status: in-progress
+status: done
 priority: P2
 owner: worker/batch-oh-472
 created: '2026-12-24'
