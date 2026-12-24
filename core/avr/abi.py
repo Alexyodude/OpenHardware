@@ -834,11 +834,22 @@ class Cpu:
 
     # --- state ------------------------------------------------------------
 
+    # Checked here for `map_port`'s reason: ctypes would cut each number to
+    # its argument's width and the core would be asked about a different one.
+
     def reg(self, index: int) -> int:
+        self._check_register(index)
         return int(self._lib.avr_reg(self._handle, index))
 
     def set_reg(self, index: int, value: int) -> None:
+        self._check_register(index)
+        if not 0 <= value <= 0xFF:
+            raise AbiError(f"0x{value:x} does not fit in a register")
         self._lib.avr_set_reg(self._handle, index, value)
+
+    def _check_register(self, index: int) -> None:
+        if not 0 <= index < 32:
+            raise AbiError(f"no register {index}: this machine has r0 to r31")
 
     @property
     def sreg(self) -> int:
@@ -865,6 +876,10 @@ class Cpu:
 
     @pc.setter
     def pc(self, value: int) -> None:
+        # A PC past the end of the program is allowed: the step that fetches
+        # from it is what refuses.
+        if not 0 <= value < 1 << 32:
+            raise AbiError(f"0x{value:x} does not fit in the PC")
         self._lib.avr_set_pc(self._handle, value)
 
     def executed(self) -> int:

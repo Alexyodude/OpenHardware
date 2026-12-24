@@ -1,4 +1,5 @@
-# OpenHardware — the memory calls of core/avr/abi.py, at the edges of each space.
+# OpenHardware — the memory, register and PC calls of core/avr/abi.py, at the
+# edges of what each reaches.
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
@@ -62,6 +63,48 @@ def test_a_value_too_wide_for_its_cell_is_refused_and_not_cut(cpu):
             cpu.write_program(3, value)
     assert cpu.read_data(0x100) == 0xFF
     assert cpu.read_program(3) == 0xFFFF
+
+
+#: Register numbers there are none of. ctypes made the last four r0, r1, r0, r31.
+NO_REGISTER = (32, 255, 256, 257, -256, -225)
+
+
+def test_reading_a_register_there_is_none_of_is_refused(cpu):
+    cpu.set_reg(0, 7)
+    cpu.set_reg(31, 9)
+    for index in NO_REGISTER:
+        with pytest.raises(abi.AbiError, match="r0 to r31"):
+            cpu.reg(index)
+    assert (cpu.reg(0), cpu.reg(31)) == (7, 9)
+
+
+def test_writing_a_register_there_is_none_of_is_refused(cpu):
+    for index in NO_REGISTER:
+        with pytest.raises(abi.AbiError, match="r0 to r31"):
+            cpu.set_reg(index, 5)
+    assert [cpu.reg(index) for index in range(32)] == [0] * 32
+
+
+def test_a_register_value_wider_than_a_byte_is_refused(cpu):
+    cpu.set_reg(2, 0x5A)
+    for value in (0x100, 0x1FF, -1):
+        with pytest.raises(abi.AbiError, match="does not fit in a register"):
+            cpu.set_reg(2, value)
+    assert cpu.reg(2) == 0x5A
+    cpu.set_reg(2, 0xFF)
+    assert cpu.reg(2) == 0xFF
+
+
+def test_a_pc_wider_than_32_bits_is_refused(cpu):
+    """Past the end of the program is allowed: the fetch is what refuses."""
+    cpu.pc = 5
+    for value in (1 << 32, (1 << 32) + 3, -1):
+        with pytest.raises(abi.AbiError, match="does not fit in the PC"):
+            cpu.pc = value
+    assert cpu.pc == 5
+    for value in (cpu.program_words, (1 << 32) - 1):
+        cpu.pc = value
+        assert cpu.pc == value
 
 
 def test_configure_refuses_a_size_it_cannot_give(cpu):
