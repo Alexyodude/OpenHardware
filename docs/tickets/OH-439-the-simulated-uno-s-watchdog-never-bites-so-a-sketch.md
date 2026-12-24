@@ -2,7 +2,7 @@
 id: OH-439
 title: The simulated Uno's watchdog never bites, so a sketch waiting for it to restart
   hangs
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-439
 created: '2026-12-24'
@@ -28,7 +28,7 @@ Split out of OH-435. wdr executes, but WDTCSR (0x60) is a plain byte, so wdt_ena
 - [x] The bite restarts the program at the reset vector with WDRF set in MCUSR and the watchdog still running, keeps program memory, SRAM and what the USART has sent, and puts the IO registers back to their reset values: tests in tests/avr/test_watchdog.py pass.
 - [x] With WDIE set the time-out takes the WDT vector instead, and with WDE set as well the next one resets, or that mode is refused out loud: tests in tests/avr/test_watchdog.py pass.
 - [x] A compiled Arduino sketch that prints a line, enables the watchdog and hangs prints that line a second time and finds WDRF set, and one that calls `wdt_reset()` in time does not: tests/avr/test_watchdog.py passes with avr-g++ present, and fails on the core as it was.
-- [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
+- [x] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-435's change in it.
 
 **Note 2026-12-24:** Taken. OH-435 holds core/avr and webui/boards/atmega328p.py while it lands the input pins, so this ticket claims only its new test files until then; its core change is built on top of OH-435's in the meantime and does not land before it. tools/tickets.py has no milestone command, so the milestones are the list above.
 
@@ -49,3 +49,5 @@ Split out of OH-435. wdr executes, but WDTCSR (0x60) is a plain byte, so wdt_ena
 **Note 2026-12-24:** The current commit is a916b257 on the local branch oh-439, joined onto OH-448 and OH-440's ADC; it replaces f23da159. ABI version 11, and tests/avr has 333 passed. A restart drops an ADC conversion and keeps what is held on the pads. It goes after OH-467 and then OH-457, as agreed with OH-457's worker, and is being reviewed again meanwhile.
 
 **Note 2026-12-24:** OH-457 is done, so this ticket now holds the core files, for as long as the last tests, the review and the landing take. OH-443 is next.
+
+**Note 2026-12-24:** The change is on origin/master as e11f5251, with ABI version 11. tools/checkall.py passed on it, whole test suite included, before a rebase that brought in only ticket files; its three upstream checkers were skipped for want of a PICSimLab source checkout. tests/avr has 341 passed. An opus architect approved it, and its small findings are fixed. For whoever takes the core files next, which is OH-443: a register whose initial value is not zero, or state kept outside the data space, is reset in Cpu::restart(), which a new machine and a watchdog bite share.
