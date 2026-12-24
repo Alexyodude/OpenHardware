@@ -19,6 +19,7 @@ g++, the compile test skips and says which is missing.
 import io
 import os
 import pathlib
+import re
 import shutil
 import socket
 import subprocess
@@ -145,6 +146,56 @@ def test_probe_fails_when_an_override_is_missing(upstream, tmp_path):
     result = _compile(gxx, include, tree, tmp_path)
     assert result.returncode != 0
     assert "abstract" in result.stderr or "pure virtual" in result.stderr
+
+
+# -- the rules job must give the compile tests what they need (OH-375) -------
+
+RULES_WORKFLOW = REPO / ".github" / "workflows" / "rules.yml"
+
+
+def _rules_workflow():
+    import yaml
+
+    workflow = yaml.safe_load(RULES_WORKFLOW.read_text(encoding="utf-8"))
+    # YAML 1.1 reads a bare `on:` key as the boolean true.
+    return workflow, workflow.get("on", workflow.get(True)) or {}
+
+
+def test_rules_job_sets_picsim_include_for_the_compile_tests():
+    # Without $PICSIM_INCLUDE the two compile tests above skip, and a skip is
+    # green: no rules run compiled 0002 against PICSimLab 9343909, whose
+    # unsigned-int pin methods broke it (OH-374), and only x86-board-probe saw.
+    workflow, _ = _rules_workflow()
+    job = workflow["jobs"]["check"]
+    steps = job["steps"]
+    runs = [str(step.get("run", "")) for step in steps]
+    at = next((i for i, run in enumerate(runs) if run.split()[:1] == ["pytest"]),
+              None)
+    assert at is not None, f"no step in {RULES_WORKFLOW.name}'s check job runs pytest"
+    env = {**workflow.get("env", {}), **job.get("env", {}),
+           **steps[at].get("env", {})}
+    include = env.get("PICSIM_INCLUDE")
+    assert include, (
+        f"{RULES_WORKFLOW.name} sets no PICSIM_INCLUDE for its pytest step, so "
+        "test_patched_sources_compile_and_board_is_concrete skips in CI")
+    # It has to name a clone of picsim's own tree, made before pytest runs:
+    # `.../picsim/include` is the include/ of a clone into `.../picsim`.
+    assert include.endswith("/include"), f"PICSIM_INCLUDE={include}"
+    clone = include.removesuffix("/include")
+    # The URL then the target, allowing a backslash line continuation between.
+    clones = re.compile(r"github\.com/lcgamboa/picsim(\.git)?[\s\\]+"
+                        + re.escape(f'"{clone}"'))
+    assert any(clones.search(run) for run in runs[:at]), (
+        f"no step before pytest clones lcgamboa/picsim into {clone}")
+
+
+def test_rules_runs_daily_so_upstream_breaks_the_day_they_land():
+    # Upstream is unpinned on purpose (rules/upstream-sync.md section 4), so a
+    # PICSimLab change can break the patches with no push here to notice it.
+    _, triggers = _rules_workflow()
+    crons = [entry.get("cron", "") for entry in triggers.get("schedule") or []]
+    assert any(cron.split()[2:] == ["*", "*", "*"] for cron in crons), (
+        f"{RULES_WORKFLOW.name} has no daily schedule: trigger ({crons})")
 
 
 # -- the CI probe's parsers, against replies in rcontrol.cc's own formats ----

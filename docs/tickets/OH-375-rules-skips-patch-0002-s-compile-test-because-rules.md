@@ -160,3 +160,5 @@ index 547d0c0..7f361df 100644
  
  def test_probe_parses_rcontrol_replies():
 ```
+
+**Note 2026-12-24:** Applied on the local branch workflow-tickets, from origin/master a6575c1; the patch went on unchanged. With $PICSIMLAB_ROOT and $PICSIM_INCLUDE set to fresh clones of upstream HEAD, PICSimLab 7a863de and picsim 3ee7918, tests/rules/test_patch_0002.py gives 12 passed and no skip. With the old rules.yml its two workflow tests fail. M5 waits for the push and a rules run on it.

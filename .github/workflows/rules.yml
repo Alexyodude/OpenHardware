@@ -4,6 +4,11 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  # Daily, because upstream is unpinned (rules/upstream-sync.md section 4) and
+  # a PICSimLab commit that breaks the patches pushes nothing here. 9343909
+  # broke 0002 and showed only on the next push under patches/ (OH-375).
+  schedule:
+    - cron: "17 5 * * *"
 
 env:
   # Every checker that reads upstream C++ resolves through webui/picsimlab.py,
@@ -11,6 +16,10 @@ env:
   # fails -- deliberately: a rules run that silently checked nothing is the
   # vacuous green this repository exists to prevent.
   PICSIMLAB_ROOT: ${{ github.workspace }}/../picsimlab-reference
+  # picsim's headers, which PICSimLab's tree does not carry. Without them
+  # tests/rules/test_patch_0002.py's compile tests skip, and a skip is green:
+  # that is how no rules run compiled 0002 against 9343909 (OH-375).
+  PICSIM_INCLUDE: ${{ github.workspace }}/../picsim/include
 
 jobs:
   check:
@@ -35,6 +44,16 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/lcgamboa/picsimlab \
             "${{ github.workspace }}/../picsimlab-reference"
+
+      # Shallow and at HEAD, as the clone above is: upstream is unpinned. No
+      # `ln -s ../include include/picsim` as x86-board-probe.yml makes: the
+      # test copies this directory, and a link to itself makes the copy recurse.
+      - name: Clone picsim for its headers
+        run: |
+          git clone --depth 1 https://github.com/lcgamboa/picsim \
+            "${{ github.workspace }}/../picsim"
+          echo "picsim at $(git -C "${{ github.workspace }}/../picsim" rev-parse HEAD)"
+          test -f "$PICSIM_INCLUDE/picsim.h"
 
       - name: Verify the reference resolves
         run: |
@@ -214,5 +233,8 @@ jobs:
       # -- avr8js, rp2040js, rvcpp and the PlatformIO toolchains are none of
       # them installed here. A skip that names what it wanted is the honest
       # answer; a suite silently not collected is not.
+      #
+      # `-rs` names every skip with its reason, so a log can show the compile
+      # tests in test_patch_0002.py ran rather than skipped (OH-375).
       - name: The whole test suite
-        run: pytest -q
+        run: pytest -q -rs
