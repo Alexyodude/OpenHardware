@@ -1,7 +1,7 @@
 ---
 id: OH-246
 title: The static page carries a Content-Security-Policy that Pyodide still runs under
-status: blocked
+status: open
 priority: P2
 created: '2026-10-16'
 ---
@@ -11,3 +11,5 @@ From the security review of the static site (OH-243, 2026-10-16), LOW. The hoste
 **Note 2026-12-03:** Skipped by the batch-oh-230 run, no code changed. tools/build_site.py, tests/webui/test_site_build.py and tests/webui/test_site_browser.py are claimed by OH-244 (in-progress), and the CSP's import-map and inline-module hashes have to be computed by that build. Take it once OH-244 is done.
 
 **Note 2026-12-03:** Probe (2026-12-03), a meta CSP injected by hand into a copy of build/site/index.html, served on loopback and driven by Playwright Chromium; no repo file changed. Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' + sha256 of the two inline scripts (the import map and the Clock module, hashed after page() rewrites them, so the hash belongs in build_site.py after page() and before stamp()); worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'. Result: Pyodide boots to Ready, window.BoardClock is set, sample 0 runs to halt, no page errors -- 'wasm-unsafe-eval' is enough, no 'unsafe-eval'. The same policy also needs img-src data: (the favicon is a data:image/svg+xml URL) and a style-src allowance for inline style attributes (index.html and the JS both set style=; either 'unsafe-inline' for style-src-attr or move them to emulator.css). test_site_browser.py must stop using page.wait_for_function with string predicates, which CSP refuses as eval; polling page.evaluate works. The finding that matters most: a meta CSP governs the document only. The inpage Worker (new Worker(url, {type:module})) takes its policy from its own response headers, and GitHub Pages sends none, so under this policy the Worker that runs Pyodide still fetched another origin (no-cors, status 0 opaque) and still had indexedDB, while the page's own fetch was refused. So the ticket's stated threat -- a sample's Python reaching off-origin -- is not closed by a meta tag; it needs a header CSP (not possible on Pages) or a separate origin for the site, which is a DNS/hosting decision for the owner. Not landed: every file the fix needs (tools/build_site.py, tests/webui/test_site_build.py, tests/webui/test_site_browser.py) is claimed by OH-244, in-progress and idle since 2026-11-05; rules/ticket-claims.md section 2 forbids a second open claim and taking another ticket's files over is the owner's call. Set to blocked on OH-244.
+
+**Note 2026-12-25:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims tools/build_site.py, nobody claims tests/webui/test_site_build.py, nobody claims tests/webui/test_site_browser.py.
