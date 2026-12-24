@@ -1,7 +1,7 @@
 ---
 id: OH-541
 title: A lost pins request on a board change leaves the old board's pin table up
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-530
 created: '2026-12-25'
