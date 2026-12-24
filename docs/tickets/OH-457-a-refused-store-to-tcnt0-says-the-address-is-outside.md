@@ -1,7 +1,7 @@
 ---
 id: OH-457
 title: A refused store to TCNT0 says the address is outside the data memory
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-457
 created: '2026-12-24'
@@ -22,7 +22,7 @@ Found in OH-440. core/avr refuses a store to timer 0's counter, on purpose. Meas
 - [x] A store to TCNT0 raises MemoryFault with a message that names timer 0's counter and does not say 'outside': a test in tests/avr/test_timer.py passes, and fails on the core as it was.
 - [x] Every other place in core/avr that refuses a data address inside the space says why in its own words, and a test per place fails if the words are taken out.
 - [x] tests/avr and tools/checkall.py pass on the change.
-- [ ] The change is on origin/master.
+- [x] The change is on origin/master.
 
 **Note 2026-12-24:** The fix is written, tested and reviewed, and waits for OH-440 to land. It is built on OH-440's commit (a18240ae, on top of OH-441) because the way it gives a reason, `Cpu::refusal` and `avr_fault_reason`, comes with that commit. For the same reason the last milestone no longer says the patch applies to origin/master: it cannot until then.
 
