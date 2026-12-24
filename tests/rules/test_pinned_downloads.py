@@ -17,7 +17,8 @@ import pytest
 import yaml
 
 from tools import (
-    build_compiler, build_site, check_pinned_downloads, compiler_pins, site_licences)
+    board_sources, build_compiler, build_site, check_pinned_downloads, compiler_pins,
+    get_blender, site_licences, site_models)
 
 BODY = b"the pinned bytes"
 SHA256 = hashlib.sha256(BODY).hexdigest()
@@ -42,10 +43,12 @@ def _urls_written_in(module) -> set[str]:
 
 def test_every_pin_written_in_the_builds_modules_is_asked_for():
     asked = {pin.url for pin in check_pinned_downloads.pins()}
-    for module in (build_compiler, build_site, site_licences):
+    for module in (build_compiler, build_site, get_blender, site_licences):
         written = _urls_written_in(module)
         assert written, module.__name__
         assert written <= asked, f"{module.__name__}: {sorted(written - asked)}"
+    archives = {board_sources.source(name).fetch.url for name in site_models.ARCHIVES}
+    assert archives and archives <= asked, sorted(archives - asked)
 
 
 def test_no_two_pins_share_a_cache_file():

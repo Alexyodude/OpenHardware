@@ -29,9 +29,11 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from tools import build_compiler, build_site, compiler_pins, site_licences  # noqa: E402
+from tools import (  # noqa: E402
+    board_sources, build_compiler, build_site, compiler_pins, get_blender, site_licences,
+    site_models)
 
-MODULES = (build_compiler, build_site, site_licences)
+MODULES = (build_compiler, build_site, get_blender, site_licences)
 Pin = build_compiler.Pinned | build_site.Pinned | site_licences.Pinned
 
 #: How long a server may say nothing, where the fetch sets no limit of its own:
@@ -52,7 +54,10 @@ def pins_in(value: object) -> typing.Iterator[Pin]:
 
 def pins() -> list[Pin]:
     """Every pin the build's modules hold, once each."""
-    return list(dict.fromkeys(pin for module in MODULES for pin in pins_in(vars(module))))
+    archives = [build_site.Pinned(board_sources.source(name).fetch.url, pin.sha256, pin.size)
+                for name, pin in site_models.ARCHIVES.items()]
+    return list(dict.fromkeys(
+        [*(pin for module in MODULES for pin in pins_in(vars(module))), *archives]))
 
 
 def fetch(pin: Pin) -> pathlib.Path:

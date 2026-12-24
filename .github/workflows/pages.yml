@@ -141,14 +141,7 @@ jobs:
       # is a bare footprint and its bench has no parts (OH-245). Blender makes
       # the one part of the Uno nobody publishes, its USB-B socket.
       - name: Blender, for the part nobody publishes
-        run: |
-          name=blender-4.5.18-linux-x64
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/$name.tar.xz" \
-            "https://download.blender.org/release/Blender4.5/$name.tar.xz"
-          echo "1109ac2261edee8d1074283ddefc6f150a7590e1d6c73ac00144ce64cc81ffad  $RUNNER_TEMP/$name.tar.xz" \
-            | sha256sum --check
-          tar -xf "$RUNNER_TEMP/$name.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+        run: python tools/get_blender.py "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
       - name: The 3D models the site may carry
         timeout-minutes: 15  # some fetches have none of their own; it takes about one
