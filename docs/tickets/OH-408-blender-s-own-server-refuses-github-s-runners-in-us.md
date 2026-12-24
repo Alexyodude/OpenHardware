@@ -9,13 +9,13 @@ created: '2026-12-24'
 
 From MOI-2581. The daily check of the pinned downloads failed in its first run on master (51525619100, 3e7396f): download.blender.org answered 403 twice for the Blender archive, and the other 42 pins were fine. The Pages build makes the same fetch, so a release stops at the same place when it lands on such a runner.
 
-THE CAUSE. Cloudflare, in front of download.blender.org, gives GitHub's runners in AWS us-east-1 its browser challenge (403, `cf-mitigated: challenge`). Asked from 112 hosted runners on 2026-12-24, on a throwaway branch: all 12 in us-east-1 were refused, and the 100 in other regions were answered. That is about one run in nine. Python's urllib, a named client and curl were refused alike, for the 30 seconds they were tried, so neither another User-Agent nor asking again on the same runner helps. The link is not dead and the bytes have not changed.
+THE CAUSE. Cloudflare, in front of download.blender.org, gives GitHub's runners in AWS us-east-1 its browser challenge (403, `cf-mitigated: challenge`). Asked from 113 hosted runners on 2026-12-24, on a throwaway branch: all 13 in us-east-1 were refused, and the 100 in other regions were answered. That is about one run in nine. Python's urllib, a named client and curl were refused alike, for the 30 seconds they were tried, so neither another User-Agent nor asking again on the same runner helps. The link is not dead and the bytes have not changed.
 
 THE CHANGE is one URL: Blender's pin moves to the mirror at Berkeley, https://mirrors.ocf.berkeley.edu/blender/, with the same size and sha256. Its file was downloaded whole and matches both. A new test refuses download.blender.org as the pin's host, because the next version bump would copy Blender's own address, and the daily check would miss that on most days. The old second half of `test_pages_gets_the_pinned_blender_and_no_other` goes: it asked for a pages.yml step that names download.blender.org and the pin's URL together, which can no longer be, and pages.yml already runs tools/get_blender.py.
 
 CHECKED, on a copy of master 733b140:
 - `python -m pytest -q tests/rules/test_get_blender.py tests/rules/test_pinned_downloads.py`: 13 pass. Without the new URL the new test fails.
-- On GitHub: 3 us-east-1 runners that download.blender.org had just refused ran the whole patched check, and all 43 pins answered with the pinned bytes (runs 51532336302, 51532336335 and 51532341209).
+- On GitHub: 4 us-east-1 runners that download.blender.org had just refused ran the whole patched check, and all 4 got Blender from the mirror with the pinned bytes. On 3 of them all 43 pins passed (runs 51532336302, 51532336335 and 51532341209). The fourth run, 51532344716, failed for another reason: that runner could not reach ftp.gnu.org at all, for 8 pins asked for twice, while the other three got the same 8 files in the same minute. This change does nothing about that; OH-409 does.
 - The mirror answered all 40 runners that asked it, at 6 to 26 MB/s. That was within minutes on one day, so it says nothing about its uptime over months; the daily check will.
 - An Opus critic confirmed the change.
 
