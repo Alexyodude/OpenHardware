@@ -16,3 +16,6 @@ An I2C part's `device` is likely the same, since `readDevices` finds what holds 
 Choose first: post the intact bench's level and say in the note what it assumes, or post open where the mixes of failures disagree. OH-491 chose to post the intact bench's, and open is what the bench already posts for a voltage it cannot decide. `failures` in OH-522's patch already gives the answer of every mix, with its `inputs` and `volts`, so neither choice costs a solve.
 
 Done when a test in tests/webui/test_circuit.py gives this bench, holds the choice, holds that an input in a circuit of its own is posted and described as before, and fails on the code before. Take it after OH-522. Files it needs: webui/static/circuit.js and tests/webui/test_circuit.py, which OH-161 claims now, so touches is empty and this waits for it.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
