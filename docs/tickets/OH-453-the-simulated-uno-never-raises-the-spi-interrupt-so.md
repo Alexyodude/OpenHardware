@@ -2,8 +2,9 @@
 id: OH-453
 title: The simulated Uno never raises the SPI interrupt, so ISR(SPI_STC_vect) does
   not run
-status: open
+status: in-progress
 priority: P3
+owner: worker/oh-449-batch
 created: '2026-12-24'
 touches:
 - tests/avr/test_spi_interrupt.py
