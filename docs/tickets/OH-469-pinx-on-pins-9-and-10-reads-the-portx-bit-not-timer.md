@@ -1,7 +1,7 @@
 ---
 id: OH-469
 title: PINx on pins 9 and 10 reads the PORTx bit, not timer 1's compare output
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-469
 created: '2026-12-24'
@@ -628,3 +628,5 @@ index ebd2daef..85a87e3c 100644
      cpu.map_usart(
          data=UDR0,
 ```
+
+**Note 2026-12-25:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: OH-449 is done, nobody claims core/avr/cpu.h, nobody claims core/avr/cpu.cc, nobody claims core/avr/abi.h, nobody claims core/avr/abi.cc, nobody claims core/avr/abi.py, nobody claims webui/boards/atmega328p.py.
