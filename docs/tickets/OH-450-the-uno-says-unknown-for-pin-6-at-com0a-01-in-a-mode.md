@@ -2,7 +2,7 @@
 id: OH-450
 title: The Uno says unknown for pin 6 at COM0A 01 in a mode where the port still drives
   it
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-450
 created: '2026-12-24'
@@ -254,3 +254,5 @@ index 6cf242dd..5f1c7c81 100644
      held = cpu.read_data(GTCCR) & PRESCALER_HELD == PRESCALER_HELD
      # Select 1 is the undivided clock, which does not go through the prescaler.
 ```
+
+**Note 2026-12-24:** Reopened by MOI's blocked sweep: what it waited on holds: OH-438 is done.
