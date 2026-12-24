@@ -46,7 +46,7 @@
 // **`S` is always `N xor V`.** It is a derived flag and never assigned
 // independently, so it is computed in one place.
 //
-// ## Two places the oracle is wrong and this file is right
+// ## Three places the oracle is wrong and this file is right
 //
 // **The half-carry.** avr8js 0.21.0 masks its H boolean with `1` where the
 // datasheet reads bit **3** — all eleven of its H expressions. `add 0x08,
@@ -62,11 +62,22 @@
 // exercised there; `tests/avr/test_datasheet_edges.py` asserts it directly
 // against the manual instead.
 //
+// **Z after `fmulsu`.** `instruction.js:304` sets Z when the product is NOT
+// zero; `fmul` and `fmuls` beside it have it the right way round. The manual
+// says Z is set if the result is 0x0000, so `test_conformance.py` holds that
+// one bit out and checks it against the manual.
+//
 // ## What is deliberately still absent
 //
-// `bld`, `bst`, `eijmp`, `eicall`, `elpm`, `spm`, `des`, `sleep`, `wdr`,
-// `break`, `xch`, `las`, `lac`, `lat` and the fractional multiplies. Each
-// would be a claim without a test behind it, so they refuse.
+// `eijmp`, `eicall`, `elpm`, `des`, `xch`, `las`, `lac` and `lat`, none of
+// which an ATmega328P has, and `spm`, which it does: nothing here models
+// self-programming. They refuse, and `sleep` refuses too when nothing modelled
+// could end it.
+//
+// **`bst`, `bld`, the fractional multiplies, `wdr`, `break` and `sleep` were
+// on that list until OH-430.** Ordinary sketches needed the first two:
+// avr-gcc's signed division and avr-libc's float routines carry a sign in T,
+// so `/`, `%`, `map()`, `random()` and a printed float all stopped there.
 //
 // **`sbrc`, `sbrs`, `ijmp` and `icall` were on that list until OH-63.** They
 // came off it the way everything here does: a real image reached them. A
@@ -182,6 +193,16 @@ void set_product(Cpu& cpu, uint16_t product) {
     cpu.set_flag(kFlagZ, product == 0);
 }
 
+/// The same two flags for a fractional multiply, which shifts the product left
+/// once: C is bit 15 from BEFORE the shift, which is the bit it pushes out, and
+/// Z is the sixteen bits after it.
+void set_fractional_product(Cpu& cpu, uint16_t product) {
+    const uint16_t shifted = static_cast<uint16_t>(product << 1);
+    cpu.set_reg_pair(0, shifted);
+    cpu.set_flag(kFlagC, (product & 0x8000) != 0);
+    cpu.set_flag(kFlagZ, shifted == 0);
+}
+
 /// Write at SP, then decrement — the order the datasheet specifies, and the
 /// order `ret` reads back in.
 bool push_byte(Cpu& cpu, uint8_t value) {
@@ -284,7 +305,13 @@ StepResult step(Cpu& cpu) {
     if (cpu.interrupt_inhibited()) {
         cpu.allow_interrupts();
     } else if (cpu.interrupt_pending()) {
+        cpu.wake();
         return enter_interrupt(cpu);
+    }
+
+    // Asleep with nothing due: the clock moves and the machine does not.
+    if (cpu.sleeping()) {
+        return StepResult::Ok;
     }
 
     const uint32_t at = cpu.pc();
@@ -427,6 +454,48 @@ StepResult step(Cpu& cpu) {
         return StepResult::Ok;
     }
 
+    // --- wdr -- 1001 0101 1010 1000 ---------------------------------------
+    //
+    // Restarts the watchdog, and **no watchdog is modelled**, so there is
+    // nothing to restart. The gap is the timer and not this instruction: a
+    // program that enables a watchdog and then hangs is never reset here.
+    if (encoding == 0x95A8) {
+        return StepResult::Ok;
+    }
+
+    // --- break -- 1001 0101 1001 1000 -------------------------------------
+    //
+    // For the on-chip debugger. With that not enabled "the CPU will treat the
+    // BREAK instruction as a NOP", and no debugger is attached to this part.
+    if (encoding == 0x9598) {
+        return StepResult::Ok;
+    }
+
+    // --- sleep -- 1001 0101 1000 1000 -------------------------------------
+    //
+    // A no-op unless SMCR's SE is set. In idle mode the CPU halts, the clock
+    // runs on, and the top of `step` wakes it when timer 0 overflows -- within
+    // one lap of the counter, so a run loop always gets out. The four cycles
+    // the silicon takes to wake are not modelled; nothing here counts cycles.
+    //
+    // **A sleep that nothing modelled could end falls through and refuses.**
+    // The deeper modes stop timer 0's clock, and with its interrupt or I off
+    // nothing is left to wake for. Halting would spin a run loop forever with
+    // no sign of why; a refusal names the word.
+    if (encoding == 0x9588) {
+        uint8_t smcr = 0;
+        if (!cpu.read_data(kSmcr, smcr)) {
+            return StepResult::MemoryFault;
+        }
+        if ((smcr & kSleepEnable) == 0) {
+            return StepResult::Ok;
+        }
+        if ((smcr & kSleepModeMask) == 0 && cpu.interrupt_enabled()) {
+            cpu.sleep();
+            return StepResult::Ok;
+        }
+    }
+
     // --- the one-operand table -- 1001 010d dddd tttt ---------------------
     //
     // Eight instructions over one register, listed as a table in the manual
@@ -434,7 +503,7 @@ StepResult step(Cpu& cpu) {
     // everything else, which is what `set_result_flags`' one boolean is for.
     //
     // The tails NOT listed are 0100 (nothing), 1000 and 1001 (the whole-word
-    // instructions above, plus `ijmp`/`icall` which this core does not have),
+    // instructions above, plus `eijmp`/`eicall` which this part does not have),
     // 1011 (`des`) and 1100-1111 (`jmp`/`call`, decoded above). They reach
     // `default` and refuse.
     if ((encoding & 0xFE00) == 0x9400) {
@@ -764,11 +833,26 @@ StepResult step(Cpu& cpu) {
     //
     // Three-bit fields meaning r16..r23. The mask keeps bits 7 and 3 clear so
     // `fmul`, `fmuls` and `fmulsu` — which share these eight bits and differ
-    // only in those two — refuse rather than being silently treated as this.
+    // only in those two — are not treated as this.
     if ((encoding & 0xFF88) == 0x0300) {
         const int8_t left = static_cast<int8_t>(cpu.reg(16 + ((encoding >> 4) & 0x07)));
         const uint8_t right = cpu.reg(16 + (encoding & 0x07));
         set_product(cpu, static_cast<uint16_t>(left * right));
+        return StepResult::Ok;
+    }
+
+    // --- fmul / fmuls / fmulsu Rd, Rr -- 0000 0011 xddd yrrr --------------
+    //
+    // r16..r23 again. Bits 7 and 3 say how the operands are read: 01 both
+    // unsigned, 10 both signed, 11 Rd signed and Rr not. 00 is `mulsu`, above.
+    if ((encoding & 0xFF00) == 0x0300) {
+        const uint8_t rd = cpu.reg(16 + ((encoding >> 4) & 0x07));
+        const uint8_t rr = cpu.reg(16 + (encoding & 0x07));
+        const bool left_signed = (encoding & 0x0080) != 0;
+        const bool right_signed = (encoding & 0x0088) == 0x0080;
+        const int left = left_signed ? static_cast<int8_t>(rd) : rd;
+        const int right = right_signed ? static_cast<int8_t>(rr) : rr;
+        set_fractional_product(cpu, static_cast<uint16_t>(left * right));
         return StepResult::Ok;
     }
 
@@ -987,9 +1071,8 @@ StepResult step(Cpu& cpu) {
     // how far to skip is a property of the instruction being skipped.
     //
     // Bit 9 chooses the polarity, so the mask is 0xFC08 and not 0xFE08 -- and
-    // **bit 3 must be clear**, which is what keeps `bld` and `bst` out. They
-    // share these eight bits and differ only there, so a mask that ignored it
-    // would execute a bit-copy as a conditional skip.
+    // **bit 10 must be set**, which is what keeps `bld` and `bst` out: they
+    // are 1111 10xx with these same fields. Bit 3 set is no instruction.
     if ((encoding & 0xFC08) == 0xFC00) {
         const bool skip_if_set = (encoding & 0x0200) != 0;
         const uint8_t rr = (encoding >> 4) & 0x1F;
@@ -997,6 +1080,25 @@ StepResult step(Cpu& cpu) {
         if (((cpu.reg(rr) >> bit) & 1) == (skip_if_set ? 1u : 0u)) {
             return skip_next(cpu);
         }
+        return StepResult::Ok;
+    }
+
+    // --- bst Rd, b -- 1111 101d dddd 0bbb -- T <- Rd(b) -------------------
+    //
+    // T is the one flag it moves.
+    if ((encoding & 0xFE08) == 0xFA00) {
+        const uint8_t value = cpu.reg((encoding >> 4) & 0x1F);
+        cpu.set_flag(kFlagT, ((value >> (encoding & 0x07)) & 1) != 0);
+        return StepResult::Ok;
+    }
+
+    // --- bld Rd, b -- 1111 100d dddd 0bbb -- Rd(b) <- T -------------------
+    if ((encoding & 0xFE08) == 0xF800) {
+        const uint8_t rd = (encoding >> 4) & 0x1F;
+        const uint8_t mask = static_cast<uint8_t>(1u << (encoding & 0x07));
+        const uint8_t value = cpu.reg(rd);
+        cpu.set_reg(rd, static_cast<uint8_t>(cpu.flag(kFlagT) ? value | mask
+                                                              : value & ~mask));
         return StepResult::Ok;
     }
 

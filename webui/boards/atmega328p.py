@@ -86,7 +86,7 @@ to re-check.
 ## What is deliberately absent
 
 Timers 1 and 2, timer 0's compare-match interrupts and PWM outputs, USART
-reception, the ADC, the EEPROM. Same growth rule the other two boards keep: a
+reception, the ADC, the EEPROM, the watchdog. Same growth rule the other two boards keep: a
 peripheral is added when a real image needs it and not before -- timer 0 is
 here because a real image spun forever without it, and USART0's transmitter is
 here because a real image printed into a register nothing read.
@@ -94,6 +94,14 @@ here because a real image printed into a register nothing read.
 Reception is absent on purpose rather than by omission: nothing is wired to
 the other end, so `Serial.available()` answering false forever is the truth
 and not a gap.
+
+**The watchdog is absent, and `wdr` still executes**, because a sketch that
+feeds one is correct with nothing there to feed. What is missing is the bite: a
+program that enables the watchdog and then hangs is never reset here.
+
+**`sleep` works in idle mode only**, the one mode that leaves timer 0 running
+to wake the part. Any other mode, or a sleep with that interrupt off, is refused
+at the instruction, because nothing here could end it.
 
 Here the rule bites differently, because a missing peripheral on this core
 does not fault -- it reads zero. `TCCR0A` and `TCCR0B` are the live example:

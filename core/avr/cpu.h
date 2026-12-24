@@ -61,9 +61,15 @@ constexpr uint8_t kFlagI = 1u << 7;
 /// the toolchain's own `iom328p.h`.
 constexpr uint16_t kRegisterBase = 0x0000;
 constexpr uint16_t kIoBase = 0x0020;   //< `in`/`out` address + this = data address
+constexpr uint16_t kSmcr = 0x0053;
 constexpr uint16_t kSpl = 0x005D;
 constexpr uint16_t kSph = 0x005E;
 constexpr uint16_t kSreg = 0x005F;
+
+/// SMCR, the sleep mode control register: SE, and the three SM bits, which
+/// read zero for idle mode.
+constexpr uint8_t kSleepEnable = 1u << 0;
+constexpr uint8_t kSleepModeMask = 0x0E;
 
 /// The X, Y and Z pointer pairs, by their low register number.
 ///
@@ -235,6 +241,10 @@ public:
     /// bits. Computed rather than stored, so it cannot drift from `executed()`.
     uint8_t timer_count() const;
 
+    /// True when an overflow would interrupt: a timer is mapped, its overflow
+    /// interrupt is enabled, and SREG's I is set.
+    bool interrupt_enabled() const;
+
     /// True when the next step must take the vector instead of the next
     /// instruction: the overflow flag is set, the overflow interrupt is
     /// enabled, and SREG's I is set. All three, which is the ordering a
@@ -252,6 +262,13 @@ public:
     void inhibit_interrupts() { inhibit_ = true; }
     bool interrupt_inhibited() const { return inhibit_; }
     void allow_interrupts() { inhibit_ = false; }
+
+    /// Asleep: `step` runs nothing, and only the clock moves, until an
+    /// interrupt is pending. The PC is already past the `sleep`, because that
+    /// is where the handler returns to.
+    void sleep() { sleeping_ = true; }
+    void wake() { sleeping_ = false; }
+    bool sleeping() const { return sleeping_; }
 
     // --- the transmitter --------------------------------------------------
 
@@ -272,7 +289,7 @@ public:
 
     /// Instructions retired. The other cores grew this for a timer; here it is
     /// the only way a test can say how far a program got — and, with a timer
-    /// mapped, it is also the clock.
+    /// mapped, it is also the clock, so a step spent asleep counts too.
     uint64_t executed() const { return executed_; }
     void note_executed();
 
@@ -298,6 +315,7 @@ private:
     /// enough and no modular arithmetic is needed.
     uint64_t timer_ticks_ = 0;
     bool inhibit_ = false;
+    bool sleeping_ = false;
 
     Usart usart_;
     bool has_usart_ = false;

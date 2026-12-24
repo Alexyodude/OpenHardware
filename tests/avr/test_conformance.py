@@ -60,6 +60,11 @@ SPH = 0x5E
 #: against the manual instead -- see `run_case`.
 H_MASK = 0x20
 
+#: The zero bit, held out for `fmulsu` alone. avr8js 0.21.0 sets it for every
+#: product except zero (`instruction.js:304`), which is the manual's rule
+#: upside down. See `run_case`.
+Z_MASK = 0x02
+
 #: Mnemonics `core/avr/exec.cc` does not implement, by base name.
 #:
 #: **Empty since OH-58, and it stays a set rather than becoming an assertion
@@ -70,7 +75,7 @@ H_MASK = 0x20
 #:
 #: What is absent from the *corpus* is a different question and is not this
 #: set's job — `core/avr/exec.cc`'s header lists the encodings the manual has
-#: and this core refuses, and `tests/avr/test_datasheet_edges.py` pins the two
+#: and this core refuses, and `tests/avr/test_datasheet_edges.py` pins the
 #: places the oracle cannot be asked.
 STILL_MISSING: frozenset[str] = frozenset()
 
@@ -140,10 +145,19 @@ def run_case(cpu, case: dict) -> tuple[str, str]:
     # Excluding a flag would normally hide bugs in it, so it is not excluded --
     # it is checked against a *second source*, the manual's own boolean
     # expression, which the corpus carries beside the oracle's answer.
-    if cpu.sreg & ~H_MASK != want["sreg"] & ~H_MASK:
+    #
+    # `fmulsu`'s Z is held out the same way, and checked against the manual's
+    # rule: set if R1:R0 is zero. The oracle's R1:R0 supplies the product.
+    held = H_MASK
+    if case["mnemonic"].split()[0] == "fmulsu":
+        held |= Z_MASK
+        zero = want["regs"][0] == 0 and want["regs"][1] == 0
+        if bool(cpu.sreg & Z_MASK) != zero:
+            return "wrong", f"Z should be {zero}: set if R1:R0 is zero"
+    if cpu.sreg & ~held != want["sreg"] & ~held:
         return "wrong", (
-            f"SREG {cpu.sreg & ~H_MASK:#010b} != {want['sreg'] & ~H_MASK:#010b} "
-            f"(H excluded; the oracle is wrong about it)"
+            f"SREG {cpu.sreg & ~held:#010b} != {want['sreg'] & ~held:#010b} "
+            f"(bits {held:#04x} excluded; the oracle is wrong about them)"
         )
     manual = case["manual"]
     mine_h = (cpu.sreg >> 5) & 1
@@ -194,8 +208,8 @@ def test_nothing_the_core_executes_disagrees_with_the_oracle():
     # most prone to. It was 78 when OH-58 opened, which was the fourteen
     # instructions `core/avr` had then; it is now every case in the corpus.
     # Raise it when the corpus grows; it must never fall.
-    assert len(found["agreed"]) >= 597, (
-        f"only {len(found['agreed'])} cases agreed, down from 597. Something "
+    assert len(found["agreed"]) >= 672, (
+        f"only {len(found['agreed'])} cases agreed, down from 672. Something "
         f"that used to execute has stopped."
     )
 
@@ -227,6 +241,18 @@ def test_the_oracle_half_carry_is_still_wrong():
     )
     for case in disagreements:
         assert case["manual"]["expression"], "the manual's rule is recorded"
+
+
+def test_the_oracle_fmulsu_zero_flag_is_still_wrong():
+    """The other exclusion, held to the same standard: if avr8js is fixed this
+    fails, and the `fmulsu` branch in `run_case` should go."""
+    cases = [case for case in corpus()
+             if case["mnemonic"].split()[0] == "fmulsu"]
+    assert cases, "no fmulsu in the corpus, so the exclusion covers nothing"
+    for case in cases:
+        answer = case["avr8js"]
+        zero = answer["regs"][0] == 0 and answer["regs"][1] == 0
+        assert bool(answer["sreg"] & Z_MASK) != zero, case["mnemonic"]
 
 
 def test_the_refused_set_is_exactly_what_is_recorded():

@@ -61,6 +61,14 @@
 // `test_the_oracle_half_carry_is_still_wrong` says so rather than passing
 // quietly on an exclusion that has become dead.
 //
+// ## And a second: Z after `fmulsu`
+//
+// `instruction.js:304` reads `(0xffff & R ? 2 : 0)` where `fmul` and `fmuls`
+// above it read `? 0 : 2`, so the oracle sets Z for every product except zero.
+// The case stays, because its registers and its carry are worth asking about;
+// `tests/avr/test_conformance.py` holds out that one bit, checks it against
+// the manual's rule, and asserts that the oracle is still wrong.
+//
 // ## Determinism
 //
 // Register and flag seeds come from a fixed LCG, never from Math.random. A
@@ -376,11 +384,9 @@ for (const [name, base] of [["sbic", 0x9900], ["sbis", 0x9b00]]) {
 // differs per variant, so each of these skips in some variants and not others
 // without the generator having to arrange it.
 //
-// **Bit 3 of the encoding must stay clear.** `bld` and `bst` share these eight
-// bits and differ only there, so a decoder with a loose mask would run a
-// bit-copy as a conditional skip. Nothing here asserts that directly -- what
-// asserts it is that `bld` and `bst` are absent from this corpus and from the
-// core, so a mask that caught them would show up as an unexpected refusal.
+// **Bit 10 separates these from `bst` and `bld`**, which are 1111 10xx with
+// the same register and bit fields. They are the last cases below, so a loose
+// mask that ran a bit-copy as a conditional skip is caught there.
 for (const [name, base] of [["sbrc", 0xfc00], ["sbrs", 0xfe00]]) {
   for (const bit of [0, 3, 7]) {
     add(`${name} r16, ${bit}`, [base | (16 << 4) | bit, 0x0000, 0x0000]);
@@ -410,6 +416,25 @@ add("sbic 0x1f, 7 skipping call", [0x9900 | (0x1f << 3) | 7, 0x940e, 0x0020]);
 add("sbic 0x1f, 7 skipping sts", [0x9900 | (0x1f << 3) | 7, 0x9200, 0x0150]);
 add("sbis 0x1f, 7 not skipping jmp", [0x9b00 | (0x1f << 3) | 7, 0x940c, 0x0020]);
 
+// --- bst and bld, which move one bit through T ------------------------------
+//
+// `seedState` never sets T, so half of these ask for it: `bst` must be seen to
+// clear it as well as set it, and `bld` to copy a one as well as a zero.
+for (const [name, base] of [["bst", 0xfa00], ["bld", 0xf800]]) {
+  for (const [rd, bit] of [[0, 0], [16, 3], [24, 7], [31, 5]]) {
+    const word = base | (rd << 4) | bit;
+    add(`${name} r${rd}, ${bit}`, [word, 0x0000]);
+    add(`${name} r${rd}, ${bit} with T set`, [word, 0x0000], { t: true });
+  }
+}
+
+// --- the fractional multiplies, r16..r23 only -------------------------------
+for (const [name, base] of [["fmul", 0x0308], ["fmuls", 0x0380], ["fmulsu", 0x0388]]) {
+  for (const [rd, rr] of [[16, 17], [18, 18], [23, 20]]) {
+    add(`${name} r${rd}, r${rr}`, [base | ((rd - 16) << 4) | (rr - 16), 0x0000]);
+  }
+}
+
 // --- run each case against the oracle --------------------------------------
 
 const VARIANTS = 3;
@@ -428,7 +453,7 @@ for (const testcase of CASES) {
 
     const cpu = new CPU(program, SRAM_BYTES);
     for (let i = 0; i < 32; i++) cpu.data[i] = regs[i];
-    cpu.data[SREG] = sreg;
+    cpu.data[SREG] = testcase.t ? sreg | 0x40 : sreg;
 
     // A stack with room to pop from, and a return address already on it.
     // `rcall` writes the low byte at SP and the high byte at SP-1, so after a

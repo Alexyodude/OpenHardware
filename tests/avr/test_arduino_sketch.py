@@ -58,6 +58,7 @@ BLINK = HERE / "arduino" / "blink.cpp"
 SERIAL = HERE / "arduino" / "serial.cpp"
 PINS = HERE / "arduino" / "pins.cpp"
 PINS_PWM = HERE / "arduino" / "pwm.cpp"
+MATHS = HERE / "arduino" / "maths.cpp"
 
 #: The board, spelled as `webui/boards/catalogue.py`'s `IRREGULAR` spells it.
 BOARD = "Arduino Uno"
@@ -251,6 +252,12 @@ def pwm_sketch() -> tuple[bytes, dict[str, int]]:
     `tests/webui/test_compile.py`.
     """
     return compile_sketch(PINS_PWM, ("wiring_analog.c",))
+
+
+@pytest.fixture(scope="module")
+def maths_sketch() -> tuple[bytes, dict[str, int]]:
+    """Division, `map`, `random`, floats: OH-430. `WMath.cpp` holds the two."""
+    return compile_sketch(MATHS, (*SERIAL_SOURCES, "WMath.cpp"))
 
 
 def entered(image: bytes, symbols: dict[str, int], budget: int = BUDGET) -> dict:
@@ -469,6 +476,73 @@ def test_the_serial_sketch_configures_the_baud_rate_it_asked_for(serial_sketch):
         for _ in range(BUDGET):
             session.step()
         assert atmega328p.baud_rate(session.cpu) == 9615
+
+
+# --- ordinary arithmetic, which is OH-430's Done-when -----------------------
+
+
+#: Steps `maths.cpp` may take to print `done`. It needs a small part of this;
+#: the bound is what turns a sketch that hangs into a failure.
+MATHS_BUDGET = 1_000_000
+
+
+def truncated(numerator: int, denominator: int) -> int:
+    """C's `/`, which rounds toward zero where Python's `//` rounds down."""
+    size = abs(numerator) // abs(denominator)
+    return size if (numerator < 0) == (denominator < 0) else -size
+
+
+def arduino_map(x: int, in_min: int, in_max: int, out_min: int, out_max: int) -> int:
+    """The formula Arduino's reference page for `map()` publishes."""
+    return truncated((x - in_min) * (out_max - out_min), in_max - in_min) + out_min
+
+
+def minimal_standard(state: int) -> int:
+    """One step of Park and Miller's generator, which avr-libc's `random()` is."""
+    return state * 16807 % (2**31 - 1)
+
+
+def test_the_generator_this_file_expects_is_the_published_one():
+    """Park and Miller's own check value: from seed 1, the 10,000th number is
+    1043618065. It anchors `minimal_standard` to the paper and not to a run."""
+    state = 1
+    for _ in range(10_000):
+        state = minimal_standard(state)
+    assert state == 1043618065
+
+
+def test_a_sketch_that_does_arithmetic_prints_the_right_answers(maths_sketch):
+    """**The headline of OH-430.** Each expected line is computed here, from C's
+    rules, Arduino's published `map`, Park and Miller, and Python's own floats.
+    """
+    first = minimal_standard(42)
+    second = minimal_standard(first)
+    third = minimal_standard(second)
+    want = [
+        str(truncated(-17, 5)),
+        str(-17 - truncated(-17, 5) * 5),
+        str(arduino_map(512, 0, 1023, 0, 255)),
+        str(arduino_map(-7, 0, 10, 0, 3)),
+        str(first % 1000),
+        str(-50 + second % 100),
+        str(third),
+        f"{-3.14159:.2f}",
+        f"{2 ** 0.5:.4f}",
+        "".join(str(0xA5 >> bit & 1) for bit in range(8)),
+        "-17",
+        "done",
+    ]
+
+    image, _ = maths_sketch
+    with api.load_firmware(BOARD, image, base=0) as session:
+        for _ in range(MATHS_BUDGET // 1000):
+            for _ in range(1000):
+                session.step()
+            if session.state()["uart"]["text"].endswith("done\r\n"):
+                break
+        text = session.state()["uart"]["text"]
+
+    assert text.split("\r\n") == [*want, ""]
 
 
 # --- the three ports, which is OH-70's Done-when ----------------------------

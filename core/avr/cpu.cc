@@ -16,6 +16,7 @@ void Cpu::reset() {
     executed_ = 0;
     timer_ticks_ = 0;
     inhibit_ = false;
+    sleeping_ = false;
     // A reset is a new run of the program, so what the last one printed is not
     // this one's output. The MAPPING survives -- a board wires the peripheral
     // once -- but the bytes do not.
@@ -181,12 +182,14 @@ void Cpu::note_executed() {
     timer_ticks_ = now;
 }
 
+bool Cpu::interrupt_enabled() const {
+    return has_timer_ && flag(kFlagI) &&
+           (data_[timer_.enable] & (1u << timer_.bit)) != 0;
+}
+
 bool Cpu::interrupt_pending() const {
-    if (!has_timer_ || !flag(kFlagI)) {
-        return false;
-    }
-    const uint8_t mask = static_cast<uint8_t>(1u << timer_.bit);
-    return (data_[timer_.enable] & mask) != 0 && (data_[timer_.flag] & mask) != 0;
+    return interrupt_enabled() &&
+           (data_[timer_.flag] & (1u << timer_.bit)) != 0;
 }
 
 void Cpu::acknowledge_interrupt() {
