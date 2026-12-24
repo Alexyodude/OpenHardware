@@ -48,6 +48,7 @@ work rather than some. Parse failures are reported on stderr and allowed.
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import sys
 
@@ -80,7 +81,12 @@ def decide(payload: dict, session: str | None = None) -> tuple[bool, str]:
         return True, ""
     path = T.normalise(target)
 
-    session = session or payload.get("session_id") or T.session_id()
+    # `tickets start` puts OH_SESSION_ID first, so a claim made under it is
+    # locked under that name and has to be asked about under it (OH-403). A
+    # hook gets Claude Code's own environment: a value set inside one shell
+    # command never reaches it.
+    session = (session or os.environ.get("OH_SESSION_ID")
+               or payload.get("session_id") or T.session_id())
     named = T.current_ticket()
     tickets = T.load_tickets()
 

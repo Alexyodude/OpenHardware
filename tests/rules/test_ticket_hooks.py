@@ -20,6 +20,8 @@ import pathlib
 
 from tools import check_ticket_claims as C
 from tools import install_hooks as H
+from tools import ticket_guard as G
+from tools import tickets as T
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 HOOK = REPO / "tools" / "githooks" / "pre-commit"
@@ -137,3 +139,61 @@ def test_the_install_step_is_a_command_not_a_json_block():
         "the hand-typed registration block is back in the docs; it drifts from "
         "install_hooks.py's GUARD_HOOK and cannot be checked"
     )
+
+
+def _claimed_pair(tmp_path, monkeypatch) -> None:
+    """A tree with two open tickets, one file each, for the guard to judge."""
+    (tmp_path / "docs" / "tickets").mkdir(parents=True)
+    for number, name in ((1, "mine"), (2, "theirs")):
+        (tmp_path / "docs" / "tickets" / f"OH-{number}-{name}.md").write_text(
+            f"---\nid: OH-{number}\ntitle: {name}\nstatus: open\npriority: P3\n"
+            f"touches:\n  - {name}.py\n---\n\nbody\n",
+            encoding="utf-8",
+        )
+    monkeypatch.setattr(T, "REPO", tmp_path)
+    monkeypatch.setattr(T, "TICKET_DIR", tmp_path / "docs" / "tickets")
+    monkeypatch.setattr(T, "LOCK_DIR", tmp_path / "locks")
+    monkeypatch.setenv("OH_TICKET", "OH-1")
+
+
+def _write(path: str) -> dict:
+    """What Claude Code hands a PreToolUse hook: its own id, not the claim's."""
+    return {"tool_name": "Write", "session_id": "claude-codes-own",
+            "tool_input": {"file_path": path}}
+
+
+def test_the_guard_asks_under_the_session_id_the_ticket_was_claimed_under(
+        tmp_path, monkeypatch):
+    """`tickets start` puts `OH_SESSION_ID` first, so the lock is under it, and
+    a guard asking under the payload's id refused the holder (OH-403)."""
+    _claimed_pair(tmp_path, monkeypatch)
+    monkeypatch.setenv("OH_SESSION_ID", "set-by-hand")
+    T.take("OH-1", T.session_id())
+
+    assert G.decide(_write("mine.py")) == (True, "")
+    allowed, reason = G.decide(_write("theirs.py"))
+    assert not allowed and "OH-2" in reason, reason
+
+
+def test_the_guard_still_refuses_a_ticket_another_session_holds(tmp_path, monkeypatch):
+    """With `OH_SESSION_ID` set and without, naming a held ticket is no claim."""
+    _claimed_pair(tmp_path, monkeypatch)
+    T.take("OH-1", "someone-else")
+
+    for by_hand in ("set-by-hand", None):
+        if by_hand:
+            monkeypatch.setenv("OH_SESSION_ID", by_hand)
+        else:
+            monkeypatch.delenv("OH_SESSION_ID", raising=False)
+        allowed, reason = G.decide(_write("mine.py"))
+        assert not allowed and "held by someone-else" in reason, reason
+
+
+def test_without_the_variable_the_guard_asks_under_the_payloads_id(tmp_path, monkeypatch):
+    """The other variables do not outrank the id the hook is handed."""
+    _claimed_pair(tmp_path, monkeypatch)
+    monkeypatch.delenv("OH_SESSION_ID", raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "from-the-environment")
+    T.take("OH-1", "claude-codes-own")
+
+    assert G.decide(_write("mine.py")) == (True, "")
