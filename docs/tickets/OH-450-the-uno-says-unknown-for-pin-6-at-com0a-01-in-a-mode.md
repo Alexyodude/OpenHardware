@@ -2,7 +2,7 @@
 id: OH-450
 title: The Uno says unknown for pin 6 at COM0A 01 in a mode where the port still drives
   it
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-450
 created: '2026-12-24'
