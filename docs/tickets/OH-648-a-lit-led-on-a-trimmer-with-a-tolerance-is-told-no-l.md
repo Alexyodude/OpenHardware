@@ -15,3 +15,6 @@ The cause is `leastAmps` in webui/static/circuit.js. It asks `helping` about eve
 What to change: ask `leastAmps` about the two halves together, as OH-625 has `mayCarry` do. One solve with the halves apart is still the quick answer where it gives a current. Only where it gives none is the band to be halved, and the least of the pieces told. The figure has to stay a lower bound, so a piece is told by its worst corner and not by a value in the middle: the last two trimmers above have their least at the bottom of the band and the first at the top.
 
 Done when the bench above is told a least current in a test in tests/webui/test_circuit.py that fails without the fix; that figure is no more than what the LED gets at any value in the band; random benches with trimmers, held to a second solver, show no figure above the least that solver finds; and `analyse` is timed before and after. Take it after OH-625, whose `trimmer` mark on the two halves it can use. Files it needs: webui/static/circuit.js, which OH-161 claims, and tests/webui/test_circuit.py, which OH-536 claims. So touches is empty and this waits for them.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
