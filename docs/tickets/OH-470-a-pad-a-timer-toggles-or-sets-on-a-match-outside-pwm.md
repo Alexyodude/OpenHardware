@@ -35,6 +35,12 @@ Left out of OH-449, whose change computes the pad's level from the count in the 
 
 **For whoever rebases OH-449 first:** rebasing it onto a19541d0 conflicts in core/avr/{abi.h,abi.py,cpu.cc,cpu.h}, webui/boards/atmega328p.py and tests/avr/test_ports.py. One conflict needs a decision. OH-446 moved the PINx read into `Cpu::pin_levels`, which `note_pins` also uses to find edges, so `with_compare_outputs` belongs in `pin_levels`. Then `note_pins` also has to run when a timer moves a pad. Otherwise an INT1 or pin change interrupt on a PWM pad is missed, or is raised late, at the next write to the port. Once a step asks after the timers have ticked, this change needs nothing more for it. That part is read from the code and has not been run.
 
+**Note 2026-12-25, the change is moved onto today's core and waits its turn:** The sessions that change core/avr agreed the order OH-452, OH-464, OH-458, OH-456, this, OH-469. The change is one commit, d73cff66, on the local branch `oh-470-over-456`, on top of OH-456's branch `oh-456-owner` (d8b051ff). It replaces the patch below, which is for an older core and stays only until the change lands.
+
+- Files still to claim when OH-456 is done: core/avr/cpu.h, core/avr/cpu.cc and webui/boards/atmega328p.py.
+- What moved: `with_compare_outputs` is read through `Cpu::pin_levels`, so a pad a timer moves raises INT1 and pin change flags. A write of the count no longer asks for that look at the pads, because it no longer moves one. `test_a_write_to_a_stopped_timer_that_moves_its_pad_is_an_edge` in tests/avr/test_pin_interrupts.py expected a write of OCR2B or TCNT2 to move the pad at once, as OH-449 computed it. It now writes COM2B and FOC2B, and holds that OCR2B and TCNT2 raise neither flag.
+- Checked there: tests/avr, 495 passed. On the same change over OH-458's branch, each of 23 one-line mutants failed a test.
+
 ## Patch
 
 Apply it from the repository root with `git apply -3`, on top of OH-449's change.
