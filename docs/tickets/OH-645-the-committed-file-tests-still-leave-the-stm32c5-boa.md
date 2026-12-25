@@ -2,9 +2,9 @@
 id: OH-645
 title: The committed-file tests still leave the STM32C5 board and the get_board_sources
   boards out in CI
-status: open
+status: in-progress
 priority: P3
-owner: session/batch-oh-644
+owner: session/batch-oh-645
 created: '2026-12-25'
 touches:
 - tests/rules/test_import_pindefs_captions.py
