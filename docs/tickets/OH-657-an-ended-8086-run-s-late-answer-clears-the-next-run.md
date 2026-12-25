@@ -1,8 +1,9 @@
 ---
 id: OH-657
 title: An ended 8086 run's late answer clears the next run's error
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-656
 created: '2026-12-25'
 ---
 
