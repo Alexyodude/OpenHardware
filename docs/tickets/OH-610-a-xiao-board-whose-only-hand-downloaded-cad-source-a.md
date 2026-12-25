@@ -2,7 +2,7 @@
 id: OH-610
 title: A XIAO board whose only hand-downloaded CAD source answers captions keeps its
   module and board file checked in CI
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-610
 created: '2026-12-20'
@@ -16,3 +16,5 @@ Found by OH-290's plan review. _unfetched() in tests/rules/test_import_pindefs.p
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Done in tests/rules/test_import_pindefs_captions.py: the one hand download that answers only captions (XIAO-RP2350-SMD, EN -> RUN) is pinned, so CI checks that board file and rp2350.py's HEADER; where the download is present the pin is held to the reader. No file another ticket claims was edited. The downloads that answer pins (ESP32-C5 and C6, MG24, nRF54L15, nRF54LM20A) are not caption-only and are still left out in CI.
