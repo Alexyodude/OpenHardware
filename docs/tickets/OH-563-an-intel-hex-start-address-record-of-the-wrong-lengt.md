@@ -1,0 +1,20 @@
+---
+id: OH-563
+title: An Intel HEX start-address record of the wrong length gets no answer from /api/board/load
+status: open
+priority: P2
+created: '2026-12-25'
+touches:
+- webui/firmware.py
+- tests/webui/test_firmware.py
+---
+
+Found by the review of OH-548. A type-03 record in an Intel HEX file, the start segment address, carries four data bytes. `parse_hex` in `webui/firmware.py` unpacks its payload with `struct.unpack(">HH", payload)` and never checks the length, so a record of any other length with a good checksum raises `struct.error: unpack requires a buffer of 4 bytes`. That is not a `FirmwareError`, so nothing turns it into a refusal.
+
+Measured: a HEX file with such a record of 0, 1, 2, 3, 5 or 6 bytes raises it from `api.load_firmware` on an Arduino Uno, an XIAO-RP2040-DIP and an XIAO-ESP32-C3-DIP. Posted to `/api/board/load` on a live server for an Uno, a record of two bytes closes the connection with no answer.
+
+The other record types were tried from 0 to 7 with 0 to 6 bytes, and none raises anything that is not a refusal. But types 02, 04 and 05 take a payload of any length as a number, so a type-04 record of three bytes moves the image to an address the file does not state. The format fixes those lengths too: two bytes for 02 and 04, four for 05, none for 01.
+
+The fix is a check of the payload's length by record type in `parse_hex`, raising a `FirmwareError` that names the line, the type, and both lengths.
+
+Done when a test in `tests/webui/test_firmware.py` gives `parse_hex` each of these record types at a wrong length and gets a `FirmwareError` naming the line, and records of the right length still load.
