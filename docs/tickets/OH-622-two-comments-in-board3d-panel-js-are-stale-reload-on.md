@@ -2,7 +2,7 @@
 id: OH-622
 title: 'Two comments in board3d-panel.js are stale: reload on a timer, and two functions
   on window.boardPins'
-status: in-progress
+status: done
 priority: P3
 owner: batch-oh-622
 created: '2026-12-25'
