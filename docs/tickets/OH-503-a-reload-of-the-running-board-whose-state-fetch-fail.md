@@ -296,3 +296,5 @@ index 232e89e9..bab6c145 100644
        `${built.bytes} bytes on ${boardImage.board}, entered at ` +
        `0x${boardImage.entry.toString(16).padStart(8, "0")}. Press Run.`;
 ```
+
+**Note 2026-12-26:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: The latest note (2026-12-25) says the ticket is taken and nothing is claimed, so it no longer waits on OH-161's claim. The fix is built and tested in a copy outside the repository, but the ticket does not say when or how it lands in the repository, or whether the patches also waiting on emulator.js. The sweep rechecks it on 2027-01-02; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
