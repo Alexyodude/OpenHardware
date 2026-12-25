@@ -267,7 +267,10 @@ def test_a_rebuild_draws_the_wires_of_the_new_pins(tmp_path):
 
 #: `_build` again, with a swatch picked while one of two pins is wired: the
 #: other is wired next, a part is added already wired, which rebuilds, and the
-#: first is moved to another header pin. Each step is the colour of each wire, in pin order.
+#: first is moved to another header pin. Then the first is unwired, another
+#: swatch picked, and it is wired again in the update that adds a third part,
+#: then unwired in the update that removes it. Each step is the colour of each
+#: wire, in pin order.
 SWATCH = PAGE + r"""
 THREE.TextureLoader.prototype.load = () => new THREE.Texture();  // a part's artwork
 const part = (index, a, b) => ({ index, name: "LEDs", drawable: true, width: 40, height: 20,
@@ -284,7 +287,13 @@ const made = seen();
 scene.update(model(part(0, 3, 1), part(1, 3, 0)));
 const rebuilt = seen();
 scene.update(model(part(0, 1, 1), part(1, 3, 0)));
-console.log(JSON.stringify({ before, made, rebuilt, moved: seen() }));
+const moved = seen();
+scene.update(model(part(0, 0, 1), part(1, 3, 0)));
+scene.setWireColour(0x654321);
+scene.update(model(part(0, 3, 1), part(1, 3, 0), part(2, 0, 0)));
+const again = seen();
+scene.update(model(part(0, 0, 1), part(1, 3, 0)));
+console.log(JSON.stringify({ before, made, rebuilt, moved, again, unwired: seen() }));
 """
 
 
@@ -298,6 +307,14 @@ def test_a_wire_made_after_a_swatch_is_picked_takes_its_colour(tmp_path):
     assert got["made"] == [was, 0x123456], got
     assert got["rebuilt"] == [was, 0x123456, 0x123456], got
     assert got["moved"] == [0x123456] * 3, got
+
+
+def test_a_wire_made_again_as_the_scene_is_rebuilt_takes_the_picked_colour(tmp_path):
+    """**It came back in the colour it had before** (OH-559): the rebuild took
+    each pin's wiring from the new model, so no change was seen."""
+    got = run(tmp_path, SWATCH)
+    assert got["again"] == [0x654321, 0x123456, 0x123456], got
+    assert got["unwired"] == [0x123456] * 2, got
 
 
 def test_a_wire_dropped_back_on_its_own_pin_takes_the_picked_colour(tmp_path):

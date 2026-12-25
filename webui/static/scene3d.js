@@ -161,6 +161,11 @@ export class Scene3D {
       this.world.remove(child);
       dispose(child);
     }
+    // The wiring last seen: a pin kept across this rebuild starts from it, so
+    // `_refresh` sees what changed (OH-559).
+    const seen = new Map(
+      this.anchors.map((a) => [`${a.partIndex}/${a.label}`, a.wiredTo]),
+    );
     this.pads = [];
     this.anchors = [];
     this.glowing = [];
@@ -261,6 +266,7 @@ export class Scene3D {
         post.getWorldPosition(world);
         world.y += post.userData.tip;
 
+        const key = `${part.index}/${anchor.label}`;
         this.anchors.push({
           partIndex: part.index,
           partName: part.name,
@@ -268,7 +274,7 @@ export class Scene3D {
           mesh: post.userData.grab, // generous, invisible pick target
           tint: post.userData.post, // the visible gold post
           world,
-          wiredTo: anchor.wired_to,
+          wiredTo: seen.has(key) ? seen.get(key) : anchor.wired_to,
         });
       }
     });
@@ -285,8 +291,8 @@ export class Scene3D {
     // Last, so the line above does not hide why the wire is gone.
     if (cut) this.onNote("cancelled — the board or its parts changed under the wire");
 
-    // The pins above are new and already hold their wiring, so `_refresh` sees
-    // no change to draw; the selected one is among those replaced (OH-519).
+    // `_refresh` draws only on a change, so a new part's wires are drawn and a
+    // removed part's cleared here; the selected pin is replaced too (OH-519).
     this.selected = null;
     this._drawWires();
   }
