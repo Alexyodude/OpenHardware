@@ -13,3 +13,6 @@ Since OH-650 the 8086's Reset and Load wait for every press before them. A Step 
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-650 and OH-652. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test holds a run's burst, presses Reset and then Step, and Load and then Step, and finds the Step asked for after the Reset or the Load; and fails without the fix.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
