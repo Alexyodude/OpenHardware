@@ -2,8 +2,9 @@
 id: OH-643
 title: A board file whose hand download names pins is still checked only where it
   was downloaded
-status: open
+status: in-progress
 priority: P3
+owner: moi/batch-oh-642
 created: '2026-12-25'
 touches:
 - tests/rules/test_import_pindefs_captions.py
