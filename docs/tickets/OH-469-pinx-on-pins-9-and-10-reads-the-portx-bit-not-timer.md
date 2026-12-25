@@ -1,7 +1,7 @@
 ---
 id: OH-469
 title: PINx on pins 9 and 10 reads the PORTx bit, not timer 1's compare output
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-469
 created: '2026-12-24'
@@ -28,7 +28,7 @@ Left out of OH-449, whose change makes PINx read the compare output on the pads 
 - [x] Every other PWM mode of timer 1 is high for the ticks its own TOP gives, and a pad with COM 0, or with DDR clear, or in a mode that is not PWM reads its port or its pull-up: tests in the same file pass.
 - [x] The whole test suite and every checker of tools/checkall.py that runs here pass on the change on top of OH-449's.
 - [x] The change stands on a master with OH-449 and OH-451 in it: the tests of the first three milestones and the whole suite pass there, and a separate reviewer has approved it.
-- [ ] It is on origin/master.
+- [x] It is on origin/master.
 
 **Note 2026-12-24:** Taken. OH-449 is not on master, and OH-443, OH-446 and OH-453 are ahead of both for the core files, so this ticket claims only its new test file. The change is written on OH-449's commit in a copy and does not land before it.
 
