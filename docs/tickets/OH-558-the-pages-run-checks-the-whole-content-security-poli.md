@@ -160,3 +160,6 @@ index 088041e7..5506ebae 100644
  
  def test_a_file_that_differs_is_named(tmp_path):
 ```
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
