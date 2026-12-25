@@ -261,3 +261,5 @@ index a9ba4683..cd42c0e6 100644
 +    _, counts, out = _run(tmp_path, skip, _rules_job_env()["OH_CI_HAS"])
 +    assert counts == {"skipped": 1}, out
 ````
+
+**Note 2026-12-26:** Waiting on the owner, per MOI's blocked sweep: In an up-to-date worktree of master, apply the ticket's patch with `git apply --3way`, run `pytest tests/rules/test_ci_skips.py`, then commit and `git push origin HEAD:master` from a MOI machine whose existing GitHub login already carries workflow scope, changing no credential or guard, and note the exact error on the ticket if the push is refused. It needs a login, which only the owner does. It is on the To do list as blocked-openhardware-64049d-OH-669; ticking it done there reopens this ticket.
