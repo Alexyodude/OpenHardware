@@ -24,11 +24,13 @@ Found under OH-260. write_index now records in index.json, as 'skipped', the COM
 
 **Note 2026-12-25:** Taken. tests/rules/test_compose_board_3d.py is claimed by OH-536 (in-progress), so the tests go in tests/rules/test_import_3d_model.py, beside the ones that hold the index's `skipped` list. An index written before that list existed says nothing under `skipped`; write_index already reads its unlisted boards as the skipped ones (OH-296), and `--board` has to read it the same way, so that reading becomes one function both call, in tools/import_3d_model.py.
 
+**Note 2026-12-25:** Fixed. `main()` leaves out of the list it gives `write_index` each board this run was not asked for and the last index says was skipped; `skipped_before()` in tools/import_3d_model.py reads that, for `main()` and for an importer's run alike. Both new tests fail against origin/master's tools and pass here; tests/rules, run in five parts, had no failure (1051 passed, 396 skipped for vendor files or OpenCASCADE not here, 1 xfailed). check_layering, check_board_contract and check_part_schemas said SKIPPED: no PICSimLab source here. An architect agent (sonnet) that did not write it approved it. The composer itself is stood in for in the tests: no board was composed from vendor files.
+
 ## Milestones
 
-- [ ] 1. A test runs the composer in full with board X skipped, then with `--board Y`, and finds X absent from the index's boards, with the boards it serves, and present under `skipped`; it fails on the code before
-- [ ] 2. The same test holds that `--board X` with X composable, and a full run, each bring X back
-- [ ] 3. A test holds the same for an index written before the `skipped` list existed; it fails on the code before
-- [ ] 4. tests/rules passes with the change, or fails only where its base does
-- [ ] 5. A reviewer who did not write the change approves it
+- [x] 1. A test runs the composer in full with board X skipped, then with `--board Y`, and finds X absent from the index's boards, with the boards it serves, and present under `skipped`; it fails on the code before
+- [x] 2. The same test holds that `--board X` with X composable, and a full run, each bring X back
+- [x] 3. A test holds the same for an index written before the `skipped` list existed; it fails on the code before
+- [x] 4. tests/rules passes with the change, or fails only where its base does
+- [x] 5. A reviewer who did not write the change approves it
 - [ ] 6. The change is on origin/master

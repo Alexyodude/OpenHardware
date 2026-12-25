@@ -621,14 +621,13 @@ def test_composing_one_board_does_not_bring_back_one_an_earlier_run_skipped(
         assert set(names) <= set(index["skipped"]), index["skipped"]
         assert index["boards"][other]["file"]
 
-    unfetched.clear()
     for argv in (("--board", names[0]), ()):
-        index = run(*argv)
-        assert served(index) == list(names), (argv, index["boards"].keys())
-        assert not set(names) & set(index["skipped"]), (argv, index["skipped"])
         unfetched.add(names[0])
         run()
         unfetched.clear()
+        index = run(*argv)
+        assert served(index) == list(names), (argv, index["boards"].keys())
+        assert not set(names) & set(index["skipped"]), (argv, index["skipped"])
 
 
 def test_composing_one_board_reads_an_index_from_before_the_skipped_list(
