@@ -1,8 +1,9 @@
 ---
 id: OH-624
 title: A board Load pressed just after the 8086's can lose the panes to it
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-624
 created: '2026-12-25'
 ---
 
@@ -18,3 +19,13 @@ Done when a test presses the 8086's Load with its answer held back, and again wi
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of OH-596's local branch oh-596-owner (974934a3), which waits for the same file.
+
+## Milestones
+
+- [ ] 1. A test presses the 8086's Load with its answer held back, then each board Load and Build, lets the answer go, and finds the board's registers, count and buttons. It fails without the fix.
+- [ ] 2. The same holds with the 8086's state held back, by a test that fails if who has the panes is asked only before the state is asked for.
+- [ ] 3. The other order still holds: every test OH-596 added passes, and an 8086 Load whose board Load after it was refused still draws the 8086.
+- [ ] 4. The whole of tests/webui passes over OH-596's branch, or fails only where that branch fails without this change.
+- [ ] 5. An opus reviewer who did not write it approves the change.
