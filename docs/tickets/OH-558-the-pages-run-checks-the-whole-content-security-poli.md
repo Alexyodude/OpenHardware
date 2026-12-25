@@ -2,8 +2,9 @@
 id: OH-558
 title: The Pages run checks the whole Content-Security-Policy the domain sends, on
   the page and on both Workers
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-558
 created: '2026-12-25'
 touches:
 - .github/workflows/pages.yml
@@ -163,3 +164,11 @@ index 088041e7..5506ebae 100644
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] The patch in this ticket applies to current origin/master, and equals commit c04dd2b8 on `oh-558-owner`
+- [ ] With it, tests/webui/test_pages_workflow.py passes; with the old step, its new tests fail
+- [ ] The new step's lines, run against the live site, tell the policy it sends from another one
+- [ ] The ticket is in-review with the owner, so no worker is handed it again before the push
+- [ ] .github/workflows/pages.yml on origin/master compares the whole policy on all three paths (needs the owner's push)
