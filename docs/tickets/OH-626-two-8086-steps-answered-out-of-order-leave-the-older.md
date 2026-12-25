@@ -1,8 +1,9 @@
 ---
 id: OH-626
 title: Two 8086 Steps answered out of order leave the older state drawn
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-626
 created: '2026-12-25'
 ---
 
@@ -20,3 +21,13 @@ Done when a test presses the 8086's Step twice with the first press's state held
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken again. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of OH-624's local branch oh-624-owner (2ef4fcbb), which waits for the same file.
+
+## Milestones
+
+- [ ] 1. A test presses the 8086's Step twice with the first press's state held back, lets it go last, and finds the second's registers and count still drawn. It fails without the fix.
+- [ ] 2. The same holds for a new address typed while an older state is out, and a run whose own state is overtaken that way goes on to its end without an error.
+- [ ] 3. An older answer is still drawn when no later one has been, so a later question that is refused loses nothing.
+- [ ] 4. The whole of tests/webui passes over OH-624's nine patches on current master, or fails only where that fails without this change.
+- [ ] 5. An opus reviewer who did not write it approves the change.
