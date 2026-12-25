@@ -30,3 +30,14 @@ Walk test of the brief MOI handed out for it, against the repository after the w
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-25:** Met: CI now compares the KB2040 and Glyph Mini RP2040 committed files. The compiler's reading of both variants is pinned in tests/rules/test_import_pindefs_captions.py, with a digest of the code of the three arduino-pico files read and a check that no build flag names a _PIN_ macro. A code change in those files now reddens CI until it is read again with the compiler. Not covered: flags inside the @platform_def.txt response files are not expanded. Sonnet architect review rejected once (a boards.txt define passed) and approved the fix; ralph's approval record is missing, as it cannot be recorded under MOI.
+
+**Note 2026-12-25:** MOI's spec review: passed; no item is unmet in what landed (2 commits; 2 met, 0 unmet, 0 unverified).
+
+- MET: XIAO-STM32C5-SMD committed files are checked in CI without the hand download (`tests/rules/test_import_pindefs_captions.py` adds a STM32C5 row to `ANSWERS`, stands in every non-cloned source and compares the committed JSON and header blocks (b370a7b0).)
+- MET: The committed files of the Adafruit, Olimex, PCBCUPID and SparkFun `get_board_sources.py` boards are checked in CI (The same file adds `TRACED` stand-ins and selects every board with a non-cloned source (b370a7b0). 4babd5b8 adds `COMPILED` answers for KB2040 and Glyph Mini and removes their skip, so they are compar)
+
+Walk test of the brief MOI handed out for it, against the repository after the work landed, warnings only (MOI-2502):
+
+- checks: the brief asks for pnpm checks, but the repository has no package.json, so they check nothing: name its own test command
+- paths: the brief names tools/tickets/tickets.mjs, which is not in the repository
+- paths: the brief names .claude/CLAUDE.md, which is not in the repository
