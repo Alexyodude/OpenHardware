@@ -148,10 +148,9 @@ WIDE_REFUSED: dict[str, str] = {
 }
 
 #: Mnemonics the core *executes* that are kept out of the vectors anyway, each
-#: because a single step in these two oracles cannot show what it did. Most are
-#: the Armv6-M core's own code path, unchanged, and that core's tests cover
-#: them; the exclusives are the `exclusive` group's, and the DSP extension the
-#: `dsp` group's, in `GROUPS`.
+#: with the reason. The exclusives and the DSP extension have groups of their
+#: own in `GROUPS`; for the rest, a single step in these two oracles cannot
+#: show what it did.
 UNVECTORED: dict[str, str] = {
     "svc": "enters SVCall, which ends both oracles' runs rather than a step "
            "(each returns no state for it, measured); the core takes it since "
@@ -1096,12 +1095,13 @@ def generate_fp_literal(attempts: int = 4_000, per_form: int = FP_PER_FORM,
 # --- the groups OH-64 refused (OH-272) ------------------------------------
 #
 # Each group is vectored by a draw of its own rather than by `generate`'s,
-# for two reasons. The decoder named none of their wide forms when the groups
-# were made, so a uniform draw never reached them, and each draw below builds
-# its encodings from the Armv7-M ARM's field layout and writes its own text. It
-# names them since OH-285, and `_named` keeps out those `generate` would draw.
-# And some need what `generate`'s layout forbids: a code page that can be read,
-# a start that is not the page's first byte.
+# for two reasons. The decoder named few of their wide forms when the groups
+# were made, so a uniform draw seldom reached them, and each draw below builds
+# its encodings from the Armv7-M ARM's field layout and writes its own text.
+# OH-285 named most of the others, and `_named` keeps the `dsp` group's and the
+# wide literals away from `generate`. And some need what `generate`'s layout
+# forbids: a code page that can be read, a start that is not the page's first
+# byte.
 #
 # They go to their own fixture, `groups.json.gz`, so adding a group leaves
 # `vectors.json.gz` alone, and each group draws from its own seed, so adding

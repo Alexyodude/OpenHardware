@@ -37,6 +37,7 @@
 # hand-written case that does, with the architecture's answer.
 
 import gzip
+import hashlib
 import json
 import pathlib
 
@@ -159,18 +160,21 @@ def test_the_generator_still_draws_the_committed_vectors(monkeypatch):
     coming out of its own tool: OH-285 did that with 63 names, and nobody knew
     until a regeneration (OH-552). Neither oracle is needed to see it. A
     stand-in for both knows the next committed case and nothing else, and one
-    extra draw leaves it waiting for a case that never comes. The last case is
-    kept 98% of the way through the draws, so little can hide behind it.
+    extra draw leaves it waiting for a case that never comes. The digest holds
+    the draws after the last case, which no case can.
 
     A failure means the decoder or the generator changed. Put the new form in
-    `UNVECTORED` if a group draws it, or regenerate the fixture on purpose.
+    `UNVECTORED` if a group draws it, or regenerate the fixture on purpose, and
+    take the new digest from the failure.
     """
     cases = load("vectors.json.gz")["cases"]
     reached = 0
+    draws = hashlib.sha256()
 
     class Unicorn:
         def run(self, code, regs, apsr, steps, sandbox, *, to_end):
             nonlocal reached
+            draws.update(repr((code.hex(), regs, apsr, steps)).encode())
             self.answer = None
             if reached < len(cases):
                 case = cases[reached]
@@ -196,6 +200,8 @@ def test_the_generator_still_draws_the_committed_vectors(monkeypatch):
     assert reached == len(cases), (
         f"the draws part from the fixture after {reached} of {len(cases)} cases")
     assert kept == cases
+    assert draws.hexdigest() == (
+        "d711b2a62ea9d8c7f53a1712bb5c9101ce5de4df3f18bc2a1d0cfb36cbdc5da1")
 
 
 def test_the_generator_leaves_the_dsp_and_wide_literal_forms_to_their_groups():
