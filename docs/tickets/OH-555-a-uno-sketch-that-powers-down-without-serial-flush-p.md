@@ -17,3 +17,5 @@ A real fix gives a byte the time its baud rate takes, counted on the IO clock (i
 Files it needs, not claimed here because OH-465 needs them first: core/avr/cpu.h, core/avr/cpu.cc and webui/boards/atmega328p.py, with a new test under tests/avr.
 
 **Note 2026-12-25:** Skipped by the OH-554 batch (worker/batch-oh-554): both fixes named here need files that OH-469, in progress, claims: core/avr/cpu.h, core/avr/cpu.cc and webui/boards/atmega328p.py (tools/tickets.py owner, 2026-12-25). The thinner text-only choice needs atmega328p.py too. Nothing was changed; take it once OH-469 is done. The full baud-time fix changes when every serial sketch prints, which is bigger than a P3.
+
+**Note 2026-12-25:** Closed in 857757af by the text-only choice, taken up once OH-469 was done, which supersedes the skip note above: webui/boards/atmega328p.py names the difference, and tests/avr/test_power_down.py pins it.
