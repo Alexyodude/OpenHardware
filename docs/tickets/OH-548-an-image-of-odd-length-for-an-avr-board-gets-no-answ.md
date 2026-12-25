@@ -15,3 +15,6 @@ The better place is probably `load_firmware` in `webui/api.py`, which turns ever
 `webui/emulator_server.py` is claimed by OH-161.
 
 Done when a test posts an image of odd length for an AVR board and gets a 400 with that reason, and when the board loaded before is still there afterwards.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
