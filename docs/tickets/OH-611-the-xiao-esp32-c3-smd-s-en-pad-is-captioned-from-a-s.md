@@ -2,8 +2,9 @@
 id: OH-611
 title: The XIAO ESP32-C3 SMD's EN pad is captioned from a source that names the ESP32-C3FH4's
   pad 7
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-611
 created: '2026-12-20'
 ---
 
@@ -15,3 +16,13 @@ Split out of OH-290. Seeed's own ESP32-C3.kicad_pcb (sha256:fe4d97040b09) puts t
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] Pad 7 of the ESP32-C3FH4 is read off Espressif's own PDF, and its name, page, version and sha256 are in this ticket
+- [ ] A test in tests/rules/test_import_pindefs.py has `EN` of XIAO-ESP32-C3-SMD and XIAO-ESP32-C3-DIP-SMD captioned `CHIP_EN` with `chip_index` null, and fails without the change
+- [ ] A test holds the datasheet's pad numbers to Seeed's own footprint: each D pad's net reaches the pad the table gives the GPIO that the board-support packages name
+- [ ] A test has a pad that the table does not name, and a chip that is not the table's, refused and not read as no pin
+- [ ] The two board files are the generator's own output, and no other file in webui/boards changes
+- [ ] The rules checkers and the whole test suite pass with the change, or fail only where the base does
+- [ ] A reviewer who did not write the change approves it, and it is on origin/master, or, while its files are claimed, the patch in this ticket applies to origin/master and passes its tests
