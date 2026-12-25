@@ -659,14 +659,9 @@ bool Cpu::map_counter_tasks(uint32_t counter, uint32_t start, uint32_t stop,
     }
     const TaskKind kinds[] = {TaskKind::Start, TaskKind::Stop, TaskKind::Clear};
     for (int i = 0; i < 3; ++i) {
-        forget_input(words[i]);
         streams_.erase(words[i]);
         counters_.erase(words[i]);
-        Mapped entry;
-        entry.target = words[i];
-        entry.source = words[i];
-        entry.readable = false;
-        mmio_[words[i]] = entry;
+        map_alias(words[i], words[i], WriteOp::Store, false);
         tasks_[words[i]] = Task{at, kinds[i]};
     }
     found->second.held = 0;
@@ -931,13 +926,12 @@ bool Cpu::mmio_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
 
     const auto task = tasks_.find(at);
     if (task != tasks_.end()) {
-        if ((value & 1u) == 0) {
-            return true;
-        }
-        if (stepping_) {
-            pending_tasks_.push_back(task->second);
-        } else {
-            trigger(task->second);
+        if ((value & 1u) != 0) {
+            if (stepping_) {
+                pending_tasks_.push_back(task->second);
+            } else {
+                trigger(task->second);
+            }
         }
         return true;
     }
