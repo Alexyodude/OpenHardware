@@ -1,8 +1,9 @@
 ---
 id: OH-651
 title: The 8086's Run stays off after the connection is lost during a run
-status: open
+status: in-progress
 priority: P3
+owner: worker/oh-651
 created: '2026-12-25'
 ---
 
