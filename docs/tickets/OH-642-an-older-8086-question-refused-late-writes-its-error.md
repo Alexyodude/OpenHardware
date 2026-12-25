@@ -20,3 +20,6 @@ What to do in the second case is a choice: a run that cannot read a state may be
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-626, whose patch numbers the questions refresh asks. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test holds a Step's and a Run's state, draws a newer one, refuses the older, and finds no error about a state nobody needs any more; and when a refused address still has its message after an older state is drawn. Each fails without the fix.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
