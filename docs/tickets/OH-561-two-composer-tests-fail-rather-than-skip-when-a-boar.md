@@ -2,8 +2,9 @@
 id: OH-561
 title: Two composer tests fail rather than skip when a board's model is here and its
   vendor file is not
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-561
 created: '2026-12-25'
 ---
 
@@ -19,3 +20,12 @@ The fix is in tests/rules/test_compose_board_3d.py, which OH-536 (in-progress) c
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] 1. The reported failure is reproduced on master: with the released models present and no vendor file fetched, both tests fail at SparkFun-Thing-Plus-ESP32-C6
+- [ ] 2. With the change, in that same checkout, both tests measure every board whose colour is known and skip naming each board left out and the command that fetches its file
+- [ ] 3. A left-out board hides nothing: with a measured board's model broken, or its vendor file fetched, both tests still fail on a bad model
+- [ ] 4. A test that needs no download holds the rule and fails without the change
+- [ ] 5. The change is stored here as a patch that applies to origin/master, and a reviewer who did not write it approves it
+- [ ] 6. The change is on origin/master, in tests/rules/test_compose_board_3d.py
