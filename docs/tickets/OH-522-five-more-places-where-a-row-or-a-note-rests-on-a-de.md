@@ -2,7 +2,7 @@
 id: OH-522
 title: Five more places where a row or a note rests on a destroyed part and does not
   say so
-status: in-progress
+status: blocked
 priority: P2
 owner: worker/oh-522
 created: '2026-12-25'
@@ -32,8 +32,8 @@ Needs: 1, 2, 3 and 5 say what they assume, as OH-504's rows do, or do not make t
 - [x] Every test in tests/webui/test_circuit.py passes, on OH-504's patch and over the patches waiting for the same files
 - [x] An opus reviewer who did not write the change approves it
 - [x] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies over OH-504's and its tests pass from it
-- [ ] Past the bound the destroyed parts of a circuit are solved failed all together and each alone, and its live rows and the note say that not every mix was tried, in tests that fail on the patch before (MOI's decision of 2026-12-25)
-- [ ] The patch in this ticket and the branches it names hold that, each with its tests passing
+- [x] Past the bound the destroyed parts of a circuit are solved failed all together and each alone, and its live rows and the note say that not every mix was tried, in tests that fail on the patch before (MOI's decision of 2026-12-25)
+- [x] The patch in this ticket and the branches it names hold that, each with its tests passing
 
 ## Where it stands, 2026-12-25
 
@@ -47,11 +47,11 @@ Needs: 1, 2, 3 and 5 say what they assume, as OH-504's rows do, or do not make t
 
 - **Item 1:** the live LED beside the backwards destroyed one is no longer latched. One that is destroyed in every mix still is, and is told the least current of any.
 - **Item 2:** each destroyed part is tried as it was, gone, and as 1 ohm, in every mix with the others of its circuit. Both live rows say what they assume.
-- **The bound:** four destroyed parts to a circuit, so 80 more solves at most, and as many again on the one poll that destroys another part. Circuits that share only a rail or ground are tried at once. Past four, every live row in that circuit and everything the note claims says what it assumes, and no live part there is destroyed.
+- **The bound:** four destroyed parts to a circuit, so 80 more solves at most while every circuit has four or fewer, and as many again on the one poll that destroys another part. Circuits that share only a rail or ground are tried at once. Past four they are failed all together and each alone, open and then short, which is 12 solves for five. Every live row in that circuit and everything the note claims then says "Not every mix of failures of the destroyed parts here was tried", after "This assumes ..." where a solve that was tried moved it, and no live part there is destroyed. MOI decided that on 2026-12-25.
 - **Item 3:** a part failed open joins nothing, so behind a destroyed LED the unknown pad is no longer always in the circuit. This shows only once OH-474 is in, which OH-481's and OH-488's branches also have.
 - **Item 4:** no "circuit shown here" where the destroyed part's circuit reaches an unanswerable pad through other parts.
 - **Item 5:** a sentence of the note that some mix would not say is followed by what it assumes. The advice about joined wires and the like is not.
-- **How:** `failures` solves the mixes, `analyse` compares them, and `answers` returns the note's `claims` and `advice` apart.
+- **How:** `failures` solves the mixes, `analyse` compares them, `caveats` words what is said of them, and `answers` returns the note's `claims` and `advice` apart.
 - **Cost:** 4 destroyed and 16 live parts took 12 ms a call here, and 61 ms over OH-515, which solves more itself.
 
 ### What it leaves
@@ -62,15 +62,15 @@ Needs: 1, 2, 3 and 5 say what they assume, as OH-504's rows do, or do not make t
 
 ### What was run
 
-- **tests/webui/test_circuit.py:** 107 passed over OH-504. Over OH-504 on OH-491 on OH-481: 144, on OH-488: 139, and with OH-492 under each: 146 and 141. Over OH-514 and OH-500: 120. Over OH-515, OH-516 and OH-500, without OH-514: 147.
-- **On the code before** exactly the five new tests fail, and with item 3's test six on the four branches over OH-481 and OH-488 and on the one over OH-514.
-- **Mutants:** 20 of 20 fail a test.
+- **tests/webui/test_circuit.py:** 108 passed over OH-504. Over OH-504 on OH-491 on OH-481: 145, on OH-488: 140, and with OH-492 under each: 147 and 142. Over OH-514 and OH-500: 121. Over OH-515, OH-516 and OH-500, without OH-514: 148.
+- **On the code before** exactly the six new tests fail on `oh-522-owner`, and with item 3's test seven on each of the other six branches.
+- **Mutants:** 20 of 20 fail a test, and so do 21 of 21 of what is solved and said past the bound.
 - **Random benches:** 27,861 different ones with a destroyed part, checked against every mix solved apart on the code before. Two were flagged and neither row is false. A resistor sits at exactly its 5.0 mA maximum, and one mix comes to 0.005000000000000001 A. An LED carries nothing in any mix, and one mix words that as "reversed: its cathode is 0.00 V above its anode", which is OH-518. With a one-line fix for OH-518 under both sides, and parts at exactly their maximum set aside, none is flagged. The reviewer ran about 3,950 different ones on each of seven branches, with other resistances and diodes in the destroyed part's place: no wrong verdict, no "at least" that was too high.
 - **A trap in such a check:** `seed = (seed * 1103515245 + 12345) & 0x7fffffff` in JavaScript passes 2^53 and falls into a short cycle. The first runs here, reported clean, held 509 different benches in 5,286. Use `Math.imul`, and count the different ones.
 - **The rest of tests/webui** and tests/rules, cores built: no failures. `tools/checkall.py`: every row passes, and three skip for want of a PICSimLab source checkout. `checkall` and the test files that read circuit.js were run again on the final commit; the rest of tests/webui was run before the review's small fixes, which changed one comparison, comments and one test.
-- **An opus reviewer who did not write it** approved it, and approved the fixes for what it found.
+- **An opus reviewer who did not write it** approved it, and approved the fixes for what it found. What is done past the bound was sent back once, for tests that did not hold it, and then approved: 14,422 random benches at or under the bound came out as before but for the last digits of raw amps, and 10,226 past it agreed with a reference the reviewer wrote. Its two last suggestions, one bench and one docstring, were taken after that and change the tests only.
 - **From this file:** OH-491's patch, OH-504's and this one, taken out of their tickets, apply to master at 2e04b648 with `git apply --3way`, and the 107 tests pass.
-- **Again on 2026-12-25, on master at 9184a2f3:** the three patches taken out of their tickets apply and give the same two files as `oh-522-owner`. The 107 tests pass, and exactly the five new ones fail with OH-504's circuit.js under them. With the cores built from that tree, tests/webui (1,113 passed, 353 skipped) and tests/rules (1,056 passed, 389 skipped) have no failures. The skips looked at, in the six test files of tests/webui that touch the bench, are for compilers, board packages and meshes this machine or clone lacks.
+- **Again on 2026-12-25, with what is done past the bound, on master at c777a8bc:** the three patches taken out of their tickets apply and give the same two files as `oh-522-owner`. The 108 tests pass. Exactly the six new ones fail with OH-504's circuit.js under them, and two with the patch as it was before MOI's decision: the count of what is tried, and the new test of what is still tried past the bound. With the cores built from that tree, tests/webui (1,117 passed, 353 skipped) and tests/rules (1,059 passed, 389 skipped) have no failures. The skips looked at, in the six test files of tests/webui that touch the bench, are for compilers, board packages and meshes this machine or clone lacks. `checkall` was not run on this one.
 - Not run: a browser by hand.
 
 ### Found on the way
@@ -80,7 +80,7 @@ Needs: 1, 2, 3 and 5 say what they assume, as OH-504's rows do, or do not make t
 ### To land it
 
 1. OH-491 and OH-504 land first. Check that neither OH-161 nor OH-536 claims the two files, then `python tools/tickets.py set OH-522 --touch webui/static/circuit.js tests/webui/test_circuit.py`.
-2. Take the patch out of this file and `git apply --3way` it, or cherry-pick the last commit of the local branch for what has landed:
+2. Take the patch out of this file and `git apply --3way` it, or cherry-pick the last two commits of the local branch for what has landed:
    - OH-504 alone: `oh-522-owner`
    - with OH-481: `oh-522-over-491-over-481`
    - with OH-488: `oh-522-over-491-over-488`
@@ -91,6 +91,7 @@ Needs: 1, 2, 3 and 5 say what they assume, as OH-504's rows do, or do not make t
 3. **Resolving it by hand**, all in webui/static/circuit.js: `bench = onePadPerNet(bench);` is the first line of `answers`; the netlist loop skips both a button and `kind: "open"`, and so does the `circuits` loop for a button; what `readInputs` and `readDevices` return goes to `claims`, and OH-515's `standIns` note to `advice`; `killed` keeps that side's `destroys(least ?? 0, model)`.
 4. Once OH-474 is in, add item 3's test, below, before `test_a_destroyed_part_beside_an_unknown_pad_shows_no_circuit`. It fails without OH-474. Every branch but `oh-522-owner` has it.
 5. Run the suites and `python tools/checkall.py`.
+6. The patches that stand on this one: OH-521's and OH-529's take the change past the bound with no conflict (123 and 149 tests pass). OH-531's conflicts with it where the note is put together: its `rests(said)` has to give what moved and what was not tried apart, for `caveats` to word, and its test beside five destroyed parts, as it reads, allows only the old sentence there.
 
 ```python
 def test_an_unknown_pad_behind_a_destroyed_part_is_one_only_while_it_conducts(tmp_path):
@@ -108,13 +109,11 @@ def test_an_unknown_pad_behind_a_destroyed_part_is_one_only_while_it_conducts(tm
     assert got == {"dead": unknown + ASSUMES, "live": unknown}
 ```
 
-**Note 2026-12-25:** Waits for OH-161 to give back its files and for OH-504 to land, which waits for OH-491. The branches are `oh-522-owner` at 7de466cb, `oh-522-over-491-over-481` at f18b220f, `oh-522-over-491-over-488` at 601ac823, `oh-522-over-492-over-491-over-481` at e2c68af8, `oh-522-over-492-over-491-over-488` at 36513a1f, `oh-522-over-514-over-500-over-491` at bbb27d60, `oh-522-over-515-over-491` at 8a5eaf0e. Files: webui/static/circuit.js and tests/webui/test_circuit.py.
-
 ## The patch
 
 ```diff
 diff --git a/tests/webui/test_circuit.py b/tests/webui/test_circuit.py
-index 363a9ec1..aab905b4 100644
+index 363a9ec1..7b79d954 100644
 --- a/tests/webui/test_circuit.py
 +++ b/tests/webui/test_circuit.py
 @@ -1156,8 +1156,12 @@ def test_a_destroyed_part_is_still_in_the_circuit_that_is_solved(tmp_path):
@@ -131,16 +130,19 @@ index 363a9ec1..aab905b4 100644
          for was, now in zip(intact["parts"][1:], dead["parts"][1:], strict=True):
              # A neighbour's reason may go on to say what it assumes (OH-504).
              assert now["reason"].startswith(was["reason"]), name
-@@ -1202,6 +1206,8 @@ def test_a_destroyed_part_does_not_destroy_the_one_beside_it(tmp_path):
+@@ -1202,6 +1206,11 @@ def test_a_destroyed_part_does_not_destroy_the_one_beside_it(tmp_path):
  #: part, and what a destroyed part's says only of a circuit that was solved.
  ASSUMES = (". This assumes that a destroyed part in its circuit still behaves "
             "as an intact one")
 +#: The same as a sentence of the bench's note.
 +ASSUMED = ASSUMES.removeprefix(". ") + "."
++#: What either ends with where too many are destroyed to try every mix of
++#: failures (OH-522), whether or not one of those tried moved it.
++UNTRIED = ". Not every mix of failures of the destroyed parts here was tried"
  SHOWN = "so the circuit shown here is still the intact one"
  
  
-@@ -1316,6 +1322,184 @@ def test_a_part_destroyed_on_this_poll_already_qualifies_its_neighbour(tmp_path)
+@@ -1316,6 +1325,242 @@ def test_a_part_destroyed_on_this_poll_already_qualifies_its_neighbour(tmp_path)
      assert live["drive"] == "lit" and live["reason"].endswith(ASSUMES), live
  
  
@@ -213,19 +215,20 @@ index 363a9ec1..aab905b4 100644
 +
 +def test_what_is_tried_is_bounded_and_says_so(tmp_path):
 +    """Three states each make 3^k mixes, so no more than four parts of one
-+    circuit are mixed (OH-522). Each mix tried is one copy of the bench, and a
-+    getter on it counts the copies. Circuits that share only ground are tried
-+    at once, so two destroyed parts on each of two pins cost what two on one
-+    do.
++    circuit are failed in every mix (OH-522), and more than that are failed
++    all together and each alone, open and then short. Each mix tried is one
++    copy of the bench, and a getter on it counts the copies. Circuits that
++    share only ground are tried at once, so two destroyed parts on each of two
++    pins cost what two on one do.
 +
 +    With a fifth in one circuit not everything was tried, so nothing there is
 +    said as if it had been. Each destroyed LED here has only its cathode on
 +    D13, so no mix moves a thing: with four of them the live LED is destroyed
-+    by its own current, and with five it is not, and says what it assumes, as
-+    do the resistor beside it, which nothing moves, and an I2C device with one
-+    pin there. A part in another circuit is told plainly either way, and so is
-+    the note's advice, which claims nothing about the solve. What the note does
-+    claim names no circuit, so all of it is qualified."""
++    by its own current, and with five it is not, and says that not every mix
++    was tried, as do the resistor beside it, which nothing moves, and an I2C
++    device with one pin there. A part in another circuit is told plainly either
++    way, and so is the note's advice, which claims nothing about the solve.
++    What the note does claim names no circuit, so all of it is qualified."""
 +    got = run(tmp_path, LINK + """
 +        const pads = [...PADS, {name: "A1", state: "high"}];
 +        const report = (parts, ...wires) => {
@@ -256,24 +259,81 @@ index 363a9ec1..aab905b4 100644
 +    """)
 +    # What a bench with none destroyed costs is no mix.
 +    base = got["tried"][0]
-+    assert [many - base for many in got["tried"]] == [0, 2, 8, 26, 80, 80, 80]
++    assert [many - base for many in got["tried"]] == [0, 2, 8, 26, 80, 12, 14]
 +    assert got["split"] - base == 8
 +    live, other = got["four"]["rows"][4:6]
 +    assert live["destroyed"] is True, live
 +    # Not the fourth bench's device: the live LED there is now the fifth.
 +    for row in (other, got["three"]["rows"][-1]):
-+        assert ASSUMES not in row["reason"], row
++        assert UNTRIED not in row["reason"], row
 +    live, other, _, beside, device = got["five"]["rows"][5:]
 +    for row in (beside, device):
-+        assert row["reason"].endswith(ASSUMES), row
++        assert row["reason"].endswith(UNTRIED), row
++        assert ASSUMES not in row["reason"], row
++    assert live["reason"].endswith(ASSUMES + UNTRIED), live
 +    assert live["destroyed"] is False and live["drive"] == "lit", live
-+    assert live["reason"].endswith(ASSUMES), live
-+    assert other["drive"] == "lit" and ASSUMES not in other["reason"], other
++    assert other["drive"] == "lit" and UNTRIED not in other["reason"], other
 +    assert got["five"]["note"].endswith("LED wired the borrowed way.")
 +    plain, qualified = got["tied"]
-+    pin, advice = qualified.split(f" {ASSUMED} ")
++    pin, advice = qualified.split(f"{UNTRIED}. ".removeprefix("."))
 +    assert pin.startswith("Pin 13 carries at least"), qualified
 +    assert plain == f"{pin} {advice}"
++
++
++def test_past_the_bound_all_together_and_each_alone_are_still_tried(tmp_path):
++    """With five destroyed in one circuit not every mix is tried, and a live
++    part's row says so whatever was found (OH-522). It says too that it rests
++    on them where one of those tried moved it, and on each bench here one kind
++    of failure alone does, named by what it is. The live LED is lit through
++    five one-ohm resistors side by side until all are open, and dark behind
++    five LEDs the wrong way round until all are short.
++
++    It is dark on the other two as well, and of the mixes tried only the
++    second part failing alone lights it: open, it no longer shunts the LED, and
++    short, it feeds it. Either part next to it keeps the LED dark by failing
++    the same way, and the fourth by failing the other way.
++
++    And circuits tried at once are each failed: two with five destroyed parts,
++    and one with five beside one with a single part."""
++    got = run(tmp_path, LINK + """
++        // The wrong way round, so it carries nothing until it is short.
++        const back = (part, from, to) => link(part, to, from);
++        const one = {...RESISTOR, destroyed: true, model: {kind: "resistor", ohms: 1}};
++        const feed = {...RESISTOR, model: {kind: "resistor", ohms: 231}};
++        const five = [0, 1, 2, 3, 4];
++        const idle = (part) => ({pad: "j", part, terminal: "lead A"});
++        const fed = (parts, ...wires) => ask([...parts, feed, LED],
++          ohms(5, "5V", "in"), link(6, "j", "GND"), ...wires).parts;
++        // Five one-ohm resistors to `at`, and an LED from there, from part `n`.
++        const bank = (n, at, on) => [...five.map((k) => ohms(n + k, "5V", at)),
++          ohms(n + 5, at, on), link(n + 6, on, "GND")].flat();
++        const banked = [...Array(5).fill(one), feed, LED];
++        const pads = [...PADS, {name: "A1", state: "high"}];
++        const both = (parts, ...wires) => analyse(
++          {supply: UNO, pads, parts, wires: wires.flat()}).parts;
++        console.log(JSON.stringify({
++          "all open": fed(five.map(() => one), ...five.map((k) => ohms(k, "in", "j"))),
++          "all short": fed(five.map(() => dead),
++            ...["in", "a", "b", "c", "d"].map((at, k) =>
++              back(k, at, ["a", "b", "c", "d", "j"][k]))),
++          "one open": fed([one, one, one, dead, one], ohms(0, "in", "m"),
++            ohms(1, "j", "GND"), ohms(2, "m", "j"), back(3, "j", "GND"), idle(4)),
++          "one short": fed([dead, dead, dead, one, one], back(0, "j", "GND"),
++            back(1, "m", "j"), back(2, "j", "GND"), ohms(3, "in", "m"), idle(4)),
++          "two past": both([...banked, ...banked], bank(0, "a", "c"), bank(7, "b", "d")),
++          "one past": both([...banked, dead, LED], bank(0, "a", "c"),
++            link(7, "A1", "m"), link(8, "m", "GND")),
++        }));
++    """)
++    for name in ("all open", "all short", "one open", "one short"):
++        live = got[name][-1]
++        lit = "lit" if name == "all open" else "off"
++        assert live["drive"] == lit, (name, live)
++        assert live["reason"].endswith(ASSUMES + UNTRIED), (name, live)
++    for name in ("two past", "one past"):
++        assert got[name][6]["reason"].endswith(ASSUMES + UNTRIED), (name, got[name])
++    assert got["two past"][-1]["reason"].endswith(ASSUMES + UNTRIED), got["two past"]
++    assert got["one past"][-1]["reason"].endswith(ASSUMES), got["one past"]
 +
 +
 +def test_the_note_says_when_it_rests_on_a_destroyed_part(tmp_path):
@@ -326,10 +386,10 @@ index 363a9ec1..aab905b4 100644
      """A destroyed LED with no wire on it was told "the circuit shown here is
      still the intact one" with no circuit shown (OH-504). The same went out
 diff --git a/webui/static/circuit.js b/webui/static/circuit.js
-index 3abe1635..477655c1 100644
+index 3abe1635..389f9dd3 100644
 --- a/webui/static/circuit.js
 +++ b/webui/static/circuit.js
-@@ -422,47 +422,114 @@ export function milliamps(amps) {
+@@ -422,47 +422,136 @@ export function milliamps(amps) {
   * node the solve decided, and empty wherever `ok` is false.
   */
  export function analyse(bench) {
@@ -385,17 +445,16 @@ index 3abe1635..477655c1 100644
      if (entry.destroyed) continue;
      const said = row(shown, at);
 -    if (others.some((other) => row(other, at) !== said)) entry.reason += ASSUMES;
-+    if (failed.untried(at) || failed.answers.some((other) => row(other, at) !== said)) {
-+      entry.reason += `. ${ASSUMES}`;
-+    }
++    const moved = failed.answers.some((other) => row(other, at) !== said);
++    entry.reason = [entry.reason, ...caveats(moved, failed.untried(at))].join(". ");
    }
 +  // What the note claims is held to the same (OH-522). A part's warning takes
 +  // a pin's sentence out of the note, so it is looked for there too.
 +  const says = (other, said) => other.claims?.includes(said)
 +    || other.parts.some((entry) => entry.warning?.includes(said));
-+  shown.note = [...claims.map((said) => (
-+    failed.untried() || failed.answers.some((other) => !says(other, said))
-+      ? `${said} ${ASSUMES}.` : said)), ...advice].join(" ") || null;
++  shown.note = [...claims.flatMap((said) => [said, ...caveats(
++    failed.answers.some((other) => !says(other, said)), failed.untried(),
++  ).map((caveat) => `${caveat}.`)]), ...advice].join(" ") || null;
    return shown;
  }
  
@@ -407,52 +466,75 @@ index 3abe1635..477655c1 100644
 -const OPEN = { kind: "diode", forwardVolts: Infinity };
 -const SHORT = { kind: "resistor", ohms: 1 };
 +const FAILED = [{}, { kind: "open" }, { kind: "resistor", ohms: 1 }];
-+
+ 
+-//: What a live part's reason goes on to say where it rests on a destroyed one.
+-const ASSUMES = ". This assumes that a destroyed part in its circuit still " +
 +//: How many destroyed parts of one circuit are failed in every mix (OH-522).
 +//: Each one more is three times the solves, and four is 80 of them, tried a
 +//: second time on the one poll that destroys another part.
 +const MOST_FAILED = 4;
- 
--//: What a live part's reason goes on to say where it rests on a destroyed one.
--const ASSUMES = ". This assumes that a destroyed part in its circuit still " +
-+//: What is said of a live part, or of the bench, where it rests on a destroyed
-+//: part.
++
++//: What is said of a live part, or of the bench, where a destroyed part
++//: failing was seen to change it, and of a part that is spared.
 +const ASSUMES = "This assumes that a destroyed part in its circuit still " +
                  "behaves as an intact one";
  
 -/** `analyse`, but for what a live part's row assumes of a destroyed one. */
 -function answers(bench) {
++//: What is said of either where more parts are destroyed than `MOST_FAILED`,
++//: whatever those that were tried did.
++const UNTRIED = "Not every mix of failures of the destroyed parts here was tried";
++
++const caveats = (moved, untried) => [moved && ASSUMES, untried && UNTRIED].filter(Boolean);
++
 +/**
-+ * The bench's answers with its `gone` parts, one boolean per part, failed in
-+ * every mix of `FAILED` but the one already solved (OH-522): two in one
-+ * circuit can hold a live part dark unless one failed short and the other
-+ * open. Circuits that share only a rail or ground move nothing in each other,
-+ * so all are tried at once and the solves grow with the largest alone.
++ * How `many` destroyed parts of one circuit are failed: each mix is one index
++ * into `FAILED` per part. It is every mix but the one already solved up to
++ * `MOST_FAILED` of them, and past that all of them together and each alone.
++ */
++function mixesOf(many) {
++  const places = [...Array(many).keys()];
++  if (many <= MOST_FAILED) {
++    return Array.from({ length: 3 ** many - 1 }, (_, mix) => (
++      places.map((place) => Math.floor((mix + 1) / 3 ** place) % 3)));
++  }
++  return [1, 2].flatMap((how) => [places.map(() => how),
++    ...places.map((alone) => places.map((place) => (place === alone ? how : 0)))]);
++}
++
++/**
++ * The bench's answers with its `gone` parts, one boolean per part, failed as
++ * `mixesOf` says (OH-522): two in one circuit can hold a live part dark unless
++ * one failed short and the other open. Circuits that share only a rail or
++ * ground move nothing in each other, so all are tried at once and the solves
++ * grow with the longest list alone.
 + *
 + * `untried(at)` is whether part `at` is in a circuit with more destroyed parts
-+ * than `MOST_FAILED`, of which nothing may be said as if they had all been
++ * than `MOST_FAILED`, of which nothing may be said as if every mix had been
 + * tried, and `untried()` whether any circuit is.
 + */
 +function failures(bench, gone, circuitsOf) {
-+  const sizes = new Map();
-+  const places = gone.map((is, at) => {
-+    if (!is) return null;
++  const members = new Map();
++  for (const [at, is] of gone.entries()) {
++    if (!is) continue;
 +    const [circuit] = circuitsOf(at);
-+    const place = sizes.get(circuit) ?? 0;
-+    sizes.set(circuit, place + 1);
-+    return place;
-+  });
-+  const largest = Math.max(0, ...sizes.values());
++    members.set(circuit, [...members.get(circuit) ?? [], at]);
++  }
++  const past = (circuit) => members.get(circuit)?.length > MOST_FAILED;
 +  const answered = [];
-+  for (let mix = 1; mix < 3 ** Math.min(largest, MOST_FAILED); mix++) {
-+    answered.push(answers({ ...bench, parts: bench.parts.map((part, at) => (
-+      gone[at] ? { ...part, destroyed: true, model: {
-+        ...part.model, ...FAILED[Math.floor(mix / 3 ** places[at]) % 3] } } : part)) }));
++  for (const parts of members.values()) {
++    for (const [turn, mix] of mixesOf(parts.length).entries()) {
++      answered[turn] ??= bench.parts.map((part, at) => (
++        gone[at] ? { ...part, destroyed: true } : part));
++      for (const [place, at] of parts.entries()) {
++        const part = answered[turn][at];
++        answered[turn][at] = { ...part, model: { ...part.model, ...FAILED[mix[place]] } };
++      }
++    }
 +  }
 +  return {
-+    answers: answered,
-+    untried: (at) => (at === undefined ? largest > MOST_FAILED
-+      : circuitsOf(at).some((circuit) => sizes.get(circuit) > MOST_FAILED)),
++    answers: answered.map((parts) => answers({ ...bench, parts })),
++    untried: (at) => (at === undefined ? [...members.keys()] : circuitsOf(at)).some(past),
 +  };
 +}
 +
@@ -466,7 +548,7 @@ index 3abe1635..477655c1 100644
    const report = bench.parts.map((part) => (part.destroyed ? {
      // **Latched, and it has to be.** A blink drives a pin high and then low; a
      // verdict that cleared on the next poll would show a destroyed LED as
-@@ -631,6 +698,9 @@ function answers(bench) {
+@@ -631,6 +720,9 @@ function answers(bench) {
      // and blind every group they reach. What the bench states of it is read
      // after the solve, by `readDevices`.
      if (model?.kind === "i2c_device") continue;
@@ -476,7 +558,7 @@ index 3abe1635..477655c1 100644
      const a = nodeOf(terminalKey(index, names[0]));
      const b = nodeOf(terminalKey(index, names[1]));
      // `assumed` on the element too, so that no input is read off a node a
-@@ -714,6 +784,24 @@ function answers(bench) {
+@@ -714,6 +806,24 @@ function answers(bench) {
        : Math.abs(volts) / ohms);
    }
  
@@ -501,7 +583,7 @@ index 3abe1635..477655c1 100644
    //: How many wired parts have one leg in mid-air. See `JUNCTION_NOTE`.
    let midAir = 0;
    //: Driven pins a surviving part warning names, so the bench-level pin note
-@@ -747,8 +835,9 @@ function answers(bench) {
+@@ -747,8 +857,9 @@ function answers(bench) {
        && RAILS[wire.pad] === undefined);
      if (entry.destroyed) {
        // Only here is there a circuit to speak of (OH-504): one that solved,
@@ -513,7 +595,7 @@ index 3abe1635..477655c1 100644
          entry.reason += ", so the circuit shown here is still the intact one";
        }
        continue;
-@@ -853,7 +942,11 @@ function answers(bench) {
+@@ -853,7 +964,11 @@ function answers(bench) {
      // is a destroyed one, and drawing it glowing beside a paragraph saying so
      // lets the picture win the disagreement.
      const killed = assumed || rough ? null : destroys(amps, model);
@@ -526,7 +608,7 @@ index 3abe1635..477655c1 100644
        entry.drive = "damaged";
        entry.destroyed = true;
        entry.reason = killed;
-@@ -893,7 +986,7 @@ function answers(bench) {
+@@ -893,7 +1008,7 @@ function answers(bench) {
      "floating node. D13 \u2192 resistor \u2192 D12 \u2192 LED \u2192 GND is a current-limited " +
      "LED wired the borrowed way.";
  
@@ -535,7 +617,7 @@ index 3abe1635..477655c1 100644
    // **A pin past a limit is named whether or not anything lights** (OH-130).
    // D13 driven high and wired with GND onto an LED's one wired leg is 5 V
    // through the pin's own 40 ohms -- at least 125 mA, past the 40 mA absolute
-@@ -908,26 +1001,28 @@ function answers(bench) {
+@@ -908,26 +1023,28 @@ function answers(bench) {
      // it is typical, and the file header says what that rules out (OH-161).
      if (named.has(name) || supply.typical === true) continue;
      const sentence = pinSentence(name, amps, bench.supply);
@@ -581,3 +663,5 @@ index 3abe1635..477655c1 100644
 **Note 2026-12-25:** Taken again after the sweep reopened it. The wait is not over: OH-161 still claims webui/static/circuit.js, OH-536 now holds tests/webui/test_circuit.py on loan from it, and OH-491 and OH-504 are still blocked. The patches are tried again on today's master, in a clone.
 
 **Note 2026-12-25:** The decision above keeps the patch's bound and asks two things more past it, which the patch does not do: the destroyed parts failed all together and each alone are still solved, and the rows and the note say plainly that not every mix was tried. That is written now, in a clone, and the branches and the patch here are made again with it.
+
+**Note 2026-12-25:** Waits for OH-161 to give back webui/static/circuit.js and OH-536 tests/webui/test_circuit.py, which it holds on loan from OH-161, and for OH-491 and then OH-504 to land. What the decision asks past the bound is written and reviewed, and is in the patch and on every branch. The branches are `oh-522-owner` at f628a5df, `oh-522-over-491-over-481` at 299ef95a, `oh-522-over-491-over-488` at f2f7be95, `oh-522-over-492-over-491-over-481` at d2e9a556, `oh-522-over-492-over-491-over-488` at d96e87fd, `oh-522-over-514-over-500-over-491` at 1ff79d42, `oh-522-over-515-over-491` at 5a967bd1. Files: webui/static/circuit.js and tests/webui/test_circuit.py.
