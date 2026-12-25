@@ -2,9 +2,8 @@
 id: OH-667
 title: An older state's failure replaces what a newer 8086 refusal says, and is then
   blanked
-status: in-progress
-priority: P3
-owner: worker/batch-oh-666
+status: open
+priority: P2
 created: '2026-12-26'
 ---
 
@@ -19,3 +18,5 @@ It takes a refusal and a failure of the server together within milliseconds, so 
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-664. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test plays the order above and finds "reset refused" still shown at the end, and fails without the fix.
+
+**Note 2026-12-26:** Skipped, nothing written: the fix is in `refresh` of webui/static/emulator.js, which OH-536 still claims (in progress on 2026-12-26). Once OH-536 is done: claim webui/static/emulator.js and tests/webui/test_run_loops.py and put the queued OH-664 patch in first (branch `oh-664-owner`, 196bc523). There the catch in `refresh` still sets `refused = question` and throws where `question` is lower than `refused`: such a failure should neither move `refused` back nor reach `report`. `runContinuously` reads the status of what `refresh` returns, and `latest` is unset until a state has been drawn.
