@@ -32,10 +32,12 @@ Needs: 1, 2, 3 and 5 say what they assume, as OH-504's rows do, or do not make t
 - [x] Every test in tests/webui/test_circuit.py passes, on OH-504's patch and over the patches waiting for the same files
 - [x] An opus reviewer who did not write the change approves it
 - [x] The change is on origin/master, or, while OH-161 claims its files, the patch in this ticket applies over OH-504's and its tests pass from it
+- [ ] Past the bound the destroyed parts of a circuit are solved failed all together and each alone, and its live rows and the note say that not every mix was tried, in tests that fail on the patch before (MOI's decision of 2026-12-25)
+- [ ] The patch in this ticket and the branches it names hold that, each with its tests passing
 
 ## Where it stands, 2026-12-25
 
-**The fix is written, reviewed and tested, and is not on master.** It is the patch at the end, and it stands on OH-504's, which stands on OH-491's. OH-161 claims both files, so this ticket is `blocked` and claims nothing.
+**The fix is written, reviewed and tested, and is not on master.** It is the patch at the end, and it stands on OH-504's, which stands on OH-491's. OH-161 claims webui/static/circuit.js and OH-536 holds tests/webui/test_circuit.py on loan from it, so this ticket is `blocked` and claims nothing.
 
 ### The choice
 
@@ -68,7 +70,8 @@ Needs: 1, 2, 3 and 5 say what they assume, as OH-504's rows do, or do not make t
 - **The rest of tests/webui** and tests/rules, cores built: no failures. `tools/checkall.py`: every row passes, and three skip for want of a PICSimLab source checkout. `checkall` and the test files that read circuit.js were run again on the final commit; the rest of tests/webui was run before the review's small fixes, which changed one comparison, comments and one test.
 - **An opus reviewer who did not write it** approved it, and approved the fixes for what it found.
 - **From this file:** OH-491's patch, OH-504's and this one, taken out of their tickets, apply to master at 2e04b648 with `git apply --3way`, and the 107 tests pass.
-- Not run: a browser.
+- **Again on 2026-12-25, on master at 9184a2f3:** the three patches taken out of their tickets apply and give the same two files as `oh-522-owner`. The 107 tests pass, and exactly the five new ones fail with OH-504's circuit.js under them. With the cores built from that tree, tests/webui (1,113 passed, 353 skipped) and tests/rules (1,056 passed, 389 skipped) have no failures. The skips looked at, in the six test files of tests/webui that touch the bench, are for compilers, board packages and meshes this machine or clone lacks.
+- Not run: a browser by hand.
 
 ### Found on the way
 
@@ -76,7 +79,7 @@ Needs: 1, 2, 3 and 5 say what they assume, as OH-504's rows do, or do not make t
 
 ### To land it
 
-1. OH-491 and OH-504 land first. Check that OH-161 no longer claims the two files, then `python tools/tickets.py set OH-522 --touch webui/static/circuit.js tests/webui/test_circuit.py`.
+1. OH-491 and OH-504 land first. Check that neither OH-161 nor OH-536 claims the two files, then `python tools/tickets.py set OH-522 --touch webui/static/circuit.js tests/webui/test_circuit.py`.
 2. Take the patch out of this file and `git apply --3way` it, or cherry-pick the last commit of the local branch for what has landed:
    - OH-504 alone: `oh-522-owner`
    - with OH-481: `oh-522-over-491-over-481`
@@ -576,3 +579,5 @@ index 3abe1635..477655c1 100644
 **Note 2026-12-25:** Reopened by MOI's blocked sweep: MOI's decider made the decision it waited on: Bound it: per circuit, solve every open/short/intact mix only while that circuit holds at most MOST_FAILED destroyed parts (a small named constant, as the patch already has it). Above the bound, keep the existing all-together and each-alone solves and have the affected live rows and notes say plainly that not every mix of failures was tried, and never latch a live part as destroyed on such a circuit (A per-circuit bound caps the 3^k cost, matches the patch in progress, stays honest above the limit, and is reversible by changing one constant) (question: For destroyed parts that failed in different ways (some short, some open), should the bench bound how many destroyed parts it mixes, or use another method? Mixing every combination costs 3^k solves for k destroyed parts, as OH-522 item 2 notes).
 
 **Note 2026-12-25:** Taken again after the sweep reopened it. The wait is not over: OH-161 still claims webui/static/circuit.js, OH-536 now holds tests/webui/test_circuit.py on loan from it, and OH-491 and OH-504 are still blocked. The patches are tried again on today's master, in a clone.
+
+**Note 2026-12-25:** The decision above keeps the patch's bound and asks two things more past it, which the patch does not do: the destroyed parts failed all together and each alone are still solved, and the rows and the note say plainly that not every mix was tried. That is written now, in a clone, and the branches and the patch here are made again with it.
