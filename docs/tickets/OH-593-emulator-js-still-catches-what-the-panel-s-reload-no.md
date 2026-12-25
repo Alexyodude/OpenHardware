@@ -1,8 +1,9 @@
 ---
 id: OH-593
 title: emulator.js still catches what the panel's reload no longer throws
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-593
 created: '2026-12-25'
 ---
 
@@ -14,3 +15,10 @@ Since OH-556, window.boardPins.reload logs what it throws and resolves. So the .
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] 1. A patch that takes both catches off `window.boardPins.reload` in `webui/static/emulator.js`, and corrects the comment over the picker's listener, is written and applies to origin/master
+- [ ] 2. With the patch, tests/webui/test_bench_board_change.py, test_emulator.py and test_board3d.py pass, and a start-up lookup and a pick whose redraw fails each log once and leave no unhandled rejection
+- [ ] 3. A reviewer who did not write the patch approves it
+- [ ] 4. The change is on origin/master, in `webui/static/emulator.js`
