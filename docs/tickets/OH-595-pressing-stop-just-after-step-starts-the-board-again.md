@@ -13,3 +13,6 @@ The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), an
 Done when a test presses Run, then Step with a tick held back, then the button while it says Stop, lets the tick go, and the board is not running and the button says Run.
 
 **Note 2026-12-25:** Skipped by batch worker/batch-oh-568, no code changed. The fix needs webui/static/emulator.js, which OH-536 (in progress) claims, read with tickets owner today, and it also says to go in after OH-557, which is still blocked.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
