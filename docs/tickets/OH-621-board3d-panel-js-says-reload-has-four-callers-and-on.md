@@ -1,7 +1,7 @@
 ---
 id: OH-621
 title: board3d-panel.js says reload() has four callers and only redraw() calls it
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-621
 created: '2026-12-25'
