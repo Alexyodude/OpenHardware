@@ -27,7 +27,7 @@ Done when a test in tests/webui/test_circuit.py gives the 330 and 180 ohm bench 
 
 - [x] A test in tests/webui/test_circuit.py gives the 330 and 180 ohm bench: the LED is not told "off", and its reason says a resistor at another value in its tolerance may light it. It fails on the code before
 - [x] A test gives an LED that no value in the bands can light, which stays "off", and dark LEDs of a matrix with real resistors stay "off" too
-- [x] On random benches solved at the ends of every resistor's, trimmer half's and LED's band and at points between, no part is told it is off, or that no current flows, where one of those solves gives it one, with the count from before the change beside it
+- [x] On random benches solved at the ends of every resistor's, trimmer half's and LED's band and at points between, no LED is told it is off where one of those solves lights it, and no resistor or trimmer where one takes it from no current to some, with the count from before the change beside it
 - [x] All of tests/webui passes with the change, or fails only where its base does, and tests/webui/test_circuit.py passes over the other branches waiting for the same files
 - [x] An opus reviewer who did not write the change approves it
 - [x] The change is on origin/master, or, while its files are claimed, the patch in this ticket applies after the patches it stands on and its tests pass from it
@@ -56,13 +56,15 @@ Done when a test in tests/webui/test_circuit.py gives the 330 and 180 ohm bench 
   | any resistor values, 3,000 benches | 13,137 | 12 | 12,889 | 0 |
   | only 220 ohm and 5 kohm, 3,000 benches | 11,980 | 17 | 11,858 | 0 |
 
-  696,242 different small benches, held to a second solver that shares no code with this one, gave no false "off" either. The same first two searches over the two pull-up stacks, 1,400 benches each, gave 10 false before and none now. None of these benches has a pull-up.
+  696,242 different small benches, held to a second solver that shares no code with this one, gave no false "off" either. **What that count leaves out:** an LED counts as driven from the 0.5 mA that lights it, and a resistor or trimmer that already has a small current as the page solves it is counted apart. Such a part, under 0.5 mA, is still told "no current: both its leads are at the same voltage". In the architect's run of 12,000 benches that was 2,576 answers, and 3,200 before the change. OH-527's ticket names this fault as older than its own change and says OH-471 replaces the sentence. The third milestone above first said that no part at all is told so, which was more than was measured, and it is now worded as what was.
+
+  The same first two searches over the two pull-up stacks, 1,400 benches each, gave 10 false before and none now. None of these benches has a pull-up.
 - **Mutations:** all 44 changes made to the new lines fail a test, and the unchanged code passes the same run.
 - **All of tests/webui:** 1,317 passed, 25 failed, 127 skipped and 4 expected failures, with compilers, models and a site build linked in. The same 25 fail on OH-569's code: they compare images with ones made by a compiler version that is not here. Without those links, over OH-471 1,112 passed and 3 failed, and over OH-471 and OH-520 1,115 and 3. The same 3 fail on both bases, and OH-569's ticket names them.
 - **The whole suite:** passes. A first run had 4 failures, because the cores were still being built while it ran, and those files pass on a second run.
 - **On master:** merged with master at 58864f4e there is no conflict, and tests/webui/test_circuit.py passes there.
 - **Cost:** `analyse` takes longer, on a busy machine: 76 ms against 66 on average for random benches of 40 parts, and 294 against 215 at worst. A 4 by 4 matrix takes 27 ms against 6.
-- **Review:** an opus critic agent approved the change, and then each commit made after it. By its own runs, two random searches of 9,479 and 8,062 benches had 305 and 416 false "off" before and none now, and no answer that a part is lit or damaged changed in 113,567 benches. It found the lost pull-up figure named below, a comment that claimed more than was measured, and that no test held which rule OH-569's question uses. All three are put right. The last commit changes two docstrings only, as it asked.
+- **Review:** an opus critic agent approved the change, and then each commit made after it. By its own runs, two random searches of 9,479 and 8,062 benches had 305 and 416 false "off" before and none now, and no answer that a part is lit or damaged changed in 113,567 benches. It found the lost pull-up figure named below, a comment that claimed more than was measured, and that no test held which rule OH-569's question uses. All three are put right. The last commit changes two docstrings only, as it asked. A sonnet architect agent then checked the final commit by itself: 19 and 28 false "off" before and none now on seeds of its own, and the 44 changes caught.
 
 ### Answers it no longer gives
 
