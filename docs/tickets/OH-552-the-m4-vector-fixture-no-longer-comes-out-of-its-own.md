@@ -23,8 +23,10 @@ Done when a run of `--only vectors` prints `unchanged` on a clean checkout, the 
 
 ## Milestones
 
-- [ ] `python -m tools.m4_oracle --only vectors` prints `unchanged` against the committed vectors.json.gz.
-- [ ] A test that needs neither oracle fails when the decoder names a mnemonic that `generate` could draw and the committed fixture was not made with.
-- [ ] Every committed vector passes on the core (test_every_vector_matches_both_oracles).
-- [ ] The comments on SEED and UNVECTORED say what a run and a test show to be true.
-- [ ] tests/cortexm0 passes with the change, and each new test fails without the part of the fix it holds.
+- [x] `python -m tools.m4_oracle --only vectors` prints `unchanged` against the committed vectors.json.gz.
+- [x] A test that needs neither oracle fails when the decoder names a mnemonic that `generate` could draw and the committed fixture was not made with.
+- [x] Every committed vector passes on the core (test_every_vector_matches_both_oracles).
+- [x] The comments on SEED and UNVECTORED say what a run and a test show to be true.
+- [x] tests/cortexm0 passes with the change, and each new test fails without the part of the fix it holds.
+
+**Note 2026-12-25:** The fix keeps the names out of generate, and the fixture is unchanged. UNVECTORED now takes every name in DSP_FORMS, the table the dsp group draws by, in place of a hand list of four. That alone still printed wrote (5413 cases): the decoder also learnt ldr.w pc, [pc, #n], which shifts the stream from case 2184, so _named now leaves every wide PC literal to the literal group. With both, --only vectors prints unchanged (5293 cases). test_the_generator_still_draws_the_committed_vectors replays the draws against the fixture with no oracle installed, in about 9 s; the test beside it holds the DSP and literal forms this seed does not reach. Each fails with either half of the fix taken out. The groups header said the decoder names none of their forms, false since OH-285, and is corrected. simplify and shots were not run: neither tool is on this host.

@@ -153,6 +153,65 @@ def test_every_vector_matches_both_oracles(m4):
     )
 
 
+def test_the_generator_still_draws_the_committed_vectors(monkeypatch):
+    """`generate` draws whatever the decoder names, from one random stream, so
+    a decoder that learns a name shifts every later case and the fixture stops
+    coming out of its own tool: OH-285 did that with 63 names, and nobody knew
+    until a regeneration (OH-552). Neither oracle is needed to see it. A
+    stand-in for both knows the next committed case and nothing else, and one
+    extra draw leaves it waiting for a case that never comes. The last case is
+    kept 98% of the way through the draws, so little can hide behind it.
+
+    A failure means the decoder or the generator changed. Put the new form in
+    `UNVECTORED` if a group draws it, or regenerate the fixture on purpose.
+    """
+    cases = load("vectors.json.gz")["cases"]
+    reached = 0
+
+    class Unicorn:
+        def run(self, code, regs, apsr, steps, sandbox, *, to_end):
+            nonlocal reached
+            self.answer = None
+            if reached < len(cases):
+                case = cases[reached]
+                if (case["code"], case["regs"], case["apsr"], case["steps"]) == (
+                        code.hex(), regs, apsr, steps):
+                    reached += 1
+                    # What it stored stands in for the sandbox: `writes`, below,
+                    # hands it back rather than search 32 KB for it each time.
+                    self.answer = {**case["expect"], "unmodelled": 0,
+                                   "sandbox": case["expect"]["writes"]}
+            return self.answer
+
+    unicorn = Unicorn()
+
+    class Icicle:
+        def run(self, code, regs, apsr, steps, sandbox):
+            return unicorn.answer
+
+    monkeypatch.setattr(m4_oracle, "UnicornM4", lambda: unicorn)
+    monkeypatch.setattr(m4_oracle, "IcicleM4", Icicle)
+    monkeypatch.setattr(m4_oracle, "writes", lambda before, after: after)
+    kept, _ = m4_oracle.generate()
+    assert reached == len(cases), (
+        f"the draws part from the fixture after {reached} of {len(cases)} cases")
+    assert kept == cases
+
+
+def test_the_generator_leaves_the_dsp_and_wide_literal_forms_to_their_groups():
+    """The replay above sees only the forms its seed happens to reach. The
+    decoder names these for `generate` as well, whose random state holds
+    neither Q and GE nor the bytes of the code page they read."""
+    drawable = [form for form, (hw1, hw2, _) in m4_oracle.DSP_FORMS.items()
+                if m4_oracle._named(hw1 | 1, hw2 | 0x0203)]
+    assert not drawable
+    for hw1 in (0xF85F, 0xF8DF):
+        text, _ = m4_oracle.decode(hw1, m4_oracle.CODE, 0xF004,
+                                   m4_oracle.Profile.V7EM)
+        assert text.startswith("ldr.w\tpc, [pc"), text
+        assert m4_oracle._named(hw1, 0xF004) is None, text
+
+
 # --- the groups OH-64 refused (OH-272) --------------------------------------
 
 

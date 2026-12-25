@@ -107,7 +107,9 @@ SANDBOX = 0x20008000
 SANDBOX_SIZE = 0x8000
 
 #: Fixed, so the committed fixture is reproducible from the tool. Changing it
-#: is a regeneration, and the diff says so.
+#: is a regeneration, and the diff says so. So is a new name in the decoder that
+#: `generate` can draw, which shifts every later case:
+#: `test_the_generator_still_draws_the_committed_vectors` fails on one.
 SEED = 0x4D34
 
 #: Per-mnemonic cap on kept cases. Uniform sampling of the encoding space
@@ -154,10 +156,7 @@ UNVECTORED: dict[str, str] = {
     "svc": "enters SVCall, which ends both oracles' runs rather than a step "
            "(each returns no state for it, measured); the core takes it since "
            "OH-310 and its own tests hold the entry",
-    # The decoder names only these four of the DSP extension, so only these
-    # could reach the random generator, whose PSR has no Q or GE to start from.
-    **{m: "reads or sets Q, which the random PSR never holds; the dsp group "
-          "draws Q and GE as well" for m in ("ssat", "usat", "ssat16", "usat16")},
+    # The DSP extension joins below, beside `DSP_FORMS`, which names its forms.
     **{m: "a lone step starts on whatever monitor the case before left; "
           "the exclusive group runs each after a CLREX instead" for m in (
         "ldrex", "ldrexb", "ldrexh", "strex", "strexb", "strexh", "clrex",
@@ -289,7 +288,9 @@ def _named(hw1: int, hw2: int) -> tuple[str, int] | None:
             return None
         if width == 4 and name in WIDE_REFUSED:
             return None
-    if width == 4 and _unpredictable_pc(word, text):
+    if width == 4 and (_unpredictable_pc(word, text) or "[pc" in text):
+        # A wide literal is the `literal` group's, which lays the page it
+        # reads. `_unpredictable_pc` drops every one but `ldr.w pc, [pc, #n]`.
         return None
     if width == 4 and word in TWICE_NAMED and (hw1 ^ hw2) & 0xF:
         return None
@@ -1095,11 +1096,12 @@ def generate_fp_literal(attempts: int = 4_000, per_form: int = FP_PER_FORM,
 # --- the groups OH-64 refused (OH-272) ------------------------------------
 #
 # Each group is vectored by a draw of its own rather than by `generate`'s,
-# for two reasons. The decoder names none of their wide forms -- it prints
-# `.word`, as objdump would not -- so a uniform draw never reaches them, and
-# each draw below builds its encodings from the Armv7-M ARM's field layout and
-# writes its own text. And some need what `generate`'s layout forbids: a code
-# page that can be read, a start that is not the page's first byte.
+# for two reasons. The decoder named none of their wide forms when the groups
+# were made, so a uniform draw never reached them, and each draw below builds
+# its encodings from the Armv7-M ARM's field layout and writes its own text. It
+# names them since OH-285, and `_named` keeps out those `generate` would draw.
+# And some need what `generate`'s layout forbids: a code page that can be read,
+# a start that is not the page's first byte.
 #
 # They go to their own fixture, `groups.json.gz`, so adding a group leaves
 # `vectors.json.gz` alone, and each group draws from its own seed, so adding
@@ -1369,6 +1371,13 @@ DSP_FORMS: dict[str, tuple[int, int, str]] = {
     **{name: (0xFB80 | op << 4, kind << 4, "lhnm")
        for name, (op, kind) in DSP_LONG.items()},
 }
+
+# All of them, from the table the `dsp` group draws by, and not the ones the
+# decoder happened to name: a hand list of four was, so when the decoder learnt
+# the rest (OH-285) `generate` drew them and the fixture stopped coming out of
+# this file (OH-552).
+UNVECTORED.update({m: "the dsp group draws it, from a PSR that holds Q and GE, "
+                      "which the random PSR never does" for m in DSP_FORMS})
 
 #: Operands that make a saturating or overflowing form do so, drawn a third
 #: of the time beside uniform words.
