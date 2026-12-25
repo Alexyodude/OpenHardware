@@ -1,7 +1,7 @@
 ---
 id: OH-560
 title: A board change whose pins request is lost leaves a blank panel that says nothing
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-560
 created: '2026-12-25'
@@ -16,3 +16,5 @@ Found by the final review of OH-541, read in the code. Since OH-541, picking ano
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Landed: the note reads 'could not fetch the board's pins' until the pins come. OH-556 was done, so both files were claimed here.
