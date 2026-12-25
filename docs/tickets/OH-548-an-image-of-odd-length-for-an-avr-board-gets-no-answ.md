@@ -1,7 +1,7 @@
 ---
 id: OH-548
 title: An image of odd length for an AVR board gets no answer from the server
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-548
 created: '2026-12-25'
@@ -37,4 +37,4 @@ Done when a test posts an image of odd length for an AVR board and gets a 400 wi
 - [x] 3. Each core's load path has been given odd lengths, odd, negative and over-wide addresses and a bad vector table, and any error that is not a refusal with a reason is fixed here or has its own ticket
 - [x] 4. tests/avr and tests/webui pass with the change, or fail only where its base does
 - [x] 5. A reviewer who did not write the change approves it
-- [ ] 6. The change is on origin/master
+- [x] 6. The change is on origin/master
