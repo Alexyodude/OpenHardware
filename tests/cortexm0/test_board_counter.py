@@ -752,6 +752,10 @@ def test_binding_a_task_replaces_what_was_mapped_at_its_word(cpu):
     cpu.write_word(TASKS_START, 1)
     assert run(cpu, 3) == 3
     assert (cpu.read_word(TASKS_STOP), cpu.read_word(TASKS_CLEAR)) == (0, 0)
+    with pytest.raises(AbiError):  # A task word holds no value to match.
+        cpu.map_compare(COUNTER, compare=TASKS_CLEAR, event=EVENTS_COMPARE0,
+                        irq=RTC1_IRQ, enable=INTEN,
+                        enable_mask=INTEN_COMPARE0)
     cpu.write_word(TASKS_STOP, 1)
     assert run(cpu, 3) == 3
 
