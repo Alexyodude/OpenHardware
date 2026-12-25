@@ -1,7 +1,7 @@
 ---
 id: OH-324
 title: A mapped counter can be started, stopped and cleared by a board's TASKS words
-status: in-progress
+status: done
 priority: P2
 owner: oh-324
 created: '2026-12-03'
@@ -24,7 +24,7 @@ Found 2026-12-03 under OH-311. A map_counter counter runs from the moment it is 
 - [x] M3 A test shows a compare follows the bound counter: no match while it is stopped, and a CC written after a clear fires on the instruction counted from the clear.
 - [x] M4 A test shows the binding is refused with AbiError, binding nothing, for an address that does not count and for task words that repeat or are the counter; clear_registers drops the binding; CORTEXM0_ABI_VERSION and abi.py's ABI_VERSION are both 24.
 - [x] M5 A start, stop or clear stored by the firmware's own STR takes effect on the same instruction boundary as the same write from the host: a firmware clear with a stale CC of 1 does not match on the clearing instruction. Its tests are red when the core applies the task inside the store.
-- [ ] M6 `python tools/checkall.py` and `pytest` pass in this worktree, and the change is on origin/master.
+- [x] M6 `python tools/checkall.py` and `pytest` pass in this worktree, and the change is on origin/master.
 
 **Note 2026-12-03:** Design: map_counter_tasks(counter, start, stop, clear) binds three write-only task words and stops the counter at 0, the part's reset state; Counter carries held/running/origin, and count() is held plus, while running, ticks since origin. The architect review rejected the first cut: a firmware STR to a task applied it before note_executed counted the store, so a firmware CLEAR with a stale CC of 1 fired on the clearing instruction and firmware timing was one instruction off host timing. Fixed by bracketing each step with begin_step/end_step: a task stored inside a step waits until the instruction has retired and compares have been matched, the same boundary a host write lands on; three firmware-path tests are red without it. ABI 19. Re-mapping a task word afterwards still triggers the old task: filed as OH-329, not fixed here. The brief's findings.mjs, simplify cli.js and tickets sync do not exist in this repo.
 
