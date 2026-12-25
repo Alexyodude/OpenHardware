@@ -2,8 +2,9 @@
 id: OH-597
 title: A board's pins request the server refuses says nothing is loaded and to pick
   a board already picked
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-596
 created: '2026-12-25'
 touches:
 - webui/static/board3d-panel.js
