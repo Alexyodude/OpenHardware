@@ -1,9 +1,8 @@
 ---
 id: OH-660
 title: The 8086's Load leaves Stop on when the state after it is refused
-status: in-progress
-priority: P3
-owner: worker/batch-oh-660
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -19,3 +18,5 @@ Done when a test presses Load with nothing running, and again over a board, has 
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Skipped by batch-oh-660 and set back open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (checked with tickets.py owner). No claim is made and nothing is written for it. On master, showMachine still turns Stop on with the other four of the 8086's controls; it goes in after OH-651, as the body says.
