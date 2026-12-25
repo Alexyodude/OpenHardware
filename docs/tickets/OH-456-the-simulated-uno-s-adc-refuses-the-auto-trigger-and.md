@@ -1,7 +1,7 @@
 ---
 id: OH-456
 title: The simulated Uno's ADC refuses the auto trigger and free running mode
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-456
 created: '2026-12-24'
