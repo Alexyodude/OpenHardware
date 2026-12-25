@@ -1,8 +1,9 @@
 ---
 id: OH-648
 title: A lit LED on a trimmer with a tolerance is told no least current
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-648
 created: '2026-12-25'
 ---
 
@@ -18,3 +19,14 @@ Done when the bench above is told a least current in a test in tests/webui/test_
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/circuit.js is still claimed by OH-161 and tests/webui/test_circuit.py by OH-536, so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of OH-625's commit, which waits for the same files. Tickets are worked with `tools/tickets.py`; the milestones are written by hand, because it has no command for them.
+
+## Milestones
+
+- [ ] 1. A test in tests/webui/test_circuit.py is told a least current for the LED on each of the three trimmers above, and fails without the fix.
+- [ ] 2. The same test finds that each figure is no more than what the LED gets with the trimmer at any of many exact values across its band.
+- [ ] 3. Random benches with trimmers, held to a second solver, show no figure above the least that solver finds, and the figures regained are counted.
+- [ ] 4. `analyse` is timed before and after on the ordinary benches and on the worst of the random ones, and the times are written here.
+- [ ] 5. The whole of tests/webui passes over the queued patches, or fails only where that fails without this change.
+- [ ] 6. An opus reviewer who did not write it approves the change.
