@@ -62,9 +62,11 @@ if [ "${1:-}" = "--opcodes" ]; then
     fi
     # -S prints curl's own reason, so a file the corpus does not have (404)
     # and a download that failed read differently in the log. The time limit is
-    # for a server that asks for a long wait: --retry obeys it otherwise.
+    # for a server that asks for a long wait: --retry obeys it otherwise. curl
+    # 8.18 gives up on such a wait with exit 0 and no file, or an empty one after
+    # a transfer cut short, so look at the file too.
     if curl -fsSL --retry 5 --retry-all-errors --retry-max-time 120 \
-        "$RAW/$SET/${upper}.json.gz" -o "$out"; then
+        "$RAW/$SET/${upper}.json.gz" -o "$out" && [ -s "$out" ]; then
       fetched=$((fetched + 1))
     else
       rm -f "$out"

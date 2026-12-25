@@ -126,6 +126,7 @@ def test_a_group_opcode_asks_for_the_file_of_each_reg_field(tmp_path):
 
 
 def test_a_server_asking_for_a_long_wait_does_not_hold_the_run(tmp_path):
+    # curl 8.18 gives up on the wait with exit 0 and no file; 8.5 exits 22.
     with _corpus({"00": [429]}, retry_after=3600) as (address, _):
         done, _held = _fetch(tmp_path, address, "00")
     assert done.returncode == 1, done.stdout

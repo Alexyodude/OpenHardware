@@ -50,3 +50,5 @@ AFTER THIS: OH-669 makes a test that skips in CI for want of something CI has fa
 
 **Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-26:** The first landing (4a84261d) turned master red. In rules run 51820284015 the fetch step got all 50 files, then `test_a_server_asking_for_a_long_wait_does_not_hold_the_run` failed. The runner's Ubuntu 26.04 has curl 8.18.0. When a server asks for a wait longer than `--retry-max-time`, that curl prints the 429, writes no file and exits 0, where 8.5.0 exits 22. The script believed the exit code and counted the file as fetched. It now also looks for the file. Reproduced in an `ubuntu:26.04` container.
