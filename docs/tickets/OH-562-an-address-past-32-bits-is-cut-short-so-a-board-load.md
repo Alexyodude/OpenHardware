@@ -237,9 +237,11 @@ index 6b630a90..7dee5ce8 100644
 
 ## Milestones
 
-- [ ] 1. A test posts an image at `0x110000100` for an XIAO-RP2040-DIP to `/api/board/load` on a live server and gets a 400 naming that address, and fails on the code before
-- [ ] 2. A direct test of the Cortex-M binding shows each memory call and each question about an address refusing one past 32 bits or below zero, never answering for its low 32 bits, and fails on the code before
-- [ ] 3. The RISC-V half is written and passes the same tests for an ESP32-C3 at `0x142000000`, its `vector_table` included, on `core/riscv32/abi.py` as it is today; if OH-161 still claims that file, it is kept here as a patch and the tests wait as strict xfails
-- [ ] 4. tests/cortexm0, tests/riscv32 and tests/webui pass with the change, or fail only where its base does
-- [ ] 5. A reviewer who did not write the change approves it
+- [x] 1. A test posts an image at `0x110000100` for an XIAO-RP2040-DIP to `/api/board/load` on a live server and gets a 400 naming that address, and fails on the code before
+- [x] 2. A direct test of the Cortex-M binding shows each memory call and each question about an address refusing one past 32 bits or below zero, never answering for its low 32 bits, and fails on the code before
+- [x] 3. The RISC-V half is written and passes the same tests for an ESP32-C3 at `0x142000000`, its `vector_table` included, on `core/riscv32/abi.py` as it is today; if OH-161 still claims that file, it is kept here as a patch and the tests wait as strict xfails
+- [x] 4. tests/cortexm0, tests/riscv32 and tests/webui pass with the change, or fail only where its base does
+- [x] 5. A reviewer who did not write the change approves it
 - [ ] 6. The change is on origin/master
+
+**Note 2026-12-25:** Milestones 1 to 5 ticked. 1 and 2: on the binding as it was, the RP2040 image test and the Cortex-M binding test fail; with the check in, both pass. The RP2040 vector-table test passed before too, because the table is read out of the image. 3: the patch above applies to master and makes all six tests pass in a clone; without it the three RISC-V ones fail, so here they are strict xfails. Each guard taken out in turn, in either binding, fails a test. 4: tests/cortexm0, tests/riscv32, tests/rv32, tests/webui, tests/rules and tools/checkall.py show no failure their base does not. 5: a reviewer who wrote none of it approved the binding, the patch and the tests, after two wording points that are in.
