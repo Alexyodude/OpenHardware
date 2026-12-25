@@ -172,17 +172,18 @@ def refuses(cpu: Cpu, address: int, length: int) -> str | None:
     """Why `length` bytes of an image cannot land at byte `address` of
     **program** memory, or None.
 
-    Two separate reasons, and telling them apart is why this returns a sentence
-    instead of a bool. Off the end of flash is one thing; an **odd address** is
-    another entirely -- the board maps it perfectly well, and what it cannot do
-    is put half a word somewhere. A bool forced the caller to report both as
-    "maps nothing there", which sends a reader to check their linker script's
-    base against a memory map that was never the problem.
+    Three separate reasons, and telling them apart is why this returns a
+    sentence instead of a bool. Off the end of flash is one thing; an **odd
+    address** or an **odd length** is another entirely -- the board maps it
+    perfectly well, and what it cannot do is put half a word somewhere. A bool
+    forced the caller to report them all as "maps nothing there", which sends a
+    reader to check their linker script's base against a memory map that was
+    never the problem.
 
-    Odd is refused rather than rounded for the reason
-    `avr_write_program_block` refuses an odd *length* one level down: which
-    half of a word a byte belongs to is a question a loader must not answer by
-    guessing.
+    Odd is refused rather than rounded: which half of a word a byte belongs to
+    is a question a loader must not answer by guessing. `write_program_block`
+    refuses an odd length too, but with an `AbiError`, which `webui/api.py`
+    does not turn into a refusal; asked here, it is one (OH-548).
     """
     if address < 0 or length < 0:
         return f"0x{address:04x} and {length} bytes is not a span"
@@ -191,6 +192,11 @@ def refuses(cpu: Cpu, address: int, length: int) -> str | None:
             f"0x{address:04x} is an odd program address, so those bytes begin "
             f"halfway through a word -- an AVR's flash is addressed in whole "
             f"16-bit words and which half this is cannot be guessed"
+        )
+    if length % 2:
+        return (
+            f"a program image is whole words, and a length of {length} is odd "
+            f"-- which half of a 16-bit word the last byte is cannot be guessed"
         )
     if address + length > cpu.program_words * 2:
         return (

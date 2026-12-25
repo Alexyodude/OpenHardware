@@ -300,6 +300,30 @@ def test_an_odd_program_address_is_refused_for_the_reason_it_is_refused():
     assert "maps nothing" not in message, "it maps it; it cannot split it"
 
 
+def test_an_image_of_odd_length_is_refused_and_not_raised_by_the_core():
+    """`write_program_block` raised its own `AbiError` here, which no caller of
+    `load_firmware` answers (OH-548). Raw bytes and an Intel HEX record, since
+    each reaches the core as a segment of its own length."""
+    needs_core()
+    from core.avr import abi, machine
+
+    odd_hex = b":03000000010203F7\n:00000001FF\n"
+    for image, base in ((b"\x00", 0), (bytes(3), 0), (bytes(65), 0x100),
+                        (odd_hex, None)):
+        with pytest.raises(api.BoardRunError) as caught:
+            api.load_firmware(BOARD, image, base=base)
+        assert caught.value.reason == "outside-the-board-map", image
+        assert "a program image is whole words" in str(caught.value), image
+
+    with abi.Cpu() as cpu:
+        atmega328p.install(cpu)
+        flash = cpu.program_words * 2
+        assert "whole words" in machine.refuses(cpu, 0, 3)
+        for length in (0, 2, 64, flash):
+            assert machine.refuses(cpu, 0, length) is None, length
+        assert "runs past" in machine.refuses(cpu, 0, flash + 2)
+
+
 def test_write_refuses_an_odd_program_address_rather_than_truncating():
     """The precondition stated where it is relied on.
 

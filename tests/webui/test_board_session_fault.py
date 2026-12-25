@@ -799,3 +799,31 @@ def test_a_step_the_server_refuses_is_said_on_the_page():
     listener = wiring[1].split(");\n", 1)[0]
     assert "stepLoadedBoard().catch((error) => boardSays(" in listener, listener
     assert "String(error.message || error)" in listener, listener
+
+
+# --- an image the core will not write (OH-548) ------------------------------------
+
+
+def test_an_odd_image_for_an_avr_is_answered_and_leaves_the_board(live_server):
+    """POST /api/board/load of 3 bytes for the Uno got no reply at all: the
+    core's `AbiError` for half a word is not an error that route answers
+    (OH-548). It is a refusal, 400 with the reason, and the board loaded
+    before it is still there, where it was."""
+    library(avr)
+    blink = REPO / "tests" / "avr" / "blink" / "blink.bin"
+    load_over_http(live_server, "Arduino Uno", blink.read_bytes(), 0)
+    status, run = call(live_server, "/api/board/run", {"steps": 500})
+    assert (status, run["steps"]) == (200, 500), run
+    status, before = call(live_server, "/api/board/state")
+    assert status == 200, before
+
+    status, refused = call(live_server, "/api/board/load", {
+        "board": "Arduino Uno", "image": base64.b64encode(bytes(3)).decode(),
+        "base": "0x0"})
+    assert (status, refused.get("reason")) == (400, "outside-the-board-map"), (
+        status, refused)
+    assert "a program image is whole words" in refused["error"], refused
+
+    assert call(live_server, "/api/board/state") == (200, before)
+    status, run = call(live_server, "/api/board/run", {"steps": 500})
+    assert (status, run["steps"]) == (200, 500), run
