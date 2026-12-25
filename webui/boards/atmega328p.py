@@ -905,11 +905,12 @@ USART_PINS: dict[str, int] = {"0": RXEN0, "1": TXEN0}
 #: `DDRD` 0b00001000, `PORTD` 0b00000000 and `TCCR2A` 0b00100001, `COM2B1` set.
 #:
 #: **`unknown` is the answer about the LEVEL.** `core/avr` drives these pads in
-#: the PWM modes, so `PINx` has the level at this instant there. But a view that
-#: samples a square wave now and then would show a steady `high` or `low` that
-#: the pad does not have, and reporting `low` is the confident wrong answer this
-#: ranks below a loud one. OH-71. How long the pad is high is another question,
-#: and `pin_duties` answers it for the two pads of timer 0.
+#: the PWM modes, all but timer 1's toggle, so `PINx` has the level at this
+#: instant there. But a view that samples a square wave now and then would show a
+#: steady `high` or `low` that the pad does not have, and reporting `low` is the
+#: confident wrong answer this ranks below a loud one. OH-71. How long the pad
+#: is high is another question, and `pin_duties` answers it for the two pads of
+#: timer 0.
 #:
 #: **Which pad belongs to which output is the vendor's own table**, not a
 #: recollection: `digital_pin_to_timer_PGM` in

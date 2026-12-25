@@ -203,8 +203,9 @@ struct ComparePad {
 /// 6 are reserved, and count and drive as normal mode does. A phase-correct
 /// compare above TOP holds the pad where a compare equal to it does. A strobe
 /// just before the tick of a match is a second match, so it toggles twice. And
-/// fast PWM that missed its top wraps at 0xFF as at any other: it raises TOVn,
-/// loads OCRnx and turns the pad, where timer 1 below does not.
+/// fast PWM that missed its top wraps at 0xFF as at any other: it turns the
+/// pad, raises TOVn and loads OCRnx, where timer 1 below does neither of the
+/// last two.
 ///
 /// ## What it does not model
 ///
@@ -272,7 +273,8 @@ struct CompareTimer {
 /// Three cases the datasheet leaves open. A 0 written to a count on its way
 /// down is taken for the bottom. A two-slope mode entered above its top, going
 /// up, goes on to 0xFFFF as after any missed top. And fast PWM that missed its
-/// top wraps at 0xFFFF without TOV1 and without loading OCR1x.
+/// top wraps at 0xFFFF without TOV1 and without loading OCR1x, though its pads
+/// start a new period there.
 struct Timer16 {
     /// TCCR1A, as a DATA address. The rest of the block follows it at the
     /// offsets below, on every part of this family.
