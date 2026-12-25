@@ -1,8 +1,9 @@
 ---
 id: OH-591
 title: renderBoardListing's comment in emulator.js still says riscv32 has no disassembler
-status: open
+status: in-progress
 priority: P2
+owner: moi/oh-591
 created: '2026-12-25'
 ---
 
@@ -12,3 +13,10 @@ Say `avr`, the Arduino Uno's core, in place of `riscv32`; no behaviour changes. 
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] 1. The corrected comment is written as a patch that applies to origin/master and changes only the comment over `renderBoardListing` in `webui/static/emulator.js`
+- [ ] 2. Each core the new comment names is as it says, and tests/webui/test_emulator_session.py and test_editor.py pass with the patch
+- [ ] 3. A reviewer who did not write the patch approves it
+- [ ] 4. The corrected comment is on origin/master, in `webui/static/emulator.js`
