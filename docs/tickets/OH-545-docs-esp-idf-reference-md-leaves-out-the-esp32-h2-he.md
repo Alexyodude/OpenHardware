@@ -2,7 +2,7 @@
 id: OH-545
 title: docs/esp-idf-reference.md leaves out the ESP32-H2 headers, so its reset check
   skips for anyone following it
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-537
 created: '2026-12-25'
