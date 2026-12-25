@@ -16,9 +16,9 @@
 //
 // `emulator.js` is a classic script, not a module, and making it one would
 // mean touching every function in a 45 KB file to no end. So this module
-// publishes two functions on `window.boardPins` and `emulator.js` calls them
-// with `?.` -- which means a page where this file failed to load behaves
-// exactly as it did before it existed.
+// publishes three functions on `window.boardPins`, `reload`, `levels` and
+// `theme`, and `emulator.js` calls them with `?.` -- which means a page where
+// this file failed to load behaves exactly as it did before it existed.
 
 const CANVAS = "board-pins-canvas";
 const ROWS = "board-pins-rows";
@@ -132,8 +132,10 @@ function dutyWords([high, period]) {
 let scene = null;      // the board3d module, once it has loaded
 let layout = null;     // the last /api/board/pins answer
 
-//: Which board was last brought into view, so it is brought once and not on
-//: every poll. See `reload`, which is called on a timer while a board runs.
+//: Which board was last brought into view, so that a later `reload` of the
+//: same board does not scroll to it again. A load calls `reload`, and so may a
+//: poll, through `levels`, where the last fetch of pins got none or the layout
+//: lacks `read_levels`.
 let shown = null;
 
 //: The board on the canvas, or null. `layout` is not it: that is set before the
