@@ -1,9 +1,13 @@
 ---
 id: OH-555
 title: A Uno sketch that powers down without Serial.flush prints its whole line
-status: open
+status: in-progress
 priority: P2
+owner: worker/batch-oh-554
 created: '2026-12-25'
+touches:
+- webui/boards/atmega328p.py
+- tests/avr/test_power_down.py
 ---
 
 Found in OH-451, which lets the simulated Uno take a power-down sleep. On the part the USART runs from the IO clock, which power-down stops, so a sketch that prints and sleeps without Serial.flush() loses the end of its line or garbles it. Here core/avr's transmitter finishes a byte before the next instruction, as the Usart comment in core/avr/cpu.h states, so the line comes out whole and the missing flush goes unseen. Checked: tests/avr/arduino/power_down.cpp with its Serial.flush() taken out still prints 'woke at 0' whole at each of three wakes. What the part prints was not measured; it is reasoned from the datasheet's sleep mode table.
