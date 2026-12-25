@@ -25,3 +25,6 @@ Walk test of the brief MOI handed out for it, against the repository after the w
 - checks: the brief asks for pnpm checks, but the repository has no package.json, so they check nothing: name its own test command
 - paths: the brief names tools/tickets/tickets.mjs, which is not in the repository
 - paths: the brief names .claude/CLAUDE.md, which is not in the repository
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
