@@ -14,3 +14,6 @@ Measured under node on the Uno supply the tests use: an LED (1.8 to 2.2 V) from 
 OH-529 is the same tolerance for the "at least" figures. Its patch brings the bottom of each band to circuit.js (`leastOhms`) and solves a resistance as a diode of no drop, which may serve here too.
 
 Done when a test in tests/webui/test_circuit.py gives the 330 and 180 ohm bench and fails on the code before; one gives an LED that no value in the bands can light, which stays "off"; and random benches over the bands give no false "off". Take it after OH-529 and OH-550. Files it needs: webui/static/circuit.js, which OH-161 claims, and tests/webui/test_circuit.py, which OH-536 claims. So touches is empty and this waits for them.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
