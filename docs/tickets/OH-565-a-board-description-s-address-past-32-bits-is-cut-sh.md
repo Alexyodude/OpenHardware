@@ -2,15 +2,12 @@
 id: OH-565
 title: A board description's address past 32 bits is cut short, so a region or a register
   lands where nobody put it
-status: in-progress
+status: blocked
 priority: P2
 owner: worker/oh-565
 created: '2026-12-25'
 touches:
-- tests/webui/test_wide_board_descriptions.py
 - core/arguments.py
-- tests/webui/test_site_build.py
-- tools/build_site.py
 ---
 
 Found by OH-562, which made the Cortex-M binding refuse an address its `uint32_t` cannot hold wherever memory is read, written or asked about, and holds the same fix for the RISC-V one as a patch. The calls that describe a board still hand ctypes whatever they are given, and it keeps the low 32 bits without a word. On both bindings, `add_region(0x120000000, 0x1000)` makes a region at `0x20000000`, `map_register(0x140000000, 1)` maps `0x40000000`, and `write_word(0x20000000, 0x100000007)` writes 7.
@@ -36,7 +33,7 @@ Done when a test over both bindings shows each of those calls refusing an addres
 - [x] M2 In a clone with the fix, that file passes on both bindings, and no refused call leaves a region or a register behind.
 - [x] M3 In that clone every board in `webui/boards/` still builds: tests/cortexm0, tests/riscv32, tests/webui and tests/rules fail nothing that master does not.
 - [x] M4 The patch in this ticket applies to origin/master over OH-562's RISC-V patch, and tests/webui/test_wide_addresses.py passes with both.
-- [ ] M5 The test file is on origin/master, with a strict xfail on each half whose binding another ticket holds, and so is core/arguments.py, the check both halves call, with a test of its own bounds and its place in the browser site's bundle.
+- [x] M5 The test file is on origin/master, with a strict xfail on each half whose binding another ticket holds, and so is core/arguments.py, the check both halves call, with a test of its own bounds and its place in the browser site's bundle.
 - [ ] M6 The fix is on origin/master in both bindings.
 
 ## The patches
@@ -127,3 +124,5 @@ index f6af88d6..2208f1ad 100644
 ```
 
 **Note 2026-12-25:** What the checks showed. On master each describing call takes every 32-bit argument past 32 bits, except those the ticket lists as checked. With both patches tests/cortexm0, tests/riscv32, tests/webui and tests/rules fail nothing, as on master, and all 27 catalogue boards on these two cores install. A from_param class, which this ticket suggested, does not work: ctypes raises ArgumentError in place of the binding's own error. So the check wraps the library's functions; it costs under 1 us for each memory call from Python, and step has no such argument and is not wrapped. core/avr/abi.py needs nothing: a spy on its library, given every integer of every call past 8, 16 and 32 bits and below zero, saw no number reach ctypes that ctypes would cut.
+
+**Note 2026-12-25:** Waits for OH-324 to give core/cortexm0/abi.py up and for OH-161 to give core/riscv32/abi.py up; either half can go when its file is free, the RISC-V one after the patch in OH-562. core/arguments.py, its test and the site bundle's change are on master. Both patches are above, and on the local branch oh-565-owner, commit e8e4a246, with OH-562's between them. Files to claim: the binding, core/arguments.py and tests/webui/test_wide_board_descriptions.py, which this ticket does not hold while it waits, so that OH-324 can add map_counter_tasks to its table.
