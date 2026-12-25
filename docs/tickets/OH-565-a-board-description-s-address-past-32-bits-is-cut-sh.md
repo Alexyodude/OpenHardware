@@ -45,7 +45,7 @@ Done when a test over both bindings shows each of those calls refusing an addres
 
 For each: claim the binding beside this ticket's other files with one `tickets set --touch`, save the block and `git apply` it, then run `tests/webui/test_wide_board_descriptions.py`, `tests/webui/test_wide_addresses.py`, `tests/webui`, and `tests/cortexm0` or `tests/riscv32`. The second of the two to land also takes out `held` and the last paragraph of the test file's docstring, which nothing needs by then.
 
-The Cortex-M half, once OH-324 is done or gives `core/cortexm0/abi.py` up. OH-324's branch adds `map_counter_tasks` and changes `map_compare`: `test_every_describing_call_and_every_argument_of_it_is_listed` then fails until both are in the test's `CORTEXM0` table with good arguments, which is what it is for.
+The Cortex-M half, once OH-324 is done or gives `core/cortexm0/abi.py` up. OH-324's branch adds `map_counter_tasks`: `test_every_describing_call_and_every_argument_of_it_is_listed` then fails until it is in the test's `CORTEXM0` table with good arguments, which is what it is for.
 
 ```diff
 diff --git a/core/cortexm0/abi.py b/core/cortexm0/abi.py

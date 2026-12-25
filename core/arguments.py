@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
-"""One check of every fixed-width argument a binding passes (OH-565).
+"""One check of every unsigned argument a binding passes (OH-565).
 
 ctypes passes an int too wide for a `uint32_t` as its low 32 bits, and says
 nothing: a board described with a register at 0x140000000 got one at
