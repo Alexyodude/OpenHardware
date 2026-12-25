@@ -6,8 +6,6 @@ status: blocked
 priority: P2
 owner: oh-301
 created: '2026-12-03'
-touches:
-- webui/boards/XIAO-nRF52840-SMD.json
 ---
 
 Split from OH-298, whose item 1 this is. OH-298 could not land it whole: the board file and the test that holds it must change together, and the test's file is OH-262's.
@@ -38,3 +36,5 @@ Tests: a node test through PLACEMENT_PROBE in tests/webui/test_board3d.py, where
 **Note 2026-12-14:** Made by OH-349's session on OH-301's behalf: no session held OH-301. M1 above named tests/rules/test_import_board.py::test_the_committed_xiao_board_files_state_the_importers_underside, which OH-349 retired; it now names tests/rules/test_import_board_pads.py::test_the_committed_xiao_board_files_are_what_the_importer_writes (OH-218), which reads the same MODULE_BOARDS and compares every pad's group with the rest of the pad, so change 3's MODULE_BOARDS entry is what that test needs too. MODULE_BOARDS stays in tests/rules/test_import_board.py.
 
 **Note 2026-12-25:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/static/board3d.js, OH-551 to stop claiming tests/webui/test_board3d.py, OH-199 to stop claiming tools/compose_board_3d.py, and nothing new has been written on the ticket since 2026-12-14. The sweep rechecks it on 2027-01-01; if that is not what blocks it, add a note saying what does.
+
+**Note 2026-12-25:** lends webui/boards/XIAO-nRF52840-SMD.json to OH-290, whose generator change rewrites a sentence in it; dropped from touches until OH-290 lands, after which OH-301 claims it again. The owner allowed this lend on 2026-12-25; no session was working on OH-301, so another session wrote it.
