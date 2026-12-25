@@ -1,9 +1,14 @@
 ---
 id: OH-295
 title: compose_board_3d.py --board lists again a board an earlier run skipped
-status: open
+status: in-progress
 priority: P2
+owner: chat/oh-295
 created: '2026-12-03'
+touches:
+- tools/compose_board_3d.py
+- tools/import_3d_model.py
+- tests/rules/test_import_3d_model.py
 ---
 
 Found under OH-260. write_index now records in index.json, as 'skipped', the COMPOSED boards the composer's list lacks, and an importer run keeps them out. The composer's own skip set holds only boards of this run: 'compose_board_3d.py --board Y' passes every composition not skipped in this run, so a board X that an earlier full run skipped is listed again, with whatever .glb is on disk, and leaves 'skipped'. Also, the comment at that write_index call still says 'import_3d_model.py --all' indexes COMPOSED by file presence, which is no longer so. Paths it will want, claimed when it is started rather than now, because OH-199 holds them (open tickets may not share a claim): tools/compose_board_3d.py, tests/rules/test_compose_board_3d.py.
@@ -16,3 +21,14 @@ Found under OH-260. write_index now records in index.json, as 'skipped', the COM
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. tests/rules/test_compose_board_3d.py is claimed by OH-536 (in-progress), so the tests go in tests/rules/test_import_3d_model.py, beside the ones that hold the index's `skipped` list. An index written before that list existed says nothing under `skipped`; write_index already reads its unlisted boards as the skipped ones (OH-296), and `--board` has to read it the same way, so that reading becomes one function both call, in tools/import_3d_model.py.
+
+## Milestones
+
+- [ ] 1. A test runs the composer in full with board X skipped, then with `--board Y`, and finds X absent from the index's boards, with the boards it serves, and present under `skipped`; it fails on the code before
+- [ ] 2. The same test holds that `--board X` with X composable, and a full run, each bring X back
+- [ ] 3. A test holds the same for an index written before the `skipped` list existed; it fails on the code before
+- [ ] 4. tests/rules passes with the change, or fails only where its base does
+- [ ] 5. A reviewer who did not write the change approves it
+- [ ] 6. The change is on origin/master
