@@ -2,12 +2,16 @@
 id: OH-478
 title: PINx on pins 9 and 10 does not follow a timer 1 toggle, or a match outside
   PWM
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-478
 created: '2026-12-24'
 touches:
 - tests/avr/test_timer1_latch.py
+- core/avr/cpu.h
+- core/avr/cpu.cc
+- tests/avr/test_timer1_output.py
+- tests/avr/test_pin_interrupts.py
 ---
 
 Left out of OH-469, whose change gives pins 9 and 10 the level of timer 1's compare outputs in its PWM modes. What is left is what OH-470 did for timers 0 and 2 in core/avr/{cpu.h,cpu.cc}: OC1A and OC1B held in a bit each that a match, a turn of a PWM mode or an FOC1x strobe moves, so that a pad toggled, cleared or set on a match in normal mode or CTC (modes 0, 4 and 12) reads through PINx, and so that a toggle on OC1A works in the PWM modes the datasheet gives it. Done when, with timer 1 in CTC, COM1A at 1 and OCR1A at 99, PINB bit 1 is a square wave of 200 ticks; when COM1x at 2 and 3 in normal mode and CTC move the pad at the first match and at no other; when FOC1A and FOC1B in TCCR1C move the pad and raise no flag, and do nothing in a PWM mode; and when the PWM tests of OH-469 still pass. Take it after OH-470 and OH-469. Files it needs: core/avr/{cpu.h,cpu.cc} and webui/boards/atmega328p.py, not claimed here because tickets queued before it hold them.
@@ -16,12 +20,12 @@ Left out of OH-469, whose change gives pins 9 and 10 the level of timer 1's comp
 
 ## Milestones
 
-- [x] With timer 1 in CTC (modes 4 and 12), COM1A at 1 and OCR1A at 99, PINB bit 1 is a square wave of 200 ticks, and pin 10 toggles at OCR1B the same way: tests in tests/avr/test_timer1_latch.py pass, and fail on the core as OH-469 leaves it.
-- [x] In normal mode and in CTC, COM1x at 2 and at 3 move the pad at the first match and at no other: tests in the same file pass.
-- [x] FOC1A and FOC1B in TCCR1C move the pad outside PWM, raise no flag and read zero, and do nothing in a PWM mode: a test in the same file passes.
-- [x] COM1A at 1 toggles OC1A in the PWM modes the datasheet gives it, and leaves the pin to its port in the others: a test sweeps the modes.
-- [x] The PWM tests of OH-469 (tests/avr/test_timer1_output.py) still pass, and so do the whole suite and every checker that runs here, on the change on top of OH-449, OH-470 and OH-469.
-- [x] The change is on origin/master, or, while OH-449, OH-470 and OH-469 are not, it is a patch in this ticket that applies over theirs and passes from there.
+- [ ] With timer 1 in CTC (modes 4 and 12), COM1A at 1 and OCR1A at 99, PINB bit 1 is a square wave of 200 ticks, and pin 10 toggles at OCR1B the same way: tests in tests/avr/test_timer1_latch.py pass, and fail on the core as OH-469 leaves it.
+- [ ] In normal mode and in CTC, COM1x at 2 and at 3 move the pad at the first match and at no other: tests in the same file pass.
+- [ ] FOC1A and FOC1B in TCCR1C move the pad outside PWM, raise no flag and read zero, and do nothing in a PWM mode: a test in the same file passes.
+- [ ] COM1A at 1 toggles OC1A in the PWM modes the datasheet gives it, and leaves the pin to its port in the others: a test sweeps the modes.
+- [ ] The PWM tests of OH-469 (tests/avr/test_timer1_output.py) still pass, and so do the whole suite and every checker that runs here, on the change on top of OH-449, OH-470 and OH-469.
+- [ ] The change is on origin/master.
 
 **Note 2026-12-24:** Taken. OH-449, OH-470 and OH-469 are not on master, so the change is written on top of their three commits, rebased onto master 80e08fbc in a copy, and does not land before them. This ticket claims only its new test file.
 
@@ -792,3 +796,5 @@ index 07011b58..c5b91665 100644
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken to land. OH-449, OH-470 and OH-469 are on master, so the milestones are unticked and checked again on the landed forms. webui/boards/atmega328p.py is claimed by OH-555, which is in progress, so its one docstring paragraph is not part of this change.
