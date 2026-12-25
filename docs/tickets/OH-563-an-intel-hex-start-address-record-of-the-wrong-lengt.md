@@ -25,9 +25,11 @@ Done when a test in `tests/webui/test_firmware.py` gives `parse_hex` each of the
 
 ## Milestones
 
-- [ ] 1. A test gives `parse_hex` records of type 01, 02, 03, 04 and 05 at every wrong length from 0 to 6 bytes, gets a `FirmwareError` naming the line, the type and both lengths each time, and fails on the code before
-- [ ] 2. The same test loads a record of each type at its right length, with the address or entry it states
-- [ ] 3. A type-03 record of two bytes posted to `/api/board/load` on a live server is answered with a 400, where the code before closes the connection
+- [x] 1. A test gives `parse_hex` records of type 01, 02, 03, 04 and 05 at every wrong length from 0 to 6 bytes, gets a `FirmwareError` naming the line, the type and both lengths each time, and fails on the code before
+- [x] 2. The same test loads a record of each type at its right length, with the address or entry it states
+- [x] 3. A type-03 record of two bytes posted to `/api/board/load` on a live server is answered with a 400, where the code before closes the connection
 - [ ] 4. tests/webui and tests/rules pass with the change, or fail only where its base does
 - [ ] 5. A reviewer who did not write the change approves it
 - [ ] 6. The change is on origin/master
+
+**Note 2026-12-25:** parse_hex now checks each record's length against HEX_LENGTHS, by type. On a live server for an Arduino Uno a two-byte type-03 record got no answer before and gets a 400 now; a three-byte type-04 record loaded before and gets a 400 now; a four-byte type-03 record still loads. The new test fails on the code before, and fails with any one entry of the table removed.

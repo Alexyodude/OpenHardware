@@ -273,6 +273,49 @@ def test_hex_without_an_end_record_is_treated_as_truncated():
         parse_hex(hex_record(0x00, 0, b"\x01\x02"))
 
 
+#: What the format fixes for each record type but 00: the payload, and the
+#: `(address, entry)` a file with one such record before its byte loads to.
+HEX_RECORDS = {
+    0x01: (b"", None),
+    0x02: (b"\x12\x34", (0x12340, None)),
+    0x03: (b"\x12\x34\x00\x05", (0, 0x12345)),
+    0x04: (b"\x08\x00", (0x08000000, None)),
+    0x05: (b"\x08\x00\x28\xf5", (0, 0x080028F5)),
+}
+
+
+def test_a_hex_record_of_the_wrong_length_is_refused_by_its_line():
+    """OH-563: a type-03 record that was not four bytes raised `struct.error`,
+    and types 02, 04 and 05 took any length as a number, so a three-byte
+    type-04 record moved the image to an address the file does not state."""
+    for kind, (right, _) in HEX_RECORDS.items():
+        for length in range(7):
+            if length == len(right):
+                continue
+            text = "\n".join([
+                hex_record(0x00, 0, b"\xaa"),
+                hex_record(kind, 0, bytes(length)),
+                hex_record(0x01, 0, b""),
+            ])
+            with pytest.raises(FirmwareError) as caught:
+                parse_hex(text)
+            assert str(caught.value) == (
+                f"line 2: record type 0x{kind:02x} carries {len(right)} "
+                f"data bytes, this one has {length}")
+
+
+def test_a_hex_record_of_the_right_length_still_loads():
+    for kind, (right, loaded) in HEX_RECORDS.items():
+        if loaded is None:
+            continue  # type 01 ends every file here
+        image = parse_hex("\n".join([
+            hex_record(kind, 0, right),
+            hex_record(0x00, 0, b"\xaa"),
+            hex_record(0x01, 0, b""),
+        ]))
+        assert (image.segments[0].address, image.entry) == loaded, hex(kind)
+
+
 # --- raw binary and sniffing ----------------------------------------------
 
 

@@ -455,6 +455,9 @@ def parse_elf(data: bytes) -> Image:
 
 # --- Intel HEX ------------------------------------------------------------
 
+#: Data bytes each record type carries. Type 00 carries any number.
+HEX_LENGTHS = {0x01: 0, 0x02: 2, 0x03: 4, 0x04: 2, 0x05: 4}
+
 
 def parse_hex(text: str | bytes) -> Image:
     """Read Intel HEX, honouring the extended-address records."""
@@ -488,6 +491,11 @@ def parse_hex(text: str | bytes) -> Image:
             raise FirmwareError(
                 f"line {number}: checksum is 0x{body[-1]:02x}, "
                 f"but the record sums to 0x{sum(body) & 0xFF:02x} (should be 0)")
+        wanted = HEX_LENGTHS.get(kind, count)
+        if count != wanted:
+            raise FirmwareError(
+                f"line {number}: record type 0x{kind:02x} carries {wanted} "
+                f"data bytes, this one has {count}")
 
         if kind == 0x00:
             pairs.append((upper + address, payload))
