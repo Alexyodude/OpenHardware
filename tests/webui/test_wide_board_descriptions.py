@@ -62,6 +62,8 @@ CORTEXM0 = {
     "map_compare": {"counter": COUNTER, "compare": COMPARE, "event": EVENT,
                     "irq": 1, **ENABLE},
     "map_overflow": {"counter": COUNTER, "event": EVENT, "irq": 1, **ENABLE},
+    "map_counter_tasks": {"counter": COUNTER, "start": NEW, "stop": NEW + 4,
+                          "clear": NEW + 8},
     "map_input": {**INPUT, "connect_mask": 1, "connect_value": 1,
                   "pull_mask": 6, "pull_up_value": 6},
     "write_halfword": {"address": RAM, "value": 1},

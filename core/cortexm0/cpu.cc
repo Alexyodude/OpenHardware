@@ -697,8 +697,8 @@ void Cpu::end_step(bool retired) {
     if (retired) {
         note_executed();
     }
-    // Empty on a fault: a store that faults is refused before any word of it
-    // is written.
+    // A store that faults is refused before any word of it is written, so a
+    // faulting store leaves no task here.
     for (const Task& task : pending_tasks_) {
         trigger(task);
     }

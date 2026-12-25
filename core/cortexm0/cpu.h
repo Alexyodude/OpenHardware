@@ -771,6 +771,7 @@ public:
     /// OH-324). A clear leaves the counter running or stopped as it was, a
     /// write of 0 does nothing, and the words are write-only, reading 0.
     /// Compares and the overflow follow, because they match the same count.
+    /// Binding replaces a counter or a stream already mapped at a task word.
     ///
     /// Refused, binding nothing: a `counter` that does not count, and words
     /// that are not three addresses other than the counter's own.

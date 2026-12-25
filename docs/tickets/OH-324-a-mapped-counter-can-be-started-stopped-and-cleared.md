@@ -12,6 +12,7 @@ touches:
 - core/cortexm0/abi.cc
 - core/cortexm0/abi.py
 - tests/cortexm0/test_board_counter.py
+- tests/webui/test_wide_board_descriptions.py
 ---
 
 Found 2026-12-03 under OH-311. A map_counter counter runs from the moment it is mapped. An nRF52 RTC's COUNTER does not run until TASKS_START is written and stops at TASKS_STOP, and TASKS_CLEAR sets it to 0 (PS v1.7 §6.22.10); firmware that clears the RTC before arming a compare relies on that. With OH-311's map_compare, a compare set relative to a cleared counter fires at the wrong time. Done when: a counter can be bound to start, stop and clear trigger words, its value holds while stopped and restarts from 0 on clear, compares follow it, and a test drives each. Needs core/cortexm0/cpu.h, cpu.cc, abi.h, abi.cc and abi.py (plus tests/cortexm0/test_board_counter.py). No touches stated: those files are claimed by OH-311 until it lands, and a second open claim fails check_ticket_claims (rules/ticket-claims.md §2); take them with `tickets.py set --touch` once OH-311 is done.
@@ -39,3 +40,5 @@ Found 2026-12-03 under OH-311. A map_counter counter runs from the moment it is 
 **Note 2026-12-25:** Resumed. OH-323, OH-311 and OH-312 are done and nothing open claims the six paths. The 'WIP OH-324' commit is no longer in the repository (git fsck finds nothing of it), so the code is written again from the design note above. The core is at ABI 23, so this takes 24. M1 to M3 are unticked: they were ticked for code that never landed.
 
 **Note 2026-12-25:** Written again as map_counter_tasks at ABI 24. The 12 new tests in tests/cortexm0/test_board_counter.py fail against the core of d9c3d03e and pass here, and each guard broken on its own is caught by one of them: the task applied inside the store, tick_compares ignoring a stopped counter, a write of 0 triggering, a stale prescaler origin, tasks surviving clear_registers. An architect review approved it; from its findings, binding a task word now replaces a stream or a counter mapped there. Not changed, from the same review: a task word given an address in the System Control Space is accepted and never triggers, which no board does.
+
+**Note 2026-12-25:** tests/webui/test_wide_board_descriptions.py is claimed too: OH-565's list of describing calls fails until map_counter_tasks is in it. The AVR core that MSVC builds from master hangs at timer 0's first tick, which this change does not touch; that is OH-641.
