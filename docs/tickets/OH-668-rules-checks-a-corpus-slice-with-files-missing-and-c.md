@@ -220,3 +220,6 @@ index 85360105..f848fb06 100755
    fi
    echo "$fetched opcode file(s) in $DEST/$SET"
 ```
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
