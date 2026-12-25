@@ -2,8 +2,9 @@
 id: OH-623
 title: A part that no pin strength lights is told one may, because a diode elsewhere
   turns on
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-623
 created: '2026-12-25'
 ---
 
@@ -21,3 +22,15 @@ Done when a test in tests/webui/test_circuit.py gives a bench where a diode else
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. OH-161 still claims webui/static/circuit.js and OH-536 tests/webui/test_circuit.py, so nothing is claimed. The change is built and tested in a copy outside the repository, over the patches waiting for those files (branch `oh-568-over-569` at 30e115de, which holds OH-568 and OH-569). OH-568 is still being worked on, so its final commit is to be checked for before this ends.
+
+## Milestones
+
+- [ ] A test in tests/webui/test_circuit.py gives a bench where a diode elsewhere changes state between the ends of one pin and no strength lights the part, which is told "off". It fails on the code before
+- [ ] `test_a_pin_between_its_ends_may_light_a_part_that_neither_end_does` passes, and the dark LEDs of a matrix stay "off"
+- [ ] On random benches solved at strengths between the ends, no part is told it is off, or that no current flows, where one of those solves gives it one, and the right "off" answers lost are counted before and after
+- [ ] The time `analyse` takes on random dense benches is measured before and after
+- [ ] All of tests/webui passes with the change, or fails only where its base does
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while its files are claimed, the patch in this ticket applies after the patches it stands on and its tests pass from it
