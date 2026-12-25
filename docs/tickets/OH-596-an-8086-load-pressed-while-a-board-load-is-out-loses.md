@@ -11,3 +11,6 @@ Found by OH-557's reviewer and seen again by its worker, in a probe that runs th
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-557. The probe in tests/webui/test_refused_state_load.py, in those patches, already holds a load back and answers the 8086's.
 
 Done when a test presses each board Load and Build with the answer held back, then the 8086's Load, lets the answer go, and the panes are the 8086's.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
