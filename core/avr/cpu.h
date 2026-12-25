@@ -1109,7 +1109,7 @@ private:
     std::vector<MappedCompareTimer> compare_timers_;
 
     /// Set by a tick or a register write that may have moved a timer's pad.
-    /// `note_executed` clears it and looks for the edges that made.
+    /// `clock_io` clears it and looks for the edges that made.
     bool timers_moved_ = false;
 
     Timer16 timer16_;
