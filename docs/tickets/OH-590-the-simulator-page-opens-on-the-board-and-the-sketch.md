@@ -1,7 +1,7 @@
 ---
 id: OH-590
 title: The simulator page opens on the board and the sketch, not on an 8086's registers
-status: in-progress
+status: done
 priority: P1
 owner: chat/oh-590
 created: '2026-12-25'
