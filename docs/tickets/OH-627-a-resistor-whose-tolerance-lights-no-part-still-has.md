@@ -20,3 +20,6 @@ What to change: ask about such a resistance as `mixed` asks about such a pin, wi
 Done when the bench above, with 5% on every resistor, is told "off" in a test in tests/webui/test_circuit.py that fails on OH-623's code; a bench where a value between the band's ends lights the LED is still told that it may; random benches with a tolerance on every resistor, held to a second solver, give no false "off", with the needless answers counted before and after; and `analyse` is timed before and after. Take it after OH-623. Files it needs: webui/static/circuit.js, which OH-161 claims, and tests/webui/test_circuit.py, which OH-536 claims. So touches is empty and this waits for them.
 
 **Note 2026-12-25:** Skipped by a batch of small tickets, unchanged: the fix is in webui/static/circuit.js, which OH-161 (in-progress) claims, with its test in tests/webui/test_circuit.py, which OH-536 (in-progress) claims. It also follows OH-623, which is blocked and not on master (mayCarry has no MAX_TRIES there yet).
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
