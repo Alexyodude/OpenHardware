@@ -343,6 +343,20 @@ def run_one(cpu, halfwords: list[int], regs: list[int] | None = None,
     cpu.set_regs(start, apsr)
 
 
+def test_clz_and_rbit_give_the_count_and_the_mirror(m4):
+    """No vector, group or trace holds an `RBIT`, and the one `CLZ` in a trace
+    never counts a zero word, which is the case that gives 32 (OH-567)."""
+    for halfwords, value, want in (
+            ([0xFAB1, 0xF081], 0, 32), ([0xFAB1, 0xF081], 0x00010000, 15),
+            ([0xFAB1, 0xF081], 0x80000000, 0),
+            ([0xFA91, 0xF0A1], 1, 0x80000000),
+            ([0xFA91, 0xF0A1], 0x12345678, 0x1E6A2C48)):
+        # r0 starts as none of the answers, so a write that never happens shows.
+        run_one(m4, halfwords, [0xDEADBEEF, value] + [0] * 14)
+        m4.step()
+        assert m4.get_regs().r[0] == want, (halfwords, hex(value))
+
+
 def test_a_rotated_immediate_sets_carry_from_its_top_bit(m4):
     """`movs.w r0, #0x80000000` -- imm12 0x400, 0x80 rotated right by 8 --
     with C clear must leave C set: ThumbExpandImm_C's carry out is bit 31 of
