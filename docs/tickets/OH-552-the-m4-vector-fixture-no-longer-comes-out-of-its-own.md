@@ -16,3 +16,6 @@ Found 2026-12-25 under OH-286. `python -m tools.m4_oracle --only vectors` no lon
 It is not enough to commit the new file: with it, test_every_vector_matches_both_oracles fails. The core answers 'no implementation for the encoding' to DSP cases that name SP as an operand, such as `smlabb r4, r9, sp, sp` [19fb0dd4] and `uqadd8 r7, sp, r6` [8dfa56f7]. The ARM leaves SP there UNPREDICTABLE as far as I know (not checked against the manual), so the draw is probably what is wrong. fp_vectors, traces and groups do reproduce.
 
 Done when a run of `--only vectors` prints `unchanged` on a clean checkout, the vector test passes, and both comments are true. Either keep the newly named DSP mnemonics out of `generate` (the `dsp` group already draws them), or draw them without SP and commit the regenerated file.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
