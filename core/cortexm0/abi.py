@@ -84,7 +84,10 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #: `cortexm0_system_regs_size`, `cortexm0_get_system` and `cortexm0_set_system`
 #: -- MSP, PSP, BASEPRI, FAULTMASK and CONTROL with SPSEL, which the FP
 #: struct's FPCA-only `control` could not carry.
-ABI_VERSION = 23
+#:
+#: 24 adds `cortexm0_map_counter_tasks` (OH-324): three words that start, stop
+#: and clear a counter, an nRF52 RTC's TASKS_START, TASKS_STOP and TASKS_CLEAR.
+ABI_VERSION = 24
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
 PROFILE_V6M = 0
@@ -317,6 +320,10 @@ _SIGNATURES = {
     "cortexm0_map_overflow": (
         [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
          ctypes.c_uint32, ctypes.c_uint32],
+        ctypes.c_int,
+    ),
+    "cortexm0_map_counter_tasks": (
+        [ctypes.c_void_p] + [ctypes.c_uint32] * 4,
         ctypes.c_int,
     ),
     "cortexm0_map_input": (
@@ -737,6 +744,29 @@ class Cpu:
                 f"map_counter address, event/enable "
                 f"(0x{event:08x}/0x{enable:08x}) plain map_register words, "
                 f"and line {irq} one this profile's NVIC has."
+            )
+
+    def map_counter_tasks(self, counter: int, *, start: int, stop: int,
+                          clear: int) -> None:
+        """Give the `map_counter` at `counter` words that run and hold it.
+
+        The counter stops at 0. A write of 1 to `start` runs it, to `stop`
+        holds its value, and to `clear` sets it to 0, running or stopped as it
+        was; a write of 0 does nothing and a read answers 0 -- an nRF52 RTC's
+        TASKS_START, TASKS_STOP and TASKS_CLEAR. Its compares and overflow
+        follow the count. A task an instruction stores acts once that
+        instruction has been counted.
+
+        Raises `AbiError`, binding nothing, when `counter` does not count or
+        the words are not three addresses other than the counter's own.
+        """
+        if not self._lib.cortexm0_map_counter_tasks(
+            self._handle, counter, start, stop, clear
+        ):
+            raise AbiError(
+                f"no tasks bound to 0x{counter:08x}: it must be a map_counter "
+                f"address, and start/stop/clear "
+                f"(0x{start:08x}/0x{stop:08x}/0x{clear:08x}) three others."
             )
 
     def map_input(self, address: int, *, out: int, enable: int, pad_base: int,

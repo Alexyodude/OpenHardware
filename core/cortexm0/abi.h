@@ -28,7 +28,7 @@ extern "C" {
 /// Bumped whenever this header's shape changes. Python refuses to run against
 /// a library that disagrees, which turns a silent struct mismatch into a clear
 /// failure at import.
-#define CORTEXM0_ABI_VERSION 23
+#define CORTEXM0_ABI_VERSION 24
 
 /// r0-r15, then the flags.
 ///
@@ -218,6 +218,16 @@ CORTEXM0_API int cortexm0_map_compare(CortexM0Cpu* cpu, uint32_t counter,
 CORTEXM0_API int cortexm0_map_overflow(CortexM0Cpu* cpu, uint32_t counter,
                                        uint32_t event, uint32_t irq,
                                        uint32_t enable, uint32_t enable_mask);
+
+/// Bind three write-only task words to the `cortexm0_map_counter` at `counter`
+/// and stop it at 0: a write with bit 0 set to `start`, `stop` or `clear` runs
+/// the count, holds it, or sets it to 0 -- an nRF52 RTC's TASKS_START,
+/// TASKS_STOP and TASKS_CLEAR. Returns 1, or 0 having bound nothing when
+/// `counter` does not count or the words are not three addresses other than
+/// the counter's own. See cpu.h.
+CORTEXM0_API int cortexm0_map_counter_tasks(CortexM0Cpu* cpu, uint32_t counter,
+                                            uint32_t start, uint32_t stop,
+                                            uint32_t clear);
 
 /// A read-only register whose read answers the level on each pin in `pads`:
 /// 0 where `pad & connect_mask` is not `connect_value`, the pad being the

@@ -72,6 +72,7 @@ void Cpu::clear_registers() {
     streams_.clear();
     counters_.clear();
     compares_.clear();
+    tasks_.clear();
     inputs_.clear();
     // The System Control Space is reset rather than removed: it is the
     // architecture's, not a board's, so no board can be installed without it
@@ -646,6 +647,69 @@ bool Cpu::map_overflow(uint32_t counter, uint32_t event, unsigned irq,
     return true;
 }
 
+bool Cpu::map_counter_tasks(uint32_t counter, uint32_t start, uint32_t stop,
+                            uint32_t clear) {
+    const uint32_t at = counter & ~3u;
+    const uint32_t words[] = {start & ~3u, stop & ~3u, clear & ~3u};
+    const auto found = counters_.find(at);
+    if (found == counters_.end() || words[0] == at || words[1] == at ||
+        words[2] == at || words[0] == words[1] || words[0] == words[2] ||
+        words[1] == words[2]) {
+        return false;
+    }
+    const TaskKind kinds[] = {TaskKind::Start, TaskKind::Stop, TaskKind::Clear};
+    for (int i = 0; i < 3; ++i) {
+        forget_input(words[i]);
+        streams_.erase(words[i]);
+        counters_.erase(words[i]);
+        Mapped entry;
+        entry.target = words[i];
+        entry.source = words[i];
+        entry.readable = false;
+        mmio_[words[i]] = entry;
+        tasks_[words[i]] = Task{at, kinds[i]};
+    }
+    found->second.held = 0;
+    found->second.running = false;
+    return true;
+}
+
+uint32_t Cpu::count(const Counter& counter) const {
+    const uint64_t ticks =
+        counter.running
+            ? (executed_ - counter.origin) / counter.instructions_per_tick
+            : 0;
+    return (counter.held + static_cast<uint32_t>(ticks)) & counter.mask;
+}
+
+void Cpu::trigger(const Task& task) {
+    const auto found = counters_.find(task.counter);
+    if (found == counters_.end()) {
+        return;  // Something else has been mapped over the counter.
+    }
+    Counter& counter = found->second;
+    counter.held = task.kind == TaskKind::Clear ? 0 : count(counter);
+    // Every task restarts the tick in progress, as START and CLEAR restart
+    // the part's prescaler (PS v1.7, §6.22.2).
+    counter.origin = executed_;
+    if (task.kind != TaskKind::Clear) {
+        counter.running = task.kind == TaskKind::Start;
+    }
+}
+
+void Cpu::end_step(bool retired) {
+    stepping_ = false;
+    if (retired) {
+        note_executed();
+    }
+    // Empty on a fault: a store that faults is refused before any word of it
+    // is written.
+    for (const Task& task : pending_tasks_) {
+        trigger(task);
+    }
+    pending_tasks_.clear();
+}
+
 bool Cpu::compare_serves(const Compare& attached) const {
     return (attached.overflow || is_plain_word(attached.compare)) &&
            is_plain_word(attached.event) && is_plain_word(attached.enable);
@@ -658,21 +722,21 @@ void Cpu::tick_compares() {
             continue;
         }
         // `executed_` was incremented before this runs, so `elapsed` is at
-        // least 1 and is a multiple of the rate exactly when the value a read
-        // answers moved on this instruction. A count that did not move did
-        // not *become* anything, which is what keeps a CC written equal to
-        // the current count from firing -- nRF52840 PS v1.7, §6.22.7.
+        // least 1 and, while the counter runs, is a multiple of the rate
+        // exactly when the value a read answers moved on this instruction. A
+        // count that did not move did not *become* anything, which is what
+        // keeps a CC written equal to the current count from firing --
+        // nRF52840 PS v1.7, §6.22.7.
         //
         // The part says a CC written to COUNTER + 1 in the cycle the counter
         // moves "may not" fire; here it does. Nothing written against the
         // part can depend on a "may not".
         const uint64_t elapsed = executed_ - counter->second.origin;
-        const uint32_t rate = counter->second.instructions_per_tick;
-        if (elapsed % rate != 0) {
+        if (!counter->second.running ||
+            elapsed % counter->second.instructions_per_tick != 0) {
             continue;
         }
-        const uint32_t value =
-            static_cast<uint32_t>(elapsed / rate) & counter->second.mask;
+        const uint32_t value = count(counter->second);
         // Asked only once the count moved, so a tick that cannot match costs
         // no lookups. A word mapped over since `map_compare` is skipped
         // rather than written: see `compare_serves`.
@@ -746,9 +810,7 @@ bool Cpu::mmio_read(uint32_t address, uint32_t& out) const {
     // before the stored-value path below.
     const auto counter = counters_.find(address & ~3u);
     if (counter != counters_.end()) {
-        out = static_cast<uint32_t>((executed_ - counter->second.origin) /
-                                    counter->second.instructions_per_tick) &
-              counter->second.mask;
+        out = count(counter->second);
         return true;
     }
 
@@ -864,6 +926,19 @@ bool Cpu::mmio_write(uint32_t address, uint32_t value, uint32_t byte_mask) {
         // Writing to a disabled transmitter is not an error on the part, so
         // the access succeeds and the byte goes nowhere -- which is what the
         // hardware does with it.
+        return true;
+    }
+
+    const auto task = tasks_.find(at);
+    if (task != tasks_.end()) {
+        if ((value & 1u) == 0) {
+            return true;
+        }
+        if (stepping_) {
+            pending_tasks_.push_back(task->second);
+        } else {
+            trigger(task->second);
+        }
         return true;
     }
 

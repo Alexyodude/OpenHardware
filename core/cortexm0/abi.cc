@@ -244,6 +244,13 @@ int cortexm0_map_overflow(CortexM0Cpu* cpu, uint32_t counter, uint32_t event,
                : 0;
 }
 
+int cortexm0_map_counter_tasks(CortexM0Cpu* cpu, uint32_t counter,
+                               uint32_t start, uint32_t stop, uint32_t clear) {
+    return as_handle(cpu)->cpu.map_counter_tasks(counter, start, stop, clear)
+               ? 1
+               : 0;
+}
+
 void cortexm0_map_input(CortexM0Cpu* cpu, uint32_t address, uint32_t out,
                         uint32_t enable, uint32_t pad_base, uint32_t pad_stride,
                         uint32_t pads, uint32_t connect_mask,
@@ -287,15 +294,14 @@ int cortexm0_step(CortexM0Cpu* cpu) {
     // executes, so if the core then faults on the host the PC no longer says
     // which step it was, and this does.
     handle->step_pc = processor.reg(cortexm0::kPc);
+    processor.begin_step();
     const cortexm0::StepResult result = cortexm0::step(processor);
     // Only a retired instruction ages the machine. On Unimplemented,
     // MemoryFault, UsageFault or ResetRequested the processor is untouched,
     // PC included, so a program
     // stopped by one must not go on accruing virtual time -- a caller that
     // steps a halted core in a loop would otherwise watch its timer advance.
-    if (result == cortexm0::StepResult::Ok) {
-        processor.note_executed();
-    }
+    processor.end_step(result == cortexm0::StepResult::Ok);
     return static_cast<int>(result);
 }
 

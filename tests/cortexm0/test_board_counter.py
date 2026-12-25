@@ -31,6 +31,9 @@ from core.cortexm0.abi import PROFILE_V6M, PROFILE_V7EM, AbiError
 
 #: RTC1 on the nRF52840 (PS v1.7, §4.2.4 and §6.22.10).
 RTC1 = 0x40011000
+TASKS_START = RTC1 + 0x000
+TASKS_STOP = RTC1 + 0x004
+TASKS_CLEAR = RTC1 + 0x008
 EVENTS_COMPARE0 = RTC1 + 0x140
 INTEN = RTC1 + 0x300
 INTENSET = RTC1 + 0x304
@@ -96,6 +99,19 @@ def install_rtc(cpu, instructions_per_tick: int, width: int = 32) -> None:
     cpu.map_counter(COUNTER, instructions_per_tick, width=width)
     cpu.map_compare(COUNTER, compare=CC0, event=EVENTS_COMPARE0, irq=RTC1_IRQ,
                     enable=INTEN, enable_mask=INTEN_COMPARE0)
+
+
+def install_tasks(cpu) -> None:
+    """The RTC's three task words, which leave COUNTER stopped at 0."""
+    cpu.map_counter_tasks(COUNTER, start=TASKS_START, stop=TASKS_STOP,
+                          clear=TASKS_CLEAR)
+
+
+def run(cpu, instructions: int) -> int:
+    """Step `instructions` and return COUNTER."""
+    for _ in range(instructions):
+        cpu.step()
+    return cpu.read_word(COUNTER)
 
 
 def spin(cpu) -> None:
@@ -517,6 +533,255 @@ def test_an_overflow_that_cannot_be_served_is_refused_and_attaches_nothing(cpu):
         cpu.step()
     assert cpu.read_word(EVENTS_OVRFLW) == 0
     assert cpu.read_word(NVIC_ISPR) == 0
+
+
+def test_a_counter_with_tasks_holds_0_until_it_is_started(cpu):
+    """OH-324. §6.22: COUNTER is still until TASKS_START. Written before the
+    tasks are bound, the count is not kept: binding stops it at 0."""
+    install_rtc(cpu, 2)
+    spin(cpu)
+    assert run(cpu, 6) == 3
+    install_tasks(cpu)
+    assert run(cpu, 6) == 0
+    cpu.write_word(TASKS_START, 1)
+    assert cpu.read_word(COUNTER) == 0
+    assert run(cpu, 1) == 0
+    assert run(cpu, 1) == 1
+    assert run(cpu, 6) == 4
+
+
+def test_a_stop_holds_the_count_and_a_start_resumes_it(cpu):
+    """TASKS_STOP halts COUNTER where it is and TASKS_START goes on from
+    there, twice over, so what an earlier run counted is kept. A start while
+    it runs keeps the count and restarts the prescaler (§6.22.2)."""
+    install_rtc(cpu, 2)
+    install_tasks(cpu)
+    spin(cpu)
+    cpu.write_word(TASKS_START, 1)
+    assert run(cpu, 7) == 3
+    cpu.write_word(TASKS_STOP, 1)
+    assert run(cpu, 9) == 3
+    cpu.write_word(TASKS_START, 1)
+    assert run(cpu, 1) == 3
+    assert run(cpu, 1) == 4
+    cpu.write_word(TASKS_STOP, 1)
+    assert run(cpu, 4) == 4
+    cpu.write_word(TASKS_START, 1)
+    assert run(cpu, 3) == 5
+    cpu.write_word(TASKS_START, 1)
+    assert run(cpu, 1) == 5
+    assert run(cpu, 1) == 6
+
+
+def test_a_clear_restarts_the_count_from_0_and_starts_nothing(cpu):
+    """TASKS_CLEAR sets COUNTER to 0 and leaves it running or stopped as it
+    was, and what was held before the clear does not come back."""
+    install_rtc(cpu, 1)
+    install_tasks(cpu)
+    spin(cpu)
+    cpu.write_word(TASKS_START, 1)
+    assert run(cpu, 5) == 5
+    cpu.write_word(TASKS_CLEAR, 1)
+    assert cpu.read_word(COUNTER) == 0
+    assert run(cpu, 3) == 3
+    cpu.write_word(TASKS_STOP, 1)
+    cpu.write_word(TASKS_CLEAR, 1)
+    assert run(cpu, 4) == 0
+    cpu.write_word(TASKS_START, 1)
+    assert run(cpu, 2) == 2
+
+
+def test_a_task_word_triggers_on_1_only_and_reads_0(cpu):
+    """A task triggers when 1 is written to it; a write of 0 does nothing,
+    and the word, write-only on the part, reads 0 after either."""
+    install_rtc(cpu, 1)
+    install_tasks(cpu)
+    spin(cpu)
+    cpu.write_word(TASKS_START, 0)
+    assert run(cpu, 3) == 0
+    cpu.write_word(TASKS_START, 1)
+    assert run(cpu, 3) == 3
+    cpu.write_word(TASKS_STOP, 0)
+    cpu.write_word(TASKS_CLEAR, 0)
+    assert run(cpu, 3) == 6
+    for word in (TASKS_START, TASKS_STOP, TASKS_CLEAR):
+        assert cpu.read_word(word) == 0
+
+
+def test_a_compare_follows_a_counter_that_stops_and_clears(cpu):
+    """CC0 matches when COUNTER becomes it: not while the counter is held
+    on it, and after a clear counted from the clear."""
+    install_rtc(cpu, 1)
+    install_tasks(cpu)
+    spin(cpu)
+    cpu.write_word(CC0, 0)
+    run(cpu, 3)
+    assert cpu.read_word(EVENTS_COMPARE0) == 0
+
+    cpu.write_word(TASKS_START, 1)
+    run(cpu, 3)
+    cpu.write_word(TASKS_STOP, 1)
+    cpu.write_word(CC0, 3)
+    run(cpu, 5)
+    assert cpu.read_word(EVENTS_COMPARE0) == 0
+    cpu.write_word(CC0, 4)
+    cpu.write_word(TASKS_START, 1)
+    run(cpu, 1)
+    assert cpu.read_word(EVENTS_COMPARE0) == 1
+
+    cpu.write_word(EVENTS_COMPARE0, 0)
+    cpu.write_word(CC0, 6)
+    cpu.write_word(TASKS_CLEAR, 1)
+    run(cpu, 5)
+    assert cpu.read_word(EVENTS_COMPARE0) == 0
+    run(cpu, 1)
+    assert cpu.read_word(EVENTS_COMPARE0) == 1
+
+
+def test_an_overflow_follows_a_counter_that_stops_and_clears(cpu):
+    """EVENTS_OVRFLW is the count wrapping, so it comes a whole period after
+    a clear, and neither a clear nor a counter held at 0 sets it."""
+    install_rtc(cpu, 1, width=2)
+    install_overflow(cpu)
+    install_tasks(cpu)
+    spin(cpu)
+    run(cpu, 5)
+    cpu.write_word(TASKS_START, 1)
+    run(cpu, 3)
+    cpu.write_word(TASKS_CLEAR, 1)
+    assert run(cpu, 3) == 3
+    assert cpu.read_word(EVENTS_OVRFLW) == 0
+    assert run(cpu, 1) == 0
+    assert cpu.read_word(EVENTS_OVRFLW) == 1
+
+    # Held at 3 and started again, it wraps on the very next tick.
+    cpu.write_word(EVENTS_OVRFLW, 0)
+    run(cpu, 3)
+    cpu.write_word(TASKS_STOP, 1)
+    run(cpu, 5)
+    assert cpu.read_word(EVENTS_OVRFLW) == 0
+    cpu.write_word(TASKS_START, 1)
+    assert run(cpu, 1) == 0
+    assert cpu.read_word(EVENTS_OVRFLW) == 1
+
+
+def test_a_task_an_instruction_stores_acts_once_that_store_is_counted(cpu):
+    """Firmware's STR to a task lands where a host's write after the same
+    instruction does: a start counts from the next instruction, a stop holds
+    a count that includes the store, and a clear leaves 0 behind it."""
+    install_rtc(cpu, 1)
+    install_tasks(cpu)
+    program = [
+        str_(1, 2),        # TASKS_START = 1
+        movs(4, 0),
+        movs(4, 0),
+        str_(1, 3),        # TASKS_CLEAR = 1
+        movs(4, 0),
+        str_(1, 5),        # TASKS_STOP = 1
+        B_SELF,
+    ]
+    for index, halfword in enumerate(program):
+        cpu.write_halfword(PROGRAM + 2 * index, halfword)
+    regs = [0] * 16
+    regs[1], regs[2], regs[3], regs[5] = 1, TASKS_START, TASKS_CLEAR, TASKS_STOP
+    regs[13], regs[15] = STACK_TOP, PROGRAM
+    cpu.set_regs(regs, apsr=0)
+    assert [run(cpu, 1) for _ in range(8)] == [0, 1, 2, 0, 1, 2, 2, 2]
+
+
+def test_a_stored_task_matches_the_compare_its_own_store_reaches(cpu):
+    """The storing instruction is counted, and matched, before its task acts.
+    A stop on the tick that reaches CC0 still sets the event; a clear leaves
+    a CC0 of 1 to the next instruction, which is the one that counts to 1."""
+    for task, cc, events in ((TASKS_STOP, 3, [0, 0, 1, 0, 0]),
+                             (TASKS_CLEAR, 1, [1, 0, 0, 1, 0])):
+        cpu.clear_registers()
+        install_rtc(cpu, 1)
+        install_tasks(cpu)
+        for index, halfword in enumerate(
+            [movs(4, 0), movs(4, 0), str_(1, 2), B_SELF]
+        ):
+            cpu.write_halfword(PROGRAM + 2 * index, halfword)
+        regs = [0] * 16
+        regs[1], regs[2] = 1, task
+        regs[13], regs[15] = STACK_TOP, PROGRAM
+        cpu.set_regs(regs, apsr=0)
+        cpu.write_word(CC0, cc)
+        cpu.write_word(TASKS_START, 1)
+        seen = []
+        for _ in events:
+            cpu.step()
+            seen.append(cpu.read_word(EVENTS_COMPARE0))
+            cpu.write_word(EVENTS_COMPARE0, 0)
+        assert seen == events, hex(task)
+
+
+def test_tasks_that_cannot_be_served_are_refused_and_bind_nothing(cpu):
+    """An address that does not count, a word named twice, and the counter's
+    own word. The counter goes on counting and no word is mapped."""
+    install_rtc(cpu, 1)
+    spin(cpu)
+    good = dict(start=TASKS_START, stop=TASKS_STOP, clear=TASKS_CLEAR)
+    refusals = [
+        (CC0, {}),
+        (RTC1 + 0x800, {}),
+        (COUNTER, {"start": TASKS_STOP}),
+        (COUNTER, {"stop": TASKS_CLEAR}),
+        (COUNTER, {"clear": TASKS_START}),
+        (COUNTER, {"start": COUNTER}),
+        (COUNTER, {"stop": COUNTER}),
+        (COUNTER, {"clear": COUNTER}),
+    ]
+    for counter, change in refusals:
+        with pytest.raises(AbiError):
+            cpu.map_counter_tasks(counter, **{**good, **change})
+    for word in good.values():
+        assert not cpu.is_mapped(word)
+    assert run(cpu, 3) == 3
+
+
+def test_binding_a_task_replaces_what_was_mapped_at_its_word(cpu):
+    """A stream, another counter or a register's value there would otherwise
+    go on answering: the task would never trigger, or would not read 0."""
+    install_rtc(cpu, 1)
+    cpu.map_stream(TASKS_START, enable=INTEN, enable_mask=0)
+    cpu.map_counter(TASKS_STOP, 1)
+    cpu.map_register(TASKS_CLEAR, 5)
+    install_tasks(cpu)
+    spin(cpu)
+    cpu.write_word(TASKS_START, 1)
+    assert run(cpu, 3) == 3
+    assert (cpu.read_word(TASKS_STOP), cpu.read_word(TASKS_CLEAR)) == (0, 0)
+    cpu.write_word(TASKS_STOP, 1)
+    assert run(cpu, 3) == 3
+
+
+def test_a_task_whose_counter_was_mapped_over_does_nothing(cpu):
+    """The counter gone, there is nothing to start: the write is taken and
+    the word mapped in its place is left alone."""
+    install_rtc(cpu, 1)
+    install_tasks(cpu)
+    cpu.map_input(COUNTER, out=CC0, enable=INTEN, pad_base=RTC1 + 0x700, pad_stride=4,
+                  pads=0, connect_mask=0, connect_value=0, pull_mask=0,
+                  pull_up_value=1)
+    for word in (TASKS_START, TASKS_STOP, TASKS_CLEAR):
+        cpu.write_word(word, 1)
+    assert cpu.read_word(COUNTER) == 0
+
+
+def test_clearing_the_registers_drops_the_tasks(cpu):
+    """The tasks go with the board that bound them: a counter the next board
+    maps at the same address is free-running, and a write where a task was
+    does not touch it."""
+    install_rtc(cpu, 1)
+    install_tasks(cpu)
+    cpu.clear_registers()
+    install_rtc(cpu, 1)
+    cpu.map_register(TASKS_STOP)
+    spin(cpu)
+    cpu.write_word(TASKS_STOP, 1)
+    assert cpu.read_word(TASKS_STOP) == 1
+    assert run(cpu, 3) == 3
 
 
 def test_a_width_the_word_cannot_hold_is_refused_and_maps_nothing(cpu):

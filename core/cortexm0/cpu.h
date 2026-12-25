@@ -764,6 +764,19 @@ public:
     bool map_overflow(uint32_t counter, uint32_t event, unsigned irq,
                       uint32_t enable, uint32_t enable_mask);
 
+    /// Bind three task words to the `map_counter` at `counter`, and stop it at
+    /// 0: a write with bit 0 set to `start`, `stop` or `clear` runs the count,
+    /// holds it, or sets it to 0 -- an nRF52 RTC's TASKS_START, TASKS_STOP and
+    /// TASKS_CLEAR, whose COUNTER is still until started (PS v1.7, §6.22;
+    /// OH-324). A clear leaves the counter running or stopped as it was, a
+    /// write of 0 does nothing, and the words are write-only, reading 0.
+    /// Compares and the overflow follow, because they match the same count.
+    ///
+    /// Refused, binding nothing: a `counter` that does not count, and words
+    /// that are not three addresses other than the counter's own.
+    bool map_counter_tasks(uint32_t counter, uint32_t start, uint32_t stop,
+                           uint32_t clear);
+
     /// A read-only register whose read answers the level on each pin: the
     /// nRF52840's GPIO `IN` (OH-274), ported from riscv32's.
     ///
@@ -815,8 +828,15 @@ public:
     /// accumulating simulated time in a float makes step size affect results.
     uint64_t executed() const { return executed_; }
 
-    /// Called by `step` once an instruction has actually retired -- never on a
-    /// fault, so a program stopped by one does not age while it is stopped.
+    /// Called around every step. **A task an instruction stores waits for
+    /// `end_step`** (OH-324): the store itself is counted, and its compares
+    /// matched, before the counter starts, stops or clears. That is the
+    /// boundary a host's write lands on, so the two cannot differ by one.
+    void begin_step() { stepping_ = true; }
+    void end_step(bool retired);
+
+    /// Called by `end_step` once an instruction has actually retired -- never on
+    /// a fault, so a program stopped by one does not age while it is stopped.
     ///
     /// **SysTick advances here and nowhere else**, which is what makes the
     /// approximation a single visible line rather than a scattered one: this
@@ -1056,7 +1076,8 @@ private:
     };
     std::unordered_map<uint32_t, Stream> streams_;
 
-    /// A `map_counter` address: its rate, and where it started counting.
+    /// A `map_counter` address: its rate, and where it started counting. The
+    /// count is `held` plus, while `running`, the ticks since `origin`.
     ///
     /// **`origin` is what makes a board's timer start at zero.** Without it a
     /// counter reads the machine's whole lifetime, so installing a board on a
@@ -1071,8 +1092,26 @@ private:
         /// The low `width` bits `map_counter` was given; what a read answers
         /// and a compare matches is the count under this.
         uint32_t mask = 0xFFFFFFFFu;
+        uint32_t held = 0;
+        bool running = true;
     };
     std::unordered_map<uint32_t, Counter> counters_;
+
+    /// What a read of `counter` answers now.
+    uint32_t count(const Counter& counter) const;
+
+    /// A `map_counter_tasks` word: which counter it acts on, and how.
+    enum class TaskKind { Start, Stop, Clear };
+    struct Task {
+        uint32_t counter = 0;
+        TaskKind kind = TaskKind::Start;
+    };
+    std::unordered_map<uint32_t, Task> tasks_;
+    void trigger(const Task& task);
+
+    /// Tasks the current step has stored, in order. See `begin_step`.
+    std::vector<Task> pending_tasks_;
+    bool stepping_ = false;
 
     /// A `map_compare`: every field an address, plus the line it raises.
     ///
