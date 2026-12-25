@@ -1,8 +1,9 @@
 ---
 id: OH-657
 title: An ended 8086 run's late answer clears the next run's error
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-657
 created: '2026-12-25'
 ---
 
@@ -20,3 +21,14 @@ Done when a test plays that order and finds the refusal still on the detail line
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of the local branch oh-650-owner with OH-652's patch over it; both wait for the same file.
+
+## Milestones
+
+- [ ] 1. A test ends a run with Escape while its burst is out, starts another whose burst is refused, lets the first burst go, and finds the refusal still on the detail line. It fails without the fix.
+- [ ] 2. A test finds that a later press that is taken clears that refusal.
+- [ ] 3. In a real Chromium on the served page, the refusal is still up after the ended run's late answer, and is not without the fix.
+- [ ] 4. The whole of tests/webui passes over OH-650's and OH-652's patches and the ones under them, or fails only where that fails without this change.
+- [ ] 5. The waiting patches of OH-455, OH-471, OH-591 and OH-655 still go on over it, or their conflicts are named in this ticket.
+- [ ] 6. An opus reviewer who did not write it approves the change.
