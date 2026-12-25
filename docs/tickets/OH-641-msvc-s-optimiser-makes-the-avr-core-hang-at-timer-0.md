@@ -23,7 +23,7 @@ Done when a Windows build by tools/build_core.py steps an Uno through 256 ticks 
 - [x] 1. The hang is reproduced outside the core: a reduced program with timer 0's tick, built by MSVC 19.44 at /O2 /Ob2, does not return, and at /O2 /Ob1 and /Od it does.
 - [x] 2. The new shape returns with the right counts in that program at /O2 /Ob2, /O2 /Ob1 and /O1, on each MSVC tried.
 - [x] 3. core/avr/cpu.cc has that shape, with a comment saying why it has it.
-- [ ] 4. tests/avr, the rest of the suite and every checker of tools/checkall.py pass on the change on top of origin/master.
+- [x] 4. tests/avr, the rest of the suite and every checker of tools/checkall.py pass on the change on top of origin/master.
 - [ ] 5. A Windows build by tools/build_core.py steps an Uno through 256 ticks of timer 0 and returns, and tests/avr and tests/webui/test_pin_view.py pass on it.
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
@@ -38,3 +38,5 @@ Done when a Windows build by tools/build_core.py steps an Uno through 256 ticks 
 **Note 2026-12-26:** No new test. None can fail on Linux without the fix, and tests/avr/test_timer.py already steps timer 0 through whole overflows, so it hangs on a faulty Windows build. Reviewed by Codex (run by hand with codex exec, because the moi-duel skill is not on this machine) and by an architect agent: both approve the shape and agree on the test.
 
 **Note 2026-12-26:** Left: milestone 5, on a Windows machine with this on master: `python tools/build_core.py`, then `python -m pytest tests/avr tests/webui/test_pin_view.py`. If both pass, tick it and set this done. OH-466's Windows workflow would run the build and tests/avr by itself once the owner pushes it.
+
+**Note 2026-12-26:** Milestone 4 on top of 0631a58e: every suite passes, and every checker passes except check_board_contract, check_layering and check_part_schemas, which skip because this machine has no PICSimLab source.
