@@ -1,9 +1,8 @@
 ---
 id: OH-666
 title: The 8086's "not an address" stays after a Load has replaced the address
-status: in-progress
-priority: P3
-owner: worker/batch-oh-666
+status: open
+priority: P2
 created: '2026-12-26'
 ---
 
@@ -17,3 +16,5 @@ Done when a test types a bad address, presses Load and finds the note empty, and
 
 **Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-26:** Skipped, nothing written: the fix is in `loadSelected` of webui/static/emulator.js, which OH-536 still claims (in progress on 2026-12-26). Unclaimed files cannot do it rightly: a second listener on the Load button would also clear the note after a refused Load, whose box still holds the bad address. Once OH-536 is done: claim webui/static/emulator.js and tests/webui/test_run_loops.py, put the queued OH-664 patch in first (branch `oh-664-owner`, 196bc523), then clear `#memnote` where its `loadSelected` writes `#at`, inside `typed === before`.
