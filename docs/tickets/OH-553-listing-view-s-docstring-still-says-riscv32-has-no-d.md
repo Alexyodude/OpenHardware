@@ -1,8 +1,9 @@
 ---
 id: OH-553
 title: listing_view's docstring still says riscv32 has no disasm module
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-553
 created: '2026-12-25'
 ---
 
@@ -14,3 +15,10 @@ Correct the sentence to what the function does today; no behaviour changes. No c
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] 1. The corrected sentence is written as a patch that applies to origin/master and changes `listing_view`'s docstring in `webui/api.py` and no code
+- [ ] 2. Each core the new sentence names is as it says, and tests/webui/test_emulator_session.py passes with the patch
+- [ ] 3. A reviewer who did not write the patch approves it
+- [ ] 4. The corrected sentence is on origin/master, in `webui/api.py`
