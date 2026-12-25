@@ -1,7 +1,7 @@
 ---
 id: OH-464
 title: The simulated Uno's UCSR0C reads 0 at reset where the part reads 0x06
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-464
 created: '2026-12-24'
@@ -195,3 +195,5 @@ index c39b7137..badd6679 100644
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken again. OH-452 now holds core/avr/{cpu.cc,cpu.h,abi.h,abi.py} and tests/avr/test_watchdog.py, so the waiting patch is moved onto today's core in a scratch clone first and claims nothing yet.
