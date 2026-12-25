@@ -2,8 +2,9 @@
 id: OH-569
 title: A part is told nothing is driving it, though a pin between its weakest and
   its strongest could light it
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-569
 created: '2026-12-25'
 ---
 
@@ -23,3 +24,14 @@ Done when a test in tests/webui/test_circuit.py gives the bench above and fails 
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/circuit.js is OH-161's and tests/webui/test_circuit.py is OH-536's, so nothing is claimed. The change is built and tested in a copy outside the repository, over the patches waiting for those files.
+
+## Milestones
+
+- [ ] A test in tests/webui/test_circuit.py gives the bench above: the first LED is not told "off", and its reason says a pin between its weakest and its strongest may light it. It fails on the code before
+- [ ] The dark parts that no strength lights stay "off": `aside`, and the dark LEDs of a matrix
+- [ ] On random benches of the ticket's layout and on general ones, solved at strengths between the two ends, no part is told it is off or carries no current where one of those solves gives it one
+- [ ] All of tests/webui passes with the change, or fails only where its base does, over the patches it stands on and over the others waiting for the same files
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while its files are claimed, the patch in this ticket applies after the patches it stands on and its tests pass from it
