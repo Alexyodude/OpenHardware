@@ -15,3 +15,6 @@ The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), an
 Done when a test has /api/samples refused, presses the 8086's Load, and finds a message that says the programs could not be listed, or finds them listed again and the first one loaded; and fails without the fix.
 
 **Note 2026-12-25:** Skipped by batch-oh-658 and set back open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (checked with tickets.py owner). Nothing is written for it. On master, loadSelected still reads the picked sample without asking whether there is one; it goes in after OH-650, as the body says.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
