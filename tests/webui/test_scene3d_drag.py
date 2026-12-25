@@ -341,3 +341,54 @@ def test_a_redraw_disposes_the_wires_it_removes(tmp_path):
     drag redraws on every move (OH-540). A wire and the loose one each have a
     tube, the sphere of its two boots, and a material."""
     assert run(tmp_path, DISPOSE) == {"made": 6, "gone": 6, "kept": 0}
+
+
+#: A board with a region, a header pin and two parts, one modelled and one a
+#: textured slab, then an `update` that removes the textured one: what the first
+#: build held, wires aside, how much of it the rebuild disposed, and how much of
+#: what the scene holds afterwards it disposed too.
+REBUILD = PAGE + r"""
+THREE.TextureLoader.prototype.load = () => new THREE.Texture();  // a part's artwork
+scene._texture = () => new THREE.Texture();  // the board's
+const part = (index, name) => ({ index, name, drawable: true, width: 40, height: 20,
+                                 inputs: [], anchors: [{ label: "A", x: 5, y: 5 }] });
+const model = (...parts) => ({
+  board: "uno", width: 100, height: 100, parts,
+  regions: [{ id: "O_IC_1", left: 10, right: 30, top: 10, bottom: 30 }],
+});
+const inUse = () => {
+  const found = new Set();
+  for (const child of scene.world.children) {
+    if (child === scene.wires) continue;
+    child.traverse((mesh) => {
+      if (mesh.geometry) found.add(mesh.geometry);
+      for (const material of [mesh.material ?? []].flat()) {
+        found.add(material);
+        if (material.map) found.add(material.map);
+      }
+    });
+  }
+  return [...found];
+};
+scene.setPinMap({ pads: [{ pin: 3, label: "P3", x: 15, y: 10 }] });
+scene.update(model(part(0, "LEDs"), part(1, "no such part")));
+const old = inUse(), gone = new Set();
+for (const thing of old) thing.addEventListener("dispose", () => gone.add(thing));
+const count = (things, kind) => things.filter((thing) => thing[kind]).length;
+scene.update(model(part(0, "LEDs")));
+const now = inUse();
+console.log(JSON.stringify({
+  textures: count(old, "isTexture"), left: old.filter((thing) => !gone.has(thing)).length,
+  now: now.length, kept: now.filter((thing) => gone.has(thing)).length,
+}));
+"""
+
+
+def test_a_rebuild_disposes_what_it_removes(tmp_path):
+    """**The board and parts a rebuild replaced kept their GPU buffers**
+    (OH-554): `_build` removed them and disposed none of their geometries,
+    materials or textures."""
+    got = run(tmp_path, REBUILD)
+    assert got["textures"] == 3, got  # the board's artwork and each part's
+    assert got["now"] > 0, got
+    assert (got["left"], got["kept"]) == (0, 0), got

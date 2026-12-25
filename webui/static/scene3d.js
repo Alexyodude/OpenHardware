@@ -60,6 +60,19 @@ export const JUMPER = [
   0x9b5de5, 0xf06fb0, 0x8a6a4a, 0xd8dee9, 0x2b2f3a,
 ];
 
+/** Give up an object's GPU buffers, which three.js keeps until it is told
+ *  (OH-540, OH-554). Every build and every wire makes its own, so nothing
+ *  disposed here is used by anything else. */
+function dispose(object) {
+  object.traverse((mesh) => {
+    mesh.geometry?.dispose();
+    for (const material of [mesh.material ?? []].flat()) {
+      material.map?.dispose();
+      material.dispose();
+    }
+  });
+}
+
 export class Scene3D {
   constructor(canvas, { onConnect, onDisconnect, onNote }) {
     this.canvas = canvas;
@@ -144,7 +157,9 @@ export class Scene3D {
     // replaced, so a drop would join the old ones (OH-508).
     const cut = this._endDrag();
     for (const child of [...this.world.children]) {
-      if (child !== this.wires) this.world.remove(child);
+      if (child === this.wires) continue;
+      this.world.remove(child);
+      dispose(child);
     }
     this.pads = [];
     this.anchors = [];
@@ -360,13 +375,7 @@ export class Scene3D {
   }
 
   _drawWires(ghost) {
-    // three.js keeps a wire's GPU buffers until it is told (OH-540).
-    for (const wire of this.wires.children) {
-      wire.traverse((mesh) => {
-        mesh.geometry.dispose();
-        mesh.material.dispose();
-      });
-    }
+    for (const wire of this.wires.children) dispose(wire);
     this.wires.clear();
     for (const anchor of this.anchors) {
       if (!anchor.wiredTo) continue;
