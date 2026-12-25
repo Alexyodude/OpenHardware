@@ -2,7 +2,7 @@
 id: OH-596
 title: An 8086 Load pressed while a board Load is out loses the panes to the board
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -14,3 +14,5 @@ Done when a test presses each board Load and Build with the answer held back, th
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Skipped by batch worker/batch-oh-596, no code changed. The fix needs webui/static/emulator.js, which OH-536 (in progress) claims, read with tickets owner today, and it also says to go in after OH-557, which is still blocked.
