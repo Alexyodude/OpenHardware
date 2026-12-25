@@ -3,7 +3,7 @@ id: OH-557
 title: A Step still out when Load or Build is pressed writes over the new board's
   report
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -20,3 +20,5 @@ Likely one fix: Load, Build and Run wait for a Step that is out as they wait for
 The fix needs `webui/static/emulator.js`, which OH-536 claims (lent by OH-161), and goes in after OH-547, whose patch adds `whileReplacing`. tests/webui/test_refused_state_load.py, in that patch, already holds requests back and presses the buttons.
 
 Done when a test presses Step and then Load, and Step and then Build, with the step answered last, and the report still says what was loaded or built and the new board has taken no step.
+
+**Note 2026-12-25:** Skipped in the OH-554..559 batch (2026-12-25): the fix needs webui/static/emulator.js, which OH-536 (in progress) claims. Nothing was changed. Set open at P2 to be taken once OH-536 is done.
