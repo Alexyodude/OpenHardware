@@ -2,8 +2,9 @@
 id: OH-551
 title: A misspelt key in electricalOf leaves a part without a number and every test
   passes
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-537
 created: '2026-12-25'
 touches:
 - tests/webui/test_board3d.py
