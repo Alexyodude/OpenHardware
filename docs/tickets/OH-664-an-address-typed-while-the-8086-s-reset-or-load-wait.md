@@ -3,7 +3,7 @@ id: OH-664
 title: An address typed while the 8086's Reset or Load waits is overwritten or clears
   its refusal
 status: open
-priority: P3
+priority: P2
 created: '2026-12-26'
 ---
 
@@ -21,3 +21,5 @@ Each takes both presses within one burst or one redraw, which is milliseconds on
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-658. No claim is made here, because the claim check allows a file one open ticket. Not tried: having the address wait for the last Reset or Load that is out, as Step does in OH-658's patch, but still drawn if that was refused, and without clearing the reason.
 
 Done when a test plays both and finds the typed address kept and the refusal's reason still shown, and fails without the fix.
+
+**Note 2026-12-26:** Skipped by batch-oh-661 and set open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (checked with tickets.py owner). The address's change handler and the Reset and Load it races are in that file. No claim is made and nothing is written for it. It still goes in after OH-658, as the body says.
