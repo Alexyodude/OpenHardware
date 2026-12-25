@@ -1,0 +1,18 @@
+---
+id: OH-569
+title: A part is told nothing is driving it, though a pin between its weakest and
+  its strongest could light it
+status: open
+priority: P3
+created: '2026-12-25'
+---
+
+Found in OH-550, and measured on its change. It is not in that change but in OH-527's, whose patch still waits to land: on master no other pin strength is tried at all.
+
+`mayCarry` in OH-527's `webui/static/circuit.js` solves each pin at its strongest where that helps a part's current, at its weakest where that does, and one that both helps and harms at each of the two in turn. A pin that does both can light an LED at a strength between the two and at neither end: it raises the LED's anode first, and once it is past another LED's drop it raises the cathode faster.
+
+Measured under node, one LED with its anode on p and its cathode on q, at 1.8 V and 10 ohm. A second LED at 2.2 V and 30 ohm runs from a pin that is high to q. Resistors: 47 ohm from the pin to p, 47 ohm from the pin to GND, 100 ohm from 5V to p, 150 ohm from p to GND, 1000 ohm from 5V to q, 330 ohm from q to GND. The first LED carries nothing with the pin at 40 ohm, 0.73 mA at 20 ohm, 1.37 mA at 14 ohm, 0.19 mA at 10 ohm and nothing at next to no resistance. The page says "off", "no current: nothing is driving it". A random search over that one layout found 29 such in 29,028 LEDs called off; the random benches of OH-527 and OH-550, which draw strengths in between as well, found none in more than 100,000.
+
+What to change: OH-550 met the same thing with another LED's drop, and claims nothing there. Doing that for a pin, `if (helps && harms) return true;` in the pin loop, was tried: it takes the answer from 700 of 228,727 LEDs that were off on random benches, and it fails `test_each_strength_a_pin_may_have_is_tried_before_a_part_is_off`, whose `aside` part must stay off. The currents of such a bench are straight lines between the strengths at which another diode turns on or off, so trying those strengths too would keep that answer; that is inferred, not tried.
+
+Done when a test in tests/webui/test_circuit.py gives the bench above and fails on the code before; `aside` is still off; and random benches of that layout give no false "off". Take it after OH-527 and OH-550. Files it needs: webui/static/circuit.js, which OH-161 claims, and tests/webui/test_circuit.py, which OH-536 claims. So touches is empty and this waits for them.
