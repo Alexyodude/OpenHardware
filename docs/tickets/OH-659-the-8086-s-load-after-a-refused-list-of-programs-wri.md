@@ -1,8 +1,9 @@
 ---
 id: OH-659
 title: The 8086's Load after a refused list of programs writes a JavaScript error
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-659
 created: '2026-12-25'
 ---
 
@@ -18,3 +19,13 @@ Done when a test has /api/samples refused, presses the 8086's Load, and finds a 
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of OH-650's local branch, which waits for the same file.
+
+## Milestones
+
+- [ ] 1. A test has /api/samples refused, presses the 8086's Load, and finds a detail line that says the programs could not be listed. It fails without the fix.
+- [ ] 2. A test lets /api/samples answer at the next Load, and finds the programs listed and the first one loaded. It fails without the fix.
+- [ ] 3. In a real Chromium on the served page, both hold with the fix, and without it Load writes the JavaScript error.
+- [ ] 4. The whole of tests/webui passes over OH-650's patch and the ones under it, or fails only where that fails without this change.
+- [ ] 5. An opus reviewer who did not write it approves the change.
