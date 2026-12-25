@@ -1,9 +1,8 @@
 ---
 id: OH-655
 title: Shift+F5 and Shift+F10 act on the 8086 instead of the browser
-status: in-progress
-priority: P3
-owner: worker/oh-655
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -21,3 +20,5 @@ Done when a test presses F5 and F10 with Shift held, and finds that the 8086 was
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Skipped by its batch worker, nothing written. The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161). It also goes in after OH-649, which is itself blocked on that file: its fix is commit f5f27e7f on the local branch oh-649-owner. Raised to P2 as the batch's rule for a skipped ticket. Untested suggestion for whoever takes it: on top of OH-649, add event.shiftKey to the line that returns for Ctrl, Alt and Command, which stays below the Escape line. That gives Shift+F5 back to the browser over a loaded board too, where a hard reload is asked for on purpose; the bare F5 stays prevented there.
