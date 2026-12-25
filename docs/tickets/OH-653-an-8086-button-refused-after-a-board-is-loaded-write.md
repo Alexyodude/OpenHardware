@@ -2,8 +2,9 @@
 id: OH-653
 title: An 8086 button refused after a board is loaded writes its error on the board's
   line
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-653
 created: '2026-12-25'
 ---
 
@@ -21,3 +22,14 @@ Done when a test holds the 8086's Reset, Step and Run requests in turn, loads a 
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of OH-650's local branch oh-650-owner, which holds OH-646's patch and sends every 8086 button through one function.
+
+## Milestones
+
+- [ ] 1. A test holds the 8086's Reset, Step and Run requests in turn, loads a board, refuses each, and finds the board's detail line as it was. It fails without the fix.
+- [ ] 2. The same holds for the 8086's Load and Address, pressed before the board's Load.
+- [ ] 3. A test finds that the 8086's Load refused still says why when it was pressed after the board's, whether the board had loaded by then or not.
+- [ ] 4. In a real Chromium on the served page, a Reset refused after a board has loaded leaves the board's detail line as it was, and does not without the fix.
+- [ ] 5. The whole of tests/webui passes over the patches under this one, or fails only where that fails without this change.
+- [ ] 6. An opus reviewer who did not write it approves the change.
