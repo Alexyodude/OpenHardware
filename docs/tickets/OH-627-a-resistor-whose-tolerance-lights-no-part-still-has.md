@@ -3,7 +3,7 @@ id: OH-627
 title: A resistor whose tolerance lights no part still has the part told that another
   value may
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -18,3 +18,5 @@ The cause is OH-568's rule in `mayCarry` in webui/static/circuit.js: where a res
 What to change: ask about such a resistance as `mixed` asks about such a pin, within the same `MAX_TRIES`. A bench can have many resistances that do both, and each doubles the ends of a piece, so the tries run out sooner than for pins: measure how many answers that leaves. A trimmer's two halves do not vary by themselves, which is OH-625.
 
 Done when the bench above, with 5% on every resistor, is told "off" in a test in tests/webui/test_circuit.py that fails on OH-623's code; a bench where a value between the band's ends lights the LED is still told that it may; random benches with a tolerance on every resistor, held to a second solver, give no false "off", with the needless answers counted before and after; and `analyse` is timed before and after. Take it after OH-623. Files it needs: webui/static/circuit.js, which OH-161 claims, and tests/webui/test_circuit.py, which OH-536 claims. So touches is empty and this waits for them.
+
+**Note 2026-12-25:** Skipped by a batch of small tickets, unchanged: the fix is in webui/static/circuit.js, which OH-161 (in-progress) claims, with its test in tests/webui/test_circuit.py, which OH-536 (in-progress) claims. It also follows OH-623, which is blocked and not on master (mayCarry has no MAX_TRIES there yet).
