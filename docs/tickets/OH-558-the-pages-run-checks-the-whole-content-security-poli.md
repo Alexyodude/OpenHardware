@@ -2,9 +2,9 @@
 id: OH-558
 title: The Pages run checks the whole Content-Security-Policy the domain sends, on
   the page and on both Workers
-status: in-progress
+status: in-review
 priority: P2
-owner: worker/oh-558
+owner: owner
 created: '2026-12-25'
 touches:
 - .github/workflows/pages.yml
@@ -167,8 +167,14 @@ index 088041e7..5506ebae 100644
 
 ## Milestones
 
-- [ ] The patch in this ticket applies to current origin/master, and equals commit c04dd2b8 on `oh-558-owner`
-- [ ] With it, tests/webui/test_pages_workflow.py passes; with the old step, its new tests fail
-- [ ] The new step's lines, run against the live site, tell the policy it sends from another one
-- [ ] The ticket is in-review with the owner, so no worker is handed it again before the push
+- [x] The patch in this ticket applies to current origin/master, and equals commit c04dd2b8 on `oh-558-owner`
+- [x] With it, tests/webui/test_pages_workflow.py passes; with the old step, its new tests fail
+- [x] The new step's lines, run against the live site, tell the policy it sends from another one
+- [x] The ticket is in-review with the owner, so no worker is handed it again before the push
 - [ ] .github/workflows/pages.yml on origin/master compares the whole policy on all three paths (needs the owner's push)
+
+**Note 2026-12-25:** Landing came back at refusal: not attempted again. The workers' token still has only the scopes gist, read:org and repo, and GitHub refuses a push of .github/workflows/ without `workflow`. What the owner does, from a checkout with a credential that has it: `git cherry-pick oh-558-owner`, push, tick the last milestone, set this done. It is in-review under `owner` meanwhile, since `open` had it handed out a second time.
+
+Rechecked on origin/master 829aad38, whose two files are the ones the patch was made on: the patch above applies, and has the patch-id of c04dd2b8. tests/webui/test_pages_workflow.py: 21 passed with it; with master's old step under the new tests, 2 failed and 19 passed. The new lines alone, run against https://sim.haas-lab.com with curl 8.5.0, pass where `_headers` holds the policy the site sends today (the one from before OH-246) and fail on `/` where it holds the one master builds. So v0.1.1, the latest release, still sends the old policy, and the first release after OH-246 is the first real use of the step.
+
+One limit: where a reply has two Content-Security-Policy header lines, this curl's `%header{}` gives the first only, so a second line would go unseen. Cloudflare's documentation says it joins the values of two matching rules with a comma, in one line, and the step does refuse that.
