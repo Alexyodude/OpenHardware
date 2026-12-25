@@ -1,7 +1,7 @@
 ---
 id: OH-640
 title: The page wears haas-lab's colours and mark, and links back to haas-lab.com
-status: in-progress
+status: done
 priority: P2
 owner: chat/oh-640
 created: '2026-12-25'
