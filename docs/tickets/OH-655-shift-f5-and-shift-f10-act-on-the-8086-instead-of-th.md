@@ -1,8 +1,9 @@
 ---
 id: OH-655
 title: Shift+F5 and Shift+F10 act on the 8086 instead of the browser
-status: open
+status: in-progress
 priority: P3
+owner: worker/oh-655
 created: '2026-12-25'
 ---
 
