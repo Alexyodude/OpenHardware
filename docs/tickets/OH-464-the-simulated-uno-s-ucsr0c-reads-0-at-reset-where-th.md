@@ -1,7 +1,7 @@
 ---
 id: OH-464
 title: The simulated Uno's UCSR0C reads 0 at reset where the part reads 0x06
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-464
 created: '2026-12-24'
