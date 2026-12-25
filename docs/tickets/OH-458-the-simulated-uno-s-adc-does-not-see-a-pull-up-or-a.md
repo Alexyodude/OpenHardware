@@ -1,7 +1,7 @@
 ---
 id: OH-458
 title: The simulated Uno's ADC does not see a pull-up or a pad the sketch drives
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-458
 created: '2026-12-24'
@@ -973,3 +973,5 @@ index 55250ffd..08d506b0 100644
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken again. OH-452 holds core/avr and the board file and is about to land; the patch is carried onto its commit meanwhile, and OH-456 has been asked to come after.
