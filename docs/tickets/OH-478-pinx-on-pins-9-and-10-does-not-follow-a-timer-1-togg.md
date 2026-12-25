@@ -32,7 +32,7 @@ Left out of OH-469, whose change gives pins 9 and 10 the level of timer 1's comp
 
 **Note 2026-12-25:** Blocked, waiting for OH-449, OH-470 and OH-469 to land, in that order. The change is written, reviewed and tested, and none of it is on master. It is commit 16fc63f9 on the local branch `oh-478-on-oh-469`, and the same commit is the patch at the end of this ticket. The milestones are ticked from that branch.
 
-## The change, as landed
+## The change
 
 ### What it does
 
@@ -56,7 +56,8 @@ Left out of OH-469, whose change gives pins 9 and 10 the level of timer 1's comp
 ### Seen and left alone
 
 - `map_timer16` on a timer that is already running leaves both compares at 0 until the next write, where `map_compare_timer` loads them. No board does that.
-- In mode 11, an OCR1A lowered while the count is up may toggle pin 9 once more on the way down. That is read from the code, not run, and the datasheet does not settle it.
+- In mode 11, an OCR1A lowered while the count is up toggles pin 9 once more on the way down: from 20 to 8, the pad toggles at the top and again leaving 8, and once a period after that. The datasheet does not settle it.
+- An FOC1x strobe on the very tick of a match toggles the pad twice within one instruction, and the pin-change interrupt sees neither. Timer 0 does the same. core/avr/cpu.h states the two toggles, not the interrupt.
 
 **Note 2026-12-25:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: OH-449 is done, OH-469 is done, OH-470 is done, nobody claims core/avr/cpu.h, nobody claims core/avr/cpu.cc, nobody claims webui/boards/atmega328p.py.
 
@@ -64,3 +65,5 @@ Left out of OH-469, whose change gives pins 9 and 10 the level of timer 1's comp
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-25:** Taken to land. OH-449, OH-470 and OH-469 are on master, so the milestones are unticked and checked again on the landed forms. webui/boards/atmega328p.py is claimed by OH-555, which is in progress, so its one docstring paragraph is not part of this change.
+
+**Note 2026-12-25:** OH-555 is done, so webui/boards/atmega328p.py is claimed here after all and its two outdated comments are corrected with this change. An opus review of the change on this master approved it with nothing blocking. It ran tests/avr, compared 250 random PWM set-ups with a model of its own, and found the stopped-timer test's new expectation right. Its two measurements are under "Seen and left alone".
