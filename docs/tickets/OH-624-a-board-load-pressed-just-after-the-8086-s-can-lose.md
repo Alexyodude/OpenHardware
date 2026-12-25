@@ -15,3 +15,6 @@ Second: press the 8086's Load, and once /api/load has answered but /api/state ha
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-596, whose patch changes loadSelected.
 
 Done when a test presses the 8086's Load with its answer held back, and again with its state held back, then each board Load and Build, lets the answer go, and the panes, the count and the buttons are the board's.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
