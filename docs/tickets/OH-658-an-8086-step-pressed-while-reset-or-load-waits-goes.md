@@ -1,9 +1,8 @@
 ---
 id: OH-658
 title: An 8086 Step pressed while Reset or Load waits goes ahead of it
-status: in-progress
-priority: P3
-owner: worker/batch-oh-658
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -17,3 +16,5 @@ Done when a test holds a run's burst, presses Reset and then Step, and Load and 
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Skipped by batch-oh-658 and set back open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (checked with tickets.py owner). Nothing is written for it. Master's own reset listener still posts at once, without waiting, so what is described here arrives with OH-650's patch; it goes in after OH-650 and OH-652, as the body says.
