@@ -17,3 +17,6 @@ Over a loaded board a bare F5 is prevented on purpose, as a reload would lose th
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-649. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test presses F5 and F10 with Shift held, and finds that the 8086 was asked for nothing and the browser's own action was not prevented; that the bare keys still work; and that it fails without the fix.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
