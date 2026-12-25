@@ -20,3 +20,6 @@ Done when a test in tests/webui/test_circuit.py gives the bench above and fails 
 **Note 2026-12-25:** OH-550's reviewer met this on random benches too, once in 70,075 parts told "off" or no current: a resistor told "no current: both its leads are at the same voltage" gets 0.645 mA with the pin at 12.3 ohm. It has two other points for this one. `if (helps && harms) return true;` would also take the right answer from `test_a_dark_led_of_a_matrix_is_still_off`, where every pin reaches both ends of the dark LED. That one is read from the code, not run. And the comment at the top of circuit.js, that a part is "off" where no strength its pins may have gives it a current, is not quite true until this is done.
 
 **Note 2026-12-25:** Skipped by batch worker/batch-oh-568, no code changed. It needs webui/static/circuit.js, which OH-161 (in progress) claims, and tests/webui/test_circuit.py, which OH-536 (in progress) claims, both read with tickets owner today. It also says to go after OH-527 and OH-550, and both are still blocked.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
