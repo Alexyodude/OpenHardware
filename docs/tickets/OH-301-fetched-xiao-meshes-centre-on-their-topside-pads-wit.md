@@ -6,6 +6,8 @@ status: blocked
 priority: P2
 owner: oh-301
 created: '2026-12-03'
+touches:
+- webui/boards/XIAO-nRF52840-SMD.json
 ---
 
 Split from OH-298, whose item 1 this is. OH-298 could not land it whole: the board file and the test that holds it must change together, and the test's file is OH-262's.
@@ -38,3 +40,5 @@ Tests: a node test through PLACEMENT_PROBE in tests/webui/test_board3d.py, where
 **Note 2026-12-25:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/static/board3d.js, OH-551 to stop claiming tests/webui/test_board3d.py, OH-199 to stop claiming tools/compose_board_3d.py, and nothing new has been written on the ticket since 2026-12-14. The sweep rechecks it on 2027-01-01; if that is not what blocks it, add a note saying what does.
 
 **Note 2026-12-25:** lends webui/boards/XIAO-nRF52840-SMD.json to OH-290, whose generator change rewrites a sentence in it; dropped from touches until OH-290 lands, after which OH-301 claims it again. The owner allowed this lend on 2026-12-25; no session was working on OH-301, so another session wrote it.
+
+**Note 2026-12-25:** webui/boards/XIAO-nRF52840-SMD.json is back from OH-290, which landed in 38343262 and is done. Only a sentence and the EN pad's caption were its business there; pads 21 and 22 are still topside, so change 2 still applies.
