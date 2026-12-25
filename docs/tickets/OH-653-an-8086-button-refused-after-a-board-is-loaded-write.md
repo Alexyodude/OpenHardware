@@ -2,9 +2,8 @@
 id: OH-653
 title: An 8086 button refused after a board is loaded writes its error on the board's
   line
-status: in-progress
-priority: P3
-owner: worker/batch-oh-652
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -17,3 +16,5 @@ Press the 8086's Reset, load a board while /api/reset is still out, and have the
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-646. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test holds the 8086's Reset, Step and Run requests in turn, loads a board, refuses each, and finds the board's detail line as it was, and fails without the fix.
+
+**Note 2026-12-25:** Skipped by batch-oh-652 and set back open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (checked with tickets.py owner). Nothing is written for it. It waits for that claim, and goes in after OH-646.
