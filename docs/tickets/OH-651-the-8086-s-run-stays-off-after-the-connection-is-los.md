@@ -13,3 +13,6 @@ Found by OH-647's reviewer and reproduced on 2026-12-25 over OH-647's patch.
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-647. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test lets a run start, fails every state request from then on, and finds Run enabled and Stop disabled once the run has ended, with the error still on the detail line; and when it fails without the fix.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
