@@ -2,7 +2,7 @@
 id: OH-555
 title: A Uno sketch that powers down without Serial.flush prints its whole line
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -11,3 +11,5 @@ Found in OH-451, which lets the simulated Uno take a power-down sleep. On the pa
 A real fix gives a byte the time its baud rate takes, counted on the IO clock (io_clock_ in Cpu), with UDRE0 and TXC0 following it and the USART_UDRE interrupt raised, which Arduino's ring buffer needs. That changes when every serial sketch prints. The thinner choice is to say in webui/boards/atmega328p.py that a power-down does not cut serial output off. Done when a compiled sketch without the flush no longer prints its whole line before it sleeps and the same sketch with it does, or when the board's text names the difference.
 
 Files it needs, not claimed here because OH-465 needs them first: core/avr/cpu.h, core/avr/cpu.cc and webui/boards/atmega328p.py, with a new test under tests/avr.
+
+**Note 2026-12-25:** Skipped by the OH-554 batch (worker/batch-oh-554): both fixes named here need files that OH-469, in progress, claims: core/avr/cpu.h, core/avr/cpu.cc and webui/boards/atmega328p.py (tools/tickets.py owner, 2026-12-25). The thinner text-only choice needs atmega328p.py too. Nothing was changed; take it once OH-469 is done. The full baud-time fix changes when every serial sketch prints, which is bigger than a P3.
