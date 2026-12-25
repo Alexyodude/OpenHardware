@@ -74,10 +74,10 @@ Done when the bench above, with 5% on every resistor, is told "off" in a test in
   | 5%, slowest | 13.6, 10.9 | 13.8, 18.6 |
   | a ladder of 60 LEDs, 5% | 214, 214 | 204, 204 |
 
-- **The slowest bench found** is a ladder of 12 LEDs with 5% on 24 resistors, which takes 144 ms at worst; without the change the worst was 11 ms. LED matrices, charlieplexed LEDs and meshes take what they took, within 5 ms.
+- **What got slower the most** is a ladder of 12 LEDs with 5% on 24 resistors, which takes 144 ms at worst; without the change the worst was 11 ms. LED matrices, charlieplexed LEDs and meshes take at most 5 ms more at the median.
 - **An opus reviewer who did not write the change approved it.** It wrote its own solver and tried about 680,000 random benches over the three branches: no false "off". It checked the 5% table on its own, and broke 15 rules of the change one at a time; each broke a test. It asked for two comments to be put right, which is done. About 1 of its benches in 20,000 went from "off" back to a needless "may", where the tries run out, against more than 1,000 the other way for each of those.
 - **What it did not try:** more than 16 parts or 5 LEDs on one bench, two input pins on one bench, or the new tests on the two OH-625 branches over OH-471.
-- **Not tried:** a real board. The site built from these pages passes its browser tests.
+- **Not tried:** a real board. The site built from these pages passes its browser tests, 11 of 13; the other two skip, since that build carries no board models.
 
 ### Needless answers, before and after
 
