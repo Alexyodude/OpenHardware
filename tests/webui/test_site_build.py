@@ -182,7 +182,7 @@ def test_the_page_s_python_imports_from_the_bundle_alone(tmp_path):
     done = subprocess.run(
         [sys.executable, "-c", "import webui.inpage as page; print(page.__file__)"],
         cwd=alone, env={**os.environ, "PYTHONPATH": ""},
-        capture_output=True, text=True, timeout=60)
+        capture_output=True, text=True, timeout=60, check=False)
     assert done.returncode == 0, done.stderr
     assert pathlib.Path(done.stdout.strip()).is_relative_to(alone)
 

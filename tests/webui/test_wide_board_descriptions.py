@@ -155,7 +155,7 @@ def test_the_check_refuses_the_first_number_too_wide_at_either_end():
     for kind in (ctypes.c_uint8, ctypes.c_uint16, ctypes.c_uint32):
         passed = []
         called = ctypes.CFUNCTYPE(None, ctypes.c_uint64, kind)(
-            lambda _, number: passed.append(number))
+            lambda _, number, passed=passed: passed.append(number))
         toy = types.SimpleNamespace(toy_call=called)
         refuse_cut_arguments(toy, ["toy_call"], Refused)
         top = (1 << 8 * ctypes.sizeof(kind)) - 1

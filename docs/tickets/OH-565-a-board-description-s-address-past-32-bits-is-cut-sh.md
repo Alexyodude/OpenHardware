@@ -32,9 +32,98 @@ Done when a test over both bindings shows each of those calls refusing an addres
 
 ## Milestones
 
-- [ ] M1 A new test file, tests/webui/test_wide_board_descriptions.py, gives every `add_region`, `map_*` and write call of both bindings each of its 32-bit arguments past 32 bits and below zero, one at a time, and is red on master.
-- [ ] M2 In a clone with the fix, that file passes on both bindings, and no refused call leaves a region or a register behind.
-- [ ] M3 In that clone every board in `webui/boards/` still builds: tests/cortexm0, tests/riscv32, tests/webui and tests/rules fail nothing that master does not.
-- [ ] M4 The patch in this ticket applies to origin/master over OH-562's RISC-V patch, and tests/webui/test_wide_addresses.py passes with both.
+- [x] M1 A new test file, tests/webui/test_wide_board_descriptions.py, gives every `add_region`, `map_*` and write call of both bindings each of its 32-bit arguments past 32 bits and below zero, one at a time, and is red on master.
+- [x] M2 In a clone with the fix, that file passes on both bindings, and no refused call leaves a region or a register behind.
+- [x] M3 In that clone every board in `webui/boards/` still builds: tests/cortexm0, tests/riscv32, tests/webui and tests/rules fail nothing that master does not.
+- [x] M4 The patch in this ticket applies to origin/master over OH-562's RISC-V patch, and tests/webui/test_wide_addresses.py passes with both.
 - [ ] M5 The test file is on origin/master, with a strict xfail on each half whose binding another ticket holds, and so is core/arguments.py, the check both halves call, with a test of its own bounds and its place in the browser site's bundle.
 - [ ] M6 The fix is on origin/master in both bindings.
+
+## The patches
+
+`core/arguments.py`, the check, is on master with its own test. What is left is one call of it in each binding, and each patch takes its own xfail marker off. Both were tested on master in a clone, together and each without the other. They do not depend on each other; the RISC-V one goes over the patch in OH-562, because without that one a read past 32 bits would raise a plain `AbiError` where `webui/api.py` catches `MemoryFault`, and `is_mapped` and `in_range` would raise instead of answering no.
+
+For each: claim the binding beside this ticket's other files with one `tickets set --touch`, save the block and `git apply` it, then run `tests/webui/test_wide_board_descriptions.py`, `tests/webui/test_wide_addresses.py`, `tests/webui`, and `tests/cortexm0` or `tests/riscv32`. The second of the two to land also takes out `held` and the last paragraph of the test file's docstring, which nothing needs by then.
+
+The Cortex-M half, once OH-324 is done or gives `core/cortexm0/abi.py` up. OH-324's branch adds `map_counter_tasks` and changes `map_compare`: `test_every_describing_call_and_every_argument_of_it_is_listed` then fails until both are in the test's `CORTEXM0` table with good arguments, which is what it is for.
+
+```diff
+diff --git a/core/cortexm0/abi.py b/core/cortexm0/abi.py
+index 3c4ab1a3..d6f2bc5a 100644
+--- a/core/cortexm0/abi.py
++++ b/core/cortexm0/abi.py
+@@ -30,9 +30,11 @@ import pathlib
+ import sys
+ 
+ try:
++    from core.arguments import refuse_cut_arguments
+     from tools.build_core import BuildError, ensure_built, library_path
+ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
+     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
++    from core.arguments import refuse_cut_arguments
+     from tools.build_core import BuildError, ensure_built, library_path
+ 
+ #: Must match CORTEXM0_ABI_VERSION in abi.h.
+@@ -375,6 +377,7 @@ def load(build_if_missing: bool = True) -> ctypes.CDLL:
+             ) from exc
+         function.argtypes = argtypes
+         function.restype = restype
++    refuse_cut_arguments(library, _SIGNATURES, AbiError)
+ 
+     # Declaring argtypes is not enough on its own: a struct that gained a field
+     # on one side still loads, and every read after it is off by four bytes.
+diff --git a/tests/webui/test_wide_board_descriptions.py b/tests/webui/test_wide_board_descriptions.py
+index 2579a258..f6af88d6 100644
+--- a/tests/webui/test_wide_board_descriptions.py
++++ b/tests/webui/test_wide_board_descriptions.py
+@@ -167,7 +167,6 @@ def test_the_check_refuses_the_first_number_too_wide_at_either_end():
+         assert passed == [0, top]
+ 
+ 
+-@held("cortexm0", "OH-324")
+ def test_the_cortexm0_binding_refuses_a_board_described_past_32_bits():
+     refuses_every_number_ctypes_would_cut(cortexm0, CORTEXM0)
+ 
+```
+
+The RISC-V half, once OH-161 is done or gives `core/riscv32/abi.py` up, after OH-562's patch.
+
+```diff
+diff --git a/core/riscv32/abi.py b/core/riscv32/abi.py
+index 43a24068..8bc8407b 100644
+--- a/core/riscv32/abi.py
++++ b/core/riscv32/abi.py
+@@ -32,9 +32,11 @@ import sys
+ from collections.abc import Callable, Mapping
+ 
+ try:
++    from core.arguments import refuse_cut_arguments
+     from tools.build_core import BuildError, ensure_built, library_path
+ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
+     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
++    from core.arguments import refuse_cut_arguments
+     from tools.build_core import BuildError, ensure_built, library_path
+ 
+ #: Must match RISCV32_ABI_VERSION in abi.h.
+@@ -438,6 +440,7 @@ def load(build_if_missing: bool = True) -> ctypes.CDLL:
+             ) from exc
+         function.argtypes = argtypes
+         function.restype = restype
++    refuse_cut_arguments(library, _SIGNATURES, AbiError)
+ 
+     # Declaring argtypes is not enough on its own: a struct that gained a field
+     # on one side still loads, and every read after it is off by four bytes.
+diff --git a/tests/webui/test_wide_board_descriptions.py b/tests/webui/test_wide_board_descriptions.py
+index f6af88d6..2208f1ad 100644
+--- a/tests/webui/test_wide_board_descriptions.py
++++ b/tests/webui/test_wide_board_descriptions.py
+@@ -171,6 +171,5 @@ def test_the_cortexm0_binding_refuses_a_board_described_past_32_bits():
+     refuses_every_number_ctypes_would_cut(cortexm0, CORTEXM0)
+ 
+ 
+-@held("riscv32", "OH-161")
+ def test_the_riscv32_binding_refuses_a_board_described_past_32_bits():
+     refuses_every_number_ctypes_would_cut(riscv32, RISCV32)
+```
+
+**Note 2026-12-25:** What the checks showed. On master each describing call takes every 32-bit argument past 32 bits, except those the ticket lists as checked. With both patches tests/cortexm0, tests/riscv32, tests/webui and tests/rules fail nothing, as on master, and all 27 catalogue boards on these two cores install. A from_param class, which this ticket suggested, does not work: ctypes raises ArgumentError in place of the binding's own error. So the check wraps the library's functions; it costs under 1 us for each memory call from Python, and step has no such argument and is not wrapped. core/avr/abi.py needs nothing: a spy on its library, given every integer of every call past 8, 16 and 32 bits and below zero, saw no number reach ctypes that ctypes would cut.
