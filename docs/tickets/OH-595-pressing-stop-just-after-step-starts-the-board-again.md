@@ -1,9 +1,8 @@
 ---
 id: OH-595
 title: Pressing Stop just after Step starts the board again
-status: in-progress
-priority: P3
-owner: worker/batch-oh-568
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -12,3 +11,5 @@ Found by OH-557's reviewer and seen again by its worker, in a probe that runs th
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-557, whose patch changes the same lines. The probe in tests/webui/test_refused_state_load.py, in those patches, already holds a tick back and presses the buttons.
 
 Done when a test presses Run, then Step with a tick held back, then the button while it says Stop, lets the tick go, and the board is not running and the button says Run.
+
+**Note 2026-12-25:** Skipped by batch worker/batch-oh-568, no code changed. The fix needs webui/static/emulator.js, which OH-536 (in progress) claims, read with tickets owner today, and it also says to go in after OH-557, which is still blocked.
