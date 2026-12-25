@@ -108,7 +108,7 @@ SANDBOX_SIZE = 0x8000
 
 #: Fixed, so the committed fixture is reproducible from the tool. Changing it
 #: is a regeneration, and the diff says so. So is a new name in the decoder that
-#: `generate` can draw, which shifts every later case:
+#: `generate` draws, which shifts every later case:
 #: `test_the_generator_still_draws_the_committed_vectors` fails on one.
 SEED = 0x4D34
 
@@ -149,8 +149,7 @@ WIDE_REFUSED: dict[str, str] = {
 
 #: Mnemonics the core *executes* that are kept out of the vectors anyway, each
 #: with the reason. The exclusives and the DSP extension have groups of their
-#: own in `GROUPS`; for the rest, a single step in these two oracles cannot
-#: show what it did.
+#: own in `GROUPS`.
 UNVECTORED: dict[str, str] = {
     "svc": "enters SVCall, which ends both oracles' runs rather than a step "
            "(each returns no state for it, measured); the core takes it since "
@@ -160,9 +159,11 @@ UNVECTORED: dict[str, str] = {
           "the exclusive group runs each after a CLREX instead" for m in (
         "ldrex", "ldrexb", "ldrexh", "strex", "strexb", "strexh", "clrex",
     )},
-    **{m: "waits for an event, which ends an oracle's run rather than a step; "
+    **{m: "a hint that ends an oracle's run rather than a step; "
           "narrow or wide, the core retires it as a NOP"
-       for m in ("wfi", "wfe", "sev", "yield", "dbg")},
+       for m in ("wfi", "wfe", "yield", "dbg")},
+    "sev": "icicle returns no state for the wide form; the core retires both "
+           "as a NOP",
     **{m: "changes PRIMASK, which neither oracle's state here compares"
        for m in ("cpsid", "cpsie")},
     # `MRS` and `MSR` of the registers the core banks or masks since OH-288,
