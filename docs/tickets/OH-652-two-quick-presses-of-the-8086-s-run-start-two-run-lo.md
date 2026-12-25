@@ -13,3 +13,6 @@ Run is disabled only by `renderStatus`, at the first redraw after the first burs
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-647. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test presses Run twice before the first burst is answered, and finds one loop asking for /api/run; that Run can be pressed again once that run has ended; and that it fails without the fix.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
