@@ -18,3 +18,6 @@ its facts stay hand-written.
 Blocked until OH-535 lands and OH-161 gives the three files back.
 
 **Note 2026-12-25:** Reopened by MOI's blocked sweep: what it waited on holds: OH-535 is done.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
