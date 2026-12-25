@@ -15,3 +15,6 @@ Press the 8086's Reset, then a board's Load. While the board's load, or the stat
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-653. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test has a Reset refused while a board is loading, lets the board come up, and finds the detail line empty, while an 8086 Load pressed after the board's keeps its reason, and fails without the fix.
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
