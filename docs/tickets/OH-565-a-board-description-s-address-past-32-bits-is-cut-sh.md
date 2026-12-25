@@ -1,0 +1,18 @@
+---
+id: OH-565
+title: A board description's address past 32 bits is cut short, so a region or a register
+  lands where nobody put it
+status: open
+priority: P3
+created: '2026-12-25'
+---
+
+Found by OH-562, which made the Cortex-M binding refuse an address its `uint32_t` cannot hold wherever memory is read, written or asked about, and holds the same fix for the RISC-V one as a patch. The calls that describe a board still hand ctypes whatever they are given, and it keeps the low 32 bits without a word. On both bindings, `add_region(0x120000000, 0x1000)` makes a region at `0x20000000`, `map_register(0x140000000, 1)` maps `0x40000000`, and `write_word(0x20000000, 0x100000007)` writes 7.
+
+No way was found for a page to reach these: the callers are the constants in `webui/boards/` and the tests. So the likely cost is a mistyped constant that describes a different board and says nothing, not a wrong answer today.
+
+The calls are `add_region`, every `map_*` and the value half of the write calls, in `core/cortexm0/abi.py` and `core/riscv32/abi.py`. `set_regs` is not one of them: it keeps the low 32 bits with a mask of its own, on purpose. `core/avr/abi.py` was not looked at for this. `_fits_u32`, which OH-562 adds, is the check to use; one place that checks every `c_uint32` argument, an `argtypes` class with a `from_param` for instance, may be less code than one check in each call.
+
+It claims nothing yet: `core/cortexm0/abi.py` is OH-562's while that is open, and `core/riscv32/abi.py` is OH-161's.
+
+Done when a test over both bindings shows each of those calls refusing an address or a value outside 0 to `0xffffffff`, and each board still builds.
