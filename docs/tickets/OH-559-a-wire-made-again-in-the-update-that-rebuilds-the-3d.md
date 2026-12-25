@@ -1,7 +1,7 @@
 ---
 id: OH-559
 title: A wire made again in the update that rebuilds the 3D view keeps its old colour
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-554
 created: '2026-12-25'
