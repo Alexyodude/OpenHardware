@@ -1,8 +1,9 @@
 ---
 id: OH-663
 title: A refused 8086 Step or address over an ended run's late answer loses its reason
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-663
 created: '2026-12-26'
 ---
 
@@ -20,3 +21,15 @@ Done when a test ends a run with Escape while its burst is out, has a Step and t
 
 **Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-26:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of the local branch oh-657-owner, which holds the earlier patches waiting for the same file.
+
+## Milestones
+
+- [ ] 1. A test ends a run with Escape while its burst is out, has a Step refused, lets the burst go, and finds the refusal still on the detail line. It fails without the fix.
+- [ ] 2. The same for an address, and it fails without the fix.
+- [ ] 3. A test finds that a later press that is taken clears each refusal.
+- [ ] 4. In a real Chromium on the served page, each refusal is still up after the ended run's late answer, and is not without the fix.
+- [ ] 5. The whole of tests/webui passes over OH-657's patch and the ones under it, or fails only where that fails without this change.
+- [ ] 6. The other patches waiting for the same file still go on over it, or their conflicts are named in this ticket.
+- [ ] 7. An opus reviewer who did not write it approves the change.
