@@ -2,8 +2,9 @@
 id: OH-568
 title: An LED is told nothing is driving it, though its resistors' tolerance could
   light it
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-568
 created: '2026-12-25'
 ---
 
@@ -19,3 +20,14 @@ Done when a test in tests/webui/test_circuit.py gives the 330 and 180 ohm bench 
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-25:** Skipped by batch worker/batch-oh-568, no code changed. It needs webui/static/circuit.js, which OH-161 (in progress) claims, and tests/webui/test_circuit.py, which OH-536 (in progress) claims, both read with tickets owner today. It also says to go after OH-529 and OH-550, and both are still blocked.
+
+**Note 2026-12-25:** Taken. webui/static/circuit.js is still OH-161's and tests/webui/test_circuit.py OH-536's, so nothing is claimed. The change is built and tested in a copy outside the repository, over the patches waiting for those files (OH-529 and OH-550 last).
+
+## Milestones
+
+- [ ] A test in tests/webui/test_circuit.py gives the 330 and 180 ohm bench: the LED is not told "off", and its reason says a resistor at another value in its tolerance may light it. It fails on the code before
+- [ ] A test gives an LED that no value in the bands can light, which stays "off", and dark LEDs of a matrix with real resistors stay "off" too
+- [ ] On random benches solved at the ends of every resistor's, trimmer half's and LED's band and at points between, no part is told it is off, or that no current flows, where one of those solves gives it one, with the count from before the change beside it
+- [ ] All of tests/webui passes with the change, or fails only where its base does, and tests/webui/test_circuit.py passes over the other branches waiting for the same files
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while its files are claimed, the patch in this ticket applies after the patches it stands on and its tests pass from it
