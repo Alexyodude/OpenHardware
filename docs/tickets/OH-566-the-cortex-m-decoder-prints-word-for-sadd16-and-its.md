@@ -1,9 +1,13 @@
 ---
 id: OH-566
 title: The Cortex-M decoder prints .word for sadd16 and its five siblings
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-560
 created: '2026-12-25'
+touches:
+- core/cortexm0/disasm.py
+- tests/cortexm0/test_thumb2_disasm.py
 ---
 
 Found in OH-552. `core/cortexm0/disasm.py` answers `.word` for six DSP instructions the core runs: `sadd16`, `qadd16`, `shadd16`, `uadd16`, `uqadd16` and `uhadd16`. For example `fa91 f203` is `sadd16 r2, r1, r3` to arm-none-eabi-objdump and `.word` here.
