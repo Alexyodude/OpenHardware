@@ -16,3 +16,6 @@ Wanted: a board whose colour has not been read is left out and named in the skip
 The fix is in tests/rules/test_compose_board_3d.py, which OH-536 (in-progress) claims, so this ticket claims nothing until that is done.
 
 **Note 2026-12-25:** Skipped by batch-oh-560: the fix is in tests/rules/test_compose_board_3d.py, which OH-536 (in-progress, @chat/oh-536) still claims. Nothing was changed. Take it once OH-536 is done.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
