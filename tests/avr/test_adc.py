@@ -230,7 +230,8 @@ def test_a_selection_with_no_answer_is_refused_where_it_starts(adc):
         adc.step()
 
 
-def test_the_auto_trigger_is_refused(adc):
+def test_an_auto_trigger_nothing_raises_is_refused(adc):
+    adc.write_data(board.ADCSRB, 1)
     adc.set_reg(16, ADEN | ADATE)
     adc.write_program(0, STS_R16)
     adc.write_program(1, ADCSRA)
@@ -240,6 +241,7 @@ def test_the_auto_trigger_is_refused(adc):
 
 
 def test_a_refusal_does_not_colour_the_next_fault(adc):
+    adc.write_data(board.ADCSRB, 1)
     with pytest.raises(abi.MemoryFault, match="ADATE"):
         adc.write_data(ADCSRA, ADATE)
     with pytest.raises(abi.MemoryFault, match="outside") as caught:
@@ -288,6 +290,8 @@ def test_an_adc_that_cannot_be_mapped_is_refused(cpu):
     wrong += [{name: cpu.data_bytes} for name in ("data", "control", "mux")]
     wrong += [dict(data=cpu.data_bytes - 1), dict(control=ADCL), dict(control=ADCH),
               dict(mux=ADCL), dict(mux=ADCH), dict(mux=ADCSRA),
+              dict(mux=ADCSRA + 1), dict(control=ADCL - 1),
+              dict(control=cpu.data_bytes - 1),
               dict(vector=cpu.program_words), dict(vector=-1),
               dict(vector=board.ADC_VECTOR + (1 << 32))]
     for change in wrong:

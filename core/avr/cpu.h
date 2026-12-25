@@ -473,11 +473,31 @@ struct Twi {
 /// no reference can exceed, so it is full scale on every one of them and the
 /// core needs no volts to say it.
 ///
+/// ## The auto trigger
+///
+/// With ADATE set, ADTS in ADCSRB picks what starts a conversion: the end of
+/// the last one, which is free running, or the rise of a flag (Table 23-6):
+/// INT0's, timer 0's compare match A or overflow, or timer 1's compare match B,
+/// overflow or capture. Timer 0 is the mapped 8-bit timer whose counter has the
+/// lowest address, so a board that maps timer 2 must map it too. Only the rise
+/// counts, so a flag nothing clears starts one conversion. **A source nothing here
+/// raises is refused by name**, at whichever store completes the pair, because a
+/// sketch waiting on it would wait forever. That is the analog comparator, or a
+/// unit the board has not mapped. It is the source and not its mode: the capture
+/// flag is accepted, and never rises while ICR1 is not timer 1's top, nor INT0's
+/// while it asks for a low level.
+///
+/// A conversion that starts by itself on a selection with no code has no store
+/// to fault, so the step after it is refused, and every one after that until
+/// the selection has an answer or ADCSRA is written.
+///
+/// A power-down stops the converter's clock, so an edge on INT0 during one
+/// starts its conversion once the part is awake, or never if a watchdog reset is
+/// what ends it.
+///
 /// ## What is not modelled
 ///
-/// - The auto trigger, and with it free running: a write that sets ADATE is
-///   refused rather than stored, because nothing here would trigger. ADCSRB is
-///   an ordinary byte.
+/// - The three CPU clocks that synchronise a trigger.
 /// - The lock that reading ADCL puts on the data register until ADCH is read.
 ///   A sketch that reads them the wrong way round, or ADCL alone, loses
 ///   results on the part and not here.
@@ -488,34 +508,39 @@ struct Twi {
 ///   at once, where the part's first answer after switching may be wrong.
 /// - PRADC, which would stop it, and DIDR0.
 /// - ADC noise reduction sleep, which `step` refuses. Idle sleep starts a
-///   conversion as section 23.6 says, **but only with ADIE set**. Section 9.3
-///   starts one whenever ADEN is, and Arduino's `init()` leaves ADEN set in
-///   every sketch, so a sketch that only sleeps would be refused for a channel
-///   it never asked about.
+///   conversion as section 23.6 says, in single conversion mode and **only
+///   with ADIE set**. Section 9.3 starts one whenever ADEN is, and Arduino's
+///   `init()` leaves ADEN set in every sketch, so a sketch that only sleeps
+///   would be refused for a channel it never asked about. With ADATE set the
+///   trigger alone starts one.
 struct Adc {
     uint16_t data = 0;        //< ADCL, as a DATA address; ADCH is the next one
-    uint16_t control = 0;     //< ADCSRA
+    uint16_t control = 0;     //< ADCSRA; ADCSRB is the next one
     uint16_t mux = 0;         //< ADMUX
     uint32_t vector = 0;      //< the handler, as a WORD address
 };
 
-/// ADCSRA's and ADMUX's bits. ATmega328P datasheet 7810D, sections 23.9.1 and
-/// 23.9.2, pages 217 to 219.
+/// ADCSRA's, ADCSRB's and ADMUX's bits. ATmega328P datasheet 7810D, sections
+/// 23.9.1, 23.9.2 and 23.9.4, pages 217 to 220.
 constexpr uint8_t kAdcPrescaler = 0x07;    //< ADPS2:0
 constexpr uint8_t kAdcInterrupt = 1u << 3; //< ADIE
 constexpr uint8_t kAdcFlag = 1u << 4;      //< ADIF
-constexpr uint8_t kAdcAutoTrigger = 1u << 5;
+constexpr uint8_t kAdcAutoTrigger = 1u << 5; //< ADATE
 constexpr uint8_t kAdcStart = 1u << 6;     //< ADSC, reads one while converting
 constexpr uint8_t kAdcEnable = 1u << 7;    //< ADEN
+constexpr uint8_t kAdcSource = 0x07;       //< ADTS2:0
+constexpr uint8_t kAdcComparatorMux = 1u << 6;  //< ACME, stored and no more
 constexpr uint8_t kAdcReservedMux = 1u << 4;  //< "will always read as zero"
 constexpr uint8_t kAdcLeftAdjust = 1u << 5;   //< ADLAR
 /// What picks an answer: REFS1:0 and MUX3:0.
 constexpr uint8_t kAdcSelection = 0xCF;
 
-/// How long a conversion takes, in ADC clocks. Table 23-1, page 210: the first
-/// after ADEN is set also initialises the analog circuitry.
-constexpr uint32_t kAdcFirstClocks = 25;
-constexpr uint32_t kAdcClocks = 13;
+/// How long a conversion takes, in halves of an ADC clock. Table 23-1, page
+/// 210: 25 clocks for the first after ADEN is set, which also initialises the
+/// analog circuitry, then 13, or 13.5 for one a trigger started.
+constexpr uint32_t kAdcFirstHalfClocks = 50;
+constexpr uint32_t kAdcHalfClocks = 26;
+constexpr uint32_t kAdcTriggeredHalfClocks = 27;
 
 /// `hold_adc`'s table: one entry for each value of ADMUX, and the entry that
 /// says there is no answer. Ten bits is the most an answer can be.
@@ -771,8 +796,9 @@ public:
 
     /// True when something modelled could interrupt: SREG's I is set, and an
     /// enabled source is pending, has a clock that will bring it round, watches
-    /// a pin, is an ADC that is on, because `sleep` starts a conversion on one,
-    /// or is EEPROM ready, because the write holding it back always ends.
+    /// a pin, is an ADC that is converting, that `sleep` will start, or whose
+    /// trigger can still rise, or is EEPROM ready, because the write holding it
+    /// back always ends.
     bool interrupt_possible() const;
 
     /// The source whose vector the next step must take instead of the next
@@ -832,7 +858,8 @@ public:
     /// handler returns to.
     ///
     /// Falling asleep starts a conversion if the ADC and its interrupt are
-    /// enabled. False, and awake, if that conversion is refused.
+    /// enabled and ADATE is clear. False, and awake, if that conversion is
+    /// refused.
     ///
     /// `power_down` stops the IO clock instead, and with it the timers and a
     /// conversion under way. The watchdog has an oscillator of its own and
@@ -950,6 +977,10 @@ public:
     /// more bit set would toggle every pin that was high.
     bool write_bit(uint16_t address, uint8_t bit, bool on);
 
+    /// Make the start the ADC's auto trigger asked for and could not have.
+    /// False while the selection still has no answer. A power-down puts it off.
+    bool start_due_conversion();
+
     /// Instructions retired. The other cores grew this for a timer; here it is
     /// the only way a test can say how far a program got — and it is the clock
     /// of the watchdog and the EEPROM, so a step spent asleep counts too, in
@@ -990,7 +1021,16 @@ private:
     bool eeprom_armed() const { return executed_ < eeprom_armed_until_; }
     void write_eeprom_control(uint8_t value);
     bool write_adc_control(uint8_t value);
-    bool start_conversion(uint8_t control);
+    bool write_adc_trigger(uint8_t value);
+    bool start_conversion(uint8_t control, uint32_t half_clocks);
+    void raise_flags(uint16_t address, uint8_t raised);
+    void tick_adc();
+    bool adc_awaits_trigger() const;
+    void start_by_itself(uint32_t half_clocks);
+    const Interrupt* adc_trigger(uint8_t source) const;
+    bool adc_trigger_is_up(uint8_t source) const;
+    /// False, with the refusal noted, for a source nothing here raises.
+    bool can_auto_trigger(uint8_t source) const;
     void refuse_adc(const std::string& why) const;
 
     /// The level on each of a port's pins, which is what its PINx reads.
@@ -1126,6 +1166,7 @@ private:
     uint16_t adc_sample_ = 0;    //< what the running conversion will give
     uint16_t adc_result_ = 0;    //< what the data register holds
     uint64_t adc_done_at_ = 0;   //< `io_clock_` when the running one ends
+    uint32_t adc_due_ = 0;       //< half clocks of an automatic start not made yet
     Watchdog watchdog_;
     bool has_watchdog_ = false;
     uint64_t watchdog_start_ = 0;   //< `executed_` when the time-out began

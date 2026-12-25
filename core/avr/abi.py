@@ -612,8 +612,9 @@ class Cpu:
         """Give the machine an ADC. Call after `configure`, which drops it.
 
         `data` is ADCL and ADCH is the byte after it; `control` is ADCSRA and
-        `mux` is ADMUX, all DATA addresses. `vector` is a WORD address. Until
-        `hold_adc` says what is on the pins, no selection has an answer.
+        ADCSRB is the byte after it; `mux` is ADMUX. All are DATA addresses, and
+        `vector` is a WORD address. Until `hold_adc` says what is on the pins,
+        no selection has an answer.
         """
         # The bounds check is `map_port`'s, for the same reason.
         inside = (all(0 <= address < self.data_bytes
@@ -623,10 +624,11 @@ class Cpu:
                 self._handle, data, control, mux, vector):
             raise AbiError(
                 f"cannot map an ADC with data=0x{data:04x} and the byte after "
-                f"it, control=0x{control:04x}, mux=0x{mux:04x} in "
-                f"{self.data_bytes} bytes of data, vector=0x{vector:04x} in "
-                f"{self.program_words} words of program: each must be inside "
-                f"its space and no two registers the same"
+                f"it, control=0x{control:04x} and the byte after it, "
+                f"mux=0x{mux:04x} in {self.data_bytes} bytes of data, "
+                f"vector=0x{vector:04x} in {self.program_words} words of "
+                f"program: each must be inside its space and no two registers "
+                f"the same"
             )
 
     def hold_adc(self, codes: typing.Mapping[int, int]) -> None:

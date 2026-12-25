@@ -154,8 +154,9 @@ AVR_API int avr_map_eeprom(AvrCpu* cpu, uint16_t control, uint16_t data,
 /// Give the machine an ADC. Call AFTER `avr_configure`, which drops it.
 ///
 /// `data` is ADCL's DATA address and ADCH is the byte after it; `control` is
-/// ADCSRA and `mux` is ADMUX. `vector` is a WORD address. Returns 0 and maps
-/// nothing if one is out of range or two registers are the same.
+/// ADCSRA, ADCSRB is the byte after that, and `mux` is ADMUX. `vector` is a
+/// WORD address. Returns 0 and maps nothing if one is out of range or two
+/// registers are the same.
 AVR_API int avr_map_adc(AvrCpu* cpu, uint16_t data, uint16_t control,
                         uint16_t mux, uint32_t vector);
 

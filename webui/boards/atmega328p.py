@@ -171,10 +171,11 @@ the three pin change interrupts now watch the ports' pins; `core/avr/cpu.h`'s
 ## What is deliberately absent
 
 Timer 1's PWM waveform, a clock from the T0 or T1 pin, USART reception and the
-ADC's auto trigger. Same growth rule the other two boards keep: a peripheral is
-added when a real image needs it and not before -- timer 0 is here because a
-real image spun forever without it, and USART0's transmitter is here because a
-real image printed into a register nothing read.
+analog comparator, so the ADC's auto trigger refuses it. Same growth rule the
+other two boards keep: a peripheral is added when a real image needs it and not
+before -- timer 0 is here because a real image spun forever without it, and
+USART0's transmitter is here because a real image printed into a register
+nothing read.
 
 Reception is absent on purpose rather than by omission: nothing is wired to
 the other end, so `Serial.available()` answering false forever is the truth
@@ -600,9 +601,11 @@ EE_READY_VECTOR = 22 * VECTOR_WORDS
 #:     #define ADCSRA _SFR_MEM8(0x7A)
 #:     #define ADMUX  _SFR_MEM8(0x7C)
 #:
-#: ADCH is 0x79, the byte after ADCL. All `_SFR_MEM8`, so no +0x20.
+#: ADCH is 0x79, the byte after ADCL, and ADCSRB is 0x7B, the byte after
+#: ADCSRA (`iom328p.h:489`). All `_SFR_MEM8`, so no +0x20.
 ADCL = 0x78
 ADCSRA = 0x7A
+ADCSRB = 0x7B
 ADMUX = 0x7C
 
 #: `#define ADC_vect _VECTOR(21)` at `iom328p.h:863`, so word 42.

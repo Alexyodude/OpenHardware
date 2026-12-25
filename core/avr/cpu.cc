@@ -118,6 +118,7 @@ void Cpu::restart() {
     adc_sample_ = 0;
     adc_result_ = 0;
     adc_done_at_ = 0;
+    adc_due_ = 0;
     // An EEPROM write under way goes on to its end, and EEPM is then not reset.
     const uint8_t mode = eeprom_busy() ? data_[eeprom_.control] & kEepm : 0;
     for (uint32_t at = kIoBase; at < kSramBase && at < data_.size(); ++at) {
@@ -295,6 +296,9 @@ bool Cpu::write_data(uint16_t address, uint8_t value) {
         if (address == adc_.control) {
             return write_adc_control(value);
         }
+        if (address == adc_.control + 1) {
+            return write_adc_trigger(value);
+        }
         if (address == adc_.mux) {
             data_[address] = static_cast<uint8_t>(value & ~kAdcReservedMux);
             return true;
@@ -445,6 +449,11 @@ void Cpu::note_executed() {
 }
 
 void Cpu::clock_io() {
+    // First, so that a flag going up on the clock a conversion ends starts the
+    // next one.
+    if (has_adc_) {
+        tick_adc();
+    }
     for (MappedCompareTimer& mapped : compare_timers_) {
         // The prescaler runs freely, so a tick falls where the clock since the
         // last reset is a multiple of it and not that long after the clock was
@@ -463,11 +472,6 @@ void Cpu::clock_io() {
         for (Port& port : ports_) {
             note_pins(port);
         }
-    }
-    if (has_adc_ && (data_[adc_.control] & kAdcStart) && io_clock_ >= adc_done_at_) {
-        adc_result_ = adc_sample_;
-        data_[adc_.control] = static_cast<uint8_t>(
-            (data_[adc_.control] & ~kAdcStart) | kAdcFlag);
     }
 }
 
@@ -635,7 +639,7 @@ void Cpu::tick_timer16() {
     if (reload) {
         load_timer16_compares();
     }
-    data_[timer16_.flag] |= raised;
+    raise_flags(timer16_.flag, raised);
 }
 
 // --- timers 0 and 2 ----------------------------------------------------------
@@ -775,7 +779,7 @@ void Cpu::tick_compare_timer(MappedCompareTimer& mapped) {
     }
 
     data_[timer.counter] = static_cast<uint8_t>(count);
-    data_[timer.flag] |= raised;
+    raise_flags(timer.flag, raised);
 }
 
 // --- interrupts --------------------------------------------------------------
@@ -864,9 +868,22 @@ bool Cpu::can_be_raised(const Interrupt& source) const {
                 waveform().top == Waveform::Capture);
     }
     if (has_adc_ && source.flag == adc_.control) {
-        // An ADC that is on is not idle even at rest, because `sleep` starts a
-        // conversion.
-        return (data_[adc_.control] & kAdcEnable) != 0;
+        const uint8_t control = data_[adc_.control];
+        if ((control & kAdcEnable) == 0) {
+            return false;
+        }
+        if ((control & kAdcStart) || (control & kAdcAutoTrigger) == 0) {
+            // Converting, or `sleep` is about to start it.
+            return true;
+        }
+        // Waiting for its trigger. Free running waits for the end of a
+        // conversion, and none is running. A low level on INT0 is an interrupt
+        // and sets no flag.
+        const uint8_t picked = data_[adc_.control + 1] & kAdcSource;
+        const Interrupt* trigger = adc_trigger(picked);
+        return trigger != nullptr && !adc_trigger_is_up(picked) &&
+               !(trigger->pin >= 0 && level_mode(pin_interrupts_[trigger->pin])) &&
+               can_be_raised(*trigger);
     }
     if (source.pin >= 0) {
         return !watches_nothing(pin_interrupts_[source.pin]);
@@ -1033,9 +1050,11 @@ bool Cpu::map_adc(const Adc& adc) {
     // Checked once here, as `map_compare_timer` does and for its reason.
     const uint32_t size = static_cast<uint32_t>(data_.size());
     const uint32_t high = adc.data + 1u;
-    if (high >= size || adc.control >= size || adc.mux >= size ||
-        adc.control == adc.data || adc.control == high || adc.mux == adc.data ||
-        adc.mux == high || adc.mux == adc.control || adc.vector >= program_.size()) {
+    const uint32_t trigger = adc.control + 1u;
+    if (high >= size || trigger >= size || adc.mux >= size ||
+        adc.control == adc.data || adc.control == high || trigger == adc.data ||
+        adc.mux == adc.data || adc.mux == high || adc.mux == adc.control ||
+        adc.mux == trigger || adc.vector >= program_.size()) {
         return false;
     }
     adc_ = adc;
@@ -1044,7 +1063,9 @@ bool Cpu::map_adc(const Adc& adc) {
     adc_pads_.fill({});
     adc_warm_ = false;
     adc_result_ = 0;
+    adc_due_ = 0;
     data_[adc.control] = 0;
+    data_[trigger] = 0;
     list_interrupts();
     return true;
 }
@@ -1071,10 +1092,135 @@ void Cpu::refuse_adc(const std::string& why) const {
     note_fault(adc_.control, false, why);
 }
 
+/// The interrupt whose flag ADTS2:0 at `source` watches (Table 23-6), or null
+/// for free running and for one nothing here raises.
+const Interrupt* Cpu::adc_trigger(uint8_t source) const {
+    const auto raising = [this](uint16_t flag, uint8_t bit) -> const Interrupt* {
+        for (const Interrupt& one : interrupts_) {
+            if (one.flag == flag && one.flag_mask == 1u << bit) {
+                return &one;
+            }
+        }
+        return nullptr;
+    };
+    if (source == 2) {
+        for (const PinInterrupt& pin : pin_interrupts_) {
+            if (pin.kind == PinInterrupt::Kind::Edge && pin.bit == 0) {
+                return raising(pin.flag, pin.bit);
+            }
+        }
+    }
+    if ((source == 3 || source == 4) && !compare_timers_.empty()) {
+        const MappedCompareTimer& timer0 = *std::min_element(
+            compare_timers_.begin(), compare_timers_.end(),
+            [](const MappedCompareTimer& a, const MappedCompareTimer& b) {
+                return a.map.counter < b.map.counter;
+            });
+        return raising(timer0.map.flag, source == 3 ? kCompareABit : kOverflowBit);
+    }
+    if (source >= 5 && has_timer16_) {
+        constexpr uint8_t bits[] = {kCompareBBit, kOverflowBit, kCaptureBit};
+        return raising(timer16_.flag, bits[source - 5]);
+    }
+    return nullptr;
+}
+
+/// Free running's is ADIF.
+bool Cpu::adc_trigger_is_up(uint8_t source) const {
+    if (source == 0) {
+        return (data_[adc_.control] & kAdcFlag) != 0;
+    }
+    const Interrupt* trigger = adc_trigger(source);
+    return trigger != nullptr && (data_[trigger->flag] & trigger->flag_mask) != 0;
+}
+
+bool Cpu::can_auto_trigger(uint8_t source) const {
+    if (source == 0 || adc_trigger(source) != nullptr) {
+        return true;
+    }
+    static const char* const names[] = {
+        "free running mode",         "the analog comparator",
+        "external interrupt 0",      "timer 0's compare match A",
+        "timer 0's overflow",        "timer 1's compare match B",
+        "timer 1's overflow",        "timer 1's capture event",
+    };
+    refuse_adc("ADATE with ADTS2:0 at " + std::to_string(source) +
+               " starts the ADC on " + names[source] +
+               ", and nothing here raises that");
+    return false;
+}
+
+/// Store ADCSRB. Section 23.9.4: moving from a source whose flag is clear to
+/// one whose flag is set is an edge like any other, except into free running.
+bool Cpu::write_adc_trigger(uint8_t value) {
+    const uint16_t address = static_cast<uint16_t>(adc_.control + 1);
+    const uint8_t source = value & kAdcSource;
+    const uint8_t control = data_[adc_.control];
+    if (control & kAdcAutoTrigger) {
+        if (!can_auto_trigger(source)) {
+            return false;
+        }
+        if (source != 0 && adc_trigger_is_up(source) &&
+            !adc_trigger_is_up(data_[address] & kAdcSource) &&
+            (control & (kAdcEnable | kAdcStart)) == kAdcEnable &&
+            !start_conversion(control, kAdcTriggeredHalfClocks)) {
+            return false;
+        }
+    }
+    data_[address] = static_cast<uint8_t>(value & (kAdcComparatorMux | kAdcSource));
+    return true;
+}
+
+/// Set flags for an event, whether or not their interrupts are enabled. One
+/// that goes up from zero may be what the ADC is waiting for.
+void Cpu::raise_flags(uint16_t address, uint8_t raised) {
+    const uint8_t rose = raised & static_cast<uint8_t>(~data_[address]);
+    data_[address] |= raised;
+    if (rose == 0 || !has_adc_ || !adc_awaits_trigger()) {
+        return;
+    }
+    const Interrupt* trigger = adc_trigger(data_[adc_.control + 1] & kAdcSource);
+    if (trigger != nullptr && trigger->flag == address && (trigger->flag_mask & rose)) {
+        start_by_itself(kAdcTriggeredHalfClocks);
+    }
+}
+
+/// An edge while a conversion is still running is ignored (section 23.3), and
+/// so is one the trigger is not enabled for.
+bool Cpu::adc_awaits_trigger() const {
+    const uint8_t armed = kAdcEnable | kAdcAutoTrigger;
+    return (data_[adc_.control] & (armed | kAdcStart)) == armed;
+}
+
+/// One clock of the converter: end the conversion that is due to end, and in
+/// free running mode start the next, "independently of whether the ADC
+/// interrupt flag, ADIF is cleared or not".
+void Cpu::tick_adc() {
+    uint8_t& control = data_[adc_.control];
+    if ((control & kAdcStart) == 0 || io_clock_ < adc_done_at_) {
+        return;
+    }
+    adc_result_ = adc_sample_;
+    control = static_cast<uint8_t>((control & ~kAdcStart) | kAdcFlag);
+    if (adc_awaits_trigger() && (data_[adc_.control + 1] & kAdcSource) == 0) {
+        start_by_itself(kAdcHalfClocks);
+    }
+}
+
+/// No instruction asked for this conversion, so a refusal has none to stop. It
+/// stays due, and `step` refuses the next one. In a power-down it stays due too.
+void Cpu::start_by_itself(uint32_t half_clocks) {
+    adc_due_ = half_clocks;
+    start_due_conversion();
+}
+
+bool Cpu::start_due_conversion() {
+    return adc_due_ == 0 || io_stopped_ || start_conversion(data_[adc_.control], adc_due_);
+}
+
 bool Cpu::write_adc_control(uint8_t value) {
-    if (value & kAdcAutoTrigger) {
-        refuse_adc("ADATE asks the ADC to start conversions by itself, and "
-                   "nothing here models the auto trigger");
+    if ((value & kAdcAutoTrigger) &&
+        !can_auto_trigger(data_[adc_.control + 1] & kAdcSource)) {
         return false;
     }
     const uint8_t was = data_[adc_.control];
@@ -1088,16 +1234,18 @@ bool Cpu::write_adc_control(uint8_t value) {
         // Already converting. Writing a zero to ADSC "has no effect".
         now |= kAdcStart;
     } else if (value & kAdcStart) {
-        return start_conversion(now);
+        return start_conversion(now, kAdcHalfClocks);
     }
+    adc_due_ = 0;
     data_[adc_.control] = now;
     return true;
 }
 
-/// Start converting what ADMUX selects, with ADCSRA at `control` and ADSC. The
-/// channel and reference are taken here, because they are locked "once the
-/// conversion starts" (section 23.5).
-bool Cpu::start_conversion(uint8_t control) {
+/// Start converting what ADMUX selects, with ADCSRA at `control` and ADSC, for
+/// `half_clocks` unless it is the first since ADEN was set. The channel and
+/// reference are taken here, because they are locked "once the conversion
+/// starts" (section 23.5).
+bool Cpu::start_conversion(uint8_t control, uint32_t half_clocks) {
     const uint8_t mux = data_[adc_.mux];
     uint16_t code = adc_codes_[mux & kAdcSelection];
     if (code == kAdcNoAnswer) {
@@ -1118,8 +1266,10 @@ bool Cpu::start_conversion(uint8_t control) {
     // Table 23-5, page 219: a division factor of 2 for ADPS at 0 and at 1, and
     // two to the power of ADPS after that.
     const uint32_t divide = 1u << std::max<int>(1, control & kAdcPrescaler);
-    adc_done_at_ = io_clock_ + (adc_warm_ ? kAdcClocks : kAdcFirstClocks) * divide;
+    adc_done_at_ =
+        io_clock_ + (adc_warm_ ? half_clocks : kAdcFirstHalfClocks) * divide / 2;
     adc_warm_ = true;
+    adc_due_ = 0;
     data_[adc_.control] = static_cast<uint8_t>(control | kAdcStart);
     return true;
 }
@@ -1128,7 +1278,9 @@ bool Cpu::sleep(bool power_down) {
     if (has_adc_ && !power_down) {
         const uint8_t control = data_[adc_.control];
         const uint8_t both = kAdcEnable | kAdcInterrupt;
-        if ((control & (both | kAdcStart)) == both && !start_conversion(control)) {
+        // Section 23.6 asks for single conversion mode, so not with ADATE set.
+        if ((control & (both | kAdcStart | kAdcAutoTrigger)) == both &&
+            !start_conversion(control, kAdcHalfClocks)) {
             return false;
         }
     }
@@ -1178,7 +1330,7 @@ void Cpu::note_pins(Port& port) {
             }
         }
         if (raising != 0) {
-            data_[interrupt.flag] |= static_cast<uint8_t>(1u << interrupt.bit);
+            raise_flags(interrupt.flag, static_cast<uint8_t>(1u << interrupt.bit));
         }
     }
 }
