@@ -2,8 +2,9 @@
 id: OH-552
 title: The M4 vector fixture no longer comes out of its own tool, since the decoder
   learned the DSP names
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-552
 created: '2026-12-25'
 touches:
 - tools/m4_oracle.py
@@ -19,3 +20,11 @@ Done when a run of `--only vectors` prints `unchanged` on a clean checkout, the 
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] `python -m tools.m4_oracle --only vectors` prints `unchanged` against the committed vectors.json.gz.
+- [ ] A test that needs neither oracle fails when the decoder names a mnemonic that `generate` could draw and the committed fixture was not made with.
+- [ ] Every committed vector passes on the core (test_every_vector_matches_both_oracles).
+- [ ] The comments on SEED and UNVECTORED say what a run and a test show to be true.
+- [ ] tests/cortexm0 passes with the change, and each new test fails without the part of the fix it holds.
