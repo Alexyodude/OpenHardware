@@ -46,3 +46,5 @@ Gate: 1,446 passed, 17 skipped; all eight checkers exit 0.
 **Note 2026-12-03:** lends tests/i8086/test_timing.py to OH-356, which makes the corpus sample read every file of a slice as small as CI's, so the length-coverage test stops failing there; dropped from touches until OH-356 lands. Lent by OH-356's session.
 
 **Note 2026-12-03:** tests/i8086/test_timing.py back from OH-356, which landed in c83e828.
+
+**Note 2026-12-25:** tests/i8086/test_timing.py, when this ticket next edits it: corpus_file's skip message cuts the stem at the dot, so for 83.5 it says to fetch 83 and for F6.0 it says F6, and the corpus has neither file. Print {stem} whole. Found by OH-668.
