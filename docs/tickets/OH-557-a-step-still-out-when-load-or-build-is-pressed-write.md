@@ -2,8 +2,9 @@
 id: OH-557
 title: A Step still out when Load or Build is pressed writes over the new board's
   report
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-557
 created: '2026-12-25'
 ---
 
@@ -25,3 +26,15 @@ Done when a test presses Step and then Load, and Step and then Build, with the s
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, over OH-503's, OH-511's, OH-528's, OH-547's and OH-549's changes, which wait for the same file.
+
+## Milestones
+
+- [ ] A test presses Step and then each Load and Build with the step answered last, and the report still says what was loaded or built.
+- [ ] The same test shows that the new board has taken no step, with the step's request held back until after the press.
+- [ ] A test presses Step and then a Load whose answer is lost, and the Step throws nothing of its own.
+- [ ] A test presses Step and then Run, and the button says Stop over the running board.
+- [ ] The 8086's own Load is checked against a Step that is out, and is either held by a test or written down here as not affected.
+- [ ] The new tests fail on the code before, and tests/webui passes with the change over the five earlier patches on the current master.
+- [ ] A reviewer who did not write the change approves it, and this ticket says how to land it.
