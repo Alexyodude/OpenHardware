@@ -2,8 +2,9 @@
 id: OH-667
 title: An older state's failure replaces what a newer 8086 refusal says, and is then
   blanked
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-667
 created: '2026-12-26'
 ---
 
@@ -23,3 +24,14 @@ Done when a test plays the order above and finds "reset refused" still shown at 
 
 **Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-26:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of the local branch oh-664-owner, which holds the earlier patches waiting for the same file.
+
+## Milestones
+
+- [ ] 1. A test plays the order above, for a refused Reset and a refused Load, and finds the reason still on the detail line at the end. It fails without the fix.
+- [ ] 2. A test finds that of two addresses whose states both fail, the newer one's failure stays, whichever fails last. It fails without the fix.
+- [ ] 3. A test finds that a run whose state fails after a newer address's still ends, and that the detail line says why.
+- [ ] 4. The whole of tests/webui passes over the patches under this one, or fails only where that fails without this change.
+- [ ] 5. The other patches waiting for the same file still go on over it, or their conflicts are named in this ticket.
+- [ ] 6. A reviewer who did not write it approves the change.
