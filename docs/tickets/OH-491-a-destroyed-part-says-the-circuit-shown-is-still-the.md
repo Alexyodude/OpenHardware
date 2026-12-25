@@ -265,3 +265,5 @@ index 6452f38a..7312aa15 100644
      const names = terminalsOf(part);
      // A device is reported by `readDevices` after this loop. It must not
 ```
+
+**Note 2026-12-26:** No blocker MOI can check, per MOI's blocked sweep: its notes name nothing MOI can check. The sweep rechecks it on 2027-01-02; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
