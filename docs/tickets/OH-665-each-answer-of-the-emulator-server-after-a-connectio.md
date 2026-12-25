@@ -18,3 +18,6 @@ The likely fix is `disable_nagle_algorithm = True` on the handler class, or one 
 The fix needs webui/emulator_server.py, which OH-161 claims. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test asks the server for several answers on one connection and finds none held, by the socket's option or by the writes the handler makes and not by a time limit a busy machine can miss; and that it fails without the fix.
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
