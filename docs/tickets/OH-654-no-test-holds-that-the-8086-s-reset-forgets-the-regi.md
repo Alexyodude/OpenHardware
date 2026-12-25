@@ -1,9 +1,12 @@
 ---
 id: OH-654
 title: No test holds that the 8086's Reset forgets the registers before it
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-652
 created: '2026-12-25'
+touches:
+- tests/webui/test_register_marks.py
 ---
 
 Found by OH-646's reviewer on 2026-12-25, and then run over the whole of tests/webui on OH-646's patch: with `previous = null` deleted from the 8086's Reset handler in webui/static/emulator.js, all 1144 tests that run still pass.
