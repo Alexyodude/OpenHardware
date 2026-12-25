@@ -1,8 +1,9 @@
 ---
 id: OH-660
 title: The 8086's Load leaves Stop on when the state after it is refused
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-660
 created: '2026-12-25'
 ---
 
