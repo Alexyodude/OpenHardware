@@ -32,6 +32,7 @@ from tools import sst8088
 from . import conformance
 
 FIXTURES = pathlib.Path(__file__).resolve().parents[1] / "fixtures" / "sst8088"
+CORPUS = pathlib.Path(__file__).resolve().parents[2] / "third_party" / "sst8088" / "v2"
 
 
 @pytest.fixture(scope="module")
@@ -270,10 +271,9 @@ def test_the_fetched_corpus_runs_if_it_is_present():
     handful of cases rather than all 10,000 -- it is checking that the reader
     and harness survive real files, not measuring conformance.
     """
-    corpus = pathlib.Path(__file__).resolve().parents[2] / "third_party" / "sst8088" / "v2"
-    if not corpus.is_dir():
+    if not CORPUS.is_dir():
         pytest.skip("corpus absent; run bash tools/get_8088_tests.sh")
-    files = sst8088.opcode_files(corpus)[:3]
+    files = sst8088.opcode_files(CORPUS)[:3]
     for path in files:
         report = conformance.run_file(path, does_nothing, limit=5)
         assert report.total == 5
@@ -314,13 +314,9 @@ def test_every_add_case_matches_flags_exactly(cases):
 
 
 def _corpus_files():
-    corpus = pathlib.Path(__file__).resolve().parents[2] / "third_party" / "sst8088" / "v2"
-    if not corpus.is_dir():
+    if not CORPUS.is_dir():
         pytest.skip("corpus absent; see tools/get_8088_tests.sh")
-    files = sst8088.opcode_files(corpus)
-    if not files:
-        pytest.skip("corpus directory is empty")
-    return files
+    return sst8088.opcode_files(CORPUS)  # raises when the directory is empty
 
 
 def test_the_fetched_corpus_passes_completely():

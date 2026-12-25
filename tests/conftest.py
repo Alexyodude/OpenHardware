@@ -21,6 +21,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
+from tests.ci_skips import pytest_runtest_makereport  # noqa: E402,F401
 from webui import picsimlab  # noqa: E402  (needs the path insert above)
 
 
