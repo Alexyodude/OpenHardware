@@ -1,8 +1,9 @@
 ---
 id: OH-652
 title: Two quick presses of the 8086's Run start two run loops
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-652
 created: '2026-12-25'
 ---
 
