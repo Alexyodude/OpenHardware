@@ -3,7 +3,7 @@ id: OH-561
 title: Two composer tests fail rather than skip when a board's model is here and its
   vendor file is not
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -14,3 +14,5 @@ Seen on 2026-12-25 (OH-246) with the released models in `webui/static/models` an
 Wanted: a board whose colour has not been read is left out and named in the skip, as OH-250 did for a checkout with nothing fetched, and the others are still measured. Verify: with a model present and its vendor file absent, both tests skip by name or measure the rest; with the file fetched they measure it as now.
 
 The fix is in tests/rules/test_compose_board_3d.py, which OH-536 (in-progress) claims, so this ticket claims nothing until that is done.
+
+**Note 2026-12-25:** Skipped by batch-oh-560: the fix is in tests/rules/test_compose_board_3d.py, which OH-536 (in-progress, @chat/oh-536) still claims. Nothing was changed. Take it once OH-536 is done.
