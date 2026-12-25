@@ -11,3 +11,6 @@ The docstring of `listing_view` in `webui/api.py` (about line 1272) says riscv32
 Correct the sentence to what the function does today; no behaviour changes. No claim is made here because OH-161 holds `webui/api.py`: once OH-161 is done or gives the file up, claim it and make the edit. Any other ticket that edits `webui/api.py` first may take this with it.
 
 **Note 2026-12-25:** Skipped in a batch of small tickets (2026-12-25) and set P2: the sentence to correct is in webui/api.py, which OH-161 (in progress) still claims. Nothing was changed. It waits for OH-161.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
