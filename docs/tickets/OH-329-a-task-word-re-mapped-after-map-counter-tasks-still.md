@@ -1,7 +1,7 @@
 ---
 id: OH-329
 title: A task word re-mapped after map_counter_tasks still triggers its task
-status: blocked
+status: open
 priority: P3
 created: '2026-12-03'
 touches:
@@ -13,3 +13,5 @@ Found 2026-12-03 by OH-324's architect review. map_counter_tasks (core/cortexm0/
 **Note 2026-12-03:** Blocked on OH-324. map_counter_tasks and tasks_ exist only on OH-324's unlanded branch oh-324, so there is nothing to fix on master until OH-324 lands. Then take the files with tickets.py set --touch once nothing open claims them (tickets.py owner).
 
 **Note 2026-12-25:** Still waiting, per MOI's blocked sweep: it waits on OH-324 to be done, and nothing new has been written on the ticket since 2026-12-03. The sweep rechecks it on 2027-01-01; if that is not what blocks it, add a note saying what does.
+
+**Note 2026-12-26:** Reopened by MOI's blocked sweep: what it waited on holds: OH-324 is done.
