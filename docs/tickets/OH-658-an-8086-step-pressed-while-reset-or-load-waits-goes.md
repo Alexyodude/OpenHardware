@@ -297,4 +297,6 @@ index c4d0a5bb..461bc923 100644
 +fillSamples().then(() => replace8086(loadSelected())).catch(report);
 ```
 
+**Note 2026-12-26:** Landing came back at refusal: the hand-off stopped before pushing, because another worker had filed an OH-663 meanwhile. The follow-up was renumbered OH-664 and the landing run again.
+
 **Note 2026-12-26:** Blocked on OH-536, which claims webui/static/emulator.js (lent by OH-161). The fix is written, tested and approved: local branch `oh-658-owner`, commit d3c81bb0, files webui/static/emulator.js and tests/webui/test_run_loops.py. It goes in after OH-650 and OH-652. Nothing is left to do here until that file is free; then follow "To land it".
