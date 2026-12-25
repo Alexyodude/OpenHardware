@@ -11,3 +11,6 @@ Since OH-556, window.boardPins.reload logs what it throws and resolves. So the .
 **Note 2026-12-25:** The fix is in webui/static/emulator.js, which OH-536 (in progress) claims, so the claim check refuses it here and touches is empty. Claim it once OH-536 is done.
 
 **Note 2026-12-25:** Skipped by batch worker/batch-oh-568, no code changed. The only file to change, webui/static/emulator.js, is still OH-536's (in progress), read with tickets owner today. The two .catch(() => {}) calls on window.boardPins.reload and the comment over the board picker's listener are still there.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
