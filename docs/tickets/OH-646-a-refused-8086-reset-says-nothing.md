@@ -15,3 +15,6 @@ It also leaves a comment of OH-642's not quite true. `refused` is the question r
 Report it as the others do. The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-642. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test refuses the 8086's Reset, and then only its state, and finds the reason on the detail line both times, and fails without the fix.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
