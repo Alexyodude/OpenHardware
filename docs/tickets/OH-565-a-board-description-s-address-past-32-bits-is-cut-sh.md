@@ -43,7 +43,7 @@ Done when a test over both bindings shows each of those calls refusing an addres
 
 `core/arguments.py`, the check, is on master with its own test. What is left is one call of it in each binding, and each patch takes its own xfail marker off. Both were tested on master in a clone, together and each without the other. They do not depend on each other; the RISC-V one goes over the patch in OH-562, because without that one a read past 32 bits would raise a plain `AbiError` where `webui/api.py` catches `MemoryFault`, and `is_mapped` and `in_range` would raise instead of answering no.
 
-For each: claim the binding beside this ticket's other files with one `tickets set --touch`, save the block and `git apply` it, then run `tests/webui/test_wide_board_descriptions.py`, `tests/webui/test_wide_addresses.py`, `tests/webui`, and `tests/cortexm0` or `tests/riscv32`. The second of the two to land also takes out `held` and the last paragraph of the test file's docstring, which nothing needs by then.
+For each: claim the binding, `core/arguments.py` and `tests/webui/test_wide_board_descriptions.py` with one `tickets set --touch`, save the block and `git apply` it, then run `tests/webui/test_wide_board_descriptions.py`, `tests/webui/test_wide_addresses.py`, `tests/webui`, and `tests/cortexm0` or `tests/riscv32`. The second of the two to land also takes out `held` and the last paragraph of the test file's docstring, which nothing needs by then.
 
 The Cortex-M half, once OH-324 is done or gives `core/cortexm0/abi.py` up. OH-324's branch adds `map_counter_tasks`: `test_every_describing_call_and_every_argument_of_it_is_listed` then fails until it is in the test's `CORTEXM0` table with good arguments, which is what it is for.
 
