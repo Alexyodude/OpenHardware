@@ -22,3 +22,6 @@ The fix needs `webui/static/emulator.js`, which OH-536 claims (lent by OH-161), 
 Done when a test presses Step and then Load, and Step and then Build, with the step answered last, and the report still says what was loaded or built and the new board has taken no step.
 
 **Note 2026-12-25:** Skipped in the OH-554..559 batch (2026-12-25): the fix needs webui/static/emulator.js, which OH-536 (in progress) claims. Nothing was changed. Set open at P2 to be taken once OH-536 is done.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
