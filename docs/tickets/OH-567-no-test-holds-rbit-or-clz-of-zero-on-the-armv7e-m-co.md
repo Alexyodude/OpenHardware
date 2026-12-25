@@ -1,7 +1,7 @@
 ---
 id: OH-567
 title: No test holds RBIT, or CLZ of zero, on the Armv7E-M core
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-560
 created: '2026-12-25'
@@ -43,3 +43,5 @@ index 7dbb18f6..61a3d860 100644
 ```
 
 **Done when** tests/cortexm0 fails for each of the two mutants and passes on the core.
+
+**Note 2026-12-25:** Landed as 8fca4534: test_clz_and_rbit_give_the_count_and_the_mirror in tests/cortexm0/test_thumb2_exec.py. It fails on both mutants this ticket names, RBIT returning its input and CLZ of zero giving 31, as reported before landing (mutants not rerun at landing). tests/cortexm0 at landing: 426 passed, 12 skipped.
