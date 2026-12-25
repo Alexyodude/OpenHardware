@@ -1,7 +1,7 @@
 ---
 id: OH-564
 title: An Intel HEX record with more bytes than its count states loads without a word
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-560
 created: '2026-12-25'
@@ -17,3 +17,5 @@ Measured 2026-12-25 on a live server for an Arduino Uno: a type-00 record statin
 The fix is one comparison in `parse_hex`: a record is `count + 5` bytes long, no fewer and no more, and the refusal names the line and both counts. That also covers a record that stops before its checksum, whose last data byte is read as the checksum today.
 
 Done when a test in `tests/webui/test_firmware.py` gives `parse_hex` a record of type 00 and one of type 04 with more bytes than each states, and a correct checksum, and gets a `FirmwareError` naming the line, and when the test fails on the code before.
+
+**Note 2026-12-25:** Fixed: parse_hex takes a record's data as everything between its type and checksum, and refuses one holding more or fewer bytes than it states, naming the line and both counts. Test: test_a_hex_record_holding_another_count_than_it_states_is_refused in tests/webui/test_firmware.py. Landed as bf04f9a8.
