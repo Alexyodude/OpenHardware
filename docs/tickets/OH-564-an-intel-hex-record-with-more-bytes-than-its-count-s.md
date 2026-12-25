@@ -1,8 +1,9 @@
 ---
 id: OH-564
 title: An Intel HEX record with more bytes than its count states loads without a word
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-560
 created: '2026-12-25'
 touches:
 - webui/firmware.py
