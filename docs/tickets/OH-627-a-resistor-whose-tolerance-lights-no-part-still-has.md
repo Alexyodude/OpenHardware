@@ -2,8 +2,9 @@
 id: OH-627
 title: A resistor whose tolerance lights no part still has the part told that another
   value may
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-627
 created: '2026-12-25'
 ---
 
@@ -23,3 +24,15 @@ Done when the bench above, with 5% on every resistor, is told "off" in a test in
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. OH-161 still claims webui/static/circuit.js and OH-536 tests/webui/test_circuit.py, so nothing is claimed. The change is built and tested in a copy outside the repository, over the patches waiting for those files. OH-625 changes the same function at the same time; its worker and this one agreed that OH-625's commit goes underneath and this one on top. `tools/tickets/tickets.mjs` is not in this repository, so `tools/tickets.py` is used and the milestones are kept by hand.
+
+## Milestones
+
+- [ ] A test in tests/webui/test_circuit.py has each of the three sizes of the bench above, with 5% on every resistor, told "off", with the LED alone and with a resistor in its row. It fails on OH-623's code and on OH-625's
+- [ ] A test has a bench where a value of a resistor between the ends of its band lights the LED and neither end does, and the LED is still told that another value may light it
+- [ ] Random benches with a tolerance on every resistor, held to a second solver, give no false "off", with the needless answers counted before and after
+- [ ] The time `analyse` takes is measured before and after
+- [ ] All of tests/webui passes with the change, or fails only where its base does
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while its files are claimed, the patch in this ticket applies after the patches it stands on and its tests pass from it
