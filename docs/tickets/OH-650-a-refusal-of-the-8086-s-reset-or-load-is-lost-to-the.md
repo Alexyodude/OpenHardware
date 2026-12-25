@@ -17,3 +17,6 @@ What to do is a choice. Either Reset and Load wait for the run to end before the
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-646. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test presses Reset, and then Load, while a run's burst is out, has each refused, lets the burst go, and finds the reason still on the detail line, and fails without the fix.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
