@@ -1,8 +1,9 @@
 ---
 id: OH-666
 title: The 8086's "not an address" stays after a Load has replaced the address
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-666
 created: '2026-12-26'
 ---
 
