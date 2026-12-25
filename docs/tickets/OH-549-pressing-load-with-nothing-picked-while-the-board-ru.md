@@ -14,3 +14,6 @@ It is so with OH-528's change and without it. The fix needs `webui/static/emulat
 Done when a test presses Load with nothing picked while the board runs, lets a tick land, and still sees the reason; and when a load that works, or the board stopping, clears or replaces it.
 
 **Note 2026-12-25:** Skipped in a batch of small tickets (2026-12-25) and set P2: the fix needs webui/static/emulator.js, which OH-536 (in progress) claims today, and it still goes in after OH-503, OH-511 and OH-528, which change the same lines. Nothing was changed.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
