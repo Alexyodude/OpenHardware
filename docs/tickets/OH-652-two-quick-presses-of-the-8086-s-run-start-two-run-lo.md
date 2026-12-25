@@ -1,9 +1,8 @@
 ---
 id: OH-652
 title: Two quick presses of the 8086's Run start two run loops
-status: in-progress
-priority: P3
-owner: worker/batch-oh-652
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -17,3 +16,5 @@ Done when a test presses Run twice before the first burst is answered, and finds
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Skipped by batch-oh-652 and set back open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (checked with tickets.py owner). Nothing is written for it. It waits for that claim, and goes in after OH-647.
