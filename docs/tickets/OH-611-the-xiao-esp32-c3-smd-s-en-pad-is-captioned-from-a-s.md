@@ -12,3 +12,6 @@ Split out of OH-290. Seeed's own ESP32-C3.kicad_pcb (sha256:fe4d97040b09) puts t
 **Note 2026-12-25:** Claims nothing until taken: tools/import_pindefs.py and its test go from OH-290 to OH-536 next. When taken, it claims tools/import_pindefs.py, tests/rules/test_import_pindefs.py, webui/boards/XIAO-ESP32-C3-SMD.json and webui/boards/XIAO-ESP32-C3-DIP-SMD.json.
 
 **Note 2026-12-25:** Skipped by a batch of small tickets, unchanged: the fix is in tools/import_pindefs.py with its test in tests/rules/test_import_pindefs.py, and OH-536 (in-progress) claims both. The two board files are generated from the registry, so they cannot be captioned on their own.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
