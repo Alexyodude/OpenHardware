@@ -18,3 +18,6 @@ The other record types were tried from 0 to 7 with 0 to 6 bytes, and none raises
 The fix is a check of the payload's length by record type in `parse_hex`, raising a `FirmwareError` that names the line, the type, and both lengths.
 
 Done when a test in `tests/webui/test_firmware.py` gives `parse_hex` each of these record types at a wrong length and gets a `FirmwareError` naming the line, and records of the right length still load.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
