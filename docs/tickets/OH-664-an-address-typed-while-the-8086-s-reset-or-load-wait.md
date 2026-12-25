@@ -23,3 +23,6 @@ The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), an
 Done when a test plays both and finds the typed address kept and the refusal's reason still shown, and fails without the fix.
 
 **Note 2026-12-26:** Skipped by batch-oh-661 and set open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (checked with tickets.py owner). The address's change handler and the Reset and Load it races are in that file. No claim is made and nothing is written for it. It still goes in after OH-658, as the body says.
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
