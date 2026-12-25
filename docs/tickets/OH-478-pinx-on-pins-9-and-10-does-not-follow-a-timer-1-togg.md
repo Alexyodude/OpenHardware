@@ -2,7 +2,7 @@
 id: OH-478
 title: PINx on pins 9 and 10 does not follow a timer 1 toggle, or a match outside
   PWM
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-478
 created: '2026-12-24'
@@ -787,3 +787,5 @@ index 07011b58..c5b91665 100644
  
  **Timer 1 is the fourth**, added by OH-438 for the libraries that own it:
 ```
+
+**Note 2026-12-25:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: OH-449 is done, OH-469 is done, OH-470 is done, nobody claims core/avr/cpu.h, nobody claims core/avr/cpu.cc, nobody claims webui/boards/atmega328p.py.
