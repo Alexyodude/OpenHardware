@@ -1,8 +1,9 @@
 ---
 id: OH-658
 title: An 8086 Step pressed while Reset or Load waits goes ahead of it
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-658
 created: '2026-12-25'
 ---
 
