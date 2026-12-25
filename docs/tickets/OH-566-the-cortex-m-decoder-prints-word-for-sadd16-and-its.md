@@ -1,7 +1,7 @@
 ---
 id: OH-566
 title: The Cortex-M decoder prints .word for sadd16 and its five siblings
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-560
 created: '2026-12-25'
@@ -36,3 +36,5 @@ index fd0c4a7d..f2160234 100644
 ```
 
 **Done when** the six forms disassemble by name in tests/cortexm0/test_thumb2_disasm.py, and tests/cortexm0 passes.
+
+**Note 2026-12-25:** Fixed and landed as 57c2e4d8: only the four REV forms take the REV branch in core/cortexm0/disasm.py, so sadd16, qadd16, shadd16, uadd16, uqadd16 and uhadd16 are named. Test: six rows in NAMED, plus the column's two unallocated prefixes as refusals, in tests/cortexm0/test_thumb2_disasm.py.
