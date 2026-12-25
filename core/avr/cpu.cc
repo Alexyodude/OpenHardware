@@ -517,36 +517,25 @@ const Waveform& Cpu::waveform() const {
     return kWaveforms[(a & 0x03) | ((b >> 1) & 0x0C)];
 }
 
-uint8_t Cpu::with_timer16_outputs(uint16_t pin, uint8_t output) const {
-    if (!has_timer16_ || waveform().slope == Slope::Clear) {
-        return output;
-    }
-    const Timer16State& state = timer16_state_;
-    // A match changes the pad on the tick that leaves the value, so the
-    // matching count still has the level from before it: the one under the
-    // match on the way up, and the one above it on the way down. The bottom,
-    // where the count turns, belongs to the way down.
-    const bool rising = waveform().slope == Slope::Fast ||
-                        (!state.counting_down && state.count != 0);
-    const uint8_t control = data_[timer16_.registers];
-    const auto drive = [&](const ComparePad& pad, uint8_t connection,
-                           uint16_t compare) {
-        // Two is non-inverting and three is the same waveform inverted.
-        if (pad.pin != pin || connection < 2) {
-            return;
-        }
-        const bool under = rising ? state.count <= compare : state.count < compare;
-        const bool high = under == (connection == 2);
-        output = static_cast<uint8_t>(high ? output | pad.mask : output & ~pad.mask);
-    };
-    drive(timer16_.pad_a, control >> 6, state.compare_a);
-    drive(timer16_.pad_b, (control >> 4) & 0x03, state.compare_b);
-    return output;
+uint8_t Cpu::timer16_connection_a() const {
+    const uint8_t connection = data_[timer16_.registers] >> 6;
+    // Of the PWM modes, a toggle works where OCR1A is the top, and in fast PWM
+    // to ICR1.
+    const Waveform& wave = waveform();
+    const bool toggles =
+        wave.slope == Slope::Clear || wave.top == Waveform::CompareA ||
+        (wave.slope == Slope::Fast && wave.top == Waveform::Capture);
+    return connection == 1 && !toggles ? 0 : connection;
+}
+
+uint8_t Cpu::timer16_connection_b() const {
+    const uint8_t connection = (data_[timer16_.registers] >> 4) & 0x03;
+    return connection == 1 && waveform().slope != Slope::Clear ? 0 : connection;
 }
 
 void Cpu::load_timer16_compares() {
-    timer16_state_.compare_a = timer16_word(kCompareA);
-    timer16_state_.compare_b = timer16_word(kCompareB);
+    timer16_state_.a.compare = timer16_word(kCompareA);
+    timer16_state_.b.compare = timer16_word(kCompareB);
 }
 
 void Cpu::write_timer16(uint16_t offset, uint8_t value) {
@@ -580,7 +569,17 @@ void Cpu::write_timer16(uint16_t offset, uint8_t value) {
         break;
     }
     case kControlC:
-        return;  // the force-compare strobes, which read zero
+        // FOC1A and FOC1B, which read zero. Outside the PWM modes a strobe is a
+        // match on the pad: it raises no flag and does not clear the count.
+        if (waveform().slope == Slope::Clear) {
+            if (value & 1u << 7) {
+                state.a.match(timer16_connection_a(), true);
+            }
+            if (value & 1u << 6) {
+                state.b.match(timer16_connection_b(), true);
+            }
+        }
+        return;
     case kControlB:
         value &= 0xDF;  // bit 5 here, and 3 and 2 of TCCR1A, are reserved
         break;
@@ -620,15 +619,18 @@ void Cpu::tick_timer16() {
     state.match_blocked = false;
 
     uint8_t raised = 0;
-    if (matching && state.count == state.compare_a) {
+    const uint16_t left = state.count;
+    const bool matched_a = matching && left == state.a.compare;
+    if (matched_a) {
         raised |= 1u << kCompareABit;
     }
-    if (matching && state.count == state.compare_b) {
+    const bool matched_b = matching && left == state.b.compare;
+    if (matched_b) {
         raised |= 1u << kCompareBBit;
     }
 
     const uint16_t top = wave.top == Waveform::Fixed      ? wave.fixed
-                         : wave.top == Waveform::CompareA ? state.compare_a
+                         : wave.top == Waveform::CompareA ? state.a.compare
                          : timer16_word(kInputCapture);
     // A top held in a register is a match like any other, and a write to the
     // count takes it away too: the datasheet has the count go on to 0xFFFF.
@@ -661,8 +663,20 @@ void Cpu::tick_timer16() {
     if (at_top && wave.top == Waveform::Capture) {
         raised |= 1u << kCaptureBit;
     }
+    // A match at the bottom is on the way up, a top of zero included.
+    const bool rising = !state.counting_down || left == 0;
+    const uint8_t connected_a = timer16_connection_a();
+    const uint8_t connected_b = timer16_connection_b();
+    if (matched_a) {
+        state.a.match(connected_a, rising);
+    }
+    if (matched_b) {
+        state.b.match(connected_b, rising);
+    }
     if (reload) {
         load_timer16_compares();
+        state.a.turn(connected_a, one_slope, left);
+        state.b.turn(connected_b, one_slope, left);
     }
     raise_flags(timer16_.flag, raised);
 }
@@ -738,6 +752,10 @@ uint8_t Cpu::with_compare_outputs(uint16_t pin, uint8_t output) const {
         drive(mapped.map.pad_a, connection_a(mapped.map), mapped.a.level);
         drive(mapped.map.pad_b, connection_b(mapped.map), mapped.b.level);
     }
+    if (has_timer16_) {
+        drive(timer16_.pad_a, timer16_connection_a(), timer16_state_.a.level);
+        drive(timer16_.pad_b, timer16_connection_b(), timer16_state_.b.level);
+    }
     return output;
 }
 
@@ -748,6 +766,17 @@ void Cpu::CompareUnit::match(uint8_t connection, bool rising) {
         // Two clears the pad on the way up and sets it on the way down. Three
         // is the same inverted.
         level = (connection == 3) == rising;
+    }
+}
+
+void Cpu::CompareUnit::turn(uint8_t connection, bool one_slope, uint16_t count) {
+    // One slope starts its period high. Two put the pad on the side of the
+    // match that the new compare is on, which is how it comes right when the
+    // compare moved past the count. A compare of zero is low throughout, a top
+    // of zero included.
+    const bool high = one_slope || (compare != 0 && count <= compare);
+    if (connection >= 2) {
+        level = high == (connection == 2);
     }
 }
 
@@ -852,20 +881,8 @@ void Cpu::tick_compare_timer(MappedCompareTimer& mapped) {
     }
     if (loads) {
         load_compares(mapped);
-        // Both turns set the pad whatever a match on the same tick did. The
-        // bottom of fast PWM starts it high. The top of phase correct puts it
-        // on the side of the match the new compare is on, which is how the pad
-        // comes right when the compare moved past the count. A compare of zero
-        // is low throughout, a top of zero included.
-        const auto turn = [&](CompareUnit& unit, uint8_t connection) {
-            const bool high =
-                !phase_correct || (unit.compare != 0 && left <= unit.compare);
-            if (connection >= 2) {
-                unit.level = high == (connection == 2);
-            }
-        };
-        turn(mapped.a, connected_a);
-        turn(mapped.b, connected_b);
+        mapped.a.turn(connected_a, !phase_correct, left);
+        mapped.b.turn(connected_b, !phase_correct, left);
     }
 
     data_[timer.counter] = static_cast<uint8_t>(count);
@@ -1698,8 +1715,7 @@ uint8_t Cpu::pin_levels(const Port& port) const {
     const uint8_t direction = data_[port.direction];
     const uint8_t output = data_[port.output];
     const uint8_t input = input_levels(port, output);
-    const uint8_t driven =
-        with_timer16_outputs(port.pin, with_compare_outputs(port.pin, output));
+    const uint8_t driven = with_compare_outputs(port.pin, output);
     return static_cast<uint8_t>((driven & direction) | (input & ~direction));
 }
 

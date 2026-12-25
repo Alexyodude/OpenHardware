@@ -204,8 +204,7 @@ struct ComparePad {
 /// compare above TOP holds the pad where a compare equal to it does. A strobe
 /// just before the tick of a match is a second match, so it toggles twice. And
 /// fast PWM that missed its top wraps at 0xFF as at any other: it turns the
-/// pad, raises TOVn and loads OCRnx, where timer 1 below does neither of the
-/// last two.
+/// pad, raises TOVn and loads OCRnx, where timer 1 below does none of the three.
 ///
 /// ## What it does not model
 ///
@@ -254,27 +253,26 @@ struct CompareTimer {
 /// sets its flag one count later, which is the datasheet's timing and why
 /// clear-on-compare takes OCR1A + 1 counts.
 ///
-/// In a PWM mode a pad whose compare output is non-inverting or inverting reads
-/// the level the count makes with the OCR1x in force, where its DDRx bit is
-/// set. It is worked out when the pad is read, so a program that writes TCNT1
-/// or the mode in the middle of a period, or that never starts the clock, sees
-/// at once a level the part would reach later or not at all.
+/// The pads are moved as `CompareTimer` says of the 8-bit timers', by a match,
+/// by the turn that loads OCR1x and by the FOC1x strobes in TCCR1C, which act
+/// only outside the PWM modes. In those, a toggle is OC1A's alone, and works
+/// where OCR1A is the top and in fast PWM to ICR1. Anywhere else the pad is its
+/// port's.
 ///
 /// ## What is not
 ///
-/// - The other compare outputs: a toggle in any mode, and a set or clear on
-///   match in the modes that are not PWM. A pad given one reads its PORTx.
 /// - Input capture. Nothing is wired to ICP1.
 /// - The T1 pin: a clock select naming it is a stopped timer.
-/// - The force-compare strobes, which only act on the outputs above. They read
-///   zero, as they do on the part.
 /// - GTCCR's prescaler reset, and PRR's bit that stops this timer's clock.
 ///
-/// Three cases the datasheet leaves open. A 0 written to a count on its way
+/// Five cases the datasheet leaves open. A 0 written to a count on its way
 /// down is taken for the bottom. A two-slope mode entered above its top, going
-/// up, goes on to 0xFFFF as after any missed top. And fast PWM that missed its
-/// top wraps at 0xFFFF without TOV1 and without loading OCR1x, though its pads
-/// start a new period there.
+/// up, goes on to 0xFFFF as after any missed top. Fast PWM that missed its top
+/// wraps at 0xFFFF without TOV1, without loading OCR1x and without turning the
+/// pads. Mode 13 is reserved, and drives the pads as normal mode does. And the
+/// toggle in mode 14 is table 15-3's, where section 15.9.3 has mode 15 only.
+/// A compare above TOP, and a strobe just before the tick of a match, do what
+/// `CompareTimer` says they do.
 struct Timer16 {
     /// TCCR1A, as a DATA address. The rest of the block follows it at the
     /// offsets below, on every part of this family.
@@ -1080,16 +1078,21 @@ private:
     /// power-down.
     uint64_t io_clock_ = 0;
 
-    /// Half of a `CompareTimer`: one compare register and its output.
+    /// Half of a timer: one compare register and its output.
     struct CompareUnit {
         /// What the count is compared with. Different from OCRnx only in the
-        /// PWM modes, from a write until the next wrap or top.
-        uint8_t compare = 0;
+        /// PWM modes, from a write until the mode next loads it: at the wrap,
+        /// the top or the bottom.
+        uint16_t compare = 0;
         /// The OCnx register: the level the timer gives the pad.
         bool level = false;
 
         /// A match, or a strobe standing in for one, by the COMnx bits.
         void match(uint8_t connection, bool rising);
+
+        /// The turn of a PWM mode that has just loaded `compare`, whatever a
+        /// match on the same tick did. `count` is the one the turn is at.
+        void turn(uint8_t connection, bool one_slope, uint16_t count);
     };
 
     /// A `CompareTimer`, and what it holds that `data_` does not.
@@ -1122,11 +1125,8 @@ private:
         /// And the count after it matches nothing, a top held in a register
         /// included.
         bool match_blocked = false;
-        /// What the count is compared with. Different from OCR1A and OCR1B
-        /// only in the PWM modes, from a write until the mode next loads
-        /// them: at the wrap, the top or the bottom.
-        uint16_t compare_a = 0;
-        uint16_t compare_b = 0;
+        CompareUnit a{};
+        CompareUnit b{};
     };
     Timer16State timer16_state_;
 
@@ -1151,17 +1151,17 @@ private:
     void write_compare_timer(MappedCompareTimer& mapped, uint16_t address,
                              uint8_t value);
     void tick_compare_timer(MappedCompareTimer& mapped);
-    /// `output`, a port's PORTx, with the bits of the pads the 8-bit timers
-    /// are driving replaced by the levels they drive.
+    /// `output`, a port's PORTx, with the bits of the pads the timers are
+    /// driving replaced by the levels they drive.
     uint8_t with_compare_outputs(uint16_t pin, uint8_t output) const;
 
     bool in_timer16(uint16_t address) const;
     /// Instructions per count of timer 1; zero when its clock is stopped.
     uint16_t timer16_prescaler() const;
     const Waveform& waveform() const;
-    /// `output`, a port's PORTx, with the bits of the pads timer 1 is driving
-    /// replaced by the levels its count makes.
-    uint8_t with_timer16_outputs(uint16_t pin, uint8_t output) const;
+    /// COM1A or COM1B, and zero where the mode leaves the pad to its port.
+    uint8_t timer16_connection_a() const;
+    uint8_t timer16_connection_b() const;
     /// One of timer 1's 16-bit registers as `data_` holds it.
     uint16_t timer16_word(uint16_t offset) const;
     /// Put OCR1A and OCR1B in force.
