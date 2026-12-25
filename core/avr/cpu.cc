@@ -457,7 +457,6 @@ void Cpu::clock_io() {
         const uint16_t prescaler = compare_timer_prescaler(mapped.map);
         if (prescaler != 0 && (io_clock_ & (prescaler - 1u)) == 0) {
             tick_compare_timer(mapped);
-            timers_moved_ = true;
         }
     }
     if (has_timer16_) {
@@ -887,6 +886,10 @@ void Cpu::tick_compare_timer(MappedCompareTimer& mapped) {
 
     data_[timer.counter] = static_cast<uint8_t>(count);
     raise_flags(timer.flag, raised);
+    // Keep this last. Where the function ended in the call above, MSVC's x64
+    // optimiser (19.30 to 19.38 and 19.44, /O2 /Ob2) jumped to it and spilled
+    // `phase_correct` over the saved copy of a register `clock_io`'s loop needs.
+    timers_moved_ = true;
 }
 
 // --- interrupts --------------------------------------------------------------
