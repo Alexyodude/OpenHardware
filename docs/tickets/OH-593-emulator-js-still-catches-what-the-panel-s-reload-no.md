@@ -1,8 +1,9 @@
 ---
 id: OH-593
 title: emulator.js still catches what the panel's reload no longer throws
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-568
 created: '2026-12-25'
 ---
 
