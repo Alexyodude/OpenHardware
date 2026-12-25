@@ -451,6 +451,13 @@ NAMED = (
     (0xFBE1, 0x2360, "umaal\tr2, r3, r1, r0"),
     (0xF20F, 0x0004, "addw\tr0, pc, #4"),
     (0xF8DF, 0x0004, "ldr.w\tr0, [pc, #4]"),
+    # The add16 family shares REV's column of the opcode table (OH-566).
+    (0xFA91, 0xF203, "sadd16\tr2, r1, r3"),
+    (0xFA91, 0xF213, "qadd16\tr2, r1, r3"),
+    (0xFA91, 0xF223, "shadd16\tr2, r1, r3"),
+    (0xFA91, 0xF243, "uadd16\tr2, r1, r3"),
+    (0xFA91, 0xF253, "uqadd16\tr2, r1, r3"),
+    (0xFA91, 0xF263, "uhadd16\tr2, r1, r3"),
 )
 
 
@@ -481,6 +488,8 @@ def test_a_near_miss_of_each_group_is_still_refused():
         (0xF3BF, 0x8F7F),   # a barrier option that is not one
         (0xFB01, 0xF0C2),   # a multiply with hw2[7:6] set
         (0xFB01, 0xF0F2),   # likewise
+        (0xFA91, 0xF233),   # the add16 column's two unallocated prefixes
+        (0xFA91, 0xF273),
     )
     for hw1, hw2 in refused:
         got = disasm.decode(hw1, 0, hw2, disasm.Profile.V7EM)[0]

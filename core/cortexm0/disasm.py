@@ -543,10 +543,10 @@ def _wide_register(hw1: int, hw2: int) -> str | None:
     # decoding rather than about which copy to believe.
     if ((hw1 >> 7) & 1) == 1 and kind == 0b1000 and ((hw1 >> 4) & 0b111) == 0b011:
         return f"clz	{_reg(rd)}, {_reg(rn)}"
-    if ((hw1 >> 7) & 1) == 1 and ((hw1 >> 4) & 0b111) == 0b001:
+    # The add16 family shares this column, with `kind >> 2` of 0 or 1, and is
+    # named by the DSP group below (OH-566).
+    if ((hw1 >> 7) & 1) == 1 and ((hw1 >> 4) & 0b111) == 0b001 and kind >> 2 == 0b10:
         names = ("rev.w", "rev16.w", "rbit", "revsh.w")
-        if kind >> 2 != 0b10:
-            return None
         return f"{names[kind & 0b11]}	{_reg(rd)}, {_reg(rn)}"
     if (hw1 >> 7) & 1:
         return _wide_dsp_register(hw1, hw2)
