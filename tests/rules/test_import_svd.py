@@ -249,3 +249,14 @@ def test_every_generated_number_is_the_headers():
     assert [S.header_reset(texts["gpio_reg.h"], f"GPIO_FUNC{signal}_IN_SEL_CFG_REG")
             for signal in (45, 46)] == [esp32h2_regs.GPIO_IN_SEL_I2C_AT_RESET] * 2 == [0x38] * 2
     assert pathlib.Path(esp32h2_regs.__file__) == S.GENERATED["ESP32-H2"]
+
+
+def test_the_checkout_the_page_makes_has_the_headers_written_resets_are_held_to():
+    """`docs/esp-idf-reference.md` is how a reader gets the tree, and a generated
+    chip it leaves out has its header tests skip and `--write` refuse."""
+    page = (S.REPO / "docs" / "esp-idf-reference.md").read_text(encoding="utf-8")
+    command = re.search(r"^git sparse-checkout set ((?:.*\\\n)*.*)$", page, re.MULTILINE)
+    paths = command[1].replace("\\\n", " ").split()
+    missing = [chip for chip in S.GENERATED
+               if S.header_dir(pathlib.Path(), chip).parent.parent.as_posix() not in paths]
+    assert not missing

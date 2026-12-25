@@ -37,12 +37,13 @@ git clone --filter=blob:none --no-checkout --depth 1 --branch v5.5 \
 cd ../esp-idf-reference
 git sparse-checkout init --cone
 git sparse-checkout set components/soc/esp32c3 components/soc/esp32c5 \
-    components/soc/esp32c6 tools/cmake examples/get-started/blink
+    components/soc/esp32c6 components/soc/esp32h2 tools/cmake \
+    examples/get-started/blink
 git checkout
 ```
 
-A full clone is well over a gigabyte and nothing here needs it. The five paths
-above are what the board files and their tests cite:
+A full clone is well over a gigabyte and nothing here needs it. The six paths
+above are what the board files, their tests and `tools/import_svd.py` read:
 
 | path | what is read from it |
 |---|---|
@@ -51,6 +52,7 @@ above are what the board files and their tests cite:
 | `components/soc/<chip>/include/soc/ext_mem_defs.h` | the MMU page size and entry count the C6's flash window is computed from |
 | `components/soc/<chip>/register/soc/reg_base.h` | `DR_REG_GPIO_BASE` |
 | `components/soc/<chip>/register/soc/gpio_reg.h` | the GPIO register offsets |
+| `components/soc/esp32h2/register/soc/{gpio,uart,systimer,apb_saradc,pcr,i2c}_reg.h` | with `reg_base.h` and `io_mux_reg.h` beside them, the second reading of `webui/boards/esp32h2_regs.py`; `tools/import_svd.py --write` holds each reset to them and writes nothing without them |
 | `tools/cmake/toolchain-<chip>.cmake` | the `-march` string ESP-IDF compiles each part with |
 | `examples/get-started/blink/main/Kconfig.projbuild` | `BLINK_GPIO`, the pin the fixtures watch |
 
@@ -82,8 +84,8 @@ defines its name, so a tag that moved a line fails that test alone.
 ## How the code finds it
 
 Nothing in `webui/` or `core/` looks for this tree at all — the board files
-carry the numbers and cite where they came from. Only the tests read it, in
-this order:
+carry the numbers and cite where they came from. Only the tests and
+`tools/import_svd.py` read it, in this order:
 
 | order | location |
 |---|---|
