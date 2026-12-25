@@ -1,8 +1,9 @@
 ---
 id: OH-659
 title: The 8086's Load after a refused list of programs writes a JavaScript error
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-658
 created: '2026-12-25'
 ---
 
