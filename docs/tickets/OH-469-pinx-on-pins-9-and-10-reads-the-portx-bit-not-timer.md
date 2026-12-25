@@ -1,7 +1,7 @@
 ---
 id: OH-469
 title: PINx on pins 9 and 10 reads the PORTx bit, not timer 1's compare output
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-469
 created: '2026-12-24'
@@ -19,6 +19,8 @@ Left out of OH-449, whose change makes PINx read the compare output on the pads 
 - [x] In fast PWM with TOP at ICR1 (mode 14), PINB bit 1 is high for OCR1A + 1 of the ICR1 + 1 ticks, and for the rest with COM1A at 3: a test in the same file passes, and fails without the change.
 - [x] Every other PWM mode of timer 1 is high for the ticks its own TOP gives, and a pad with COM 0, or with DDR clear, or in a mode that is not PWM reads its port or its pull-up: tests in the same file pass.
 - [x] The whole test suite and every checker of tools/checkall.py that runs here pass on the change on top of OH-449's.
+- [ ] The change stands on a master with OH-449 and OH-451 in it: the tests of the first three milestones and the whole suite pass there, and a separate reviewer has approved it.
+- [ ] It is on origin/master.
 
 **Note 2026-12-24:** Taken. OH-449 is not on master, and OH-443, OH-446 and OH-453 are ahead of both for the core files, so this ticket claims only its new test file. The change is written on OH-449's commit in a copy and does not land before it.
 
@@ -633,3 +635,5 @@ index ebd2daef..85a87e3c 100644
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken again. The core files are free of OH-449 but claimed by OH-452, with OH-456, OH-458 and OH-464 also waiting for them, so the change is first moved onto today's master in a branch and claims its files when its turn comes.
