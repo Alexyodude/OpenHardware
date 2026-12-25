@@ -1,9 +1,8 @@
 ---
 id: OH-651
 title: The 8086's Run stays off after the connection is lost during a run
-status: in-progress
-priority: P3
-owner: worker/oh-651
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -17,3 +16,5 @@ Done when a test lets a run start, fails every state request from then on, and f
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Skipped by its batch worker, no code written. The wait is webui/static/emulator.js, which OH-536 claims (lent by OH-161). The fix also goes in after OH-647, itself blocked on that file: commit 63a84336 on the local branch oh-647-owner, where runContinuously is the same as on master. Untested suggestion for whoever takes it: the refresh() in the finally block is the only redraw after a run, so when it throws, renderStatus never runs. Set Run and Stop there whether or not that refresh succeeds, but only while the 8086 owns the panes, since showMachine disables all five over a loaded board.
