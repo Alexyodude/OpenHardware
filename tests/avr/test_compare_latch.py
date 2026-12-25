@@ -142,7 +142,7 @@ def test_a_write_between_matches_leaves_the_pad_alone(uno):
     """A pad set at count 9 of a period in clear-on-compare, then each write
     that would have moved a level worked out from the count."""
     for pad in pwm.PADS:
-        for address, value in ((pad.compare, 200), (pad.compare, 3),
+        for address, value in ((pad.compare, 200), (pad.compare, 3), (pad.compare, 1),
                                (pad.counter, 0), (pad.counter, 100),
                                (pad.control_b, pwm.EVERY_INSTRUCTION | 1 << 3)):
             pwm.start(uno, pad, pwm.CTC, TOGGLE, 9, top=9)

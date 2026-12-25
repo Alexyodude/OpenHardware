@@ -59,3 +59,5 @@ Left out of OH-449, whose change computes the pad's level from the count in the 
 - The 23 one-line mutants were run again on this core, and each fails a test.
 - Review: an opus critic approved the change on OH-458's branch. It compared the pads with a model of its own over 640,200 steps and found no difference.
 - The core/avr ABI number is still 18. OH-469 comes next.
+
+**Note 2026-12-25:** Landed as 67dcd944. After it landed, an opus architect approved the change against its criteria, with a model of its own over 1,835,524 steps and no difference. It found one gap in the tests: no test wrote OCRnx below the count outside PWM. test_a_write_between_matches_leaves_the_pad_alone now writes 1 at count 2, and a mutant that takes such a write as a match fails it for either unit.
