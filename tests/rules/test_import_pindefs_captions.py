@@ -10,8 +10,12 @@
 # and stands in for the download, so those boards' committed artefacts are still
 # checked against the cloned packages. CI trusts these tables; the second test
 # holds them to the readers wherever the download is on disk.
+#
+# CI has no arm-none-eabi-g++ either, so what that compiler reads of two
+# arduino-pico variants is pinned the same way, with a digest of the code read.
 
 import dataclasses
+import hashlib
 import json
 import re
 
@@ -20,8 +24,8 @@ import pytest
 from tests.rules.test_import_pindefs import (
     _document_pins_only,
     _needs_the_fetched_packages,
+    _needs_the_pico_preprocessor,
     _pins_only,
-    _skip_the_unread,
     _unread_without_a_compiler,
 )
 from tools import import_pindefs as pindefs
@@ -200,6 +204,43 @@ TRACED = {
 }
 
 
+#: board -> label -> GPIO, everything arm-none-eabi-g++ reads of its variant.
+COMPILED = {
+    "Adafruit KB2040": {
+        **{f"D{n}": n for n in range(30)},
+        "A0": 26, "A1": 27, "A2": 28, "A3": 29, "MISO": 20, "MOSI": 19,
+    },
+    "PCBCUPID Glyph Mini RP2040": {f"D{n}": n for n in range(30)},
+}
+
+#: each arduino-pico file read for `COMPILED` -> the digest of its code.
+CODE = {
+    "variants/adafruit_kb2040/pins_arduino.h": "b1fccba3c888",
+    "variants/pcbcupid_glyph_mini_2040/pins_arduino.h": "529398f2e9c2",
+    "variants/generic/common.h": "96c90234c8f3",
+}
+
+
+def _compiled_sources():
+    return {name: source for name in COMPILED
+            for source in pindefs.BOARDS[name].sources if source.reads_checkout}
+
+
+def _compiled(name, source):
+    """What `source.pins` answers with the compiler: the pins, the files read."""
+    pins = {label: _pin(f"GPIO{n}", n) for label, n in COMPILED[name].items()}
+    return pins, (*source.paths, "variants/generic/common.h")
+
+
+def _code_digest(path):
+    """A digest of a header's code: comments and blank lines do not move it."""
+    text = path.read_text(encoding="utf-8")
+    # One pass, so a `/*` inside a `//` comment opens nothing.
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.DOTALL)
+    lines = [line.strip() for line in code.splitlines() if line.strip()]
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:12]
+
+
 def _downloaded_boards():
     return {
         name: board for name, board in sorted(pindefs.BOARDS.items())
@@ -228,9 +269,11 @@ def _pinned(source):
 
 
 def test_the_committed_files_are_checked_without_the_downloads(tmp_path, monkeypatch):
-    """Every board with a source `--fetch` does not clone, that source stood in."""
+    """Every board with a source `--fetch` does not clone, that source stood in,
+    and the compiler's reading with it where no compiler is installed."""
     _needs_the_fetched_packages()
     boards = _downloaded_boards()
+    uncompiled = _unread_without_a_compiler()
     for name, board in boards.items():
         sources = []
         for source in board.sources:
@@ -241,15 +284,16 @@ def test_the_committed_files_are_checked_without_the_downloads(tmp_path, monkeyp
                     (tmp_path / path).write_text("stands in for the download", encoding="utf-8")
                 source = dataclasses.replace(
                     source, root=tmp_path, read=lambda texts, found=answered: dict(found))
+            elif source.reads_checkout and name in uncompiled:
+                read = _compiled(name, source)
+                source = dataclasses.replace(
+                    source, read=lambda texts, checkout, read=read: read)
             sources.append(source)
         monkeypatch.setitem(pindefs.BOARDS, name,
                             dataclasses.replace(board, sources=tuple(sources)))
 
     # Only once every board stands in: a chip's table reads all of its boards.
-    unread = _unread_without_a_compiler()
     for name in boards:
-        if name in unread:
-            continue
         on_disk = json.loads(pindefs.board_path(name).read_text(encoding="utf-8"))
         assert _document_pins_only(pindefs.filled_board(name)) == _document_pins_only(
             on_disk), name
@@ -267,7 +311,6 @@ def test_the_committed_files_are_checked_without_the_downloads(tmp_path, monkeyp
                      text.find(pindefs.HEADER_END) + len(pindefs.HEADER_END)]
         assert comparable(block) == comparable(
             pindefs.render_header(pindefs.header_table(chip))), chip
-    _skip_the_unread(unread)
 
 
 def test_the_pinned_answers_are_what_the_download_answers():
@@ -298,3 +341,25 @@ def test_the_pinned_answers_are_what_the_download_answers():
                                for reader in readers)}
     if absent:
         pytest.skip("; ".join(f"{file} absent, {how}" for file, how in sorted(absent.items())))
+
+
+def test_the_code_behind_the_pinned_compiler_answers_has_not_moved():
+    _needs_the_fetched_packages("arduino-pico")
+    checkout = pindefs.BSP_DIR / "arduino-pico"
+    found = {}
+    for name, source in _compiled_sources().items():
+        # The build's flags reach the compiler too, and no digest covers them.
+        build = pindefs.pico_build(checkout, source.read.keywords["variant"])
+        assert not [flag for flag in build.flags if re.match(r"-[DU]_*PIN_", flag)], name
+        for path in _compiled(name, source)[1]:
+            found[path] = _code_digest(checkout / path)
+    assert found == CODE, (
+        "arduino-pico's code moved: where arm-none-eabi-g++ is installed, run "
+        "test_the_pinned_compiler_answers_are_what_the_compiler_reads, then pin these digests")
+
+
+def test_the_pinned_compiler_answers_are_what_the_compiler_reads():
+    checkout = _needs_the_pico_preprocessor()
+    for name, source in _compiled_sources().items():
+        texts = tuple((checkout / path).read_text(encoding="utf-8") for path in source.paths)
+        assert source.pins(checkout, texts) == _compiled(name, source), name

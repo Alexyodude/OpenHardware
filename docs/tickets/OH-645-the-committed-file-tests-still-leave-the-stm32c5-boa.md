@@ -28,3 +28,5 @@ Walk test of the brief MOI handed out for it, against the repository after the w
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Met: CI now compares the KB2040 and Glyph Mini RP2040 committed files. The compiler's reading of both variants is pinned in tests/rules/test_import_pindefs_captions.py, with a digest of the code of the three arduino-pico files read and a check that no build flag names a _PIN_ macro. A code change in those files now reddens CI until it is read again with the compiler. Not covered: flags inside the @platform_def.txt response files are not expanded. Sonnet architect review rejected once (a boards.txt define passed) and approved the fix; ralph's approval record is missing, as it cannot be recorded under MOI.
