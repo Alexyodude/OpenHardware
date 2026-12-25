@@ -62,6 +62,8 @@ export async function load(url, context, next) {
 #: and then waits, for a case that sets `holdModels`. `run` has the session run
 #: a board from then on, `waiting` records how many of a board's pins requests
 #: are unanswered, `lose` has one of them fail and `refuse` has it answered 500.
+#: `reject` has it answered 500 with the error given after the board, or with a
+#: body that is not JSON where that is null.
 #: `drawn` waits for a board to reach the canvas, `latest` is `answer` for the
 #: newest request, and `shows` records the pin table's rows and the note.
 #: `break` makes the page unable to create an element from then on, and
@@ -129,6 +131,10 @@ globalThis.fetch = async (url, options = {}) => {
   const view = (asked === runs ? given.running : given.idle)[asked];
   return new Promise((answer, refuse) => (held[asked] ??= []).push((how) => {
     if (how === "lost") return refuse(new TypeError("Failed to fetch"));
+    if (how && typeof how === "object") {
+      return answer({ ok: false, status: 500, json: async () =>
+        how.error === null ? JSON.parse("Not Found") : { error: how.error } });
+    }
     const json = async () => structuredClone(view);
     return answer(how === "refused" ? { ok: false, status: 500, json }
                                     : { ok: true, json });
@@ -205,6 +211,10 @@ for (const [verb, what, board = runs] of given.steps) {
   if (verb === "lose" || verb === "refuse") {
     held[what].shift()(verb === "lose" ? "lost" : "refused");
     await new Promise(setImmediate);
+  }
+  if (verb === "reject") {
+    held[what].shift()({ error: board });
+    await drawing[what].shift();
   }
   if (verb === "waiting") {
     after.push(held[what].length);
@@ -401,6 +411,17 @@ def test_a_lost_pins_request_on_a_board_change_leaves_nothing_of_the_old_board(t
     assert after[2]["rows"] > 0 and OLD in after[2]["note"], after
     assert after[5] == {"rows": 0, "note": "could not fetch the board's pins"}, after
     assert after[-1]["rows"] > 0 and after[-1]["note"].endswith(f" · {NEW}"), after
+
+
+def test_a_refused_pins_request_says_what_the_server_answered(tmp_path):
+    """A board is picked, so the panel does not say to pick one (OH-597). A
+    refusal with no error to read is named by its status."""
+    for error, said in (("no such board", "no such board"), (None, "500")):
+        after = run_page(tmp_path, [
+            ["pick", OLD], ["reject", OLD, error], ["shows", None],
+        ], runs=OLD)
+        note = f"could not fetch the board's pins: {said}"
+        assert after[-1] == {"rows": 0, "note": note}, after
 
 
 def test_a_lost_pins_request_for_a_drawn_board_keeps_its_count(tmp_path):

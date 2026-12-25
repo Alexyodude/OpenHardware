@@ -9,6 +9,7 @@ created: '2026-12-25'
 touches:
 - webui/static/board3d-panel.js
 - tests/webui/test_bench_board_change.py
+- tests/webui/test_board3d.py
 ---
 
 Found by the closing review of the OH-560 batch, read in the code and not run. In reload() in webui/static/board3d-panel.js, a /api/board/pins answer that is not OK for a picked board (a 500, say) clears the table and puts WAITING on the note line: 'Nothing is loaded yet, so there is no board to draw. Pick one above, ...'. A board is picked, and the sentence does not say the request was refused. OH-560 covers only a request with no answer at all. Done when a refused request says the pins could not be fetched, or what the server answered, with a test.

@@ -1785,26 +1785,30 @@ def test_the_panel_says_what_it_is_waiting_for_when_no_board_is_loaded():
     A reader who picked a board from the selector and stopped there got a blank
     area with no explanation -- the canvas at its 300 x 150 default, the caption
     still holding the static sentence from the HTML, and no hint that an image
-    has to be loaded first. The `!view.present` branch beside it has always
-    spoken, so this was the one exit that forgot to.
+    has to be loaded first. With no board picked that is still what there is to
+    say. A refused request for a picked board says so instead (OH-597).
 
     The load address is named in the message because that is the step people
     miss: a raw `.bin` carries no addresses and is refused without one.
     """
     panel = PANEL.read_text(encoding="utf-8")
-    refusal = panel.split("if (!response.ok) {", 1)[1].split("return;", 1)[0]
+    unpicked = panel.split("if (!picked) {", 1)[1].split("return;", 1)[0]
+    refusal = panel.split("\n  if (!response.ok) {", 1)[1].split("return;", 1)[0]
     # **The note line and not the caption** (OH-168). The caption under the
     # canvas was removed with the three geometry sentences it carried, and this
     # message went with it -- so it moved here, which is the only line left that
-    # speaks. What is asserted is that the exit still SAYS something and still
-    # names the step people miss, which is what this test was always for.
-    assert "$(NOTE).textContent = WAITING;" in refusal, (
+    # speaks. What is asserted is that each exit still SAYS something and the
+    # message still names the step people miss.
+    assert "$(NOTE).textContent = WAITING;" in unpicked, (
         "the no-board exit still says nothing"
+    )
+    assert "$(NOTE).textContent = `${LOST}: ${refusal}`;" in refusal, (
+        "the refused exit says nothing"
     )
     assert "CAPTION" not in panel, (
         "the caption is back; this test guards the message, not the element"
     )
-    assert "$(CANVAS).hidden = true;" in refusal, (
+    assert all("$(CANVAS).hidden = true;" in out for out in (unpicked, refusal)), (
         "a blank 300x150 rectangle is left where a board should be"
     )
     waiting = panel.split("const WAITING =", 1)[1].split(";", 1)[0]
@@ -2568,8 +2572,8 @@ def test_the_cold_page_does_not_ask_about_no_board():
     """`reload()` with an empty picker fetched `/api/board/pins` bare and
     collected the deliberate 400 -- one console error on every fresh page,
     carried through two handoffs as "expected" (OH-142). Nothing picked
-    means nothing to ask: the early return is the 400 handler\'s outcome
-    without the doomed round-trip. Comments stripped."""
+    means nothing to ask: the early return makes no request. Comments
+    stripped."""
     panel = PANEL.read_text(encoding="utf-8")
     body = panel.split("async function reload(", 1)[1].split("\n}", 1)[0]
     code = stripped(body)

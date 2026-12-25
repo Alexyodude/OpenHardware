@@ -56,7 +56,8 @@ const WAITING =
   "choose a compiled image, and it appears here — a raw .bin also needs the " +
   "load address beside it, because a .bin cannot say where it belongs.";
 
-//: The note where a pick's pins request got no answer (OH-560).
+//: The note where a pick's pins request got no answer (OH-560), and the start
+//: of the note where it was refused (OH-597).
 const LOST = "could not fetch the board's pins";
 
 //: What each state reads as in the table. The 3D view paints the same four
@@ -418,8 +419,7 @@ async function reload() {
     // **The cold page used to ask about no board in particular** (OH-142)
     // and collect the 400 the server deliberately answers -- one console
     // error on every fresh load, reported and re-explained in two
-    // handoffs. Nothing is picked, so there is nothing to ask: this is the
-    // 400 handler's exact outcome without the doomed round-trip.
+    // handoffs. Nothing is picked, so there is nothing to ask.
     // **The waiting sentence goes on the note line** (OH-168). The
     // caption under the canvas was removed with the geometry sentences it
     // carried, and this one is not about geometry: it is the only place
@@ -430,13 +430,18 @@ async function reload() {
     $(CANVAS).hidden = true;
     return;
   }
-  let response, view;
+  let response, view, refusal;
   const mine = ++sent;
   reloading += 1;
   try {
     response = await fetch(
       `/api/board/pins?board=${encodeURIComponent(picked)}`);
     view = response.ok ? await response.json() : null;
+    if (!response.ok) {
+      // Read here, so the checks below come after the last wait for it. An
+      // answer with no error to read is named by its status.
+      refusal = (await response.json().catch(() => null))?.error || response.status;
+    }
   } catch (error) {
     // Not thrown on: the lines below have the next poll ask again (OH-512).
     console.warn(`Could not fetch the board's pins: ${error}`);
@@ -451,29 +456,21 @@ async function reload() {
   unfetched = !view;
   if (view) answered = mine;
   // No answer at all: the panel keeps what it has drawn until one comes. With
-  // no pins in hand for this pick and none still asked for, it says why it is
+  // no pins in hand for this pick and none newer asked for, it says why it is
   // empty (OH-560).
   if (view === undefined) {
     if (!answered && mine === sent) $(NOTE).textContent = LOST;
     return;
   }
   if (!response.ok) {
-    // **It used to set `layout` and return, saying nothing at all.** The canvas
-    // kept its 300 x 150 default, the caption kept whatever it last held, and
-    // the page offered no hint that an image has to be loaded before there is
-    // a board to draw -- reported twice as "no 3D model on 127.0.0.1:8088",
-    // which is exactly what it looks like. The `!view.present` branch below
-    // has always spoken; this is the exit that forgot to.
+    // **It used to set `layout` and return, saying nothing at all**, and a
+    // blank canvas was reported twice as "no 3D model on 127.0.0.1:8088". A
+    // board is picked here, so the note says what the server answered and not
+    // `WAITING`, which asks for a pick (OH-597).
     layout = null;
     hideRefusal();
     renderTable([]);
-    // **The waiting sentence goes on the note line** (OH-168). The
-    // caption under the canvas was removed with the geometry sentences it
-    // carried, and this one is not about geometry: it is the only place
-    // the page says why the canvas is blank and what to do about it. The
-    // panel's own comments record that silence being reported twice as
-    // "no 3D model on 127.0.0.1:8088".
-    $(NOTE).textContent = WAITING;
+    $(NOTE).textContent = `${LOST}: ${refusal}`;
     $(CANVAS).hidden = true;
     return;
   }
