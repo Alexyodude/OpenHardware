@@ -1066,26 +1066,42 @@ def test_the_bench_says_destroyed_in_words_and_not_only_in_colour():
     assert '.bench-list li[data-drive="damaged"]' in sheet
 
 
-def test_every_number_a_part_publishes_crosses_into_the_renderer():
+def test_every_number_a_part_publishes_crosses_into_the_renderer(tmp_path):
     """A parameter added to the part and not to `electricalOf` is dropped
     silently.
 
     That is not hypothetical: `absolute_amps` was added to `LED_ELECTRICAL`
     while `webui/static/parts.js` still mapped three fields, and the page
     carried an LED that could never be declared destroyed while every test went
-    on passing. Both sides are checked from the Python table, so a new number
-    fails here rather than disappearing in transit.
+    on passing. So `electricalOf` is run on what each part publishes, which
+    holds both spellings: the `spec.<name>` it reads and the name `analyse`
+    reads it by. A slip on either side drops the number the same way.
     """
+    from tests.webui.test_circuit import JS_NAME
     from tools.import_3d_model import PARTS
 
-    parts = (STATIC / "parts.js").read_text(encoding="utf-8")
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("no node on PATH; electricalOf is plain JS and needs one")
+    source = (STATIC / "parts.js").read_text(encoding="utf-8")
+    function = ("function electricalOf"
+                + source.split("function electricalOf")[1].split("\n}")[0]
+                + "\n}")
     published = [part for part in PARTS if part.electrical is not None]
     assert published, "no part publishes an electrical model, so this proves nothing"
-    for part in published:
-        for name in part.electrical.cited:
-            assert f"spec.{name}" in parts, (
-                f"{part.name} publishes {name} and parts.js never reads it"
-            )
+    extras = [{"electrical": part.electrical.extras()} for part in published]
+    script = tmp_path / "probe.mjs"
+    script.write_text(
+        function + "\n"
+        + f"console.log(JSON.stringify({json.dumps(extras)}.map(electricalOf)));\n",
+        encoding="utf-8")
+    done = subprocess.run([node, str(script)], capture_output=True,
+                          encoding="utf-8", check=False)
+    assert done.returncode == 0, done.stderr
+    for part, got in zip(published, json.loads(done.stdout), strict=True):
+        expected = {JS_NAME.get(name, name): value
+                    for name, value in part.electrical.extras().items()}
+        assert got == expected, part.name
 
 
 def test_the_scene_has_an_environment_for_metal_to_reflect():
