@@ -568,6 +568,85 @@ def test_an_index_from_before_the_skipped_list_does_not_bring_back_a_board(
         encoding="utf-8"))["skipped"] == ["Skipped"]
 
 
+def _composer_over(tmp_path, monkeypatch):
+    """The composer's `main` over two of its boards, with `compose` stood in
+    for. Returns `(run, names, other, unfetched)`: `run(*argv)` runs `main` and
+    returns the index it wrote, `names` are the first board and the ones it
+    serves, `other` is the second, and a board in the set `unfetched` is
+    skipped as one whose files are not fetched. Both have an old `.glb`."""
+    from tools import compose_board_3d as compose
+    from tools import import_3d_model
+
+    first = next(s for s in compose.COMPOSITIONS if s.serves)
+    second = next(s for s in compose.COMPOSITIONS if not s.serves)
+    unfetched = {first.board}
+
+    def stand_in(spec, deflection, check):
+        return compose.SKIPPED if spec.board in unfetched else 1234
+
+    monkeypatch.setattr(import_3d_model, "OUT", tmp_path)
+    monkeypatch.setattr(compose, "REPO", tmp_path)   # main prints the index relative to it
+    monkeypatch.setattr(compose, "COMPOSITIONS", (first, second))
+    monkeypatch.setattr(compose, "MANIFEST_REFUSED", {})
+    monkeypatch.setattr(compose, "newstroke_font", lambda: pathlib.Path("font"))
+    monkeypatch.setattr(compose, "compose", stand_in)
+    for spec in (first, second):
+        _probe_glb(tmp_path, compose._slug(spec.board), composed=True)
+
+    def run(*argv):
+        compose.main(list(argv))
+        return json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
+
+    return run, (first.board, *first.serves), second.board, unfetched
+
+
+def test_composing_one_board_does_not_bring_back_one_an_earlier_run_skipped(
+        tmp_path, monkeypatch):
+    """**`compose_board_3d.py --board Y` knew only its own run's skips**
+    (OH-295), so it named every other board to `write_index`, and a board X an
+    earlier run skipped was served again from its old `.glb`, with the boards
+    X serves, and left `skipped`. Composing X, by name or in a full run,
+    brings it back.
+
+    Seen red (2026-12-25): on the old `main`, X was in the index's boards."""
+    run, names, other, unfetched = _composer_over(tmp_path, monkeypatch)
+
+    def served(index):
+        return [n for n in names if (index["boards"].get(n) or {}).get("file")]
+
+    run()
+    for _again in range(2):
+        index = run("--board", other)
+        assert not set(names) & set(index["boards"]), index["boards"].keys()
+        assert set(names) <= set(index["skipped"]), index["skipped"]
+        assert index["boards"][other]["file"]
+
+    unfetched.clear()
+    for argv in (("--board", names[0]), ()):
+        index = run(*argv)
+        assert served(index) == list(names), (argv, index["boards"].keys())
+        assert not set(names) & set(index["skipped"]), (argv, index["skipped"])
+        unfetched.add(names[0])
+        run()
+        unfetched.clear()
+
+
+def test_composing_one_board_reads_an_index_from_before_the_skipped_list(
+        tmp_path, monkeypatch):
+    """**The composer reads such an index as an importer's run does** (OH-295,
+    OH-296): the boards it does not list are the ones left out of it.
+
+    Seen red (2026-12-25): on the old `main`, X was in the index's boards."""
+    run, names, other, _unfetched = _composer_over(tmp_path, monkeypatch)
+    (tmp_path / "index.json").write_text(json.dumps({"boards": {
+        other: {"chip": "chip", "file": "/models/other.glb"}}}), encoding="utf-8")
+
+    index = run("--board", other)
+    assert not set(names) & set(index["boards"]), index["boards"].keys()
+    assert set(names) <= set(index["skipped"]), index["skipped"]
+    assert index["boards"][other]["file"]
+
+
 def test_a_model_whose_import_raised_is_not_served_from_its_old_mesh(
         tmp_path, monkeypatch):
     """**A fetched model's import that raises ended `main` before

@@ -8030,7 +8030,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         total += written
     if not args.check:
-        from tools.import_3d_model import write_index
+        from tools.import_3d_model import skipped_before, write_index
         # **The composer's own list, not the importer's copy of it.** Every
         # board a `Composition` serves gets the same file, exactly as a XIAO's
         # DIP and SMD variants share one fetched mesh.
@@ -8043,13 +8043,18 @@ def main(argv: list[str] | None = None) -> int:
         # written when every board was skipped too: the index is what the page
         # reads, and nothing else says the old file is not to be served. This
         # is a second convention beside `write_index`'s own, which lists every
-        # entry it is given with `file: None` where no `.glb` is on disk, and
-        # beside `import_3d_model.py --all`, which indexes `COMPOSED` by file
-        # presence and so indexes a stale `.glb` again.
+        # entry it is given with `file: None` where no `.glb` is on disk.
+        # `write_index` records the boards left out as `skipped`, and an
+        # importer's run keeps them out (OH-260).
+        #
+        # **So does `--board`** (OH-295): a board this run was not asked for,
+        # and an earlier one skipped, still has only its old `.glb`.
+        left_out = skipped_before()
         index = write_index(tuple(
             (name, chip_for(spec.board), _slug(spec.board))
             for spec in COMPOSITIONS
             if spec not in skipped
+            and (spec in wanted or spec.board not in left_out)
             for name in (spec.board, *spec.serves)
         ))
         print(f"{total:,} bytes of glTF; index at {index.relative_to(REPO)}")

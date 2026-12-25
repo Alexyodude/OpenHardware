@@ -3021,6 +3021,22 @@ def read_index(index: pathlib.Path) -> dict[str, object]:
     return document
 
 
+def skipped_before() -> list[str]:
+    """The boards of `COMPOSED` the last index says the composer left out.
+
+    An index written before it had a `skipped` list (OH-296) says so by not
+    listing them; with no index, none was left out.
+    """
+    index = OUT / "index.json"
+    old = read_index(index)
+    if "skipped" in old:
+        return list(old["skipped"])
+    if not index.is_file():
+        return []
+    return [board for board, _chip, _slug in COMPOSED
+            if board not in old.get("boards", {})]
+
+
 def write_index(composed: tuple[tuple[str, str, str], ...] | None = None,
                 converted: tuple[str, ...] = (), failed: tuple[str, ...] = ()
                 ) -> pathlib.Path:
@@ -3060,15 +3076,11 @@ def write_index(composed: tuple[tuple[str, str, str], ...] | None = None,
     """
     index = OUT / "index.json"
     old = read_index(index)
-    skipped: list[str] = []
     if composed is not None:
         named = {board for board, _chip, _slug in composed}
         skipped = [board for board, _chip, _slug in COMPOSED if board not in named]
-    elif "skipped" in old:
-        skipped = list(old["skipped"])
-    elif index.is_file():
-        listed = old.get("boards", {})
-        skipped = [board for board, _chip, _slug in COMPOSED if board not in listed]
+    else:
+        skipped = skipped_before()
     chips = {model.chip for model in MODELS}
     refused = sorted(chips & ((set(old.get("failed", [])) - set(converted)) | set(failed)))
     boards: dict[str, dict[str, object]] = {}
