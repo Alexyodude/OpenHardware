@@ -32,5 +32,11 @@ licensed otherwise, and PROVENANCE.md explains each:
   tests/fixtures/sst8088/ MIT, (c) Daniel Balsom. An excerpt of the
                           SingleStepTests/8088 corpus.
 
+The haas-lab name, its wordmark and its mark, which webui/static/emulator.html
+carries in the page's bar and as its icon, are haas-lab's. You may keep them in
+unmodified copies of this repository and wherever you run it for yourself. This
+licence gives no other permission to use them: take them out of a changed
+version you publish and out of any copy you host for others.
+
 PICSimLab itself is GPL-2-or-later, (c) Luis Claudio Gamboa Lopes. It is not
 distributed with this software; see docs/picsimlab-reference.md.

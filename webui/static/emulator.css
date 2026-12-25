@@ -7,8 +7,16 @@
  * stage with it, so the board lies on the page rather than in a box. Only the
  * editor, the console and the tables are sheets on it.
  *
- * Colour means a live state and nothing else; buttons, links and the focus
- * ring are ink:
+ * The colours, the type and the mark are haas-lab's, whose site this page is
+ * part of. So is the rule for where dark goes: cream pages, a dark IDE. The
+ * sketch and the serial console are the IDE and wear the dark theme's colours
+ * in both themes; everything else follows the reader's.
+ *
+ * `--primary` is what can be pressed: the filled button, links and the focus
+ * ring. It is the brand's green, and `--changed` is that green or close to it,
+ * so between those two it is the shape that tells: a fill, an outline or a
+ * link is pressed, and a lamp or a value is read. The others each mean a live
+ * state and nothing else:
  *   --accent   copper, the instruction about to execute. On sheets only: on
  *              the mat it is too close in lightness to read
  *   --changed  green, a value that moved, a pin driven high
@@ -20,52 +28,62 @@
  */
 
 :root {
-  --ground: #dbe5e2;
-  --surface: #fbfdfc;
-  --sunken: #e9f0ee;
-  --line: #b9c8c3;
-  --ink: #12211e;
-  --muted: #536661;
-  --accent: #a85806;
-  --accent-wash: #fdf3e5;
-  --changed: #0b6e52;
-  --halt: #8c2f39;
+  --ground: #fffbe6;
+  --surface: #ffffff;
+  --sunken: #f8f2d8;
+  --line: #c6d79d;
+  --ink: #07361a;
+  --muted: #446f54;
+  --accent: #91400d;
+  --accent-wash: #fef3c8;
+  --changed: #00712d;
+  --halt: #ba1c1c;
+  --primary: #00712d;
+  --on-primary: #fffbe6;
+  --mark: none;
 
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas,
           "Liberation Mono", monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --display: Bahnschrift, "DIN Alternate", "Roboto Condensed", system-ui,
-             sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --ground: #101917;
-    --surface: #18231f;
-    --sunken: #0c1412;
-    --line: #33443e;
-    --ink: #dfeae6;
-    --muted: #8fa39d;
-    --accent: #f2a63b;
-    --accent-wash: #2a2115;
-    --changed: #48d6a0;
-    --halt: #f0788a;
+    --ground: #09090b;
+    --surface: #18181b;
+    --sunken: #0f0f12;
+    --line: #3f3f46;
+    --ink: #fafafa;
+    --muted: #a1a1aa;
+    --accent: #ff9100;
+    --accent-wash: #2b1a05;
+    --changed: #b9e45c;
+    --halt: #f87272;
+    --primary: #d5ed9f;
+    --on-primary: #073b20;
+    --mark: invert(1);
   }
 }
 
+/* The IDE, dark in both themes, and the page when it is dark too. */
+#sketch,
+#serial,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ground: #101917;
-  --surface: #18231f;
-  --sunken: #0c1412;
-  --line: #33443e;
-  --ink: #dfeae6;
-  --muted: #8fa39d;
-  --accent: #f2a63b;
-  --accent-wash: #2a2115;
-  --changed: #48d6a0;
-  --halt: #f0788a;
+  --ground: #09090b;
+  --surface: #18181b;
+  --sunken: #0f0f12;
+  --line: #3f3f46;
+  --ink: #fafafa;
+  --muted: #a1a1aa;
+  --accent: #ff9100;
+  --accent-wash: #2b1a05;
+  --changed: #b9e45c;
+  --halt: #f87272;
+  --primary: #d5ed9f;
+  --on-primary: #073b20;
+  --mark: invert(1);
 }
 
 * { box-sizing: border-box; }
@@ -80,8 +98,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-h1, h2, h3 { font-family: var(--display); font-weight: 600; }
-a { color: var(--ink); text-decoration: underline; }
+h1, h2, h3 { font-weight: 700; letter-spacing: -0.02em; }
+a { color: var(--primary); text-decoration: underline; }
 code { font-family: var(--mono); font-size: 0.92em; }
 
 /* --- controls ------------------------------------------------------------ */
@@ -91,7 +109,7 @@ button, select, input {
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--muted);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 5px 12px;
 }
 button, select { cursor: pointer; }
@@ -107,7 +125,7 @@ option { color: var(--ink); background: var(--surface); }
 option:disabled { color: var(--muted); }
 
 :is(a, button, select, input, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 /* Inside a sheet, which clips: a ring outside the box would be cut off. */
@@ -116,10 +134,12 @@ option:disabled { color: var(--muted); }
 /* The one filled button is the next thing to do: Build until something is
    loaded, and Run from then on, which is when emulator.js enables it. */
 button.primary, #board-go:not(:disabled) {
-  background: var(--ink);
-  color: var(--surface);
-  border-color: var(--ink);
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
 }
+/* All three always, so none changes width as the fill moves between them. */
+button.primary, .command button { font-weight: 600; }
 button.primary:hover:not(:disabled), #board-go:hover:not(:disabled) { opacity: 0.88; }
 /* One filled button at a time, the next thing to press: Run once a program is
    loaded, and Build again while the compiler's errors are on the page. */
@@ -153,7 +173,8 @@ body:has(#sketch-errors:not([hidden])) #board-go {
 .bar {
   display: flex;
   align-items: center;
-  gap: 8px 16px;
+  gap: 8px 12px;
+  min-height: 56px;
   padding: 8px 20px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
@@ -161,12 +182,28 @@ body:has(#sketch-errors:not([hidden])) #board-go {
   top: 0;
   z-index: 10;
 }
-.brand h1 { margin: 0; font-size: 18px; line-height: 1.2; }
+/* The maker, then the tool: haas-lab's own wordmark, which leads home, and the
+   name of this page. */
+.home {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--primary);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.home img { display: block; height: 20px; width: auto; filter: var(--mark); }
+.home .stop { color: #ff9100; }
+.brand { padding-left: 12px; border-left: 1px solid var(--line); }
+.brand :is(h1, .name) { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.2; }
 .spacer { flex: 1 1 auto; }
 
 .views { display: flex; gap: 2px; padding: 2px; background: var(--sunken);
-         border: 1px solid var(--line); border-radius: 6px; }
-.tab { border: 1px solid transparent; background: transparent; border-radius: 4px;
+         border: 1px solid var(--line); border-radius: 8px; }
+.tab { border: 1px solid transparent; background: transparent; border-radius: 6px;
        padding: 3px 11px; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .tab:hover { color: var(--ink); }
 .tab[aria-selected="true"] { background: var(--surface); color: var(--ink);
@@ -252,25 +289,22 @@ main {
            grid-template-areas: "code" "state" "memory"; }
 }
 
-/* A phone: the name gives way before the view switch does. */
+/* Narrower than the names and the switch together: the names take a row of
+   their own, and the switch and the theme button the one below it. */
+@media (max-width: 720px) {
+  .bar { flex-wrap: wrap; row-gap: 6px; }
+  .brand { flex: 1 0 calc(100% - 140px); }
+}
+/* A phone: the board's name takes a row too, above its buttons. */
 @media (max-width: 600px) {
-  .bar { gap: 8px; }
-  .brand { flex: 1 1 0; min-width: 0; }
-  .brand h1 { font-size: 15px; }
-  .bar .spacer { display: none; }
+  .bar { gap: 6px 8px; }
+  .brand { min-width: 0; padding-left: 8px; }
+  .brand :is(h1, .name) { font-size: 15px; }
   .tab { padding: 3px 7px; }
   main .command #board-pick { flex: 1 1 100%; margin-right: 0; }
 }
-
-@media (max-width: 380px) {
-  .brand h1 { font-size: 13px; }
-}
-
-/* Narrower than the name and the switch together: the name takes its own row. */
-@media (max-width: 350px) {
-  .bar { flex-wrap: wrap; }
-  .brand { flex: 1 0 100%; }
-  .brand h1 { font-size: 15px; }
+@media (max-width: 400px) {
+  .brand :is(h1, .name) { font-size: 14px; }
 }
 
 /* --- the board and its controls ------------------------------------------ */
@@ -290,9 +324,9 @@ main {
   max-width: 100%;
   margin-right: 16px;
   padding: 0 32px 2px 0;
-  font-family: var(--display);
   font-size: 28px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 1.25;
   text-overflow: ellipsis;
   appearance: none;
@@ -307,7 +341,7 @@ main {
 @supports (field-sizing: content) {
   #board-pick { width: auto; field-sizing: content; }
 }
-#board-pick option { font-family: var(--sans); font-size: 15px; font-weight: 400; }
+#board-pick option { font-size: 15px; font-weight: 400; letter-spacing: 0; }
 
 /* The height is held so that a build's answer does not push the board down. */
 .reports { min-height: 44px; margin: 6px 0; }
@@ -322,9 +356,12 @@ main {
 /* --- sheets -------------------------------------------------------------- */
 
 .panel {
+  /* Set here and not only inherited, so a dark sheet on the light page has
+     light text. */
+  color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 12px;
   overflow: hidden;
   min-width: 0;
 }
@@ -340,8 +377,8 @@ main {
 }
 .panel > :is(h2, h3) .note {
   margin-left: auto;
-  font-family: var(--sans);
   font-weight: 400;
+  letter-spacing: 0;
 }
 #where { font-family: var(--mono); }
 

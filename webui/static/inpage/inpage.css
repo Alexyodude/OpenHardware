@@ -22,7 +22,6 @@
   font-size: 13px;
 }
 .inpage p { margin: 0; max-width: 74ch; }
-.inpage a { color: var(--ink); }
 .inpage summary { cursor: pointer; width: fit-content; }
 .inpage details[open] { flex: 1 1 100%; }
 .inpage details p { margin: 4px 0; }
@@ -30,6 +29,14 @@
   .inpage { padding: 6px 16px; }
 }
 #inpage-status { color: var(--muted); }
+
+/* 404.html, which has the bar and this. */
+.lost { display: block; padding: 48px 20px; max-width: 74ch; }
+.lost h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.25; }
+.lost p { margin: 0 0 20px; }
+.lost .go { display: inline-block; padding: 8px 18px; border-radius: 8px;
+            background: var(--primary); color: var(--on-primary);
+            font-weight: 600; text-decoration: none; }
 
 /* The hand-off to a real board (OH-377), under the sketch and its errors. */
 .handoff {

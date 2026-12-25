@@ -23,7 +23,7 @@ folder this writes.
 | `pyodide/`            | the pinned Pyodide release, fetched and sha256-checked |
 | `openhardware.zip`    | `BUNDLE`, plus every core compiled by `wasm_cores()`   |
 | `compiler/`           | `tools/build_compiler.py` (OH-244): GCC as WebAssembly, what a build reads and its NOTICE.txt; and `webui/static/compiler/` |
-| `404.html`            | `NOT_FOUND`                                            |
+| `404.html`            | `not_found()`                                          |
 | `_headers`            | `headers()`, with the page's Content-Security-Policy |
 
 The compiler's source is not in the site: it goes to `build/release/` as one
@@ -112,14 +112,47 @@ source/ path below is a path inside that archive:
 #: 404. With no 404.html at the root it answers index.html and a 200, so a
 #: file missing from the site would load as a page.
 #: https://developers.cloudflare.com/pages/configuration/serving-pages/
+#: Its links are absolute, since the path that is not there may be any depth.
+#: It runs no script, so it follows the system's theme and not one chosen on
+#: the page.
 NOT_FOUND = """<!doctype html>
 <html lang="en">
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Not found - OpenHardware</title>
-<h1>There is no page here</h1>
-<p><a href="/">Open OpenHardware</a></p>
+{icon}
+<link rel="stylesheet" href="/emulator.css" />
+<link rel="stylesheet" href="/inpage/inpage.css" />
+<div class="bar">
+{home}
+  <div class="brand"><span class="name">OpenHardware Arduino simulator</span></div>
+</div>
+<main class="lost">
+  <h1>There is no page here</h1>
+  <p>The simulator is at the front of this site.</p>
+  <a class="go" href="/">Open the simulator</a>
+</main>
 </html>
 """
+
+#: The link to haas-lab at the start of the page's bar, mark and all.
+HOME_LINK = re.compile(r'  <a class="home" .*?</a>', re.DOTALL)
+#: The mark as the page's icon, which without a link is a request for
+#: `/favicon.ico`.
+ICON_LINK = re.compile(r'<link rel="icon" [^>]*>')
+
+
+def not_found(html: str) -> str:
+    """`404.html`: `NOT_FOUND`, wearing `emulator.html`'s link home and icon."""
+    links = []
+    for pattern in (HOME_LINK, ICON_LINK):
+        found = pattern.findall(html)
+        if len(found) != 1:
+            raise SiteError(f"emulator.html carries {len(found)} links matching "
+                            f"{pattern.pattern!r}; not_found() expects one")
+        links.append(found[0])
+    home, icon = links
+    return NOT_FOUND.format(home=home, icon=icon)
 
 
 #: What the page and its Workers may load, as `headers()` completes it. An
@@ -510,11 +543,12 @@ IMPORT_MAP_HERE = ('"three": "./vendor/three.module.js",\n'
                    '    "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js",\n'
                    '    "/board3d.js": "./board3d.js"')
 
-#: The toolbar. The notice goes above it, so it is the first thing read.
-TOOLBAR = '<div class="bar">'
+#: The end of the bar. The notice goes right under it, before the bench.
+BAR_END = """aria-label="Switch between light and dark">◐</button>
+</div>"""
 
-#: Where this copy runs and what it cannot do there, before anything else on
-#: the page. `#inpage-status` is where `inpage/transport.js` reports the
+#: Where this copy runs and what it cannot do there, before anything on the
+#: bench. `#inpage-status` is where `inpage/transport.js` reports the
 #: runtime starting, and why, if it did not.
 NOTICE = """<aside class="inpage" aria-label="About this copy">
   <p>Runs in your browser, with no server.
@@ -546,7 +580,7 @@ BUILD_BUTTON_HERE = ('<button id="sketch-build" class="primary" disabled '
 ADAPTATIONS = (
     (EMULATOR_STYLE, f"{EMULATOR_STYLE_HERE}\n{INPAGE_STYLE}"),
     (IMPORT_MAP, IMPORT_MAP_HERE),
-    (TOOLBAR, f"{NOTICE}\n\n{TOOLBAR}"),
+    (BAR_END, f"{BAR_END}\n\n{NOTICE}"),
     (BUILD_BUTTON, BUILD_BUTTON_HERE),
     (EMULATOR_SCRIPT, f"{TRANSPORT_SCRIPT}\n{COMPILE_SCRIPT}\n{HANDOFF_SCRIPT}\n"
                       f"{EMULATOR_SCRIPT_HERE}"),
@@ -776,7 +810,7 @@ def _write_site(site: pathlib.Path, release_dir: pathlib.Path) -> dict[str, int]
     print(f"  release   OpenHardware {release}, built from {built_from}")
     index = stamp(page(html), release, built_from)
     (site / "index.html").write_text(index, encoding="utf-8")
-    (site / "404.html").write_text(NOT_FOUND, encoding="utf-8")
+    (site / "404.html").write_text(not_found(html), encoding="utf-8")
     (site / "_headers").write_text(headers(index), encoding="utf-8", newline="\n")
 
     runtime = pyodide_runtime(site / "pyodide")

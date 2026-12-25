@@ -212,6 +212,9 @@ def test_nothing_is_fetched_from_another_host():
         text = path.read_text(encoding="utf-8")
         # `https://` inside a comment or a licence URL is prose, not a fetch.
         # What matters is markup and script that would cause a request.
+        # A link the reader can follow, as the wordmark's to haas-lab.com is,
+        # asks for nothing until it is clicked, so an anchor's tag is left out.
+        text = re.sub(r"<a\s[^>]*>", "", text)
         for pattern in (r'src\s*=\s*["\']https?://', r'href\s*=\s*["\']https?://',
                         r'@import\s+url\(\s*["\']?https?://',
                         r'fetch\(\s*["\']https?://'):

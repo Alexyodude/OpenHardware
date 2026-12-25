@@ -12,6 +12,7 @@ touches:
 - tools/build_site.py
 - tests/webui/test_site_build.py
 - LICENSE
+- tests/webui/test_editor.py
 ---
 
 The owner, 2026-12-25: "openhardware to stylishly integrate with haas-lab". The

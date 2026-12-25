@@ -84,9 +84,10 @@ def test_the_build_button_is_disabled_by_the_page_itself():
     assert " disabled " in button
 
 
-def test_the_notice_comes_before_the_toolbar_and_names_the_server():
+def test_the_notice_comes_before_the_bench_and_names_the_server():
     built = build_site.page(EMULATOR_HTML)
-    assert built.index(build_site.NOTICE) < built.index(build_site.TOOLBAR)
+    assert (built.index(build_site.BAR_END) < built.index(build_site.NOTICE)
+            < built.index("\n<main>"))
     assert "python webui/emulator_server.py" in build_site.NOTICE
 
 
@@ -674,7 +675,12 @@ def test_the_site_has_a_404_page_and_its_headers_at_its_root(tmp_path, monkeypat
     monkeypatch.setattr(build_site, "commit", lambda *_: "0" * 12)
     build_site.build(site=tmp_path / "site", lock=tmp_path / "site.lock",
                      release_dir=tmp_path / "release")
-    assert (tmp_path / "site" / "404.html").read_text(encoding="utf-8") == build_site.NOT_FOUND
+    lost = (tmp_path / "site" / "404.html").read_text(encoding="utf-8")
+    assert lost == build_site.not_found(EMULATOR_HTML)
+    assert '<a class="home" href="https://haas-lab.com/"' in lost
+    assert '<link rel="icon" href="data:image/png;base64,' in lost
+    assert '<link rel="stylesheet" href="/emulator.css" />' in lost
+    assert 'href="/"' in lost and not re.search(r"\{\w+\}", lost)
     index = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
     assert (tmp_path / "site" / "_headers").read_text(encoding="utf-8") == build_site.headers(index)
 
