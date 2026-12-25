@@ -2,8 +2,9 @@
 id: OH-570
 title: A test that reads node's output decodes it in the machine's encoding, so it
   fails where that is not UTF-8
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-570
 created: '2026-12-25'
 ---
 
@@ -15,3 +16,10 @@ This ticket claims neither file yet: the claim check refuses a second claim, and
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] Every test file that runs node has been run under LC_ALL=C PYTHONCOERCECLOCALE=0 PYTHONUTF8=0, and the ones that fail there and pass under UTF-8 are named here
+- [ ] tests/webui/test_circuit.py passes under the C locale with the fix, and fails there without it
+- [ ] tests/webui/test_bench_drive.py passes under the C locale with the fix, and fails there without it
+- [ ] The fix is on origin/master, or is in this ticket as a patch that applies to it, with the ticket it waits for named
