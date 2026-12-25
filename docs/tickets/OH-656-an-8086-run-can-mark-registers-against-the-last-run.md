@@ -1,8 +1,9 @@
 ---
 id: OH-656
 title: An 8086 run can mark registers against the last run's or Reset's snapshot
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-656
 created: '2026-12-25'
 ---
 
