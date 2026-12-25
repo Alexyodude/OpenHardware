@@ -1,8 +1,9 @@
 ---
 id: OH-595
 title: Pressing Stop just after Step starts the board again
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-568
 created: '2026-12-25'
 ---
 
