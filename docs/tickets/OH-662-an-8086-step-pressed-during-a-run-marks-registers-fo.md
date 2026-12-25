@@ -17,3 +17,6 @@ A Step whose state is still out when Run is pressed is not part of this: OH-657'
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-656. No claim is made here, because the claim check allows a file one open ticket. Whether Step should be off during a run, or should leave nothing to mark against, is not decided. OH-658 is about when a Step is asked for, and may touch the same lines.
 
 Done when a test presses Step during a run and finds no register marked in the run's later redraws; that a Step after the run still marks what it moved; and that it fails without the fix.
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
