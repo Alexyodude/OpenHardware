@@ -219,6 +219,20 @@ def test_a_power_down_only_the_watchdog_could_end_is_refused_without_it(uno):
     assert uno.pc == 0x101
 
 
+def test_a_power_down_does_not_cut_serial_output_off_and_the_board_says_so(uno):
+    """The part would garble the byte (OH-555). Should this core come to time a
+    byte, this fails, and the board's text is to change with it."""
+    arm(uno, mode=POWER_DOWN, control=WDIE, sreg=SREG_I)
+    uno.write_data(board.UCSR0B, 1 << board.TXEN0)
+    uno.write_data(board.UDR0, ord("x"))
+    status = uno.read_data(board.UCSR0A)
+    assert status & board.USART_READY == board.USART_READY, "sent already"
+    uno.step()
+    assert uno.pc == 0x101, "asleep"
+    assert board.uart0_output(uno) == b"x"
+    assert "power-down does not cut serial output off" in board.__doc__
+
+
 def test_every_other_mode_is_refused_with_the_watchdog_armed(uno):
     for bits in range(8):
         if bits << 1 in (IDLE, POWER_DOWN):

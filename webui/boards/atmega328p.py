@@ -189,6 +189,13 @@ because nothing drives the capture pin. Every other mode is refused, though on
 the part timer 2 can run on and end power-save and extended standby, and the
 watchdog or a pin interrupt can end them all.
 
+**A power-down does not cut serial output off here** (OH-555). The transmitter
+finishes a byte before the next instruction, so a sketch that sleeps without
+`Serial.flush()` still prints its whole line. On the part the USART runs from
+the IO clock, which power-down stops: the byte then on the wire can be garbled,
+and those still queued wait for a wake, or are lost to a watchdog reset. That
+is reasoned from the datasheet's sleep mode table, not measured on a part.
+
 Here the rule bites differently, because a missing peripheral on this core
 does not fault -- it reads zero, or whatever the program stored there. A
 program that waits on such a register waits for ever.
