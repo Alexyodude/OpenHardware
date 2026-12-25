@@ -1,67 +1,71 @@
-/* OpenHardware - the i8086 emulator UI.
+/* OpenHardware - the simulator page.
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 the OpenHardware authors. See LICENSE.
  *
- * A debugger is scanned, not read. Everything here serves that: one
- * monospace grid for all data so columns line up across three panes, colour
- * used sparingly enough that when something IS coloured it means something,
- * and no decoration that competes with the numbers.
+ * The page is a bench: `--ground` is the mat, and `board3d.js` paints the 3D
+ * stage with it, so the board lies on the page rather than in a box. Only the
+ * editor, the console and the tables are sheets on it.
  *
- * Three colours carry meaning and they are deliberately distinct:
- *   --accent   amber, ONLY the instruction about to execute
- *   --changed  teal, a register whose value moved on the last step
- *   --halt     red, the program stopped
- * Using the accent for "changed" as well would make the one thing the eye
- * should jump to compete with eight others.
+ * Colour means a live state and nothing else; buttons, links and the focus
+ * ring are ink:
+ *   --accent   copper, the instruction about to execute. On sheets only: on
+ *              the mat it is too close in lightness to read
+ *   --changed  green, a value that moved, a pin driven high
+ *   --halt     red, stopped, refused or destroyed
+ *
+ * `board3d.js` reads --ground --surface --line --ink --muted --changed --halt
+ * and --sunken at runtime. It needs contrast to rise surface < line < muted <
+ * ink in both themes: --line draws the board's edge and its unknown pins.
  */
 
 :root {
-  --ground: #eef1f4;
-  --surface: #ffffff;
-  --sunken: #e4e8ed;
-  --line: #d3dae1;
-  --ink: #131a21;
-  --muted: #5e6c7a;
+  --ground: #dbe5e2;
+  --surface: #fbfdfc;
+  --sunken: #e9f0ee;
+  --line: #b9c8c3;
+  --ink: #12211e;
+  --muted: #536661;
   --accent: #a85806;
   --accent-wash: #fdf3e5;
   --changed: #0b6e52;
   --halt: #8c2f39;
-  --shadow: 0 1px 2px rgba(19, 26, 33, 0.08), 0 4px 12px rgba(19, 26, 33, 0.04);
 
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas,
           "Liberation Mono", monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: Bahnschrift, "DIN Alternate", "Roboto Condensed", system-ui,
+             sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --ground: #12161a;
-    --surface: #1a2027;
-    --sunken: #0d1115;
-    --line: #2a333d;
-    --ink: #dee5ec;
-    --muted: #8a98a6;
+    color-scheme: dark;
+    --ground: #101917;
+    --surface: #18231f;
+    --sunken: #0c1412;
+    --line: #33443e;
+    --ink: #dfeae6;
+    --muted: #8fa39d;
     --accent: #f2a63b;
     --accent-wash: #2a2115;
     --changed: #48d6a0;
     --halt: #f0788a;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.25);
   }
 }
 
 :root[data-theme="dark"] {
-  --ground: #12161a;
-  --surface: #1a2027;
-  --sunken: #0d1115;
-  --line: #2a333d;
-  --ink: #dee5ec;
-  --muted: #8a98a6;
+  color-scheme: dark;
+  --ground: #101917;
+  --surface: #18231f;
+  --sunken: #0c1412;
+  --line: #33443e;
+  --ink: #dfeae6;
+  --muted: #8fa39d;
   --accent: #f2a63b;
   --accent-wash: #2a2115;
   --changed: #48d6a0;
   --halt: #f0788a;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 
 * { box-sizing: border-box; }
@@ -71,220 +75,315 @@ body {
   background: var(--ground);
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
 
-/* --- toolbar ------------------------------------------------------------ */
+h1, h2, h3 { font-family: var(--display); font-weight: 600; }
+a { color: var(--ink); text-decoration: underline; }
+code { font-family: var(--mono); font-size: 0.92em; }
 
-.bar {
+/* --- controls ------------------------------------------------------------ */
+
+button, select, input {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  padding: 5px 12px;
+}
+button, select { cursor: pointer; }
+/* `:not(:disabled)` on both: a disabled control that lights up on hover claims
+   to be usable at the one moment somebody is asking. */
+button:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--ink); }
+button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* A disabled <option> inside an enabled selector: present, unpickable, and
+   still readable. The default in several browsers is a grey close enough to
+   the background to look like a rendering fault. */
+option { color: var(--ink); background: var(--surface); }
+option:disabled { color: var(--muted); }
+
+:is(a, button, select, input, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+/* Inside a sheet, which clips: a ring outside the box would be cut off. */
+.panel > :is(textarea, [tabindex]):focus-visible { outline-offset: -3px; }
+
+/* The one filled button is the next thing to do: Build until something is
+   loaded, and Run from then on, which is when emulator.js enables it. */
+button.primary, #board-go:not(:disabled) {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+button.primary:hover:not(:disabled), #board-go:hover:not(:disabled) { opacity: 0.88; }
+/* One filled button at a time, the next thing to press: Run once a program is
+   loaded, and Build again while the compiler's errors are on the page. */
+body:not(:has(#sketch-errors:not([hidden]))) .command:has(#board-go:not(:disabled)) #sketch-build,
+body:has(#sketch-errors:not([hidden])) #board-go {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--muted);
+}
+
+.fields {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
+  gap: 8px 12px;
+}
+.fields label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 100%;
+}
+.fields :is(input, select) { max-width: 100%; }
+.note, .hint { font-size: 13px; color: var(--muted); }
+.hint { margin: 0; }
+.hint:empty { display: none; }
+
+/* --- the bar ------------------------------------------------------------- */
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 20px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   position: sticky;
   top: 0;
   z-index: 10;
 }
-
-.brand {
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  margin-right: 4px;
-}
-.brand span { color: var(--muted); font-weight: 400; }
-
+.brand h1 { margin: 0; font-size: 18px; line-height: 1.2; }
 .spacer { flex: 1 1 auto; }
 
-button, select {
-  font: inherit;
-  color: var(--ink);
+.views { display: flex; gap: 2px; padding: 2px; background: var(--sunken);
+         border: 1px solid var(--line); border-radius: 6px; }
+.tab { border: 1px solid transparent; background: transparent; border-radius: 4px;
+       padding: 3px 11px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { background: var(--surface); color: var(--ink);
+                             border-color: var(--line); font-weight: 600; }
+
+/* --- layout -------------------------------------------------------------- */
+
+/* **There is deliberately no ceiling on the width.** One was tried for an
+   ultrawide and measured: it cost the board 47% of its width there. `.prose p`
+   already caps a line of text at 74ch however wide its panel gets, and the
+   board is the one thing here that gains from every pixel. */
+main {
+  display: grid;
+  gap: 16px;
+  padding: 12px 20px 24px;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-areas:
+    "run       run"
+    "sketch    stage"
+    "serial    pins"
+    "processor processor";
+}
+
+#board-run { grid-area: run; }
+#stage { grid-area: stage; }
+#serial { grid-area: serial; }
+#sketch { grid-area: sketch; }
+#pins { grid-area: pins; }
+#processor { grid-area: processor; }
+
+.panes {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  /* Memory rises to fill the room under a short listing: a board whose core
+     has no disassembler leaves one sentence there. */
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "code   state"
+    "memory state";
+  align-items: start;
+}
+#code { grid-area: code; }
+#state { grid-area: state; }
+#memory { grid-area: memory; }
+
+/* The three processor panes side by side once memory's sixteen columns fit
+   beside the other two. No height condition: a short window has the least
+   vertical room, so stacking them there only makes it scroll more. */
+@media (min-width: 1500px) {
+  .panes {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 1.3fr);
+    grid-template-areas: "code state memory";
+  }
+}
+
+/* One column, for a window that is narrow OR tall. A 1065 x 1920 portrait
+   monitor is wide enough for two columns by its pixels, and got a board drawn
+   382 px wide with 1,920 px of height going spare: what two columns cost is
+   width, and width is what a tall window is short of. 5/4 rather than 1/1,
+   because a nearly square window has the same problem.
+
+   `#board-run` has no box here, so its command row is a child of <main> and
+   can stay at the top of the whole page rather than of its own section. */
+@media (max-width: 900px), (max-aspect-ratio: 5 / 4) {
+  /* Keeps a focused control clear of the sticky command row. */
+  html { scroll-padding-top: 110px; }
+  .bar { position: static; padding: 8px 16px; }
+  main { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 24px; }
+  #board-run { display: contents; }
+  main .command {
+    position: sticky;
+    top: 0;
+    z-index: 9;
+    margin: 0 -16px;
+    padding: 8px 16px;
+    background: var(--ground);
+    border-bottom: 1px solid var(--line);
+  }
+  /* 16px and not smaller: iOS zooms the page into any smaller field. */
+  input, textarea, select:not(#board-pick), main #sketch-source { font-size: 16px; }
+  .panes { grid-template-columns: minmax(0, 1fr);
+           grid-template-areas: "code" "state" "memory"; }
+}
+
+/* A phone: the name gives way before the view switch does. */
+@media (max-width: 600px) {
+  .bar { gap: 8px; }
+  .brand { flex: 1 1 0; min-width: 0; }
+  .brand h1 { font-size: 15px; }
+  .bar .spacer { display: none; }
+  .tab { padding: 3px 7px; }
+  main .command #board-pick { flex: 1 1 100%; margin-right: 0; }
+}
+
+@media (max-width: 380px) {
+  .brand h1 { font-size: 13px; }
+}
+
+/* Narrower than the name and the switch together: the name takes its own row. */
+@media (max-width: 350px) {
+  .bar { flex-wrap: wrap; }
+  .brand { flex: 1 0 100%; }
+  .brand h1 { font-size: 15px; }
+}
+
+/* --- the board and its controls ------------------------------------------ */
+
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.command button { padding: 7px 18px; }
+
+/* The headline. As wide as the board's name where the browser can size a
+   field to its content, and a fixed width where it cannot. */
+#board-pick {
+  width: 13em;
+  max-width: 100%;
+  margin-right: 16px;
+  padding: 0 32px 2px 0;
+  font-family: var(--display);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  appearance: none;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--ink) 50%)
+      right 11px top 55% / 8px 8px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--ink) 50%)
+      right 3px top 55% / 8px 8px no-repeat;
+}
+@supports (field-sizing: content) {
+  #board-pick { width: auto; field-sizing: content; }
+}
+#board-pick option { font-family: var(--sans); font-size: 15px; font-weight: 400; }
+
+/* The height is held so that a build's answer does not push the board down. */
+.reports { min-height: 44px; margin: 6px 0; }
+.reports p { margin: 0; overflow-wrap: anywhere; }
+#board-report { color: var(--muted); }
+
+.compiled > summary { cursor: pointer; width: fit-content; }
+.compiled[open] { padding-bottom: 4px; }
+.compiled > :not(summary) { margin-top: 8px; }
+#artefact-row[hidden] { display: none; }
+
+/* --- sheets -------------------------------------------------------------- */
+
+.panel {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 5px 12px;
-  cursor: pointer;
+  overflow: hidden;
+  min-width: 0;
 }
-/* `:not(:disabled)` on the select too. It was only on the button, so a
-   disabled select still lit up on hover -- which is the one moment the control
-   is claiming to be usable and is not. */
-button:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--muted); }
-button:disabled, select:disabled { opacity: 0.45; cursor: not-allowed; }
-
-/* A disabled <option> inside an enabled selector: present, unpickable, and
-   still readable. The default in several browsers is a grey close enough to
-   the background to look like a rendering fault. */
-option:disabled { color: var(--muted); }
-
-/* A sub-heading inside a panel, for the second table in the Boards view. */
-.sub { margin: 22px 15px 0; font-size: 12px; text-transform: uppercase;
-       letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
-button:focus-visible, select:focus-visible, input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+.panel > :is(h2, h3) {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 15px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
 }
-button.primary {
-  background: var(--ink);
-  color: var(--surface);
-  border-color: var(--ink);
+.panel > :is(h2, h3) .note {
+  margin-left: auto;
+  font-family: var(--sans);
+  font-weight: 400;
 }
-button.primary:hover:not(:disabled) { opacity: 0.88; }
+#where { font-family: var(--mono); }
 
-/* The status chip states what the processor is doing, in form as well as
-   words -- a red dot reads before the label does. */
+/* A sub-heading inside a panel, for the second table in the boards view. */
+.sub { margin: 22px 15px 0; font-size: 15px; font-weight: 600; }
+
+/* --- the processor -------------------------------------------------------- */
+
+#processor { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.processor-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.processor-head h2 { margin: 0 8px 0 0; font-size: 18px; }
+.i8086-runs { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+/* emulator.js disables all four while a board owns the panes. Loading a sample
+   is how the 8086 takes them back, so the picker and Load stay. */
+#processor:has(#reset:disabled) .i8086-runs { display: none; }
+
+/* What the processor is doing, in words and a dot. */
 .status {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   font-family: var(--mono);
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--sunken);
+  font-size: 13px;
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: var(--surface);
   border: 1px solid var(--line);
 }
-.status::before {
+#status::before {
   content: "";
   width: 7px; height: 7px;
   border-radius: 50%;
   background: var(--muted);
 }
-.status[data-state="running"]::before { background: var(--changed); }
-.status[data-state="halted"]::before { background: var(--muted); }
-.status[data-state="unimplemented"]::before { background: var(--halt); }
-.status[data-state="unimplemented"] { color: var(--halt); border-color: var(--halt); }
-/* The core's own bug (OH-223): a stop that says so, as a missing opcode does. */
-.status[data-state="faulted"]::before { background: var(--halt); }
-.status[data-state="faulted"] { color: var(--halt); border-color: var(--halt); }
-
-/* --- layout ------------------------------------------------------------- */
-
-/* **Every panel is placed by name, including the two that used to fall where
-   the grid put them.** `#board-run` and `#sketch` carried no `grid-area` and
-   were auto-placed into implicit rows -- which worked, and meant the layout
-   could not be reasoned about from this block alone. It also produced the
-   fault that started this: on a wide screen the sketch panel sat in a column
-   of its own beside a much taller board panel, so a third of the page was
-   empty while the board was drawn in a 900 x 260 letterbox. */
-main {
-  display: grid;
-  gap: 12px;
-  padding: 12px 16px 24px;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  grid-template-areas:
-    "code   state"
-    "board  sketch"
-    "memory memory";
-  align-items: start;
-  /* **There is deliberately no `max-width` here, and there was one for twenty
-     minutes.** An ultrawide looked like it wanted a ceiling -- so it got
-     2,100 px, and the measurement said that cost the board 47% of its width
-     on a 3440 px display: the canvas went from 1037 to 549 because a third of
-     2,100 is a much smaller column than a third of 3,425.
-
-     The thing the ceiling was for is already done and was already done before
-     this ticket: `.prose p` caps a paragraph at 74ch, so the TEXT never
-     stretches however wide its panel gets. A wide panel holding a
-     properly-measured column of text is not a fault, and the board is the one
-     panel that gets better with every pixel it is given. */
+#status[data-state="running"]::before { background: var(--changed); }
+#status:is([data-state="unimplemented"], [data-state="faulted"])::before { background: var(--halt); }
+/* `faulted` is the core's own bug (OH-223): a stop that says so, as a missing
+   opcode does. */
+#status:is([data-state="unimplemented"], [data-state="faulted"]) {
+  color: var(--halt);
+  border-color: var(--halt);
 }
-
-/* One column. Ordered by what a person needs first rather than by the order
-   the markup happens to be in: the board, then the code that is running on
-   it.
-
-   **The aspect ratio is a second reason to be in one column, and it is not the
-   same reason as being narrow.** A 1065 x 1920 portrait monitor is 1,065 px
-   wide -- comfortably past every width threshold here -- and got two columns,
-   which drew the board 382 px wide, 36% of the page, on a display with 1,920
-   px of height going spare. Two columns is the wrong answer for a tall narrow
-   viewport whatever its pixel width is, because the thing two columns costs is
-   width and width is the dimension that is short.
-
-   1/1 is the wrong threshold and 5/4 is the point: a square window is a tall
-   window as far as this page is concerned, and so is one only slightly wider
-   than it is tall. Above 5/4 there is room to put the board beside something
-   without either of them suffering. */
-@media (max-width: 900px), (max-aspect-ratio: 5 / 4) {
-  main {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "state" "board" "sketch" "code" "memory";
-  }
-}
-
-/* **Three columns once there is room for three**, which is the whole of the
-   wide-screen fix. The board takes a full-height column of its own, because
-   it is the one panel whose content is a picture rather than a table and the
-   only one that gets better with area; the other two columns keep the text
-   and the numbers at a width they are readable at instead of stretching a
-   forty-character disassembly line across half a metre.
-
-   1500px rather than a round 1440 or 1600: below it the third column is
-   narrower than the 280px `.pins-stage` asks for, and a column that cannot
-   hold its own contents is worse than two wide ones.
-
-   **No height condition here, and trying one is how the real cause was
-   found.** A wide short window -- 1585 x 620 -- did give a bad board, 359 x
-   269, so the first attempt was to require 700px of height and fall back to
-   two columns. Measured, that made it worse: the board grew to 513 x 384 and
-   the page went from 2.9 screens to 4.1, because two columns stack what three
-   place side by side, and vertical room is the thing a short window has least
-   of. Three columns is the RIGHT shape for a short wide window.
-
-   The board was starved by `.pins-stage`'s flex basis instead, which let the
-   32-row pin table sit beside a canvas that had no width to spare. That is
-   fixed where it lives, and this rule is left alone. */
-@media (min-width: 1500px) {
-  main {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.05fr);
-    grid-template-areas:
-      "code   state  board"
-      "code   sketch board"
-      "memory memory board";
-  }
-}
-
-#board-run { grid-area: board; }
-#sketch { grid-area: sketch; }
-
-.panel {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: var(--shadow);
-  overflow: hidden;
-  min-width: 0;
-}
-.panel > h2 {
-  margin: 0;
-  padding: 9px 14px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--muted);
-  border-bottom: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.panel > h2 .note {
-  margin-left: auto;
-  font-family: var(--mono);
-  letter-spacing: 0;
-  text-transform: none;
-  font-weight: 400;
-}
-
-#code { grid-area: code; }
-#state { grid-area: state; }
-#memory { grid-area: memory; }
-
-/* --- disassembly -------------------------------------------------------- */
 
 .listing {
   font-family: var(--mono);
@@ -301,6 +400,9 @@ main {
   border-left: 3px solid transparent;
   white-space: nowrap;
 }
+/* A sentence in place of a listing (a core with no disassembler) is bare text,
+   and the grid would fold it into the address column. */
+.row:not(:has(*)) { display: block; }
 .row .addr { color: var(--muted); }
 .row .raw { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .row.current {
@@ -311,11 +413,8 @@ main {
 }
 .row.current .addr, .row.current .raw { color: var(--accent); }
 
-/* --- registers ---------------------------------------------------------- */
-
-/* Exactly two columns: there are fourteen registers, and 14 divides by 2.
-   `auto-fill` gave three at most widths and left a fourteenth cell empty --
-   an empty box with a border reads as a missing value, not as spare room. */
+/* Exactly two columns: there are fourteen registers, and `auto-fill` gave
+   three and left an empty box, which reads as a missing value. */
 .registers {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -329,17 +428,12 @@ main {
   justify-content: space-between;
   gap: 8px;
   background: var(--surface);
-  padding: 7px 12px;
+  padding: 6px 12px;
 }
-.reg .name {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--muted);
-  text-transform: uppercase;
-}
+.reg .name { font-family: var(--mono); font-size: 13px; color: var(--muted); }
 .reg .value {
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
 /* Held, not flashed: a value that changed two steps ago is still the thing
@@ -356,9 +450,9 @@ main {
 }
 .flag {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   padding: 2px 8px;
-  border-radius: 5px;
+  border-radius: 4px;
   border: 1px solid var(--line);
   color: var(--muted);
   background: var(--sunken);
@@ -369,26 +463,20 @@ main {
   border-color: var(--ink);
 }
 
-/* --- memory ------------------------------------------------------------- */
-
 .memory-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 14px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .memory-bar input {
-  font: inherit;
   font-family: var(--mono);
   width: 9ch;
   padding: 3px 7px;
-  color: var(--ink);
   background: var(--sunken);
-  border: 1px solid var(--line);
-  border-radius: 5px;
 }
 .hexdump {
   font-family: var(--mono);
@@ -400,82 +488,54 @@ main {
   margin: 0;
 }
 .hexdump .addr { color: var(--muted); }
-.hexdump .zero { color: var(--muted); opacity: 0.5; }
+.hexdump .zero { color: var(--muted); }
 .hexdump .text { color: var(--muted); }
 
-/* --- messages ----------------------------------------------------------- */
+/* --- messages ------------------------------------------------------------ */
 
+/* The error style, red on a red wash. A quiet aside is `.hint`: the bench's
+   running commentary in this one made "every part is wired" look like a
+   fault. */
 .detail {
   margin: 0;
-  padding: 9px 14px;
+  padding: 8px 14px;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--halt);
   background: color-mix(in srgb, var(--halt) 8%, var(--surface));
   border-top: 1px solid var(--line);
 }
 .detail:empty { display: none; }
-
-/* **A quiet aside, and not `.detail`.** `.detail` is the error style -- red on
-   a red wash -- and using it for the bench's own running commentary made
-   "every part is wired" look like something had gone wrong. The same mistake
-   in words rather than colour is the one this repository keeps catching in the
-   pins table, and it is worth a second class to not make it again. */
-.hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
+:is(.reports, .pins-stage) .detail {
+  border: 1px solid var(--halt);
+  border-radius: 6px;
 }
-.hint:empty { display: none; }
+.reports .detail { margin-top: 4px; }
 
 footer {
-  padding: 4px 16px 20px;
+  padding: 4px 20px 20px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
-footer code { font-family: var(--mono); }
 
 /* --- the two views -------------------------------------------------------
  *
- * Which view is showing is an attribute on <body>, because the toolbar sits
- * before <main> and CSS has no previous-sibling combinator. One attribute
- * drives the panel swap and which toolbar controls apply, so the two can
- * never disagree.
- */
-
-.views { display: flex; gap: 2px; padding: 2px; background: var(--sunken);
-         border: 1px solid var(--line); border-radius: 7px; }
-.tab { border: none; background: transparent; border-radius: 5px;
-       padding: 3px 11px; font-size: 13px; color: var(--muted); }
-.tab:hover { color: var(--ink); }
-.tab[aria-selected="true"] { background: var(--surface); color: var(--ink);
-                             font-weight: 600; box-shadow: var(--shadow); }
-
-/* `contents` so the wrapped controls keep taking part in the toolbar's flex
-   layout and its gap. A plain span would collapse them into one flex item. */
-.only-emulator { display: contents; }
-
-body[data-view="targets"] .only-emulator { display: none; }
+ * One attribute on <body>, because the bar sits before <main> and CSS has no
+ * previous-sibling combinator. Each selector carries the attribute, so these
+ * win over the one-column layout above, `display: contents` included. */
 body[data-view="emulator"] #targets { display: none; }
-/* `#board-run` joined this list on 2026-08-25, when loading an image moved
-   out of the Targets view and into the Emulator view where it belongs. No new
-   mechanism: the switch is still the two-value rule above, and the panel is
-   simply named among the ones the Targets view hides. */
 body[data-view="targets"] #board-run,
+body[data-view="targets"] #stage,
+body[data-view="targets"] #serial,
 body[data-view="targets"] #sketch,
+body[data-view="targets"] #pins,
+body[data-view="targets"] #processor,
 body[data-view="targets"] #code,
 body[data-view="targets"] #state,
 body[data-view="targets"] #memory { display: none; }
+body[data-view="targets"] main { display: block; padding-top: 12px; }
 
-#targets { grid-area: targets; display: flex; flex-direction: column;
-           gap: 12px; min-width: 0; }
-
-/* Overrides the columns as well as the areas, so this one rule covers both
-   sides of the 900px breakpoint rather than needing a copy inside it. */
-body[data-view="targets"] main {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "targets";
-}
+#targets { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
 /* --- targets content ----------------------------------------------------- */
 
@@ -486,9 +546,8 @@ body[data-view="targets"] main {
 .prose ul { margin: 0; padding-left: 20px; }
 .prose li { margin-bottom: 7px; }
 .prose li:last-child { margin-bottom: 0; }
-.prose code { font-family: var(--mono); font-size: 0.92em;
-              background: var(--sunken); padding: 1px 4px; border-radius: 3px; }
-.pull { border-left: 3px solid var(--accent); padding-left: 12px;
+.prose code { background: var(--sunken); padding: 1px 4px; border-radius: 3px; }
+.pull { border-left: 3px solid var(--line); padding-left: 12px;
         color: var(--muted); font-style: italic; max-width: 70ch; }
 
 .strip { display: grid; gap: 1px; background: var(--line);
@@ -497,34 +556,32 @@ body[data-view="targets"] main {
 .strip .cell { background: var(--surface); padding: 12px 15px; }
 .strip .n { display: block; font-family: var(--mono); font-size: 22px;
             font-variant-numeric: tabular-nums; line-height: 1.15; }
-.strip .k { display: block; margin-top: 3px; font-size: 11px;
-            text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.strip .k { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
 .cell.is-ok .n { color: var(--changed); }
 .cell.is-warn .n { color: var(--accent); }
 .cell.is-stop .n { color: var(--halt); }
 
 .scroll { overflow-x: auto; }
 table.grid { border-collapse: collapse; width: 100%; font-size: 13px; }
-table.grid th { text-align: left; font-size: 10.5px; text-transform: uppercase;
-                letter-spacing: 0.07em; color: var(--muted); font-weight: 600;
+table.grid th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600;
                 padding: 8px 12px; border-bottom: 1px solid var(--line);
                 white-space: nowrap; background: var(--sunken); }
 table.grid td { padding: 8px 12px; border-bottom: 1px solid var(--line);
                 vertical-align: top; }
 table.grid tr:last-child td { border-bottom: none; }
 td.chip { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
-td.isa { font-family: var(--mono); font-size: 12px; color: var(--muted);
+td.isa { font-family: var(--mono); font-size: 13px; color: var(--muted);
          word-break: break-word; min-width: 20ch; }
 td.note-cell { color: var(--muted); min-width: 26ch; }
-table.grid tr.dim td { opacity: 0.72; }
+table.grid tr.dim td { color: var(--muted); }
 
 /* Status reads as form first and colour second: a bordered pill survives
    greyscale and colour blindness, a hue alone does not. That is also why
    `go` and `warn` share the accent and differ by fill -- adding a fourth
-   hue would break the three-colours-mean-something rule this file opens with.
+   hue would break the colour-means-a-state rule this file opens with.
  */
-.pill { display: inline-block; font-family: var(--mono); font-size: 11px;
-        font-weight: 600; padding: 2px 8px; border-radius: 4px;
+.pill { display: inline-block; font-family: var(--mono); font-size: 13px;
+        font-weight: 600; padding: 1px 8px; border-radius: 4px;
         white-space: nowrap; border: 1px solid transparent; }
 .p-ok   { color: var(--changed); border-color: var(--changed);
           background: color-mix(in srgb, var(--changed) 10%, var(--surface)); }
@@ -535,74 +592,65 @@ table.grid tr.dim td { opacity: 0.72; }
           background: color-mix(in srgb, var(--halt) 10%, var(--surface)); }
 .p-none { color: var(--muted); border-color: var(--line); background: var(--sunken); }
 
-.ev { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px;
+.ev { font-family: var(--mono); font-size: 13px; padding: 0 5px;
       border-radius: 3px; background: var(--sunken); color: var(--muted);
       border: 1px solid var(--line); white-space: nowrap; }
 
 .tree { display: grid; gap: 13px; padding: 0 15px 14px;
         grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
-.clus { border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+.clus { border: 1px solid var(--line); border-radius: 6px; padding: 12px;
         background: var(--sunken); }
 .clus.bad { border-color: var(--halt); }
 .clus.good { border-color: var(--changed); }
 .clus h3 { margin: 0 0 3px; font-size: 13px; font-family: var(--mono); }
-.clus .why { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
-.node { font-family: var(--mono); font-size: 12px; padding: 5px 9px;
+.clus .why { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.node { font-family: var(--mono); font-size: 13px; padding: 5px 9px;
         background: var(--surface); border: 1px solid var(--line);
-        border-radius: 5px; margin-bottom: 5px; }
+        border-radius: 4px; margin-bottom: 5px; }
 .node:last-child { margin-bottom: 0; }
 .node.root { border-color: var(--halt); color: var(--halt); font-weight: 600; }
 .node.kid { margin-left: 18px; position: relative; }
 .node.kid::before { content: "\2514\2500"; position: absolute; left: -15px;
                     color: var(--muted); }
 
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
-}
-
 /* --- the sketch editor ---------------------------------------------------
  *
- *  A textarea and not an editor library. Nothing here is fetched at run time
- *  -- `webui/static/vendor/` holds three.js because that decision was made
- *  once and deliberately -- and a monospace box with the page's own colours is
- *  enough to type a Blink into. Syntax highlighting is a real want and a real
- *  dependency; it is not this ticket's.
+ * A textarea and not an editor library: nothing here is fetched at run time.
+ * `tab-size: 2` matches what the default sketch is written with, so the caret
+ * a diagnostic draws lines up with the text above it.
  *
- *  `tab-size: 2` matches what the default sketch is written with, so the caret
- *  a diagnostic draws lines up with the text above it. */
+ * It grows to the height of the board beside it, so it takes the room rather
+ * than leaving it blank. */
+#sketch { display: flex; flex-direction: column; }
 #sketch-source {
+  flex: 1 1 auto;
   width: 100%;
-  box-sizing: border-box;
-  font: 12px/1.55 var(--mono);
+  min-height: 260px;
+  font: 14px/1.55 var(--mono);
   tab-size: 2;
   color: var(--ink);
   background: var(--sunken);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 10px 12px;
+  border: 0;
+  padding: 12px 14px;
   resize: vertical;
 }
 
-#sketch-source:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .diagnostics {
-  font: 12px/1.55 var(--mono);
+  font: 13px/1.55 var(--mono);
   white-space: pre-wrap;
-  overflow-x: auto;
-  margin: 0 18px 18px;
-  padding: 10px 12px;
+  overflow: auto;
+  max-height: 40vh;
+  margin: 0;
+  padding: 10px 14px;
   color: var(--ink);
-  background: var(--sunken);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
   border-left: 3px solid var(--halt);
-  border-radius: 4px;
 }
+.diagnostics[hidden] { display: none; }
 
-/*  The location is the part a reader acts on, so it is the part that looks
- *  actionable -- and it really is: clicking one puts the cursor there. */
+/* The location is the part a reader acts on, so it is the part that looks
+ * actionable, and it is: clicking one puts the cursor there. */
 .diagnostic-at {
   color: var(--halt);
   font-weight: 600;
@@ -610,133 +658,48 @@ table.grid tr.dim td { opacity: 0.72; }
   text-decoration: underline dotted;
 }
 
-.diagnostic-at:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-/*  The quoted source line comes from the textarea rather than from gcc, which
- *  drops its own quote once `#line` is in play. Muted, because it is context
- *  for the message above it and not a second message. */
+/* The quoted source line comes from the textarea rather than from gcc, which
+ * drops its own quote once `#line` is in play. Muted, because it is context
+ * for the message above it and not a second message. */
 .diagnostic-source { color: var(--muted); }
 
-/* --- the pin view -----------------------------------------------------------
- *
- * The 3D canvas and its table sit side by side and stack on a narrow window.
- * **The table is not a caption for the canvas**, it is the same data in the
- * form that survives a browser with no WebGL -- so it keeps its width rather
- * than being squeezed to whatever the canvas leaves.
- *
- * Every colour below is a custom property from the top of this file, which is
- * also where `board3d.js` reads them from at runtime. That is what makes "one
- * board renders in both themes" a property of this block rather than a thing
- * the renderer has to get right twice. */
-/* The bench controls, above the canvas rather than beside it: the canvas is
- * the widest thing in this panel at every breakpoint, and a control column
- * next to it would take width from the one element that has a use for it. */
-.bench-bar {
+/* --- the console and the pin table ---------------------------------------- */
+
+#serial, #pins { display: flex; flex-direction: column; }
+#board-console, .pins-scroll { height: 320px; overflow: auto; }
+/* Reversed, so the box opens on the newest output and stays there as more
+   arrives. The spacer below the text holds short output at the top: aligning
+   it there instead would push long output past the end that can scroll. */
+#board-console {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 0 16px 10px;
+  flex-direction: column-reverse;
+}
+#board-console::before { content: ""; flex: 1 1 0; }
+@media (max-width: 900px), (max-aspect-ratio: 5 / 4) {
+  #board-console { height: 200px; }
 }
 
-.bench-bar .hint {
-  flex: 1 1 22ch;
-  min-width: 0;
-}
-
-/* `--stage` is the canvas's height ceiling and it lives here rather than on
-   the canvas because BOTH children need it: the canvas bounds itself by it in
-   two directions, and the flex basis below is derived from it. One number, so
-   the wrap rule and the size rule cannot disagree. */
-.pins {
-  --stage: 62vh;
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  padding: 12px 16px 16px;
-}
-
-/* **The basis is derived, not chosen, and deriving it is what fixed the most
- * ordinary size on the page.** `.pins` wraps, so this number decides whether
- * the 32-row pin table sits beside the board or drops below it -- and the
- * honest rule is: *the table may sit beside the canvas only while the canvas
- * can still be as big as the viewport would allow it to be.*
- *
- * The canvas stops growing at `--stage` tall, so at 4:3 it stops needing width
- * at `--stage * 4/3`. Ask for exactly that, and the table wraps precisely when
- * keeping it alongside would start costing the board area it could otherwise
- * have had.
- *
- * Two hand-picked numbers were tried first and both were worse. 320 (the
- * original) left the canvas 477 x 358 on a 1905 x 1080 display -- 25% of the
- * page, on the commonest desktop size there is. 420 fixed a 1585 x 620 window
- * and did nothing for that one, because 420 is a number and not a reason.
- * Measured with the derivation: 1905 x 1080 goes 477 -> 658 wide, 1351 x 768
- * goes 547 -> 687, and a 3440 ultrawide goes 1037 -> 1190, while every size
- * that was already right is untouched. */
-.pins-stage {
-  flex: 1 1 calc(var(--stage) * 4 / 3);
-  min-width: 280px;
-}
-
-/* **An aspect ratio rather than a fixed height, and the old comment here was
- * right about the risk and wrong about the cause.** It said a box that grows
- * with its own contents feeds a resize loop, and that is true -- but a canvas
- * is replaced content, so `aspect-ratio` derives its height from a width that
- * comes from the flex row above, never from anything the renderer draws. The
- * loop it feared needs the height to reach the width, and here it cannot.
- *
- * The fixed 260px is what made a wide window worse than a narrow one: the
- * canvas kept its height while the column grew, so the board was drawn in a
- * 900 x 260 letterbox and the camera framed it from the shorter side. 4:3 is
- * the shape a board is photographed in, and the bounds keep it from becoming
- * a postage stamp in one column or taking the whole screen in another. */
-/* **The width is capped from the same number as the height, or the ratio is a
- * lie.** `aspect-ratio` sets the height from the width; `max-height` then
- * clamps the height and does NOT pull the width back, so on a short window the
- * canvas quietly became a letterbox again -- 870 x 384 at 1585 x 620,
- * measured, which is the 900 x 260 fault above wearing a different number.
- *
- * Deriving both bounds from one custom property is what keeps them agreeing:
- * whichever of the column's width and the viewport's height runs out first,
- * the canvas is still 4:3 and the renderer still frames the board from a
- * sensible side. */
-#board-pins-canvas {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  min-height: 240px;
-  max-height: var(--stage);
-  max-width: calc(var(--stage) * 4 / 3);
-  margin-inline: auto;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--sunken);
-  cursor: grab;
-}
-
-#board-pins-canvas:active { cursor: grabbing; }
-
+/* **The table is not a caption for the canvas**, it is the same data in the
+ * form that survives a browser with no WebGL. */
 .pins-table {
-  flex: 0 1 auto;
+  width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13px;
 }
-
 .pins-table th,
 .pins-table td {
-  padding: 2px 10px 2px 0;
+  padding: 3px 14px;
   text-align: left;
-  white-space: nowrap;
+  vertical-align: top;
 }
-
 .pins-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
   color: var(--muted);
   font-weight: 600;
-  border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 -1px var(--line);
 }
-
 .pins-table .mono { font-family: var(--mono); }
 
 /* The state column, keyed off the row so the whole row reads at a glance.
@@ -745,23 +708,76 @@ table.grid tr.dim td { opacity: 0.72; }
 .pins-table tr[data-state="high"] td:last-child { color: var(--changed); font-weight: 600; }
 .pins-table tr[data-state="low"] td:last-child { color: var(--ink); }
 .pins-table tr[data-state="input"] td:last-child { color: var(--muted); }
-.pins-table tr[data-state="unknown"] td { color: var(--muted); opacity: 0.7; }
+.pins-table tr[data-state="unknown"] td { color: var(--muted); }
 /* A pad under PWM has no one level, but it is answered for. */
-.pins-table tr[data-duty] td { color: var(--ink); opacity: 1; }
+.pins-table tr[data-duty] td { color: var(--ink); }
+
+/* --- the 3D stage --------------------------------------------------------- */
+
+/* `--stage` is the canvas's height ceiling. It lives here rather than on the
+   canvas because the box around it is sized from the same number. */
+.pins {
+  --stage: 62vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+/* Beside the editor, everything above the board comes to about 230px, and what
+   is left of the window is the board's. */
+@media not ((max-width: 900px) or (max-aspect-ratio: 5 / 4)) {
+  .pins { --stage: max(240px, calc(100vh - 230px)); }
+}
+
+.pins-stage {
+  position: relative;
+  width: 100%;
+  max-width: calc(var(--stage) * 4 / 3);
+  min-height: 240px;
+  margin-inline: auto;
+}
+
+/* **Both bounds come from `--stage`, or the ratio is a lie.** `max-height`
+ * alone clamps the height and leaves the width, and on a short window the
+ * canvas quietly becomes a letterbox. The ratio cannot feed a resize loop: the
+ * width comes from the column, never from anything the renderer draws.
+ *
+ * No border and no background: the renderer paints it `--ground`, which is the
+ * page. */
+#board-pins-canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: var(--stage);
+  max-width: calc(var(--stage) * 4 / 3);
+  margin-inline: auto;
+  border-radius: 6px;
+  cursor: grab;
+}
+#board-pins-canvas:active { cursor: grabbing; }
+/* Out of the flow and out of sight, and not `display: none`: the renderer takes
+ * its size from this box, and may be started while it is hidden. */
+#board-pins-canvas[hidden] { position: absolute; visibility: hidden; }
 
 /* --- the bench: a folder tree and a wire list --------------------------- */
 
-/* `<details>` in flow rather than a popover: it pushes the canvas down while
- * it is open, which is a page that visibly rearranged rather than a layer
- * floating over a 3D view that is still taking pointer events. */
+.bench-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bench-bar .hint { flex: 1 1 22ch; min-width: 0; }
+
+/* `<details>` in flow rather than a popover: a layer would float over a 3D
+ * view that is still taking pointer events. */
 .bench-menu > summary {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  font: inherit;
   padding: 5px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--muted);
   border-radius: 6px;
   background: var(--surface);
   list-style: none;
@@ -770,14 +786,15 @@ table.grid tr.dim td { opacity: 0.72; }
 .bench-menu > summary::-webkit-details-marker { display: none; }
 .bench-menu > summary::after { content: "\25be"; color: var(--muted); }
 .bench-menu[open] > summary::after { content: "\25b4"; }
-.bench-menu > summary:hover { border-color: var(--muted); }
+.bench-menu > summary:hover { border-color: var(--ink); }
+.bench-menu[open] { flex: 1 1 100%; }
 
 .bench-tree {
   margin-top: 8px;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--sunken);
+  border-radius: 6px;
+  background: var(--surface);
   max-height: 40vh;
   overflow: auto;
 }
@@ -786,68 +803,59 @@ table.grid tr.dim td { opacity: 0.72; }
 .bench-tree summary {
   cursor: pointer;
   padding: 2px 0;
-  font-size: 12px;
+  font-size: 13px;
   font-family: var(--mono);
   color: var(--muted);
 }
 .bench-tree .hint { margin: 8px 0 0; }
 
-/* A part reads as a row in a list rather than as a button in a toolbar: there
- * are four of them today and there will be more, and a row of pills would
- * wrap into a shape nobody can scan. */
 .bench-part {
   display: block;
-  width: 100%;
+  width: calc(100% - 14px);
   text-align: left;
   border: none;
   background: none;
   padding: 4px 8px;
   margin-left: 14px;
-  border-radius: 5px;
-  font: inherit;
+  border-radius: 4px;
   font-size: 13px;
-  color: var(--ink);
-  cursor: pointer;
 }
-.bench-part:hover:not(:disabled) { background: var(--accent-wash); color: var(--accent); }
-.bench-part:disabled { color: var(--muted); cursor: not-allowed; }
+.bench-part:hover:not(:disabled) { background: var(--sunken); text-decoration: underline; }
+.bench-part:disabled { color: var(--muted); }
 
-/* One card per part rather than one pill per wire.
-   **It was a row of pills and a pill cannot carry a sentence.** A part's row
-   now says what the circuit found — "only its anode is wired, so no current
-   can return" — and that is the whole point of solving one. */
+/* One card per part rather than one pill per wire: a part's row says what the
+   circuit found, "only its anode is wired, so no current can return", and a
+   pill cannot carry a sentence. */
 .bench-list {
   list-style: none;
   margin: 0;
-  padding: 0 16px 4px;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
+.bench-list:empty { display: none; }
 .bench-list li {
-  font-size: 12px;
+  font-size: 13px;
   padding: 6px 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--sunken);
+  border-radius: 6px;
+  background: var(--surface);
 }
-/* The lit part is the one a reader is looking for, so its edge says so in the
-   same colour a pin driven high is drawn in. `off` and `unanswerable` keep the
-   quiet default, because neither is news. */
+/* The lit part's edge is the colour a pin driven high is drawn in. `off` and
+   `unanswerable` keep the quiet default, because neither is news. */
 .bench-list li[data-drive="lit"] { border-color: var(--changed); }
 /* **A destroyed part outranks a lit one**, and it is the only row on this
-   bench with a filled ground. A part past its datasheet's absolute maximum is
-   not a state to notice among others; it is the row a reader has to see. */
+   bench with a filled ground: a part past its datasheet's absolute maximum is
+   the row a reader has to see. */
 .bench-list li[data-drive="damaged"] {
   border-color: var(--halt);
   background: color-mix(in srgb, var(--halt) 8%, var(--surface));
 }
 .bench-dead {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 1px 7px;
-  border-radius: 999px;
+  font-size: 13px;
+  padding: 0 7px;
+  border-radius: 4px;
   color: var(--surface);
   background: var(--halt);
 }
@@ -864,7 +872,7 @@ table.grid tr.dim td { opacity: 0.72; }
   gap: 2px;
   padding: 1px 3px 1px 8px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--surface);
   color: var(--muted);
 }
@@ -872,9 +880,9 @@ table.grid tr.dim td { opacity: 0.72; }
   margin: 3px 0 0;
   color: var(--muted);
 }
-/* **Red, and it is the only red on this bench.** It marks a circuit that would
-   damage the real hardware — a current past what the board rates a pin for —
-   which is exactly what `--halt` means everywhere else on this page. */
+/* **Red marks a circuit that would damage the real hardware**, a current past
+   what the board rates a pin for, which is what `--halt` means everywhere
+   else on this page. */
 .bench-warn {
   margin: 3px 0 0;
   color: var(--halt);
@@ -883,17 +891,19 @@ table.grid tr.dim td { opacity: 0.72; }
   border: none;
   background: none;
   color: var(--muted);
-  cursor: pointer;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1;
-  padding: 1px 5px;
-  border-radius: 999px;
+  padding: 2px 6px;
+  border-radius: 4px;
 }
-.bench-off:hover { color: var(--surface); background: var(--ink); }
-/* The remove control sits at the row's far edge (the head is a flex row), so
-   taking a part off the bench is a deliberate reach and not a slip beside the
-   per-wire unwire chips. */
+.bench-off:hover:not(:disabled) { color: var(--surface); background: var(--ink); }
+/* At the row's far edge, so taking a part off the bench is a deliberate reach
+   and not a slip beside the per-wire unwire chips. */
 .bench-remove {
   margin-left: auto;
-  font-size: 12px;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
 }

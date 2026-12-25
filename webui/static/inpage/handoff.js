@@ -32,6 +32,8 @@
   const RECEIVER = "https://haas-lab.com/ide/openhardware";
   // The most bytes of source one haas-lab job carries (its MAX_SOURCE_BYTES).
   const MAX_CODE_BYTES = 256000;
+  // The board the page opens on when the address names none.
+  const DEFAULT_BOARD = "Arduino Uno";
   // The boards whose chip is on a haas-lab bench: the format's board table.
   const MAPPED = new Set([
     "Adafruit QT Py ESP32-C3",
@@ -75,13 +77,18 @@
       : `This sketch is ${size} bytes; haas-lab takes at most ${MAX_CODE_BYTES}.`;
   }
 
-  /** The board ?board= names, picked as a reader would pick it. */
+  /** Pick a board as a reader would. */
+  function pick(picker, board) {
+    picker.value = board;
+    picker.dispatchEvent(new Event("change"));
+  }
+
+  /** The board ?board= names. */
   function openOnAskedBoard(picker) {
     const asked = new URLSearchParams(location.search).get("board");
     if (!asked) return;
     if ([...picker.options].some((option) => option.value === asked)) {
-      picker.value = asked;
-      picker.dispatchEvent(new Event("change"));
+      pick(picker, asked);
       return;
     }
     missing.textContent = `The link asked for a board called "${asked}", which this copy ` +
@@ -108,7 +115,12 @@
   row.append(button, note);
 
   function reflect() {
-    row.hidden = !MAPPED.has(picker.value);
+    button.hidden = !MAPPED.has(picker.value);
+    if (button.hidden) {
+      note.textContent = "haas-lab.com has ESP32-C3, C5 and S3 boards. Pick one to run " +
+        "this sketch there.";
+      return;
+    }
     const reason = refusal(sketch.value);
     button.disabled = reason !== null;
     note.textContent = reason ?? "Opens haas-lab.com in a new tab with this sketch. It " +
@@ -120,14 +132,17 @@
   picker.addEventListener("change", reflect);
   sketch.addEventListener("input", reflect);
   // emulator.js fills the picker once, and choosing its default fires no
-  // `change`. This runs after both, and before the board is first drawn.
+  // `change`. This runs after both, and before the board is first drawn. That
+  // default is the first name in the alphabet; the board most sketches are
+  // written for, which this copy also compiles for, is the better one.
   new MutationObserver((_, filled) => {
     if (!picker.value) return;
     filled.disconnect();
+    pick(picker, DEFAULT_BOARD);
     openOnAskedBoard(picker);
     reflect();
   }).observe(picker, { childList: true });
 
   reflect();
-  document.getElementById("sketch-build").parentElement.after(row);
+  document.getElementById("sketch-errors").after(row);
 })();

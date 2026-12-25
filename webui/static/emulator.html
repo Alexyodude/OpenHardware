@@ -10,7 +10,7 @@
   panes now**, and the distinction is worth keeping straight:
 
     * the i8086 session — webui/emulator.py, the sample-program controls in
-      the toolbar below. Genuinely an 8086, and everything naming it so is
+      #processor. Genuinely an 8086, and everything naming it so is
       correct and stays.
     * a board — webui/api.py, the picker in the first panel. 26 boards, and
       the ones with a built core and a description actually run.
@@ -52,205 +52,164 @@
 <body data-view="emulator">
 
 <div class="bar">
-  <!-- The muted half names the two things this page can actually drive, which
-       is also the distinction the panes below keep blurring: a bare **core**
-       (the i8086 session, with its sample programs) and a **board** (a chip
-       with a memory map, taking a compiled image). It used to read
-       "i8086 — OpenHardware", naming one of the two as though it were the
-       page. -->
-  <div class="brand">OpenHardware <span>— cores and boards</span></div>
+  <!-- Named for the project and what the page is for, never for one of the
+       machines it can drive. -->
+  <div class="brand"><h1>OpenHardware Arduino simulator</h1></div>
 
-  <!-- Which view is showing lives on <body>, not on <main>, because the
-       toolbar sits *before* main and CSS has no previous-sibling combinator.
-       One attribute drives both the panel swap and which controls apply. -->
+  <!-- Which view is showing lives on <body>, not on <main>, because the bar
+       sits *before* main and CSS has no previous-sibling combinator. The
+       names a reader sees changed in OH-590; the ids and the two values of
+       `data-view` did not. -->
   <div class="views" role="tablist" aria-label="View">
-    <button class="tab" id="tab-emulator" role="tab" aria-selected="true">Emulator</button>
-    <button class="tab" id="tab-targets" role="tab" aria-selected="false">Targets</button>
+    <button class="tab" id="tab-emulator" role="tab" aria-selected="true">Bench</button>
+    <button class="tab" id="tab-targets" role="tab" aria-selected="false">Supported boards</button>
   </div>
 
-  <!-- There is no core selector here, and there was one until 2026-08-25.
-
-       It listed `core/` directories — cortexm0, i8086, riscv32 — and with
-       `DRIVING = "i8086"` it disabled itself entirely, carrying the title
-       "one runnable target; the selector opens when a second core is built".
-       So the most prominent control on the page was a dropdown that named no
-       MCU and could not be used, which reads as "this is where you choose a
-       machine, and nothing works". Someone looking for a board reasonably
-       found this first.
-
-       Everything it said is still said, and said better, by the "Runnable now"
-       table in the Targets view: same /api/targets data, room for the reason
-       beside each row, and it sits in the view whose job is describing what
-       has progressed. A disabled duplicate of a table is not a second opinion.
-
-       **The machine selector is `#board-pick`, in the first panel below.** It
-       lists all 26 boards, offering the ones a core is built and described for
-       and disabling the rest with their reason — which is what someone means
-       by "pick an MCU". -->
-
-  <!-- `display: contents` so these still participate in the toolbar's flex
-       layout and gap; wrapping them in a normal span would collapse their
-       spacing into one item. -->
-  <span class="only-emulator">
-    <select id="sample" aria-label="Sample program"></select>
-    <button id="load">Load</button>
-  </span>
-
   <span class="spacer"></span>
-
-  <span class="only-emulator">
-    <!-- Which machine the registers, flags, disassembly and memory panes
-         are showing. Two machines write into one set of panes, and before
-         OH-137 nothing said whose turn it was. -->
-    <span class="status" id="machine" title="the machine these panes show">i8086</span>
-    <span class="status" id="status" data-state="running">ready</span>
-    <span class="status" id="counter" title="instructions executed">0 steps</span>
-
-    <button id="step" class="primary">Step</button>
-    <button id="run" class="primary">Run</button>
-    <button id="stop" disabled>Stop</button>
-    <button id="reset">Reset</button>
-  </span>
-  <button id="theme" title="Switch between light and dark">◐</button>
+  <button id="theme" title="Switch between light and dark"
+          aria-label="Switch between light and dark">◐</button>
 </div>
 
 <main>
-  <!-- Loading an image and running it: the reason someone opened this page.
-       It lives in the Emulator view because that is where a person expects to
-       program a board, and it did not until 2026-08-25.
+  <!-- **The board picker is the page's headline and its machine selector.** It
+       lists every board, offering the ones a core is built and described for
+       and disabling the rest with their reason. There is deliberately no core
+       selector beside it: the "Runnable now" table in the other view says
+       which cores are built, with room for why.
 
-       It was in the Targets view, under the progress tables and eighteen rows
-       of architecture survey, and the comment here explained why: "Deliberately
-       NOT a third tab. The view switch in emulator.css is a two-value CSS rule
-       ... and emulator.css belongs to another ticket." That was a true
-       statement about scope and it produced the wrong page -- the research
-       tracker owned the workflow while the workflow tab owned a one-item
-       dropdown. Moving it needed one line of CSS, which this ticket claims.
-
-       No third view was added. `#board-run` joins `#code`, `#state` and
-       `#memory` in the list emulator.css hides on the Targets view, which is
-       the mechanism that was already there. -->
-  <section class="panel" id="board-run">
-    <h2>Load and run an image <span class="note">POST /api/board/load, /api/board/run; GET /api/board/state</span></h2>
-    <div class="prose">
-      <p>Pick a board, choose a compiled image, and step it. <strong>The
-        selector offers only boards a core is built for and a description
-        exists for</strong> — the rest are listed with the reason, because an
-        option you can never pick is a promise this repository has not made.</p>
-      <p>A raw <code>.bin</code> cannot say where it belongs, so it needs a
-        load address; ELF, UF2 and Intel HEX carry their own and the field is
-        ignored. <code>tests/cortexm0/uart/hello.bin</code> links past the
-        RP2040 boot stage, at <code>0x10000100</code>.</p>
-    </div>
-    <div class="prose" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; border-top:1px solid var(--line)">
+       Build compiles the sketch and loads it; Run then runs it. Which of the
+       two is filled in is emulator.css's to say, from whether Run is enabled. -->
+  <section id="board-run" aria-label="Board and controls">
+    <div class="command">
       <select id="board-pick" aria-label="Board"></select>
-      <input type="file" id="board-file" aria-label="Compiled image" />
-      <input id="board-base" size="12" spellcheck="false" placeholder="0x10000100"
-             aria-label="Load address for a raw .bin" />
-      <button id="board-load">Load</button>
-      <button id="board-go" class="primary" disabled>Run</button>
+      <button id="sketch-build" class="primary">Build</button>
+      <button id="board-go" disabled>Run</button>
       <button id="board-step" disabled>Step</button>
-      <input id="board-watch" size="18" spellcheck="false"
-             placeholder="watch 0x40004400,…"
-             aria-label="Memory-mapped words to watch, comma-separated" />
-      <span class="note" id="board-watch-note"></span>
     </div>
-    <div class="prose" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center"
-         id="artefact-row" hidden>
-      <select id="artefact-pick" aria-label="A build found on this machine"></select>
-      <button id="artefact-load">Load that build</button>
-      <span class="note" id="artefact-note"></span>
-    </div>
-    <div class="prose bordered">
+    <div class="reports">
+      <p id="sketch-report" role="status"></p>
       <p id="board-report">Nothing loaded yet.</p>
+      <p class="detail" id="board-error" role="alert"></p>
     </div>
-    <p class="detail" id="board-error"></p>
-    <h2 style="border-top:1px solid var(--line)">Pins
-      <span class="note" id="board-pins-note">GET /api/board/pins</span></h2>
-    <!-- **THE PICTURE FIRST, AND THE CAPTION UNDER IT.** These were the other
-         way round, with the caption, the bench bar and the bench list all
-         above the canvas -- which put the 3D view 1,584 px down a 1366 x 768
-         page, two full screens, so a reader on the commonest laptop size there
-         is loaded the page and saw no board anywhere. Measured 2026-08-28,
-         after it was reported twice as "no 3D model".
-
-         Nothing was cut to make room. A caption belongs under its figure, and
-         the honest-degradation paragraph below says exactly what it always
-         said. -->
-    <div class="pins">
-      <div class="pins-stage">
-        <canvas id="board-pins-canvas" aria-label="The board, in three dimensions"></canvas>
-        <p class="detail" id="board-pins-fallback" hidden></p>
+    <!-- A raw .bin cannot say where it belongs; the other formats carry their
+         own address and the field is ignored. -->
+    <details class="compiled">
+      <summary>Load a compiled file instead</summary>
+      <p class="hint">ELF, UF2 and Intel HEX files know where they load. A raw
+        <code>.bin</code> needs an address.</p>
+      <div class="fields">
+        <label>Compiled file <input type="file" id="board-file" /></label>
+        <label>Load address <input id="board-base" size="12" spellcheck="false"
+               placeholder="0x10000100" /></label>
+        <button id="board-load">Load</button>
       </div>
-      <table class="pins-table">
-        <thead><tr><th>Pin</th><th>Chip pin</th><th>State</th></tr></thead>
-        <tbody id="board-pins-rows"></tbody>
-      </table>
+      <div class="fields" id="artefact-row" hidden>
+        <select id="artefact-pick" aria-label="A build found on this machine"></select>
+        <button id="artefact-load">Load that build</button>
+        <span class="note" id="artefact-note"></span>
+      </div>
+      <div class="fields">
+        <label>Watch memory addresses <input id="board-watch" size="22"
+               spellcheck="false" placeholder="0x40004400,…" /></label>
+        <span class="note" id="board-watch-note"></span>
+      </div>
+    </details>
+  </section>
+
+  <!-- **The picture is above the fold.** Under a caption and two rows of
+       controls it once began two screens down, and was reported twice as "no
+       3D model". Nothing goes above the canvas in here. -->
+  <section id="stage" class="pins" aria-label="The board">
+    <div class="pins-stage">
+      <canvas id="board-pins-canvas" role="img"
+              aria-label="The board in 3D. The Pins table lists the state of every pin."></canvas>
+      <p class="detail" id="board-pins-fallback" hidden></p>
     </div>
-    <!-- The bench. One part today, deliberately: OH-73 builds one wire end to
-         end before widening, because a palette of three that nothing can be
-         wired to is a horizontal layer with a menu on it. -->
     <!-- The catalogue is KiCad's own `kicad-packages3D` tree, one folder per
-         library, because a taxonomy invented here would be one more thing to
-         keep true and a reader who knows `LED_THT` can find the same file. -->
+         library: a taxonomy invented here would be one more thing to keep
+         true, and a reader who knows `LED_THT` can find the same file. -->
     <div class="bench-bar">
       <details class="bench-menu" id="bench-menu">
         <summary>Add a part</summary>
         <div class="bench-tree" id="bench-tree"></div>
       </details>
       <button id="bench-clear" disabled>Unwire all</button>
-      <span class="hint" id="bench-note">Drag from a pad to a part's terminal
-        to wire it. A part needs a complete circuit — both legs, and a path
-        back — before it does anything; nothing flows back into the chip.</span>
+      <span class="hint" id="bench-note">Drag from a pin to a part's leg to
+        wire it. A part needs a complete circuit: both legs, and a path back.</span>
     </div>
     <ul class="bench-list" id="bench-list"></ul>
-    <h2 style="border-top:1px solid var(--line)">Console
-      <span class="note" id="board-console-note">UART0, as the board transmitted it</span></h2>
-    <pre class="hexdump" id="board-console"></pre>
   </section>
 
   <section class="panel" id="sketch">
-    <h2>Write a sketch <span class="note">Arduino</span></h2>
-    <div class="prose">
-      <p>Type an Arduino sketch and build it here. <strong>The board you
-        picked decides the compiler, its flags and the linker script</strong>;
-        a sketch cannot change them.</p>
-      <p><code>#include &lt;Arduino.h&gt;</code> is added for you if you leave
-        it out, exactly as the Arduino IDE does. Only boards with a build
-        recipe can be built for; the rest still load a compiled image above.</p>
-    </div>
-    <div class="prose" style="border-top:1px solid var(--line)">
-      <textarea id="sketch-source" spellcheck="false" rows="12"
-                aria-label="Arduino sketch"></textarea>
-    </div>
-    <div class="prose" style="display:flex; gap:8px; align-items:center">
-      <button id="sketch-build" class="primary">Build and run</button>
-      <span class="note" id="sketch-report">Uses the board picked above.</span>
-    </div>
+    <h2>Sketch <span class="note"><code>#include &lt;Arduino.h&gt;</code> is added for you</span></h2>
+    <textarea id="sketch-source" spellcheck="false" rows="12"
+              aria-label="Arduino sketch"></textarea>
     <pre class="diagnostics" id="sketch-errors" hidden></pre>
   </section>
 
-  <section class="panel" id="code">
-    <h2>Disassembly <span class="note" id="where">0000:0100</span></h2>
-    <div class="listing" id="listing"></div>
-    <p class="detail" id="detail"></p>
+  <section class="panel" id="serial">
+    <h2>Serial output <span class="note" id="board-console-note"></span></h2>
+    <pre class="hexdump" id="board-console" tabindex="0" role="region"
+         aria-label="Serial output"></pre>
   </section>
 
-  <section class="panel" id="state">
-    <h2>Registers <span class="note">changed since last step</span></h2>
-    <div class="registers" id="registers"></div>
-    <h2 style="border-top:1px solid var(--line)">Flags</h2>
-    <div class="flags" id="flags"></div>
-  </section>
-
-  <section class="panel" id="memory">
-    <h2>Memory</h2>
-    <div class="memory-bar">
-      <label for="at">address</label>
-      <input id="at" value="0200" spellcheck="false" />
-      <span id="memnote"></span>
+  <section class="panel" id="pins">
+    <h2>Pins <span class="note" id="board-pins-note"></span></h2>
+    <div class="pins-scroll" tabindex="0" role="region" aria-label="Pins">
+      <table class="pins-table">
+        <thead><tr><th>Pin</th><th>Chip pin</th><th>State</th></tr></thead>
+        <tbody id="board-pins-rows"></tbody>
+      </table>
     </div>
-    <pre class="hexdump" id="hexdump"></pre>
+  </section>
+
+  <!-- One set of panes and two machines that write into them: the 8086 here
+       and the board above, whichever loaded last. `#machine` says whose they
+       are, and the 8086's own buttons go while a board has them. -->
+  <section id="processor" aria-labelledby="processor-title">
+    <div class="processor-head">
+      <h2 id="processor-title">Inside the processor</h2>
+      <span class="status" id="machine" title="the machine these panes show">i8086</span>
+      <span class="status" id="status" data-state="running">ready</span>
+      <span class="status" id="counter" title="instructions executed">0 steps</span>
+    </div>
+    <div class="fields">
+      <label>Sample 8086 programs <select id="sample"></select></label>
+      <button id="load">Load</button>
+      <span class="i8086-runs">
+        <button id="step">Step</button>
+        <button id="run">Run</button>
+        <button id="stop" disabled>Stop</button>
+        <button id="reset">Reset</button>
+      </span>
+    </div>
+
+    <div class="panes">
+      <section class="panel" id="code">
+        <h3>Disassembly <span class="note" id="where">0000:0100</span></h3>
+        <div class="listing" id="listing" tabindex="0" role="region"
+             aria-label="Disassembly"></div>
+        <p class="detail" id="detail"></p>
+      </section>
+
+      <section class="panel" id="state">
+        <h3>Registers <span class="note">changed since last step</span></h3>
+        <div class="registers" id="registers"></div>
+        <h3>Flags</h3>
+        <div class="flags" id="flags"></div>
+      </section>
+
+      <section class="panel" id="memory">
+        <h3>Memory</h3>
+        <div class="memory-bar">
+          <label for="at">Address</label>
+          <input id="at" value="0200" spellcheck="false" />
+          <span id="memnote"></span>
+        </div>
+        <pre class="hexdump" id="hexdump" tabindex="0" role="region"
+             aria-label="Memory"></pre>
+      </section>
+    </div>
   </section>
 
   <!-- The targets view. Static markup, deliberately: nothing here is computed
@@ -262,51 +221,6 @@
        states rather than a confident single verdict per row. -->
   <div id="targets">
 
-
-    <!-- The one panel here that is NOT static. Everything below is a reading
-         of docs/architectures.md — verdicts about what emulating a part would
-         take. This one answers the different, smaller question the Run button
-         actually depends on: which of these can you run today?
-
-         Eighteen rows of research beside a Run button reads as eighteen things
-         you could run, and exactly one of them is true. That gap is what this
-         panel closes, and it is filled from /api/targets so it cannot drift
-         from what is on disk. -->
-    <section class="panel" id="runnable">
-      <h2>Runnable now <span class="note">computed from core/ and build/lib/</span></h2>
-      <div class="prose">
-        <p>A target is <strong>runnable</strong> when it has a directory under
-          <code>core/</code> with a <code>CMakeLists.txt</code> — the same test
-          <code>tools/build_core.py</code> applies — <em>and</em> that core has been
-          built. Both halves are read from disk on every request, so deleting
-          <code>build/lib/</code> shows up here rather than making a target quietly
-          disappear.</p>
-      </div>
-      <div class="strip" id="runnable-strip"></div>
-      <div class="scroll"><table class="grid">
-        <thead><tr><th>Target</th><th>Status</th><th>Detail</th></tr></thead>
-        <tbody id="runnable-rows"></tbody>
-      </table></div>
-      <div class="prose bordered">
-        <p><strong>Built is not the same as drivable, and the table says both.</strong>
-          A core is <em>runnable</em> when it exists and has been compiled. It is
-          <em>drivable</em> when this page can put it on screen — and this page is an
-          i8086 session, so its registers, disassembly and sample programs are all
-          8086. A second core being built does not change that, and offering it in
-          the selector would show 8086 state under another architecture's name.</p>
-        <p><strong>The Cortex-M0+ core covers the whole 16-bit Thumb map</strong>
-          — formats 1–19, so loads, stores, branches, the stack and the high
-          registers, not only arithmetic. It runs a real compiled blink on an
-          emulated RP2040, and it matched rp2040js for 100,000 instructions of an
-          Arduino image before both models reached a boot ROM neither ships.</p>
-        <p><strong>Which boards that adds up to is the Boards table below</strong>,
-          and it is computed rather than claimed. A chip in the survey tables
-          further down has no core directory at all; they are research, not work
-          in progress, and they are deliberately absent from the selector rather
-          than listed and greyed — an option you can never pick is a promise the
-          repository has not made.</p>
-      </div>
-    </section>
 
     <!-- Boards, generated from webui/boards/catalogue.py. Three separate
          facts per board, deliberately not collapsed into one: which chip,
@@ -357,6 +271,51 @@
           binutils-xtensa both derive from the same Tensilica archive, so their
           agreement is a tautology (<code>docs/architectures.md</code> §2.1c).
           Three boards is not worth a core nothing can check.</p>
+      </div>
+    </section>
+
+    <!-- The other panel here that is NOT static. Everything below is a reading
+         of docs/architectures.md — verdicts about what emulating a part would
+         take. This one answers the different, smaller question the Run button
+         actually depends on: which of these can you run today?
+
+         Eighteen rows of research beside a Run button reads as eighteen things
+         you could run, and exactly one of them is true. That gap is what this
+         panel closes, and it is filled from /api/targets so it cannot drift
+         from what is on disk. -->
+    <section class="panel" id="runnable">
+      <h2>Runnable now <span class="note">computed from core/ and build/lib/</span></h2>
+      <div class="prose">
+        <p>A target is <strong>runnable</strong> when it has a directory under
+          <code>core/</code> with a <code>CMakeLists.txt</code> — the same test
+          <code>tools/build_core.py</code> applies — <em>and</em> that core has been
+          built. Both halves are read from disk on every request, so deleting
+          <code>build/lib/</code> shows up here rather than making a target quietly
+          disappear.</p>
+      </div>
+      <div class="strip" id="runnable-strip"></div>
+      <div class="scroll"><table class="grid">
+        <thead><tr><th>Target</th><th>Status</th><th>Detail</th></tr></thead>
+        <tbody id="runnable-rows"></tbody>
+      </table></div>
+      <div class="prose bordered">
+        <p><strong>Built is not the same as drivable, and the table says both.</strong>
+          A core is <em>runnable</em> when it exists and has been compiled. It is
+          <em>drivable</em> when this page can put it on screen — and this page is an
+          i8086 session, so its registers, disassembly and sample programs are all
+          8086. A second core being built does not change that, and offering it in
+          the selector would show 8086 state under another architecture's name.</p>
+        <p><strong>The Cortex-M0+ core covers the whole 16-bit Thumb map</strong>
+          — formats 1–19, so loads, stores, branches, the stack and the high
+          registers, not only arithmetic. It runs a real compiled blink on an
+          emulated RP2040, and it matched rp2040js for 100,000 instructions of an
+          Arduino image before both models reached a boot ROM neither ships.</p>
+        <p><strong>Which boards that adds up to is the Boards table above</strong>,
+          and it is computed rather than claimed. A chip in the survey tables
+          further down has no core directory at all; they are research, not work
+          in progress, and they are deliberately absent from the selector rather
+          than listed and greyed — an option you can never pick is a promise the
+          repository has not made.</p>
       </div>
     </section>
 
@@ -555,8 +514,8 @@
 </main>
 
 <footer>
-  Every instruction here is checked against 2,797,000 cases captured from a
-  physical AMD D8088. Run <code>python tests/i8086/conformance.py
+  Every 8086 instruction here is checked against 2,797,000 cases captured from
+  a physical AMD D8088. Run <code>python tests/i8086/conformance.py
   third_party/sst8088/v2</code> to see it.
 </footer>
 

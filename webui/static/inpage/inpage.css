@@ -9,18 +9,33 @@
  * dark themes rather than carrying a third.
  */
 
+/* One line: what this copy is doing now, and the rest behind a summary. */
 .inpage {
-  padding: 8px 16px;
-  background: var(--accent-wash);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 6px 20px;
+  background: var(--sunken);
   border-bottom: 1px solid var(--line);
   color: var(--ink);
   font-size: 13px;
 }
-.inpage p { margin: 2px 0; max-width: 72em; }
-.inpage code { font-family: var(--mono); }
+.inpage p { margin: 0; max-width: 74ch; }
+.inpage a { color: var(--ink); }
+.inpage summary { cursor: pointer; width: fit-content; }
+.inpage details[open] { flex: 1 1 100%; }
+.inpage details p { margin: 4px 0; }
+@media (max-width: 900px), (max-aspect-ratio: 5 / 4) {
+  .inpage { padding: 6px 16px; }
+}
 #inpage-status { color: var(--muted); }
 
-/* The hand-off to a real board (OH-377), under the Build row. */
-.handoff { display: flex; gap: 8px; align-items: center; }
-.handoff[hidden] { display: none; }
+/* The hand-off to a real board (OH-377), under the sketch and its errors. */
+.handoff {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
 .handoff button { flex: none; }

@@ -517,17 +517,19 @@ TOOLBAR = '<div class="bar">'
 #: the page. `#inpage-status` is where `inpage/transport.js` reports the
 #: runtime starting, and why, if it did not.
 NOTICE = """<aside class="inpage" aria-label="About this copy">
-  <p><strong>This copy of OpenHardware runs in your browser, with no
-    server.</strong> <span id="inpage-status" role="status">Starting…</span></p>
-  <p>It runs the sample programs, and any firmware image you built yourself:
-    pick a board and load the image in the board panel. It compiles a sketch
-    in this tab for the boards whose compiler it carries, fetching that
-    compiler the first time Build is pressed
-    (<a href="compiler/NOTICE.txt">its licences and source</a>); for any
-    other board, run <code>python webui/emulator_server.py</code> from a
-    checkout. Whose work is in it, and under what licence:
-    <a href="NOTICE.txt">NOTICE.txt</a>.
-    <span id="inpage-release"></span></p>
+  <p>Runs in your browser, with no server.
+    <span id="inpage-status" role="status">Starting…</span></p>
+  <details>
+    <summary>About this copy</summary>
+    <p>It builds a sketch in this tab for the boards whose compiler it carries,
+      and fetches that compiler the first time you press Build
+      (<a href="compiler/NOTICE.txt">its licences and source</a>). To build
+      for any other board, run <code>python webui/emulator_server.py</code>
+      from a checkout. To use an image you compiled yourself, open
+      "Load a compiled file instead". There are sample 8086 programs too. Whose work is in it, and
+      under what licence: <a href="NOTICE.txt">NOTICE.txt</a>.
+      <span id="inpage-release"></span></p>
+  </details>
 </aside>"""
 
 #: The Build button, disabled in the page itself rather than by a script.

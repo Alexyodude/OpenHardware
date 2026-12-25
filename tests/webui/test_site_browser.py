@@ -188,6 +188,8 @@ def _until(page, condition: str, arg: object = None, timeout: int = 30_000) -> N
 
 def _load_board(tab, board: str, image: pathlib.Path, base: str) -> None:
     tab.select_option("#board-pick", board)
+    if not tab.is_visible("#board-base"):
+        tab.click(".compiled > summary")
     tab.set_input_files("#board-file", str(image))
     tab.fill("#board-base", base)
     tab.click("#board-load")
@@ -347,6 +349,7 @@ def test_the_notice_names_the_release_pyproject_toml_states(tab):
 
 
 def test_the_notice_links_the_licences_the_site_is_under(tab):
+    tab.click(".inpage summary")
     with tab.expect_navigation():
         tab.click(".inpage a[href='NOTICE.txt']")
     assert "Mozilla Public License" in tab.text_content("body")
@@ -354,6 +357,7 @@ def test_the_notice_links_the_licences_the_site_is_under(tab):
 
 def test_the_compilers_notice_gives_the_address_and_sha256_of_the_source_built_with_it(tab):
     """The archive is the one this build left for the release (OH-376)."""
+    tab.click(".inpage summary")
     with tab.expect_navigation():
         tab.click(".inpage a[href='compiler/NOTICE.txt']")
     [archive] = build_site.RELEASE_DIR.iterdir()

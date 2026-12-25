@@ -89,6 +89,14 @@ def test_the_notice_comes_before_the_toolbar_and_names_the_server():
     assert "python webui/emulator_server.py" in build_site.NOTICE
 
 
+def test_what_the_runtime_is_doing_is_not_behind_the_notices_summary():
+    """A runtime that did not start says so in `#inpage-status`; inside the
+    closed "About this copy" nobody would see it."""
+    status, about = build_site.NOTICE.split("<details>")
+    assert 'id="inpage-status"' in status
+    assert 'id="inpage-release"' in about
+
+
 def test_the_notice_has_the_element_the_transport_reports_progress_into():
     transport = (build_site.STATIC / "inpage" / "transport.js").read_text(
         encoding="utf-8")

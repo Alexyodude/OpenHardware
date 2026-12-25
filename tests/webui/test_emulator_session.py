@@ -93,7 +93,8 @@ def test_the_stylesheet_hides_the_board_panel_on_the_targets_view():
     )
     assert rule, "the Targets view's hide list is gone or has changed shape"
     hidden = set(re.findall(r"#([\w-]+)", rule.group(1)))
-    assert {"board-run", "code", "state", "memory"} <= hidden, (
+    assert {"board-run", "stage", "serial", "sketch", "pins", "processor",
+            "code", "state", "memory"} <= hidden, (
         f"the Targets view hides {sorted(hidden)}; it must hide the panels "
         f"that operate a machine"
     )

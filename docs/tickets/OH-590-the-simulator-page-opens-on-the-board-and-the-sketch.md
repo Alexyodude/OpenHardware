@@ -1,7 +1,7 @@
 ---
 id: OH-590
 title: The simulator page opens on the board and the sketch, not on an 8086's registers
-status: open
+status: in-progress
 priority: P1
 owner: chat/oh-590
 created: '2026-12-25'
@@ -13,6 +13,7 @@ touches:
 - tools/build_site.py
 - tests/webui/test_site_build.py
 - tests/webui/test_emulator_session.py
+- tests/webui/test_site_browser.py
 avoid:
 - webui/static/emulator.js
 - webui/static/board3d.js
