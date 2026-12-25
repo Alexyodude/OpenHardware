@@ -2,7 +2,7 @@
 id: OH-661
 title: What the 8086 left on the detail line stays when a board takes the panes
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -18,3 +18,5 @@ Done when a test has a Reset refused while a board is loading, lets the board co
 
 **Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-26:** Skipped by batch-oh-661 and set open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (checked with tickets.py owner). showMachine, renderBoardState and every write of the detail line are in that file. No claim is made and nothing is written for it. It still goes in after OH-653, as the body says.
