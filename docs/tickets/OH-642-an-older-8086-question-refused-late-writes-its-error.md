@@ -3,7 +3,7 @@ id: OH-642
 title: An older 8086 question refused late writes its error over a newer state and
   ends a run
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -23,3 +23,5 @@ Done when a test holds a Step's and a Run's state, draws a newer one, refuses th
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Skipped in the OH-642/OH-643 batch: the fix needs webui/static/emulator.js, which OH-536 (in-progress) claims today, and it goes in after OH-626's patch in that file's queue. Take it once OH-536 is done and the queue ahead of it has landed. Nothing was changed or tried here.
