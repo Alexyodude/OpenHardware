@@ -58,3 +58,6 @@ WHAT IT DOES NOT CATCH: the loss of a file no test skips for, such as B8. OH-668
 TURNED DOWN, by an Opus critic: a committed list of expected skips (the two tests skip in every run, so they would be on it); counting the corpus files against the list (OH-668's exit code already does that); and a rule on how curl is written in scripts and workflows (it checks spelling, not whether a failure stops the job).
 
 IT WAITS on OH-668, which claims rules.yml and changes the same slice in it. When OH-668 is done, add `.github/workflows/rules.yml` to this ticket's touches before editing. It changes a workflow file, so the push needs a login with the `workflow` scope, as OH-668 says.
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
