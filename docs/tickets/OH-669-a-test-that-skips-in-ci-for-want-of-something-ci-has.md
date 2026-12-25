@@ -2,8 +2,9 @@
 id: OH-669
 title: 'a test that skips in CI for want of something CI has counts as a pass: rules
   runs the timing tests without the files they read'
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-669
 created: '2026-12-26'
 touches:
 - tests/ci_skips.py
@@ -13,6 +14,17 @@ touches:
 ---
 
 From MOI-2730, and the class of failure behind OH-668: rules asked for 43 corpus files, got fewer, and passed. OH-668 makes the fetch fail when a file does not arrive. This ticket is the other half: a test that skips because it lacks something CI is meant to have counts as a pass today.
+
+## Milestones
+
+Two halves. The first needs no workflow edit and lands now; the second edits `.github/workflows/rules.yml`, which OH-668 claims and which this worker's push cannot carry, so it is a patch here for the owner's push.
+
+- [ ] With `OH_CI_HAS` set, a test, a fixture or a subtest that skips for held material fails the run and the report names the reason (`tests/rules/test_ci_skips.py`, red without the hook).
+- [ ] A skip for anything else stays a skip, an xfail stays an xfail, and with `OH_CI_HAS` unset nothing changes (same file).
+- [ ] An empty 8088 corpus directory skips with a message that names the 8088 corpus (same file, red on the old message).
+- [ ] With the 24 files added to OH-668's slice, `test_timing.py` and `test_conformance.py` pass with no skip under `OH_CI_HAS`; with `29.json.gz` taken out they fail and name it.
+- [ ] The second half is a patch here that applies over OH-668's: `OH_CI_HAS` and the 24 files in `rules.yml`, and a test, red when the variable is gone or misses one of the real skip messages.
+- [ ] The pattern, run over every skip of a current rules log, matches the corpus skips and nothing else.
 
 WHY IT GOT THROUGH. The step that should have stopped it is the rules job's test run. It did say so, as skips among some 750 others, and a skip is green. It is live now, not only on a bad day: `test_every_row_of_intels_table_matches_the_part_exactly`, the strongest timing test, and `test_lahf_is_left_out_because_the_part_disagrees_with_intel` skipped in both CI logs read, and still skip with OH-668 in. The slice has never held all the files they read. OH-375 was the same class, a compile test skipping unseen, and was fixed for its one variable.
 
