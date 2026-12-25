@@ -39,8 +39,20 @@ if [ "${1:-}" = "--opcodes" ]; then
     echo "--opcodes needs at least one opcode, e.g. --opcodes 00 88 90" >&2
     exit 2
   fi
+  # A group opcode has one file per reg field and none under its bare name, so
+  # 83 asks for 83.0 to 83.7.
+  names=()
+  for op in "$@"; do
+    case "$op" in
+      8[0-3]|[dD][0-3]|[fF][67fF]) names+=("$op".{0..7}) ;;
+      [fF][eE]) names+=("$op".{0..1}) ;;
+      *) names+=("$op") ;;
+    esac
+  done
+  set -- "${names[@]}"
   mkdir -p "$DEST/$SET"
   fetched=0
+  missing=""
   for op in "$@"; do
     upper=$(printf '%s' "$op" | tr '[:lower:]' '[:upper:]')
     out="$DEST/$SET/${upper}.json.gz"
@@ -48,16 +60,21 @@ if [ "${1:-}" = "--opcodes" ]; then
       fetched=$((fetched + 1))
       continue
     fi
-    if curl -sfL "$RAW/$SET/${upper}.json.gz" -o "$out"; then
+    # -S prints curl's own reason, so a file the corpus does not have (404)
+    # and a download that failed read differently in the log. The time limit is
+    # for a server that asks for a long wait: --retry obeys it otherwise.
+    if curl -fsSL --retry 5 --retry-all-errors --retry-max-time 120 \
+        "$RAW/$SET/${upper}.json.gz" -o "$out"; then
       fetched=$((fetched + 1))
     else
       rm -f "$out"
-      echo "no corpus file for opcode ${upper}" >&2
+      missing="$missing $upper"
     fi
   done
-  if [ "$fetched" -eq 0 ]; then
-    echo "ERROR: fetched nothing. A conformance run over zero cases reports" >&2
-    echo "zero failures, which is indistinguishable from a pass." >&2
+  # Nothing after this can tell that a file is missing: the tests check
+  # whatever files they find, and zero cases report zero failures.
+  if [ -n "$missing" ]; then
+    echo "ERROR: $fetched of $# opcode file(s) fetched. Not fetched:$missing" >&2
     exit 1
   fi
   echo "$fetched opcode file(s) in $DEST/$SET"
