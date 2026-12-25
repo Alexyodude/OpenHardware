@@ -2,12 +2,11 @@
 id: OH-641
 title: MSVC's optimiser makes the AVR core hang at timer 0's first tick, so an Uno
   sketch never returns on Windows
-status: in-progress
+status: in-review
 priority: P1
 owner: worker/oh-641
 created: '2026-12-25'
-touches:
-- core/avr/cpu.cc
+touches: []
 ---
 
 Found in OH-324, on master from 108f8956 (OH-478) on, built with MSVC 19.44.35221 as tools/build_core.py builds it (Release, /O2 /Ob2). `avr_step` never returns from the instruction of timer 0's first tick, the 64th after TCCR0B is set to 3, and spins with the CPU at full load. So on Windows an Uno sketch that starts timer 0, which every Arduino sketch does, hangs the emulator, and pytest never ends: seen stuck there were tests in tests/avr/test_pin_interrupts.py, test_timer1.py, test_adc_auto_trigger.py, test_arduino_sketch.py and tests/webui/test_pin_view.py.
