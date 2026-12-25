@@ -2,8 +2,9 @@
 id: OH-653
 title: An 8086 button refused after a board is loaded writes its error on the board's
   line
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-652
 created: '2026-12-25'
 ---
 
