@@ -1,9 +1,12 @@
 ---
 id: OH-567
 title: No test holds RBIT, or CLZ of zero, on the Armv7E-M core
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-560
 created: '2026-12-25'
+touches:
+- tests/cortexm0/test_thumb2_exec.py
 ---
 
 Found in OH-552. No test holds what the Armv7E-M core answers for `RBIT`, or for `CLZ` of zero. A core whose `RBIT` returns its input unchanged passes all of tests/cortexm0 (423 passed), and so does one whose `CLZ` of zero gives 31 (425 passed). Both were run as mutants in clones.
