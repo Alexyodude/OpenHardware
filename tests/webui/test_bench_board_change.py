@@ -391,13 +391,34 @@ def test_a_first_draw_whose_pins_request_is_refused_is_asked_again(tmp_path):
 
 def test_a_lost_pins_request_on_a_board_change_leaves_nothing_of_the_old_board(tmp_path):
     """The old board's table and count stayed under the new pick until a poll
-    fetched again, and a stopped board is not polled (OH-541)."""
+    fetched again, and a stopped board is not polled (OH-541). The empty panel
+    says why until the pins come (OH-560)."""
     after = run_page(tmp_path, [
         ["pick", OLD], ["answer", OLD], ["shows", None],
         ["pick", NEW], ["lose", NEW], ["shows", None],
+        ["run", NEW], ["poll", NEW_STATE], ["pins", NEW], ["shows", None],
     ], runs=OLD)
     assert after[2]["rows"] > 0 and OLD in after[2]["note"], after
-    assert after[-1] == {"rows": 0, "note": ""}, after
+    assert after[5] == {"rows": 0, "note": "could not fetch the board's pins"}, after
+    assert after[-1]["rows"] > 0 and after[-1]["note"].endswith(f" · {NEW}"), after
+
+
+def test_a_lost_pins_request_for_a_drawn_board_keeps_its_count(tmp_path):
+    """The panel still shows that board, so it does not say it has no pins."""
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["answer", OLD], ["shows", None],
+        ["pick", OLD], ["lose", OLD], ["shows", None],
+    ], runs=OLD)
+    assert after[-1] == after[2], after
+
+
+def test_a_lost_request_with_a_newer_one_still_out_says_nothing_yet(tmp_path):
+    """A board picked, left and picked again has two requests out (OH-560)."""
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["pick", NEW], ["pick", OLD], ["lose", OLD],
+        ["shows", None],
+    ])
+    assert after[-1]["note"] == "", after
 
 
 def test_an_answer_older_than_the_one_in_hand_is_dropped(tmp_path):

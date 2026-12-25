@@ -55,6 +55,10 @@ const WAITING =
   "Nothing is loaded yet, so there is no board to draw. Pick one above, " +
   "choose a compiled image, and it appears here — a raw .bin also needs the " +
   "load address beside it, because a .bin cannot say where it belongs.";
+
+//: The note where a pick's pins request got no answer (OH-560).
+const LOST = "could not fetch the board's pins";
+
 //: What each state reads as in the table. The 3D view paints the same four
 //: from the same stylesheet; this spells them because a colour alone is not a
 //: readable answer, and one of the four is not a state at all.
@@ -446,8 +450,13 @@ async function reload() {
   if (mine < answered) return;
   unfetched = !view;
   if (view) answered = mine;
-  // No answer at all: the panel keeps what it has drawn until one comes.
-  if (view === undefined) return;
+  // No answer at all: the panel keeps what it has drawn until one comes. With
+  // no pins in hand for this pick and none still asked for, it says why it is
+  // empty (OH-560).
+  if (view === undefined) {
+    if (!answered && mine === sent) $(NOTE).textContent = LOST;
+    return;
+  }
   if (!response.ok) {
     // **It used to set `layout` and return, saying nothing at all.** The canvas
     // kept its 300 x 150 default, the caption kept whatever it last held, and
