@@ -2,7 +2,7 @@
 id: OH-668
 title: 'rules checks a corpus slice with files missing and can pass: the fetch tries
   each file once, hides why it failed, and only fails when it got none'
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-668
 created: '2026-12-25'
@@ -19,7 +19,7 @@ From MOI-2730. The rules run on master at ed6db7a (51620488075, 2026-12-24) fail
 - [x] A file that never arrives, a 404 included, fails the fetch, is named with curl's own reason, and the files that did arrive are kept (same file, red on the old script).
 - [x] A group opcode asks for the file of each reg field, so the list in `rules.yml` as it stands fetches whole: 50 files, exit 0, against the real corpus.
 - [x] `test_timing.py` and `test_conformance.py` pass on those 50 files.
-- [ ] A rules run on GitHub with the new script fetches all 50 files and passes its fetch step.
+- [x] A rules run on GitHub with the new script fetches all 50 files and passes its fetch step.
 
 THE CAUSE. The step "Fetch a corpus slice" lost four of its 43 files and passed. Its log says "no corpus file for opcode" for D0.4, 83, B8 and D6. Three of those exist in the corpus. The local corpus without D0.4, B8 and D6 gives exactly CI's numbers, 35,574 of 360,000; with them the slice is above the tenth. `tools/get_8088_tests.sh --opcodes` asks for each file once, hides curl's reason (`-s`), and fails only when it fetched nothing at all.
 
@@ -52,3 +52,7 @@ AFTER THIS: OH-669 makes a test that skips in CI for want of something CI has fa
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-26:** The first landing (4a84261d) turned master red. In rules run 51820284015 the fetch step got all 50 files, then `test_a_server_asking_for_a_long_wait_does_not_hold_the_run` failed. The runner's Ubuntu 26.04 has curl 8.18.0. When a server asks for a wait longer than `--retry-max-time`, that curl prints the 429, writes no file and exits 0, where 8.5.0 exits 22. The script believed the exit code and counted the file as fetched. It now also looks for the file. Reproduced in an `ubuntu:26.04` container.
+
+**Note 2026-12-26:** Fixed in ffeee3b9. Rules run 51822095115 on that commit is green: 50 files fetched, 3,808 tests passed. OH-670 is filed for a file that an interrupted run leaves half downloaded, which this change does not touch.
+
+**Note 2026-12-26:** Landing came back at claim check: the commit closing this ticket and the one filing OH-670 were checked together as OH-668, and OH-670 claims its own file. Each now lands under its own id.
