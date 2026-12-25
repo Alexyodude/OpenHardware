@@ -8,7 +8,9 @@ created: '2026-09-04'
 touches:
 - webui/boards/esp32c3.py
 - webui/api.py
-- webui/arduino/**
+- webui/arduino/cores/**
+- webui/arduino/libraries/**
+- webui/arduino/variants/xiao_*/**
 - webui/boards/esp32c5.py
 - webui/boards/esp32c6.py
 - tests/webui/test_feather_esp32c6_board.py
@@ -895,3 +897,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-24:** webui/static/board3d.js is back from OH-245, which landed in 72f4a98 and is done.
 
 **Note 2026-12-25:** 2026-12-25: lends webui/compile.py, webui/static/emulator.js, tests/webui/test_compile.py and tests/webui/test_circuit.py to OH-536, which adds the ESP32-H2's compile recipe and a board that runs it; dropped from touches until OH-536 lands. OH-536 also claims one new folder under webui/arduino/variants, which this ticket's webui/arduino/** covers. No session held OH-161 when OH-536 needed them, so OH-536's session made this lend on OH-161's behalf; no other claim of OH-161's changed.
+
+**Note 2026-12-25:** webui/arduino/** is written out as the folders this ticket has files in, so that it no longer covers webui/arduino/variants/olimex_esp32h2_devkit_lipo/**, which OH-536 adds. Every file under webui/arduino today is still claimed here. The owner allowed this on 2026-12-25; no session was working on OH-161, so OH-536's session wrote it.
