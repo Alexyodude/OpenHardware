@@ -2,7 +2,7 @@
 id: OH-645
 title: The committed-file tests still leave the STM32C5 board and the get_board_sources
   boards out in CI
-status: in-progress
+status: done
 priority: P3
 owner: session/batch-oh-644
 created: '2026-12-25'
