@@ -345,3 +345,5 @@ index 7312aa15..3abe1635 100644
        entry.reason = "wired to a pad this board description cannot answer for";
        continue;
 ```
+
+**Note 2026-12-26:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: The latest note (2026-12-25) says the ticket was taken and built in a copy outside the repository, over OH-491's unlanded patch. Its last sentence is cut off mid-word at "the same fil", so I can't tell what, if anything, it still waits on. Nothing in the visible text names a ticket, date, commit, fi. The sweep rechecks it on 2027-01-02; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
