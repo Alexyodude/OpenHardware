@@ -15,3 +15,5 @@ Found by OH-621's reviewer and checked against the code. Two comments in webui/s
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** A sonnet verifier approved the change before it landed: both comments true of the code, the panel diff comment-only, and no follow-up needed for the scrollIntoView comment in reload().
