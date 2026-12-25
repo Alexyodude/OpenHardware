@@ -2,8 +2,9 @@
 id: OH-665
 title: Each answer of the emulator server after a connection's first takes 41 ms,
   and answers overtake each other
-status: open
+status: in-progress
 priority: P1
+owner: worker/oh-665
 created: '2026-12-26'
 ---
 
@@ -21,3 +22,13 @@ Done when a test asks the server for several answers on one connection and finds
 
 **Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-26:** Taken. OH-161 claims webui/emulator_server.py, so nothing is claimed here. The fix is built and tested in a copy outside the repository and goes into this ticket as a patch.
+
+## Milestones
+
+- [ ] 1. A test asks the server for several answers on one connection and finds Nagle's algorithm off on that connection's socket at each of them. It uses no time limit, and it fails without the fix.
+- [ ] 2. The ticket's own measurement, run with the fix and without it: with it, no answer after the first is held for 30 ms.
+- [ ] 3. webui/bridge.py is looked at, and what is found is written here.
+- [ ] 4. The whole of tests/webui passes with the fix, or fails only where that fails without it.
+- [ ] 5. An opus reviewer who did not write it, and Codex, approve the change.
