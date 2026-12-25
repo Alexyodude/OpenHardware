@@ -18,3 +18,5 @@ It claims nothing yet: `core/cortexm0/abi.py` is OH-562's while that is open, an
 Done when a test over both bindings shows each of those calls refusing an address or a value outside 0 to `0xffffffff`, and each board still builds.
 
 **Note 2026-12-25:** Skipped from a batch of small tickets on 2026-12-25: the fix has to go in core/riscv32/abi.py, which OH-161 (in progress) claims, and Done when asks for both bindings. core/cortexm0/abi.py is unclaimed now, so the whole ticket can go once OH-161 gives the RISC-V file back.
+
+**Note 2026-12-25:** OH-324 (in progress) has since claimed core/cortexm0/abi.py, which an earlier note here calls unclaimed. Check both OH-161 and OH-324 before taking this.
