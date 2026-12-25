@@ -2,8 +2,9 @@
 id: OH-668
 title: 'rules checks a corpus slice with files missing and can pass: the fetch tries
   each file once, hides why it failed, and only fails when it got none'
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-668
 created: '2026-12-25'
 touches:
 - tools/get_8088_tests.sh
@@ -12,6 +13,16 @@ touches:
 ---
 
 From MOI-2730. The rules run on master at ed6db7a (51620488075, 2026-12-24) failed one test, `test_timing.py`'s check that at least a tenth of the slice's cases are tight: 35,574 of 360,000 were. The commit only files a ticket. Nothing in the timing model was wrong.
+
+## Milestones
+
+Two halves, because this worker's push has no `workflow` scope. The first half needs no workflow edit and lands now; the second is the owner's push.
+
+- [ ] A corpus file refused once is asked for again, and arrives (`test_get_8088_tests.py`, red on the old script).
+- [ ] A file that never arrives for any reason but a 404 fails the fetch, is named with curl's own reason, and the files that did arrive are kept (same file, red on the old script).
+- [ ] A rules run on master with the new script passes its fetch step, and its log shows curl's reason for `83`.
+- [ ] `test_timing.py` and `test_conformance.py` pass on the slice the new list names, 83.5 in place of 83.
+- [ ] The second half, a 404 failing too and `rules.yml` asking for 83.5, is a patch here that applies to the landed first half and passes its tests.
 
 THE CAUSE. The step "Fetch the conformance corpus slice" lost four of its 43 files and passed. Its log says "no corpus file for opcode" for D0.4, 83, B8 and D6. Three of those exist in the corpus. The local corpus without D0.4, B8 and D6 gives exactly CI's numbers, 35,574 of 360,000; with them the slice is above the tenth. `tools/get_8088_tests.sh --opcodes` asks for each file once, hides curl's reason (`-s`), and fails only when it fetched nothing at all.
 
