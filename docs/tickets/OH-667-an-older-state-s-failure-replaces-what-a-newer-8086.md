@@ -2,8 +2,9 @@
 id: OH-667
 title: An older state's failure replaces what a newer 8086 refusal says, and is then
   blanked
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-666
 created: '2026-12-26'
 ---
 
