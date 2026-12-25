@@ -2,7 +2,7 @@
 id: OH-643
 title: A board file whose hand download names pins is still checked only where it
   was downloaded
-status: in-progress
+status: done
 priority: P3
 owner: moi/batch-oh-642
 created: '2026-12-25'
