@@ -1,0 +1,15 @@
+---
+id: OH-658
+title: An 8086 Step pressed while Reset or Load waits goes ahead of it
+status: open
+priority: P3
+created: '2026-12-25'
+---
+
+Found by OH-650's reviewer by reading, over OH-650's patch in webui/static/emulator.js.
+
+Since OH-650 the 8086's Reset and Load wait for every press before them. A Step or an address does not wait for them. So with a run's burst out, Reset and then Step are asked for as step, reset: the Step acts on the machine the Reset was meant to replace, and the Reset undoes it. It takes two presses within one burst, which is milliseconds on this server. Run, Load, Run and Run, Reset, Run are not part of this: OH-652's patch mends those.
+
+The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-650 and OH-652. No claim is made here, because the claim check allows a file one open ticket.
+
+Done when a test holds a run's burst, presses Reset and then Step, and Load and then Step, and finds the Step asked for after the Reset or the Load; and fails without the fix.
