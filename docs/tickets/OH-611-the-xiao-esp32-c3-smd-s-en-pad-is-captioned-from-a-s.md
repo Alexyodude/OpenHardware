@@ -35,7 +35,7 @@ Measured on 1f985ea8 with every vendor file on disk: tests/rules/test_import_pin
 
 ## The patch
 
-The commits are 0f51ede3, bd47a556 and 6dc0d9ab on the local branch `oh-611-owner`; they land together, because the first two alone fail the captions tests. The same change as one diff:
+The commits are 5aceef84, 6632573f and 468c0db9 on the local branch `oh-611-owner-r2`, over 1e3f0e87 (OH-645 is in it); they land together, because the first two alone fail the captions tests. The same change as one diff:
 
 ```diff
 diff --git a/tests/rules/test_import_pindefs.py b/tests/rules/test_import_pindefs.py
@@ -287,18 +287,18 @@ index f12439a8..d2a8c966 100644
 -    assert captions == 3, captions
 +    assert captions == 5, captions
 diff --git a/tests/rules/test_import_pindefs_captions.py b/tests/rules/test_import_pindefs_captions.py
-index 38f95199..8c402414 100644
+index 4a4dc1db..a1970f09 100644
 --- a/tests/rules/test_import_pindefs_captions.py
 +++ b/tests/rules/test_import_pindefs_captions.py
-@@ -24,6 +24,7 @@ from tests.rules.test_import_pindefs import (
-     _skip_the_unread,
+@@ -28,6 +28,7 @@ from tests.rules.test_import_pindefs import (
+     _pins_only,
      _unread_without_a_compiler,
  )
 +from tools import board_manifest
  from tools import import_pindefs as pindefs
  
  
-@@ -40,6 +41,13 @@ def _by_net(pin, net, part):
+@@ -44,6 +45,13 @@ def _by_net(pin, net, part):
  
  #: board file -> reader -> everything it answers there, label -> answer.
  ANSWERS = {
@@ -312,7 +312,7 @@ index 38f95199..8c402414 100644
      "ESP32-C5.kicad_pcb": {
          pindefs.read_seeed_net_names: {
              "MTDI": _pin("GPIO3", 3),
-@@ -220,7 +228,7 @@ def _pinned(source):
+@@ -261,7 +269,7 @@ def _pinned(source):
          }
      assert board_file in ANSWERS, f"neither TRACED nor ANSWERS has a row for {board_file}"
      asked = source.read.keywords
@@ -732,9 +732,11 @@ index b190f0ad..0e88c7e8 100644
 
 **Note 2026-12-25, to land it:** claim the five files, apply the diff with `git apply --3way`, run tests/rules/test_import_pindefs.py, tests/rules/test_import_pindefs_captions.py, tests/webui/test_pin_view.py and tests/webui/test_board_catalogue.py, then `python tools/checkall.py`.
 
-- It applies over OH-644's patch (6b852f60), and both test files pass there.
+- Before OH-645 landed it applied over OH-644's patch (6b852f60), and both test files passed there. Not tried again since.
 - Over OH-536's version (local branch `oh-536-snap5`, 2a9ff9fe) it conflicts only in the running counts of tests/rules/test_import_pindefs.py. The sums are right: `naming` 672, `supplies` 229, `boards` 16, `captions` 5. With them that file passes.
 
 **Note 2026-12-25, whole suite with the change:** on 1f985ea8 with the vendor files on disk, everything passes but three tests of tests/rules/test_compose_board_3d.py, which fail the same way without it: `test_every_composed_boards_placements_are_drawn_or_explained`, `test_each_manifest_board_counts_the_same_things_bodyless` and `test_every_manifest_passive_is_drawn_as_the_kind_its_vendor_states`. check_licenses, check_deltas, check_banned_symbols and check_board_claims exit 0. check_layering, check_board_contract and check_part_schemas exit 3, SKIPPED, with and without the change: this machine has no PICSimLab source, so they checked nothing.
 
-**Note 2026-12-25, what it waits for:** OH-536, in progress, which claims tools/import_pindefs.py and tests/rules/test_import_pindefs.py; and OH-645, in progress, which claims tests/rules/test_import_pindefs_captions.py. Nothing else. The change is written, tested and approved: local branch `oh-611-owner`, commit 6dc0d9ab, and the patch above. Files: those three, webui/boards/XIAO-ESP32-C3-SMD.json and webui/boards/XIAO-ESP32-C3-DIP-SMD.json. Leave it blocked until both tickets are done.
+**Note 2026-12-25, over OH-645:** rebased onto 1e3f0e87; only context lines changed. The four test files above pass with the vendor files on disk (248 passed, 27 skipped). With `third_party/seeed-pcb` absent the two pindefs files pass (127 passed, 43 skipped), and a wrong EN name planted in XIAO-ESP32-C3-SMD.json fails there. The whole suite was not run again after this rebase.
+
+**Note 2026-12-25, what it waits for:** OH-536, in progress, which claims tools/import_pindefs.py and tests/rules/test_import_pindefs.py. Nothing else: OH-645 is done. The change is written, tested and approved: local branch `oh-611-owner-r2`, commit 468c0db9, and the patch above. Files: those two, tests/rules/test_import_pindefs_captions.py, webui/boards/XIAO-ESP32-C3-SMD.json and webui/boards/XIAO-ESP32-C3-DIP-SMD.json. Leave it blocked until OH-536 is done.
