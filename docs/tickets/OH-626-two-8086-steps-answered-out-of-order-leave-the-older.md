@@ -17,3 +17,6 @@ The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), an
 Done when a test presses the 8086's Step twice with the first press's state held back, lets it go last, and finds the second's registers and count still drawn, and fails without the fix.
 
 **Note 2026-12-25:** Handed back unstarted by a batch run: the fix needs webui/static/emulator.js, which OH-536 (in-progress) still claims, and it goes in after OH-624, which is blocked on the same ticket. No code or test was changed. Set to P2 as a skipped ticket; hand it out again once OH-536 is done and OH-624 has landed.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
