@@ -1,21 +1,29 @@
 ---
 id: OH-324
 title: A mapped counter can be started, stopped and cleared by a board's TASKS words
-status: open
+status: in-progress
 priority: P2
 owner: oh-324
 created: '2026-12-03'
+touches:
+- core/cortexm0/cpu.h
+- core/cortexm0/cpu.cc
+- core/cortexm0/abi.h
+- core/cortexm0/abi.cc
+- core/cortexm0/abi.py
+- tests/cortexm0/test_board_counter.py
 ---
 
 Found 2026-12-03 under OH-311. A map_counter counter runs from the moment it is mapped. An nRF52 RTC's COUNTER does not run until TASKS_START is written and stops at TASKS_STOP, and TASKS_CLEAR sets it to 0 (PS v1.7 §6.22.10); firmware that clears the RTC before arming a compare relies on that. With OH-311's map_compare, a compare set relative to a cleared counter fires at the wrong time. Done when: a counter can be bound to start, stop and clear trigger words, its value holds while stopped and restarts from 0 on clear, compares follow it, and a test drives each. Needs core/cortexm0/cpu.h, cpu.cc, abi.h, abi.cc and abi.py (plus tests/cortexm0/test_board_counter.py). No touches stated: those files are claimed by OH-311 until it lands, and a second open claim fails check_ticket_claims (rules/ticket-claims.md §2); take them with `tickets.py set --touch` once OH-311 is done.
 
 ## Milestones
 
-- [x] M1 A new test in tests/cortexm0/test_board_counter.py is red against the pre-change core and green with the fix: a counter bound to start, stop and clear words reads 0 and holds there until its start word is written, then counts.
-- [x] M2 A test shows a write of 1 to the stop word holds the value across steps and a start resumes from it; the clear word sets it to 0 running or stopped; a write of 0 to any task word changes nothing.
-- [x] M3 A test shows a compare follows the bound counter: no match while it is stopped, and a CC written after a clear fires on the instruction counted from the clear.
-- [ ] M4 A test shows the binding is refused with AbiError, binding nothing, for an address that does not count and for task words that repeat or are the counter; clear_registers drops the binding; CORTEXM0_ABI_VERSION and abi.py's ABI_VERSION are both 19.
-- [ ] M5 `python tools/checkall.py` and `pytest` pass in this worktree, and the change is on origin/master.
+- [ ] M1 A new test in tests/cortexm0/test_board_counter.py is red against the pre-change core and green with the fix: a counter bound to start, stop and clear words reads 0 and holds there until its start word is written, then counts.
+- [ ] M2 A test shows a write of 1 to the stop word holds the value across steps and a start resumes from it; the clear word sets it to 0 running or stopped; a write of 0 to any task word changes nothing.
+- [ ] M3 A test shows a compare follows the bound counter: no match while it is stopped, and a CC written after a clear fires on the instruction counted from the clear.
+- [ ] M4 A test shows the binding is refused with AbiError, binding nothing, for an address that does not count and for task words that repeat or are the counter; clear_registers drops the binding; CORTEXM0_ABI_VERSION and abi.py's ABI_VERSION are both 24.
+- [ ] M5 A start, stop or clear stored by the firmware's own STR takes effect on the same instruction boundary as the same write from the host: a firmware clear with a stale CC of 1 does not match on the clearing instruction. Its tests are red when the core applies the task inside the store.
+- [ ] M6 `python tools/checkall.py` and `pytest` pass in this worktree, and the change is on origin/master.
 
 **Note 2026-12-03:** Design: map_counter_tasks(counter, start, stop, clear) binds three write-only task words and stops the counter at 0, the part's reset state; Counter carries held/running/origin, and count() is held plus, while running, ticks since origin. The architect review rejected the first cut: a firmware STR to a task applied it before note_executed counted the store, so a firmware CLEAR with a stale CC of 1 fired on the clearing instruction and firmware timing was one instruction off host timing. Fixed by bracketing each step with begin_step/end_step: a task stored inside a step waits until the instruction has retired and compares have been matched, the same boundary a host write lands on; three firmware-path tests are red without it. ABI 19. Re-mapping a task word afterwards still triggers the old task: filed as OH-329, not fixed here. The brief's findings.mjs, simplify cli.js and tickets sync do not exist in this repo.
 
@@ -27,3 +35,5 @@ Found 2026-12-03 under OH-311. A map_counter counter runs from the moment it is 
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Resumed. OH-323, OH-311 and OH-312 are done and nothing open claims the six paths. The 'WIP OH-324' commit is no longer in the repository (git fsck finds nothing of it), so the code is written again from the design note above. The core is at ABI 23, so this takes 24. M1 to M3 are unticked: they were ticked for code that never landed.
