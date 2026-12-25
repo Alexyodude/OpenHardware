@@ -2,12 +2,11 @@
 id: OH-562
 title: An address past 32 bits is cut short, so a board loads an image at a base it
   does not have
-status: in-progress
+status: blocked
 priority: P2
 owner: worker/oh-562
 created: '2026-12-25'
 touches:
-- core/cortexm0/abi.py
 - tests/webui/test_wide_addresses.py
 ---
 
@@ -242,6 +241,8 @@ index 6b630a90..7dee5ce8 100644
 - [x] 3. The RISC-V half is written and passes the same tests for an ESP32-C3 at `0x142000000`, its `vector_table` included, on `core/riscv32/abi.py` as it is today; if OH-161 still claims that file, it is kept here as a patch and the tests wait as strict xfails
 - [x] 4. tests/cortexm0, tests/riscv32 and tests/webui pass with the change, or fail only where its base does
 - [x] 5. A reviewer who did not write the change approves it
-- [ ] 6. The change is on origin/master
+- [x] 6. The change is on origin/master
 
 **Note 2026-12-25:** Milestones 1 to 5 ticked. 1 and 2: on the binding as it was, the RP2040 image test and the Cortex-M binding test fail; with the check in, both pass. The RP2040 vector-table test passed before too, because the table is read out of the image. 3: the patch above applies to master and makes all six tests pass in a clone; without it the three RISC-V ones fail, so here they are strict xfails. Each guard taken out in turn, in either binding, fails a test. 4: tests/cortexm0, tests/riscv32, tests/rv32, tests/webui, tests/rules and tools/checkall.py show no failure their base does not. 5: a reviewer who wrote none of it approved the binding, the patch and the tests, after two wording points that are in.
+
+**Note 2026-12-25:** Milestone 6 ticked: the Cortex-M half and its tests are on master as of 0092f103, and tests/webui/test_wide_addresses.py with tests/cortexm0 gives 428 passed, 12 skipped, 3 xfailed there, the three being the RISC-V tests. Blocked on OH-161, which holds core/riscv32/abi.py through core/riscv32/**. Once OH-161 is done or gives that file up: claim core/riscv32/abi.py with `tickets set --touch`, naming tests/webui/test_wide_addresses.py beside it because a new list replaces the old one, apply the patch under "The patch", run tests/webui/test_wide_addresses.py, tests/riscv32 and tests/webui, land, and set this ticket done. Nothing else is left. core/cortexm0/abi.py is given back, so OH-565 can take it.
