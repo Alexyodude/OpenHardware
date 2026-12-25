@@ -2,8 +2,9 @@
 id: OH-642
 title: An older 8086 question refused late writes its error over a newer state and
   ends a run
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-642
 created: '2026-12-25'
 ---
 
@@ -25,3 +26,14 @@ Done when a test holds a Step's and a Run's state, draws a newer one, refuses th
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-25:** Skipped in the OH-642/OH-643 batch: the fix needs webui/static/emulator.js, which OH-536 (in-progress) claims today, and it goes in after OH-626's patch in that file's queue. Take it once OH-536 is done and the queue ahead of it has landed. Nothing was changed or tried here.
+
+**Note 2026-12-25:** Taken again. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of OH-626's local branch oh-626-owner (42bdeff1), which waits for the same file.
+
+## Milestones
+
+- [ ] 1. A test holds the state a Step asked for, draws a newer one, refuses the older, and finds no error and the newer state still up. It fails without the fix.
+- [ ] 2. The same with a Run: it goes on, as the newer state says the 8086 does, and ends by itself without an error. It fails without the fix.
+- [ ] 3. A refused address still has its message after an older state is drawn, and a state asked for later clears it. The first half fails without the fix.
+- [ ] 4. A state refused with nothing newer drawn still says so, and still ends a run.
+- [ ] 5. The whole of tests/webui passes over OH-626's ten patches on current master, or fails only where that fails without this change.
+- [ ] 6. An opus reviewer who did not write it approves the change.
