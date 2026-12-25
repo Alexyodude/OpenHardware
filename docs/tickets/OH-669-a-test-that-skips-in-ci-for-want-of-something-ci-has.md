@@ -2,15 +2,13 @@
 id: OH-669
 title: 'a test that skips in CI for want of something CI has counts as a pass: rules
   runs the timing tests without the files they read'
-status: in-progress
+status: blocked
 priority: P2
 owner: worker/oh-669
 created: '2026-12-26'
 touches:
-- tests/ci_skips.py
-- tests/conftest.py
+- .github/workflows/rules.yml
 - tests/rules/test_ci_skips.py
-- tests/i8086/test_conformance.py
 ---
 
 From MOI-2730, and the class of failure behind OH-668: rules asked for 43 corpus files, got fewer, and passed. OH-668 makes the fetch fail when a file does not arrive. This ticket is the other half: a test that skips because it lacks something CI is meant to have counts as a pass today.
@@ -89,7 +87,9 @@ IT WAITS on OH-668, which claims rules.yml and changes the same slice in it. Whe
 - Over the 758 skips of rules run 51814749055 the pattern matches two, for 0C and 9F, and nothing else.
 - Not checked: a run on GitHub, and what the 24 files add to the job's time there.
 
-TO LAND IT: OH-668's half is on master (4a84261d): the fetch takes `83` as the whole group and fails on any file it does not get, and OH-668 no longer claims `rules.yml`. All 24 names below are files the corpus has. Add `.github/workflows/rules.yml` to this ticket's touches, save the patch below to a file, `git apply` it from the repository root, run `python -m pytest -q tests/rules/test_ci_skips.py tests/rules/test_checkers_are_wired_into_ci.py`, and push with a login that has the `workflow` scope. The same is on the local branch `oh-669-owner` of the clone at `~/src/OpenHardware`. Read the first rules run after it for skips the pattern now fails.
+WAITS FOR the owner: a push with a login that has the `workflow` scope, and nothing else.
+
+TO LAND IT: OH-668's half is on master (4a84261d): the fetch takes `83` as the whole group and fails on any file it does not get, and OH-668 no longer claims `rules.yml`. All 24 names below are files the corpus has. Save the patch below to a file, `git apply` it from the repository root, run `python -m pytest -q tests/rules/test_ci_skips.py tests/rules/test_checkers_are_wired_into_ci.py`, and push with a login that has the `workflow` scope. The same is on the local branch `oh-669-owner` of the clone at `~/src/OpenHardware`. Read the first rules run after it for skips the pattern now fails.
 
 ````diff
 diff --git a/.github/workflows/rules.yml b/.github/workflows/rules.yml
