@@ -346,3 +346,5 @@ index 069daca0..0b8ce3dd 100644
        return false;
      });
 ```
+
+**Note 2026-12-26:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: The ticket names no ticket, date, commit, file, or owner step it waits on. It mentions OH-568 and OH-569 only as the origin of the bug and the code it fails on. The text is cut off at "[…]" before its closing notes, and the rest is a code diff, so any later note that names a wait is not visible. The sweep rechecks it on 2027-01-02; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
