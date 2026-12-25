@@ -630,3 +630,6 @@ index ebd2daef..85a87e3c 100644
 ```
 
 **Note 2026-12-25:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: OH-449 is done, nobody claims core/avr/cpu.h, nobody claims core/avr/cpu.cc, nobody claims core/avr/abi.h, nobody claims core/avr/abi.cc, nobody claims core/avr/abi.py, nobody claims webui/boards/atmega328p.py.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
