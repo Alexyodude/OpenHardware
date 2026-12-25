@@ -2,8 +2,9 @@
 id: OH-558
 title: The Pages run checks the whole Content-Security-Policy the domain sends, on
   the page and on both Workers
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-554
 created: '2026-12-25'
 touches:
 - .github/workflows/pages.yml
