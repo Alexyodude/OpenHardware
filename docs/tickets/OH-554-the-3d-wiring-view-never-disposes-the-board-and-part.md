@@ -1,7 +1,7 @@
 ---
 id: OH-554
 title: The 3D wiring view never disposes the board and parts a rebuild replaces
-status: in-progress
+status: done
 priority: P3
 owner: worker/batch-oh-554
 created: '2026-12-25'
