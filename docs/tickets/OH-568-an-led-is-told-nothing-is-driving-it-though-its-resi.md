@@ -2,9 +2,8 @@
 id: OH-568
 title: An LED is told nothing is driving it, though its resistors' tolerance could
   light it
-status: in-progress
-priority: P3
-owner: worker/batch-oh-568
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -18,3 +17,5 @@ Done when a test in tests/webui/test_circuit.py gives the 330 and 180 ohm bench 
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Skipped by batch worker/batch-oh-568, no code changed. It needs webui/static/circuit.js, which OH-161 (in progress) claims, and tests/webui/test_circuit.py, which OH-536 (in progress) claims, both read with tickets owner today. It also says to go after OH-529 and OH-550, and both are still blocked.
