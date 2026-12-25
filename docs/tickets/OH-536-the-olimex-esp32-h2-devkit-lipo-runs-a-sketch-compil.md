@@ -29,6 +29,9 @@ touches:
 - docs/architectures.md
 - docs/features/chip-library.md
 - PROVENANCE.md
+- tests/rules/test_board_manifest.py
+- README.md
+- tools/compose_board_3d.py
 ---
 
 Slices 4 to 6 of docs/superpowers/plans/2026-12-25-chip-library.md, after the
