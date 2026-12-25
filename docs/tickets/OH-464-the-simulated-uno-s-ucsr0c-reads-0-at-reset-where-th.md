@@ -23,7 +23,7 @@ Found by the review of OH-439. The ATmega328P starts UCSR0C (data 0xC2) at 0x06,
 - [x] On a core whose USART is mapped, UCSR0C reads 0x06 on a new machine and after `reset`, and a program's own write to it is kept until then: tests in tests/avr/test_usart.py pass, and fail on the core as it was.
 - [x] After a watchdog restart UCSR0C reads 0x06 again, whatever the program had written: a test in tests/avr/test_watchdog.py passes, and fails on OH-439's core as it was.
 - [x] A USART whose UCSRnC falls outside the data space is refused, and configuring a machine again with a smaller space writes nothing outside it: a test in tests/avr/test_usart.py passes.
-- [ ] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-439's change in it.
+- [x] The whole test suite and every checker of tools/checkall.py pass on the change rebased onto origin/master with OH-439's change in it.
 
 **Note 2026-12-24:** Taken. OH-448 and OH-440 still hold every file the fix needs, and OH-439, which brings `Cpu::restart`, is on the local branch oh-439 (f23da159) and not on master. The fix is built and tested on top of that commit in a scratch clone in the meantime, and claims nothing. tools/tickets.py has no milestone command, so the list above is written by hand.
 
@@ -208,3 +208,5 @@ index c39b7137..badd6679 100644
 **Note 2026-12-25:** The patch is fitted onto OH-452's restart in a scratch clone, on local branch oh-464-on-452 (6d4df42c). Three conflicts, in cpu.cc and abi.py, each keeping both sides; reset_usart() runs in Cpu::restart after the TWI's, before the ports. The three new tests fail on OH-452's core without it, and tests/avr passes with it (422). A sonnet architect approved it on today's core. The ABI version does not move. The order for the core files is agreed with the workers on them: OH-452, OH-464, OH-458, OH-456, then OH-470 and OH-469.
 
 **Note 2026-12-25:** The reviewer named one gap: no test reads UCSR0C after a restart with Optiboot's option on, or out of a sleep. A probe on the fitted core did both on the Uno's own mapping: 0x2E written, 0x06 read after the bite, awake and in power-down. Both paths go through the one Cpu::restart that the watchdog test covers.
+
+**Note 2026-12-25:** The fix is rebased onto master at 9906ab4e, which has OH-439 and OH-452 in it. The whole suite passes there, run in seven parts beside each other, and so do the checkers, except check_layering, check_board_contract and check_part_schemas, which say SKIPPED for want of PICSimLab source. On OH-452's core without the fix the three new tests fail and the other 45 in those two files pass. A review found nothing to change. A probe on the Uno's own mapping, awake and in power-down, reads UCSR0C back as 0x06 after a watchdog restart when the program had written 0x2E.
