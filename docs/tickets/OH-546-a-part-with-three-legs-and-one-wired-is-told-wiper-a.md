@@ -11,3 +11,6 @@ Found in OH-524. `analyse` in webui/static/circuit.js ends the reason of a part 
 **Note 2026-12-25:** Skipped in a batch of small tickets (2026-12-25) and set P2: the fix needs webui/static/circuit.js, which OH-161 (in progress) claims, and its test needs tests/webui/test_circuit.py, which OH-536 (in progress) claims. Nothing was changed. It waits for both to be done.
 
 **Note 2026-12-25:** The fix changes an assertion that already exists: tests/webui/test_circuit.py:1684 expects "wiper and lead B is in mid-air".
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
