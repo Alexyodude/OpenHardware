@@ -2,9 +2,8 @@
 id: OH-569
 title: A part is told nothing is driving it, though a pin between its weakest and
   its strongest could light it
-status: in-progress
-priority: P3
-owner: worker/batch-oh-568
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -19,3 +18,5 @@ What to change: OH-550 met the same thing with another LED's drop, and claims no
 Done when a test in tests/webui/test_circuit.py gives the bench above and fails on the code before; `aside` is still off; and random benches of that layout give no false "off". Take it after OH-527 and OH-550. Files it needs: webui/static/circuit.js, which OH-161 claims, and tests/webui/test_circuit.py, which OH-536 claims. So touches is empty and this waits for them.
 
 **Note 2026-12-25:** OH-550's reviewer met this on random benches too, once in 70,075 parts told "off" or no current: a resistor told "no current: both its leads are at the same voltage" gets 0.645 mA with the pin at 12.3 ohm. It has two other points for this one. `if (helps && harms) return true;` would also take the right answer from `test_a_dark_led_of_a_matrix_is_still_off`, where every pin reaches both ends of the dark LED. That one is read from the code, not run. And the comment at the top of circuit.js, that a part is "off" where no strength its pins may have gives it a current, is not quite true until this is done.
+
+**Note 2026-12-25:** Skipped by batch worker/batch-oh-568, no code changed. It needs webui/static/circuit.js, which OH-161 (in progress) claims, and tests/webui/test_circuit.py, which OH-536 (in progress) claims, both read with tickets owner today. It also says to go after OH-527 and OH-550, and both are still blocked.
