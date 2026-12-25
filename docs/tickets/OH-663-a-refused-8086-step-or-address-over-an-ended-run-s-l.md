@@ -17,3 +17,6 @@ The reviewer also saw that a Step pressed during a run can blank that run's own 
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-657, whose patch is in its ticket and on the local branch oh-657-owner. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test ends a run with Escape while its burst is out, has a Step and then an address refused, lets the burst go, and finds the refusal still on the detail line; that a later press that is taken still clears it; and that it fails without the fix.
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
