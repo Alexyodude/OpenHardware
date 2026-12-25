@@ -1,9 +1,8 @@
 ---
 id: OH-657
 title: An ended 8086 run's late answer clears the next run's error
-status: in-progress
-priority: P3
-owner: worker/batch-oh-656
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -16,3 +15,5 @@ OH-650 makes Reset and Load wait for the presses before them, for the same reaso
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-650 and OH-652. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test plays that order and finds the refusal still on the detail line; that a later press still clears it; and that it fails without the fix.
+
+**Note 2026-12-25:** Skipped by batch-oh-656 and set back open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (lent by OH-161; checked with tickets.py owner). Nothing is claimed or written. It goes in after OH-650 and OH-652, whose patches are on the local branches oh-650-owner and oh-652-owner and have not landed.
