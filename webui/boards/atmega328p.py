@@ -146,8 +146,9 @@ Optiboot itself is not here, because it is GPL and this tree is MIT. Running
 it over the same restart (`tests/avr/test_optiboot_start.py`) shows what is
 left out: r1, r24, r25, r30, r31 and SREG hold what its code left in them, SP
 is 0x08FD and not 0x08FF, and four bytes of its stack stay at 0x08FC. So a
-value a program keeps there outlives a restart here and not on an Uno. The
-second it waits for an upload after the reset button is left out as well.
+value a program keeps in those five registers or those four bytes outlives a
+restart here and not on an Uno. The second it waits for an upload after the
+reset button is left out as well.
 
 A chip programmed without a bootloader differs: there `WDRF` reads set and
 the watchdog is still running at its shortest time-out. For that part, map the
