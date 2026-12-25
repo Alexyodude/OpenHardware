@@ -2,7 +2,7 @@
 id: OH-537
 title: The ESP32-C3, C5 and C6 move onto the shared ESP32 RISC-V module
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -21,3 +21,5 @@ Blocked until OH-535 lands and OH-161 gives the three files back.
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Skipped by batch-oh-537: webui/boards/esp32c3.py, esp32c5.py and esp32c6.py are still in OH-161's touches (in-progress). The blocked sweep reopened it because OH-535 is done, but the second wait, OH-161 giving the three files back, does not hold. OH-544 (blocked) also claims webui/boards/esp32_riscv.py, the module the chips move onto. No source file changed.
