@@ -14,3 +14,5 @@ Found reviewing OH-540, which disposes the wires only. _build in webui/static/sc
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Landing came back: after the rebase brought in OH-470, tests/rules/test_build_core.py found the worktree's libavr.so older than core/avr/cpu.cc (OH-264). The cores were rebuilt with tools/build_core.py; the change itself was not at fault.
