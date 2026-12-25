@@ -2,7 +2,7 @@
 id: OH-470
 title: A pad a timer toggles, or sets on a match outside PWM, reads its PORTx bit
   through PINx
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-470
 created: '2026-12-24'
