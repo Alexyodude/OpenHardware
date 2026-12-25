@@ -132,18 +132,26 @@ itself drives it high, where the part would read near 1023.
 
 **The watchdog is another**, added by OH-439. `WDTCSR` was a stored byte, so
 `wdt_enable(WDTO_15MS)` followed by `for (;;)` spun forever where the part
-restarts. It restarts here now, `wdt_reset()` holds it off, and `WDRF` in
-`MCUSR` says afterwards what happened. The program, SRAM and everything
-`Serial` printed are still there. See `core/avr/cpu.h`'s `Watchdog`.
+restarts. It restarts here now, and `wdt_reset()` holds it off. The program,
+SRAM and everything `Serial` printed are still there afterwards. See
+`core/avr/cpu.h`'s `Watchdog`.
 
-**There is no bootloader here, and on an Uno that shows.** Its optiboot runs
-first after every reset, clears `MCUSR` and turns the watchdog off before the
-sketch starts. Here the sketch starts straight at its own reset vector, as it
-does on a chip programmed without a bootloader: `WDRF` reads set, and the
-watchdog is still running at its shortest time-out. So a sketch that does not
-turn it off, feed it or lengthen it within 16 ms of starting keeps restarting
-here, and on an Uno would not. An Uno's sketch, in turn, never sees `WDRF`,
-unless its bootloader is replaced.
+**A watchdog restart ends as the Uno's bootloader ends it** (OH-452). Optiboot
+runs before the sketch, clears `MCUSR` and turns the watchdog off, so the
+sketch finds both at zero and cannot tell what restarted it. The image that
+`boards.txt` names for the Uno, in ArduinoCore-avr 1.8.8, passes the cause on
+in no register. `install` asks the core for that with `bootloader_clears`.
+
+Optiboot itself is not here, because it is GPL and this tree is MIT. Running
+it over the same restart (`tests/avr/test_optiboot_start.py`) shows what is
+left out: r1, r24, r25, r30, r31 and SREG hold what its code left in them, SP
+is 0x08FD and not 0x08FF, and four bytes of its stack stay at 0x08FC. So a
+value a program keeps there outlives a restart here and not on an Uno. The
+second it waits for an upload after the reset button is left out as well.
+
+A chip programmed without a bootloader differs: there `WDRF` reads set and
+the watchdog is still running at its shortest time-out. For that part, map the
+watchdog again after `install`, without `bootloader_clears`.
 
 **The SPI is another**, added by OH-443, because `SPI.transfer` waits for a
 flag nothing set and so never returned. It is a master with nothing on the
@@ -974,7 +982,7 @@ class Cpu(typing.Protocol):
     def map_twi(self, *, status: int, address: int, data: int, control: int,
                 vector: int) -> None: ...
     def map_watchdog(self, *, control: int, status: int, vector: int,
-                     instructions: int) -> None: ...
+                     instructions: int, bootloader_clears: bool) -> None: ...
     def map_port(self, *, pin: int, direction: int, output: int) -> None: ...
     def drive_port(self, pin: int, *, driven: int, levels: int) -> None: ...
     def map_eeprom(self, *, control: int, data: int, address_low: int,
@@ -1069,6 +1077,7 @@ def install(cpu: Cpu) -> None:
         status=MCUSR,
         vector=WDT_VECTOR,
         instructions=WATCHDOG_INSTRUCTIONS,
+        bootloader_clears=True,
     )
     for pin, direction, output in PORTS.values():
         cpu.map_port(pin=pin, direction=direction, output=output)

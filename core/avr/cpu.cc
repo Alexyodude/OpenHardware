@@ -1004,10 +1004,14 @@ void Cpu::clock_watchdog() {
         control |= kWdif;
         return;
     }
-    // The bite. It leaves the watchdog running at its shortest time-out,
-    // because WDRF holds WDE set and every other bit is back at zero.
+    // The bite.
     const uint8_t causes = data_[watchdog_.status];
     restart();
+    if (watchdog_.bootloader_clears) {
+        return;   // `restart` has zeroed both registers
+    }
+    // A bare chip's watchdog runs on at its shortest time-out, because WDRF
+    // holds WDE set and every other bit is back at zero.
     data_[watchdog_.status] = static_cast<uint8_t>(causes | kWdrf);
     data_[watchdog_.control] = kWde;
 }

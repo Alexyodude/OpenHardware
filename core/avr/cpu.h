@@ -524,6 +524,13 @@ constexpr uint16_t kAdcMaxCode = 0x3FF;
 /// With WDIE alone, taking the interrupt leaves WDIE set. That is a reading of
 /// the datasheet, which describes the clearing only for WDE and WDIE together.
 ///
+/// ## A bootloader that hides the restart
+///
+/// Optiboot runs before the program, clears MCUSR and stops the watchdog.
+/// With `bootloader_clears` set, a bite ends with both registers at zero, as
+/// the program after Optiboot finds them. Nothing else a bootloader does is
+/// modelled, and the board description says what that leaves out.
+///
 /// ## What is not modelled
 ///
 /// - The WDTON fuse, which forces the watchdog on. The Uno leaves it unset.
@@ -534,6 +541,7 @@ struct Watchdog {
     uint16_t status = 0;        //< MCUSR, holding WDRF
     uint32_t vector = 0;        //< the interrupt handler, as a WORD address
     uint32_t instructions = 0;  //< the time-out with WDP 0; each step doubles it
+    bool bootloader_clears = false;  //< a bite leaves neither WDRF nor WDE
 };
 
 /// How a waveform mode moves the 16-bit count. Defined in cpu.cc.

@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 16
+#define AVR_ABI_VERSION 17
 
 typedef struct AvrCpu AvrCpu;
 
@@ -104,10 +104,13 @@ AVR_API int avr_map_twi(AvrCpu* cpu, uint16_t status, uint16_t address,
 ///
 /// `control` is WDTCSR and `status` is MCUSR, both DATA addresses; `vector` is
 /// a WORD address. `instructions` is the shortest time-out, the one WDP 0
-/// asks for. Returns 0 and maps nothing if an address or the vector is out of
-/// range, the two addresses are the same, or `instructions` is zero.
+/// asks for. With `bootloader_clears` nonzero, a restart leaves both registers
+/// at zero, as Optiboot does, instead of WDRF and WDE set. Returns 0 and maps
+/// nothing if an address or the vector is out of range, the two addresses are
+/// the same, or `instructions` is zero.
 AVR_API int avr_map_watchdog(AvrCpu* cpu, uint16_t control, uint16_t status,
-                             uint32_t vector, uint32_t instructions);
+                             uint32_t vector, uint32_t instructions,
+                             int bootloader_clears);
 
 /// Make `pin` read the level on each of a port's pins. Call AFTER
 /// `avr_configure`, which drops every port.

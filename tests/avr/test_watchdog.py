@@ -542,13 +542,21 @@ def test_configure_drops_the_watchdog(dog):
 
 
 def test_a_compiled_sketch_that_hangs_restarts_and_one_that_feeds_does_not():
-    """The ticket's done condition, through the path the browser takes."""
+    """Through the path the browser takes, and then on a bare chip.
+
+    On the Uno, Optiboot has cleared WDRF before the sketch looks (OH-452). The
+    same image on a chip without a bootloader finds it set.
+    """
     image, _ = compile_sketch(SKETCH, SERIAL_SOURCES)
-    first, again = "start, WDRF clear\r\n", "start, WDRF set\r\n"
-    for fed, expected in ((False, first + again), (True, first)):
+    clear, wdrf = "start, WDRF clear\r\n", "start, WDRF set\r\n"
+    for bare, fed, expected in ((False, False, clear + clear),
+                                (False, True, clear),
+                                (True, False, clear + wdrf)):
         with api.load_firmware(BOARD, image, base=0) as session:
+            if bare:
+                map_dog(session.cpu, instructions=board.WATCHDOG_INSTRUCTIONS)
             if fed:
                 session.cpu.drive_port(board.PIND, driven=0x04, levels=0)
             # A time-out and a half, and the printing before and after it.
             step(session, board.WATCHDOG_INSTRUCTIONS * 3 // 2)
-            assert session.state()["uart"]["text"] == expected, f"fed={fed}"
+            assert session.state()["uart"]["text"] == expected, (bare, fed)

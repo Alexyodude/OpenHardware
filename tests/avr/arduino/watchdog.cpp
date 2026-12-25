@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 the OpenHardware authors. See LICENSE.
 //
-// OH-439. Every start prints one line saying whether the watchdog caused it.
+// OH-439. Every start prints one line saying whether it finds WDRF set.
 // Pin 2 is the switch: pulled low, the sketch calls `wdt_reset()` in time and
 // never restarts; left to its pull-up, it hangs.
 //

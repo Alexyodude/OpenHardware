@@ -36,7 +36,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 16
+ABI_VERSION = 17
 
 #: Must match avr::StepResult.
 OK = 0
@@ -156,7 +156,7 @@ _SIGNATURES = {
     ),
     "avr_map_watchdog": (
         [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint32,
-         ctypes.c_uint32],
+         ctypes.c_uint32, ctypes.c_int],
         ctypes.c_int,
     ),
     "avr_map_port": (
@@ -478,11 +478,13 @@ class Cpu:
             )
 
     def map_watchdog(self, *, control: int, status: int, vector: int,
-                     instructions: int) -> None:
+                     instructions: int, bootloader_clears: bool = False) -> None:
         """Give the machine a watchdog. Call after `configure`.
 
         `control` is WDTCSR and `status` is MCUSR, both DATA addresses;
         `vector` is a WORD address. `instructions` is the shortest time-out.
+        `bootloader_clears` makes a restart leave both registers at zero, as
+        Optiboot does; without it WDRF and WDE read set, as on a bare chip.
         """
         # Checked here for `map_port`'s reason: ctypes cuts each to its width.
         inside = (all(0 <= address < min(self.data_bytes, 0x1_0000)
@@ -490,7 +492,8 @@ class Cpu:
                   and 0 <= vector < self.program_words
                   and 0 < instructions <= 0xFFFF_FFFF)
         if not inside or not self._lib.avr_map_watchdog(
-                self._handle, control, status, vector, instructions):
+                self._handle, control, status, vector, instructions,
+                bootloader_clears):
             raise AbiError(
                 f"cannot map a watchdog with control=0x{control:04x}, "
                 f"status=0x{status:04x} in {self.data_bytes} bytes of data, "

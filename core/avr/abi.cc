@@ -176,12 +176,14 @@ int avr_map_twi(AvrCpu* cpu, uint16_t status, uint16_t address, uint16_t data,
 }
 
 int avr_map_watchdog(AvrCpu* cpu, uint16_t control, uint16_t status,
-                     uint32_t vector, uint32_t instructions) {
+                     uint32_t vector, uint32_t instructions,
+                     int bootloader_clears) {
     avr::Watchdog watchdog;
     watchdog.control = control;
     watchdog.status = status;
     watchdog.vector = vector;
     watchdog.instructions = instructions;
+    watchdog.bootloader_clears = bootloader_clears != 0;
     return as_handle(cpu)->cpu.map_watchdog(watchdog) ? 1 : 0;
 }
 
