@@ -3,7 +3,7 @@ id: OH-625
 title: An LED on a trimmer fed from a driven pin is told another trimmer value may
   light it, when none can
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -19,3 +19,5 @@ Done when the bench above is told "off" in a test in tests/webui/test_circuit.py
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Handed back unstarted by a batch run: the fix needs webui/static/circuit.js, which OH-161 (in-progress) claims, and tests/webui/test_circuit.py, which OH-536 (in-progress) claims. No code or test was changed. Set to P2 as a skipped ticket; hand it out again once OH-161 and OH-536 are done, and look at OH-623, whose patch changes the same function.
