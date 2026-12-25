@@ -1,8 +1,9 @@
 ---
 id: OH-662
 title: An 8086 Step pressed during a run marks registers for the rest of the run
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-662
 created: '2026-12-26'
 ---
 
@@ -20,3 +21,14 @@ Done when a test presses Step during a run and finds no register marked in the r
 
 **Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-26:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of the local branch oh-656-owner, which waits for the same file.
+
+## Milestones
+
+- [ ] 1. A test presses Step during a run and finds no register marked in the run's later redraws, nor after the run has ended. It fails without the fix.
+- [ ] 2. A test finds that a Step after that run still marks what it moved, and only that.
+- [ ] 3. In a real Chromium on the served page, a Step during a run leaves marks in the run's later redraws without the fix and none with it.
+- [ ] 4. The whole of tests/webui passes over the patches under this one, or fails only where that fails without this change.
+- [ ] 5. The other waiting patches for the file still go on with this one, or their conflicts are named in this ticket.
+- [ ] 6. An opus reviewer who did not write it approves the change.
