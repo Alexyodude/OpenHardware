@@ -11,4 +11,4 @@ Measured 2026-12-25 while checking OH-551. Under LC_ALL=C PYTHONCOERCECLOCALE=0 
 
 This ticket claims neither file yet: the claim check refuses a second claim, and on 2026-12-25 OH-536 held tests/webui/test_circuit.py and OH-161 held tests/webui/test_bench_drive.py. Take it once both are done, and claim the two files then.
 
-**Note 2026-12-25:** Skipped by batch worker/batch-oh-568, no code changed. Both files still have holders, read with tickets owner today: tests/webui/test_circuit.py is OH-536's (in progress) and tests/webui/test_bench_drive.py is OH-161's (in progress). The only two places that run node are still test_circuit.py:222 and test_bench_drive.py:218, each with text=True and no encoding.
+**Note 2026-12-25:** Skipped by batch worker/batch-oh-568, no code changed. Both files still have holders, read with tickets owner today: tests/webui/test_circuit.py is OH-536's (in progress) and tests/webui/test_bench_drive.py is OH-161's (in progress). In those two files the only places that run node are still test_circuit.py:222 and test_bench_drive.py:218, each with text=True and no encoding.
