@@ -253,7 +253,7 @@ BUNDLE = (
     "webui/devices/*.py",
     "webui/parts/*.py",
     "webui/arduino/variants/*/soc/soc_caps.h",
-    "core/__init__.py",
+    "core/*.py",
     "core/*/*.py",
     "core/*/CMakeLists.txt",
     "tools/__init__.py",

@@ -27,6 +27,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tarfile
 import threading
 import tomllib
@@ -168,6 +169,22 @@ def test_the_bundle_carries_no_compiled_python_and_no_page_files():
     assert not [name for name in names
                 if "__pycache__" in name or name.startswith("webui/static/")]
     assert "webui/inpage.py" in names
+    assert "core/arguments.py" in names  # what the bindings share (OH-565)
+
+
+def test_the_page_s_python_imports_from_the_bundle_alone(tmp_path):
+    """`test_site_pyodide.py` boots it, and skips where no site is built."""
+    core = tmp_path / "libtoy.so"
+    core.write_bytes(b"wasm")
+    alone = tmp_path / "alone"
+    with zipfile.ZipFile(build_site.bundle([core], tmp_path)) as archive:
+        archive.extractall(alone)
+    done = subprocess.run(
+        [sys.executable, "-c", "import webui.inpage as page; print(page.__file__)"],
+        cwd=alone, env={**os.environ, "PYTHONPATH": ""},
+        capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert pathlib.Path(done.stdout.strip()).is_relative_to(alone)
 
 
 def test_the_cores_go_where_build_core_looks_for_them(tmp_path):
