@@ -3892,7 +3892,14 @@ let holding = false;
 let stateOk = true;
 let polled = {};
 let warned = 0;
-console.warn = () => { warned += 1; };
+// The panel catches what a redraw throws and logs it, so that line fails the run.
+console.warn = (...words) => {
+  warned += 1;
+  if (String(words[0]).startsWith("Could not redraw")) {
+    process.stderr.write(words.join(" ") + "\n");
+    process.exitCode = 1;
+  }
+};
 const poll = (devices, { levels = { D1: "input" }, duties, board = given.layout.board } = {}) => {
   polled = { board, pins: levels, duties };
   reported = devices ?? {};

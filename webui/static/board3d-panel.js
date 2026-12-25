@@ -434,7 +434,7 @@ async function reload() {
       `/api/board/pins?board=${encodeURIComponent(picked)}`);
     view = response.ok ? await response.json() : null;
   } catch (error) {
-    // Not thrown on: `emulator.js` catches nothing after a load (OH-512).
+    // Not thrown on: the lines below have the next poll ask again (OH-512).
     console.warn(`Could not fetch the board's pins: ${error}`);
   } finally {
     reloading -= 1;
@@ -549,13 +549,16 @@ function renderCount() {
     `${answerable} of ${layout.pads.length} pads answerable · ${layout.board}`;
 }
 
-/** `reload` for `levels`, which does not wait on it.
+/** `reload` for a caller that does not wait on it: `levels`, and `emulator.js`
+ * through `window.boardPins`.
  *
  * `reload` logs a lost pins request itself. What it throws after that, while
- * drawing the board or filling the table, is logged here (OH-542).
+ * drawing the board or filling the table, is logged here (OH-542) and goes no
+ * further, so a caller that drops what it is given cannot lose it and one that
+ * catches nothing does not print it a second time (OH-556).
  */
-function retryReload() {
-  reload().catch((error) => console.warn("Could not redraw the board:", error));
+function redraw() {
+  return reload().catch((error) => console.warn("Could not redraw the board:", error));
 }
 
 /**
@@ -582,7 +585,7 @@ function retryReload() {
 async function levels() {
   // **Before `layout` is asked for**: a refused answer leaves it null, and the
   // session may run the new board all the same (OH-512).
-  if (unfetched && !reloading) retryReload();
+  if (unfetched && !reloading) redraw();
   if (!layout) return;
   const mine = ++asked;
   let state;
@@ -616,7 +619,7 @@ async function levels() {
   // A load whose own state fetch failed never reached its `reload()`, and the
   // session runs the drawn board all the same (OH-487).
   if (layout && !layout.read_levels && state.board === layout.board && !reloading) {
-    retryReload();  // the next poll asks again
+    redraw();  // the next poll asks again
   }
   // For another board's state too, so no reading of its parts stays on screen.
   rebuildSoon();
@@ -1019,7 +1022,7 @@ function mountBench() {
 
 mountBench();
 
-window.boardPins = { reload, levels, theme };
+window.boardPins = { reload: redraw, levels, theme };
 
 // **Startup lives in `fillBoardPicker` now, and this is why it moved.**
 //

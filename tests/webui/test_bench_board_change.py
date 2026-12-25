@@ -51,8 +51,10 @@ export async function load(url, context, next) {
 }
 """
 
-#: `steps` is a list of `[verb, argument]`: `pick` chooses a board as the
-#: picker's listener does, `answer` answers that board's oldest pins request and
+#: `steps` is a list of `[verb, argument]`: `pick` chooses a board and leaves
+#: what the call throws uncaught, as the load paths in `emulator.js` do,
+#: `dropped` drops it, as the picker's listener and the start-up lookup there
+#: do, `answer` answers that board's oldest pins request and
 #: waits for the drawing it was for, and `poll` has the board state answer
 #: those pins and paints it, calling the panel as `emulator.js` does. The state
 #: names the board the session runs, or the board given after the pins.
@@ -63,7 +65,8 @@ export async function load(url, context, next) {
 #: `drawn` waits for a board to reach the canvas, `latest` is `answer` for the
 #: newest request, and `shows` records the pin table's rows and the note.
 #: `break` makes the page unable to create an element from then on, and
-#: `warned` records what has gone to `console.warn`.
+#: `warned` records what has gone to `console.warn`. A redraw that fails
+#: before a `break` step ends the run.
 #: After each step `after` records the board on the canvas and the board of
 #: every drive posted so far.
 PROBE = r"""
@@ -95,7 +98,15 @@ globalThis.document = {
   getElementById: (id) => (found[id] ??= element()),
   createElement: element, addEventListener() {}, activeElement: null };
 const warned = [];
-console.warn = (...words) => warned.push(words.map(String).join(" "));
+let broken = false;
+console.warn = (...words) => {
+  const line = words.map(String).join(" ");
+  warned.push(line);
+  if (!broken && line.startsWith("Could not redraw")) {
+    process.stderr.write(line + "\n");
+    process.exitCode = 1;
+  }
+};
 globalThis.window = { addEventListener() {} };
 
 const posted = [];
@@ -145,6 +156,10 @@ for (const [verb, what, board = runs] of given.steps) {
     document.getElementById("board-pick").value = what;
     (drawing[what] ??= []).push(window.boardPins.reload());
   }
+  if (verb === "dropped") {
+    document.getElementById("board-pick").value = what;
+    (drawing[what] ??= []).push(window.boardPins.reload().catch(() => {}));
+  }
   if (verb === "answer") {
     held[what].shift()();
     await drawing[what].shift();
@@ -154,6 +169,7 @@ for (const [verb, what, board = runs] of given.steps) {
     await drawing[what].pop();
   }
   if (verb === "break") {
+    broken = true;
     document.createElement = () => { throw new Error("no element"); };
     continue;
   }
@@ -429,3 +445,16 @@ def test_a_retry_that_cannot_redraw_the_board_says_so(tmp_path):
             *before, poll, ["break", None], ["pins", OLD], ["warned", None],
         ])
         assert any("no element" in line for line in after[-1]), (before, after)
+
+
+def test_a_redraw_asked_for_from_outside_the_panel_logs_what_it_cannot_do(tmp_path):
+    """**The start-up lookup and the picker in `emulator.js` drop what
+    `reload` throws**, so a board that could not be drawn said nothing there
+    (OH-556). Its other calls catch nothing, so what the panel has logged must
+    not reach them to be printed a second time: the call resolves."""
+    for verb in ("dropped", "pick"):
+        after = run_page(tmp_path, [
+            [verb, OLD], ["break", None], ["answer", OLD], ["warned", None],
+        ])
+        said = [line for line in after[-1] if "no element" in line]
+        assert len(said) == 1, (verb, after)
