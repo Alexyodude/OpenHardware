@@ -126,6 +126,13 @@ class Unimplemented(AbiError):
     """The core reached an encoding nobody has written yet."""
 
 
+def _in_32_bits(value: int) -> bool:
+    """Whether `value` is one the C side's `uint32_t` can hold. ctypes passes
+    any other as its low 32 bits without saying so, and the core then answers
+    for an address nobody asked about (OH-562)."""
+    return 0 <= value < 1 << 32
+
+
 class MemoryFault(AbiError):
     """An access outside the modelled memory, or a fetch from a region that
     exists but is not executable."""
@@ -492,28 +499,33 @@ class Cpu:
 
     def read_word(self, address: int) -> int:
         out = ctypes.c_uint32()
-        if not self._lib.cortexm0_read_word(self._handle, address, ctypes.byref(out)):
+        if not _in_32_bits(address) or not self._lib.cortexm0_read_word(
+                self._handle, address, ctypes.byref(out)):
             raise MemoryFault(f"0x{address:08x} is outside the modelled memory")
         return out.value
 
     def write_word(self, address: int, value: int) -> None:
-        if not self._lib.cortexm0_write_word(self._handle, address, value):
+        if not _in_32_bits(address) or not self._lib.cortexm0_write_word(
+                self._handle, address, value):
             raise MemoryFault(f"0x{address:08x} is outside the modelled memory")
 
     def write_halfword(self, address: int, value: int) -> None:
-        if not self._lib.cortexm0_write_halfword(self._handle, address, value):
+        if not _in_32_bits(address) or not self._lib.cortexm0_write_halfword(
+                self._handle, address, value):
             raise MemoryFault(f"0x{address:08x} is outside the modelled memory")
 
     def write_block(self, address: int, data: bytes) -> None:
         buffer = (ctypes.c_uint8 * len(data)).from_buffer_copy(data)
-        if not self._lib.cortexm0_write_block(self._handle, address, buffer, len(data)):
+        if not _in_32_bits(address) or not self._lib.cortexm0_write_block(
+                self._handle, address, buffer, len(data)):
             raise MemoryFault(
                 f"0x{address:08x}..0x{address + len(data):08x} leaves the modelled memory"
             )
 
     def read_block(self, address: int, length: int) -> bytes:
         buffer = (ctypes.c_uint8 * length)()
-        if not self._lib.cortexm0_read_block(self._handle, address, buffer, length):
+        if not _in_32_bits(address) or not self._lib.cortexm0_read_block(
+                self._handle, address, buffer, length):
             raise MemoryFault(
                 f"0x{address:08x}..0x{address + length:08x} leaves the modelled memory"
             )
@@ -567,10 +579,12 @@ class Cpu:
     def in_range(self, address: int, size: int = 4) -> bool:
         """Whether any region covers `address`. Mapped registers are not
         regions, so this is False for them."""
-        return bool(self._lib.cortexm0_in_range(self._handle, address, size))
+        return _in_32_bits(address) and _in_32_bits(size) and bool(
+            self._lib.cortexm0_in_range(self._handle, address, size))
 
     def is_mapped(self, address: int) -> bool:
-        return bool(self._lib.cortexm0_is_mapped(self._handle, address))
+        return _in_32_bits(address) and bool(
+            self._lib.cortexm0_is_mapped(self._handle, address))
 
     def map_alias(self, address: int, target: int, op: str, *,
                   readable: bool = True) -> None:
@@ -764,7 +778,8 @@ class Cpu:
             raise AbiError(
                 f"levels {levels:#010x} name pins driven {driven:#010x} does "
                 f"not: {levels & ~driven:#010x} would be levels nothing drives")
-        if not self._lib.cortexm0_drive_input(self._handle, address, driven, levels):
+        if not _in_32_bits(address) or not self._lib.cortexm0_drive_input(
+                self._handle, address, driven, levels):
             raise AbiError(
                 f"0x{address:08x} is no input register; map_input maps one")
 
@@ -790,6 +805,8 @@ class Cpu:
         stream between the two calls. The C side does report the true length
         either way, which is what a caller sizing its own buffer needs.
         """
+        if not _in_32_bits(address):
+            return b""
         length = self._lib.cortexm0_stream(self._handle, address, None, 0)
         if length == 0:
             return b""
