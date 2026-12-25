@@ -11,7 +11,7 @@ Found by OH-562, which made the Cortex-M binding refuse an address its `uint32_t
 
 No way was found for a page to reach these: the callers are the constants in `webui/boards/` and the tests. So the likely cost is a mistyped constant that describes a different board and says nothing, not a wrong answer today.
 
-The calls are `add_region`, every `map_*` and the value half of the write calls, in `core/cortexm0/abi.py` and `core/riscv32/abi.py`. `set_regs` is not one of them: it keeps the low 32 bits with a mask of its own, on purpose. `core/avr/abi.py` was not looked at for this. `_fits_u32`, which OH-562 adds, is the check to use; one place that checks every `c_uint32` argument, an `argtypes` class with a `from_param` for instance, may be less code than one check in each call.
+In `core/cortexm0/abi.py` the calls are `add_region`, every `map_*` and the value half of the write calls, though `map_input` already checks its masks. In `core/riscv32/abi.py` they are the same less what that file checks by now: all of `map_doorbell` and `map_fifo`, the masks of `map_input`, the value of `map_register` and `map_sampler`, and the rate of `map_snapshot_counter`. Its `_fits_32` raises naming the number, so it is the model for the rest. `set_regs` is not one of them: it keeps the low 32 bits with a mask of its own, on purpose. `core/avr/abi.py` was not looked at for this. `_in_32_bits`, which OH-562 adds, is the check to use; one place that checks every `c_uint32` argument, an `argtypes` class with a `from_param` for instance, may be less code than one check in each call.
 
 It claims nothing yet: `core/cortexm0/abi.py` is OH-562's while that is open, and `core/riscv32/abi.py` is OH-161's.
 
