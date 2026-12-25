@@ -29,7 +29,7 @@ Found in OH-440, which gives the simulated Uno an ADC. A sketch that sets ADATE 
 - [x] 2. A compiled sketch in free running mode with ADIE set has its ADC interrupt run once every 13 ADC clocks.
 - [x] 3. Each other ADTS source that is modelled (INT0, timer 0's compare match A and overflow, timer 1's compare match B, overflow and capture) starts a conversion on the rise of its flag, as Table 23-6 and section 23.4 say.
 - [x] 4. ADATE with the analog comparator, which nothing here raises, is refused by name.
-- [ ] 5. The new tests fail on master's core without this change, and the full suite and `tools/checkall.py` pass with it.
+- [x] 5. The new tests fail on master's core without this change, and the full suite and `tools/checkall.py` pass with it.
 
 **What it does.**
 
@@ -37,6 +37,7 @@ Found in OH-440, which gives the simulated Uno an ADC. A sketch that sets ADATE 
 - The analog comparator is refused by name, at whichever store completes the pair, because nothing here raises it. `Cpu::adc_trigger` is the one place that lists the sources. INT0 in low level mode is accepted and never rises: a level sets no flag.
 - A conversion that starts by itself on a channel with no code has no store to fault, so the next step is refused, until ADMUX or the held voltages give an answer or ADCSRA is written.
 - **Decided: an idle sleep starts a conversion only with ADATE clear.** Section 23.6 asks for single conversion mode; section 9.3 does not repeat that. With ADATE set the trigger alone starts one, and a sleep no trigger could end is refused.
+- An edge on INT0 during a power-down has its conversion put off until the part is awake, because the converter's clock is stopped until then; a watchdog reset that ends the power-down drops it.
 - Not modelled: the three CPU clocks that synchronise a trigger.
 
-**Note 2026-12-25:** Taken again after the sweep, with OH-440, OH-438, OH-446, OH-449 and OH-451 on master. The change is written and tested as one commit on the local branch `oh-456-owner`, on top of OH-452, OH-464 and OH-458; the block of the older patch that stood here is gone, since that branch replaces it. The turns in core/avr are OH-452, OH-464, OH-458, OH-456, OH-470, OH-469. Until OH-458 is done this ticket claims only exec.cc and the ADC tests; after it, it also claims core/avr/abi.h, abi.py, cpu.cc and cpu.h and webui/boards/atmega328p.py, and cherry-picks that commit.
+**Note 2026-12-25:** Applied on master after OH-452, OH-464 and OH-458, as the turns in core/avr had it; OH-470 and OH-469 come next. It moves no ABI version. On master's core without it `tests/avr/test_adc_auto_trigger.py` does not load, since the board has no ADCSRB; with an ADC that accepts ADATE and then never starts itself, 16 of the 31 tests written by then failed, and the others hold what is refused or must not start. Two opus reviewers who did not write it read it: the first approved it, and the second asked for a test that a refused start comes before a pending interrupt, which is `test_a_start_that_waits_is_refused_ahead_of_an_interrupt`. With it, every mutation either of us tried on the new code fails a test.
