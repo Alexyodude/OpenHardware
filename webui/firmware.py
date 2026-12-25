@@ -483,7 +483,9 @@ def parse_hex(text: str | bytes) -> Image:
             raise FirmwareError(f"line {number}: {len(body)} bytes, minimum is 5")
 
         count, address, kind = body[0], int.from_bytes(body[1:3], "big"), body[3]
-        payload = body[4:4 + count]
+        # Count, address, type and checksum are five bytes beside the data. A
+        # longer record sums to zero as easily as a right one (OH-564).
+        payload = body[4:-1]
         if len(payload) != count:
             raise FirmwareError(
                 f"line {number}: header says {count} data bytes, {len(payload)} present")

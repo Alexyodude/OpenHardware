@@ -316,6 +316,20 @@ def test_a_hex_record_of_the_right_length_still_loads():
         assert (image.segments[0].address, image.entry) == loaded, hex(kind)
 
 
+def test_a_hex_record_holding_another_count_than_it_states_is_refused():
+    """OH-564: the bytes past the stated count were dropped without a word, the
+    checksum being taken over the whole line. A record with fewer may end
+    before its checksum, so its last data byte is not counted as data."""
+    for kind, stated, held in ((0x00, 2, 4), (0x04, 2, 3), (0x00, 4, 2)):
+        body = bytes([stated, 0, 0, kind]) + bytes(range(1, held + 1))
+        record = ":" + (body + bytes([-sum(body) & 0xFF])).hex()
+        with pytest.raises(FirmwareError) as caught:
+            parse_hex(hex_record(0x00, 0x100, b"\xaa") + "\n" + record + "\n"
+                      + hex_record(0x01, 0, b""))
+        assert str(caught.value) == (
+            f"line 2: header says {stated} data bytes, {held} present")
+
+
 # --- raw binary and sniffing ----------------------------------------------
 
 
