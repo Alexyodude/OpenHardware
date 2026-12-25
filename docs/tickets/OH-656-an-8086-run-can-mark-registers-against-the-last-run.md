@@ -15,3 +15,6 @@ Two ways there: Run, Escape, the burst and its redraw answered, Run pressed whil
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-652. No claim is made here, because the claim check allows a file one open ticket. The reviewer's suggestion, not tried: set `previous` after a redraw only while nothing is running.
 
 Done when a test plays both ways and finds no register marked in the new run; that a Step after a run still marks what it moved; and that it fails without the fix.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
