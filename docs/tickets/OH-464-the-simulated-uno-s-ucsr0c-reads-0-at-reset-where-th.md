@@ -5,6 +5,13 @@ status: in-progress
 priority: P2
 owner: worker/oh-464
 created: '2026-12-24'
+touches:
+- core/avr/cpu.cc
+- core/avr/cpu.h
+- core/avr/abi.h
+- core/avr/abi.py
+- tests/avr/test_usart.py
+- tests/avr/test_watchdog.py
 ---
 
 Found by the review of OH-439. The ATmega328P starts UCSR0C (data 0xC2) at 0x06, eight data bits (datasheet 7810D, 19.10.4). The simulated Uno reads it as 0 after `board.install`, measured 2026-12-24, which is five data bits. Serial.begin writes the whole register, so an Arduino sketch does not notice. A bare program that relies on the documented default, or that changes one bit with a read and a write back, reads and stores a frame format the part would not have. The model does not use the frame format to send, so nothing printed is lost. Done when UCSR0C reads 0x06 on a new machine and after a reset, a watchdog restart included, in a test that fails without the fix. Files it needs: core/avr/cpu.cc, core/avr/cpu.h and the USART's mapping in core/avr/{abi.h,abi.cc,abi.py}, or webui/boards/atmega328p.py alone if the board can state it, and tests/avr/test_usart.py. Other open tickets hold the core and the board file, and Cpu::restart, where a reset puts each register back, comes with OH-439, so it starts after that lands.
@@ -197,3 +204,7 @@ index c39b7137..badd6679 100644
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-25:** Taken again. OH-452 now holds core/avr/{cpu.cc,cpu.h,abi.h,abi.py} and tests/avr/test_watchdog.py, so the waiting patch is moved onto today's core in a scratch clone first and claims nothing yet.
+
+**Note 2026-12-25:** The patch is fitted onto OH-452's restart in a scratch clone, on local branch oh-464-on-452 (6d4df42c). Three conflicts, in cpu.cc and abi.py, each keeping both sides; reset_usart() runs in Cpu::restart after the TWI's, before the ports. The three new tests fail on OH-452's core without it, and tests/avr passes with it (422). A sonnet architect approved it on today's core. The ABI version does not move. The order for the core files is agreed with the workers on them: OH-452, OH-464, OH-458, OH-456, then OH-470 and OH-469.
+
+**Note 2026-12-25:** The reviewer named one gap: no test reads UCSR0C after a restart with Optiboot's option on, or out of a sleep. A probe on the fitted core did both on the Uno's own mapping: 0x2E written, 0x06 read after the bite, awake and in power-down. Both paths go through the one Cpu::restart that the watchdog test covers.
