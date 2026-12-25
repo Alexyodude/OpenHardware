@@ -16,3 +16,6 @@ The source has no endless loop, and the cause is the compiler. The same three fi
 OH-461 is an earlier fault of the same optimiser in this core, fixed by giving the source another shape with a comment saying why. OH-466's Windows CI run would have caught this one.
 
 Done when a Windows build by tools/build_core.py steps an Uno through 256 ticks of timer 0 and returns, tests/avr and tests/webui/test_pin_view.py pass on it, and core/avr/cpu.cc says why it has the shape it has.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
