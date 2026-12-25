@@ -16,7 +16,6 @@ touches:
 - webui/static/emulator.js
 - tests/webui/test_circuit.py
 - tests/webui/test_compile.py
-- webui/static/emulator.html
 - webui/static/clock.js
 - webui/boards/esp32h2.py
 - webui/boards/esp32h2_regs.py
