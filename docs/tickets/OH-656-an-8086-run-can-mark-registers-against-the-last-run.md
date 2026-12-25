@@ -1,9 +1,8 @@
 ---
 id: OH-656
 title: An 8086 run can mark registers against the last run's or Reset's snapshot
-status: in-progress
-priority: P3
-owner: worker/batch-oh-656
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -19,3 +18,5 @@ Done when a test plays both ways and finds no register marked in the new run; th
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Skipped by batch-oh-656 and set back open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (lent by OH-161; checked with tickets.py owner). Nothing is claimed or written. It goes in after OH-652, whose patch is on the local branch oh-652-owner and has not landed.
