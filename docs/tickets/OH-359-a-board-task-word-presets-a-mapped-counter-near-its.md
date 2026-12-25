@@ -2,7 +2,7 @@
 id: OH-359
 title: A board task word presets a mapped counter near its wrap, as an nRF52 RTC's
   TASKS_TRIGOVRFLW does
-status: blocked
+status: open
 priority: P2
 created: '2026-12-14'
 ---
@@ -12,3 +12,5 @@ Filed 2026-12-14 under OH-328, which attached an overflow event to map_counter (
 **Note 2026-12-20:** Skipped by the OH-359 batch 2026-12-20: it needs OH-324's map_counter_tasks (OH-324 is still open) and core/cortexm0/cpu.h, which OH-365 holds in progress; a preset built before OH-324 lands would be rewritten by its rebase. Back to P2 for a session that can take it once OH-324 and OH-365 are done.
 
 **Note 2026-12-20:** Blocked on OH-324 (re-checked 2026-12-20 by session oh-359). OH-365 is done and none of the six paths is claimed now, but OH-324 is still open and owned by oh-324. Its code, map_counter_tasks with held/running/origin applied at end_step, is not on master: it is one commit, c4e39cb 'WIP OH-324', on branch oh-324, 460 lines across these same six files, and nothing has changed there since 2026-12-03. A preset has to set Counter's held value and origin, which is the struct that commit rewrites. Building it here would either redo OH-324's work under this ticket or give OH-324's rebase a second design to rewrite, so nothing was built. OH-324 has had its owner field set but no activity for 17 days, and that may be why it has not been handed out; whether to release it is the owner's or MOI's call. Resume once OH-324 is done: run tickets.py set OH-359 --status in-progress --touch on the six paths, add the preset on top of held/origin, and use the next unused CORTEXM0_ABI_VERSION.
+
+**Note 2026-12-26:** Reopened by MOI's blocked sweep: what it waited on holds: OH-324 is done.
