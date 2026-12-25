@@ -2,7 +2,7 @@
 id: OH-552
 title: The M4 vector fixture no longer comes out of its own tool, since the decoder
   learned the DSP names
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-552
 created: '2026-12-25'
