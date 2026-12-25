@@ -18,3 +18,6 @@ The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), an
 Done when a test holds the 8086's Reset, Step and Run requests in turn, loads a board, refuses each, and finds the board's detail line as it was, and fails without the fix.
 
 **Note 2026-12-25:** Skipped by batch-oh-652 and set back open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (checked with tickets.py owner). Nothing is written for it. It waits for that claim, and goes in after OH-646.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
