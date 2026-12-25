@@ -1,7 +1,7 @@
 ---
 id: OH-295
 title: compose_board_3d.py --board lists again a board an earlier run skipped
-status: in-progress
+status: done
 priority: P2
 owner: chat/oh-295
 created: '2026-12-03'
@@ -33,4 +33,4 @@ Found under OH-260. write_index now records in index.json, as 'skipped', the COM
 - [x] 3. A test holds the same for an index written before the `skipped` list existed; it fails on the code before
 - [x] 4. tests/rules passes with the change, or fails only where its base does
 - [x] 5. A reviewer who did not write the change approves it
-- [ ] 6. The change is on origin/master
+- [x] 6. The change is on origin/master
