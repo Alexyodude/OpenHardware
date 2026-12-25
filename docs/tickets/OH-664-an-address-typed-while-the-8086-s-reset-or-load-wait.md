@@ -2,8 +2,9 @@
 id: OH-664
 title: An address typed while the 8086's Reset or Load waits is overwritten or clears
   its refusal
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-664
 created: '2026-12-26'
 ---
 
@@ -26,3 +27,15 @@ Done when a test plays both and finds the typed address kept and the refusal's r
 
 **Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-26:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of the local branch oh-658-owner, which holds the earlier patches waiting for the same file.
+
+## Milestones
+
+- [ ] 1. A test presses Run and then Load, types an address while the burst is out, and finds that address in the box and asked for after the Load. It fails without the fix.
+- [ ] 2. A test presses Run and then Reset, types an address and has the Reset refused before the address's state is answered, and finds the reason still on the detail line. The same for a refused Load. Both fail without the fix.
+- [ ] 3. Tests find that a Load with no address typed since still shows its own sample's address, and that an address typed once the reason is shown clears it.
+- [ ] 4. In a real Chromium on the served page, both cases end right, and do not without the fix.
+- [ ] 5. The whole of tests/webui passes over the patches under this one, or fails only where that fails without this change.
+- [ ] 6. The other patches waiting for the same file still go on over it, or their conflicts are named in this ticket.
+- [ ] 7. An opus reviewer who did not write it approves the change.
