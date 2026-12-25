@@ -1,9 +1,8 @@
 ---
 id: OH-659
 title: The 8086's Load after a refused list of programs writes a JavaScript error
-status: in-progress
-priority: P3
-owner: worker/batch-oh-658
+status: open
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -14,3 +13,5 @@ Where the page's own /api/samples is refused, the list of programs stays empty, 
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-650. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test has /api/samples refused, presses the 8086's Load, and finds a message that says the programs could not be listed, or finds them listed again and the first one loaded; and fails without the fix.
+
+**Note 2026-12-25:** Skipped by batch-oh-658 and set back open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (checked with tickets.py owner). Nothing is written for it. On master, loadSelected still reads the picked sample without asking whether there is one; it goes in after OH-650, as the body says.
