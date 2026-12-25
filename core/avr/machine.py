@@ -172,7 +172,7 @@ def refuses(cpu: Cpu, address: int, length: int) -> str | None:
     """Why `length` bytes of an image cannot land at byte `address` of
     **program** memory, or None.
 
-    Three separate reasons, and telling them apart is why this returns a
+    Separate reasons, and telling them apart is why this returns a
     sentence instead of a bool. Off the end of flash is one thing; an **odd
     address** or an **odd length** is another entirely -- the board maps it
     perfectly well, and what it cannot do is put half a word somewhere. A bool
