@@ -365,6 +365,25 @@ def test_an_edge_timer_1_makes_on_its_pad_counts(uno):
     assert taken(uno, 1024).count(PCINT0) == 4 * 2
 
 
+def test_a_write_to_a_stopped_timer_1_that_moves_its_pad_is_an_edge(uno):
+    """OCR1A is left out: the PWM modes hold a new one until the timer turns."""
+    uno.write_data(board.DDRB, 1 << 1)
+    uno.write_data(board.PCMSK0, 1 << 1)
+    uno.write_data(board.OCR1A, 99)                  # in mode 0, so in force
+    for name, register, value in (("TCCR1A", board.TCCR1A, 0b1100_0001),
+                                  ("TCNT1", board.TCNT1, 200)):
+        uno.write_data(board.TCCR1A, 0b1000_0001)    # COM1A1, and 8-bit
+        uno.write_data(board.TCCR1B, 0b1000)         # fast PWM, with no clock
+        uno.write_data(board.TCNT1, 10)              # the pad is high
+        uno.step()
+        uno.write_data(board.PCIFR, 0b111)
+        uno.step()
+        assert flags(uno) == (0, 0), "nothing moved"
+        uno.write_data(register, value)
+        uno.step()
+        assert flags(uno) == (0, 0b001), name
+
+
 def test_a_mapping_the_core_cannot_honour_is_refused(uno):
     external = dict(flag=board.EIFR, enable=board.EIMSK, bit=0, vector=INT0,
                     pin=board.PIND, pin_bit=2, sense=board.EICRA)
