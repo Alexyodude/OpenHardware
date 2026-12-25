@@ -1,7 +1,7 @@
 ---
 id: OH-555
 title: A Uno sketch that powers down without Serial.flush prints its whole line
-status: in-progress
+status: done
 priority: P2
 owner: worker/batch-oh-554
 created: '2026-12-25'
