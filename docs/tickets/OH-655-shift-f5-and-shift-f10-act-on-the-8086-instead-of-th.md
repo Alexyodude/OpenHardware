@@ -1,8 +1,9 @@
 ---
 id: OH-655
 title: Shift+F5 and Shift+F10 act on the 8086 instead of the browser
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-655
 created: '2026-12-25'
 ---
 
@@ -22,3 +23,13 @@ Done when a test presses F5 and F10 with Shift held, and finds that the 8086 was
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-25:** Skipped by its batch worker, nothing written. The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161). It also goes in after OH-649, which is itself blocked on that file: its fix is commit f5f27e7f on the local branch oh-649-owner. Raised to P2 as the batch's rule for a skipped ticket. Untested suggestion for whoever takes it: on top of OH-649, add event.shiftKey to the line that returns for Ctrl, Alt and Command, which stays below the Escape line. That gives Shift+F5 back to the browser over a loaded board too, where a hard reload is asked for on purpose; the bare F5 stays prevented there.
+
+**Note 2026-12-25:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of OH-649's local branch, which waits for the same file. Settled: Shift+F5 over a loaded board is given back to the browser too, as Ctrl+F5 is after OH-649. Only the bare F5 is prevented there.
+
+## Milestones
+
+- [ ] 1. A test presses F5 and F10 with Shift held, over a loaded board and with the 8086 back, and finds that the 8086 was asked for nothing and the press's default was not prevented. It fails without the fix.
+- [ ] 2. The test of the bare keys still passes: r, s, F5 and F10 run and step the 8086, and their default is prevented.
+- [ ] 3. In a real Chromium on the served page, Shift+F5 reloads the page and the server gets no /api/run, and Shift+F10 is not prevented and gets no /api/step. Both fail without the fix.
+- [ ] 4. The whole of tests/webui passes over OH-649's patch and the ones under it, or fails only where that fails without this change.
+- [ ] 5. An opus reviewer who did not write it approves the change.
