@@ -1,8 +1,9 @@
 ---
 id: OH-647
 title: The Run and Step keys act on the 8086 while a board is loaded
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-647
 created: '2026-12-25'
 ---
 
@@ -18,3 +19,13 @@ Done when a test loads a board, presses F5, r, F10 and s, and finds that the 808
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of OH-642's local branch oh-642-owner (d98574aa), which waits for the same file.
+
+## Milestones
+
+- [ ] 1. A test loads a board, presses F5, r, F10 and s, and finds that the 8086 was asked for nothing and the detail line is as it was. It fails without the fix.
+- [ ] 2. A test finds that each of the four keys still does what its button does once the 8086 has the panes back.
+- [ ] 3. The same keys, pressed in a real Chromium on the served page, ask the 8086 for nothing over a loaded board, and run and step it otherwise.
+- [ ] 4. The whole of tests/webui passes over OH-642's eleven patches on current master, or fails only where that fails without this change.
+- [ ] 5. An opus reviewer who did not write it approves the change.
