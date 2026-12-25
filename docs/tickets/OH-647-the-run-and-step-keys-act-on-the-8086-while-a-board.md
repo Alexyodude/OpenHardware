@@ -15,3 +15,6 @@ A comment in `refresh` says `runContinuously` never dereferences the null it ret
 The keys should do nothing where their buttons are disabled. The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-642. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test loads a board, presses F5, r, F10 and s, and finds that the 8086 was asked for nothing and the detail line is as it was, that the keys still work once the 8086 has the panes back, and fails without the fix.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
