@@ -3,7 +3,7 @@ id: OH-565
 title: A board description's address past 32 bits is cut short, so a region or a register
   lands where nobody put it
 status: open
-priority: P3
+priority: P2
 created: '2026-12-25'
 ---
 
@@ -16,3 +16,5 @@ In `core/cortexm0/abi.py` the calls are `add_region`, every `map_*` and the valu
 It claims nothing yet: `core/cortexm0/abi.py` is OH-562's while that is open, and `core/riscv32/abi.py` is OH-161's.
 
 Done when a test over both bindings shows each of those calls refusing an address or a value outside 0 to `0xffffffff`, and each board still builds.
+
+**Note 2026-12-25:** Skipped from a batch of small tickets on 2026-12-25: the fix has to go in core/riscv32/abi.py, which OH-161 (in progress) claims, and Done when asks for both bindings. core/cortexm0/abi.py is unclaimed now, so the whole ticket can go once OH-161 gives the RISC-V file back.
