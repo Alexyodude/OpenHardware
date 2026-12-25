@@ -1,8 +1,9 @@
 ---
 id: OH-538
 title: A load or a redraw of the same board drops every wire on the page's bench
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-538
 created: '2026-12-25'
 ---
 
@@ -12,3 +13,14 @@ Found reviewing OH-512. showBoard in webui/static/board3d.js calls clearBoard on
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-25:** Taken. webui/static/board3d.js is still OH-161's (in progress), and webui/static/board3d-panel.js and tests/webui/test_bench_board_change.py are OH-556's, so nothing but this ticket is claimed. The fix is being written and tested in a /tmp clone; its tests go in a new file, tests/webui/test_bench_redraw.py.
+
+## Milestones
+
+- [ ] A test wires a part, reloads the running board, and sees the same wires, with the wired pin in the one statement posted after the reload; it fails on the code before the change.
+- [ ] A test wires the second pad of a name that several pads share, and a lead of one part to a lead of another, and sees both kept on those same ends after a redraw; it fails on the code before the change.
+- [ ] A test draws another board, and the same board with other pads, and sees every wire dropped, as before the change.
+- [ ] tests/webui passes with the change, or fails only where its base does.
+- [ ] A reviewer who did not write the change approves it.
+- [ ] The change is on origin/master.
