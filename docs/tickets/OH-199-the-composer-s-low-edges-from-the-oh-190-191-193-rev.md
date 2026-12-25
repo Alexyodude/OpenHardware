@@ -8,7 +8,6 @@ owner: oh-199-worktree
 created: '2026-09-30'
 touches:
 - docs/tickets/OH-199-*
-- tools/compose_board_3d.py
 ---
 
 Low-severity edges in the composer found by the approving re-review of OH-190, OH-191 and OH-193 (2026-09-30). None changes any board's drawn list today; each is a way a future board could be drawn or refused for the wrong reason, or a message that says the wrong thing.
@@ -39,3 +38,5 @@ Low-severity edges in the composer found by the approving re-review of OH-190, O
 **Note 2026-12-24:** lends tools/compose_board_3d.py to OH-425 so that OH-425 can land. The path is lent until OH-425 lands, after which OH-199 claims it again. Lent by OH-425's session. OH-390's, OH-393's, OH-395's and OH-399's waiting patches to the same file still wait.
 
 **Note 2026-12-24:** tools/compose_board_3d.py is back from OH-425 (done).
+
+**Note 2026-12-25:** lends tools/compose_board_3d.py to OH-536, which draws the Olimex ESP32-H2-DevKit-LiPo; dropped from touches until OH-536 lands, after which OH-199 claims it again. The owner allowed this lend on 2026-12-25; no session was working on OH-199, so OH-536's session wrote it.
