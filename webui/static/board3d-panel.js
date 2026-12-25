@@ -391,7 +391,7 @@ function renderTable(pads) {
  * board and reports every pad as `unknown` when they are not.
  */
 async function reload() {
-  // Read from the DOM rather than passed in, because all four callers would
+  // Read from the DOM rather than passed in, because every caller would
   // otherwise have to agree on it -- and a caller that forgot would silently
   // ask about a different board than the one on screen.
   const pick = () => document.getElementById("board-pick")?.value ?? "";
