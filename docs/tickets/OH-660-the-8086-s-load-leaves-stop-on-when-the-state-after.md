@@ -1,8 +1,9 @@
 ---
 id: OH-660
 title: The 8086's Load leaves Stop on when the state after it is refused
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-660
 created: '2026-12-25'
 ---
 
@@ -20,3 +21,14 @@ Done when a test presses Load with nothing running, and again over a board, has 
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-25:** Skipped by batch-oh-660 and set back open, P2: the fix needs webui/static/emulator.js, which in-progress OH-536 claims (checked with tickets.py owner). No claim is made and nothing is written for it. On master, showMachine still turns Stop on with the other four of the 8086's controls; it goes in after OH-651, as the body says.
+
+**Note 2026-12-26:** Taken. webui/static/emulator.js is still claimed by OH-536 (lent by OH-161), so nothing is claimed here. The fix is built and tested in a copy outside the repository, on top of the local branches of the patches that wait for the same file.
+
+## Milestones
+
+- [ ] 1. A test presses the 8086's Load with nothing running, has the state after it refused, and finds Stop off and Step and Run on. It fails without the fix.
+- [ ] 2. The same over a loaded board. It fails without the fix.
+- [ ] 3. A test presses Load during a run, has the state after it refused, and finds Stop still on, so the run can be stopped.
+- [ ] 4. In a real Chromium on the served page, Stop is off after such a Load, and on without the fix.
+- [ ] 5. The whole of tests/webui passes over the patches under this one, or fails only where that fails without this change.
+- [ ] 6. An opus reviewer who did not write it approves the change.
