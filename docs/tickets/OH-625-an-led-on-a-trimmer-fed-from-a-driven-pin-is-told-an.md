@@ -2,8 +2,9 @@
 id: OH-625
 title: An LED on a trimmer fed from a driven pin is told another trimmer value may
   light it, when none can
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-625
 created: '2026-12-25'
 ---
 
@@ -21,3 +22,15 @@ Done when the bench above is told "off" in a test in tests/webui/test_circuit.py
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-25:** Handed back unstarted by a batch run: the fix needs webui/static/circuit.js, which OH-161 (in-progress) claims, and tests/webui/test_circuit.py, which OH-536 (in-progress) claims. No code or test was changed. Set to P2 as a skipped ticket; hand it out again once OH-161 and OH-536 are done, and look at OH-623, whose patch changes the same function.
+
+**Note 2026-12-25:** Taken. OH-161 still claims webui/static/circuit.js and OH-536 tests/webui/test_circuit.py, so nothing is claimed. The change is built and tested in a copy outside the repository, over the patches waiting for those files (branch `oh-623-owner` at a946743d, which holds OH-568, OH-569 and OH-623). `tools/tickets/tickets.mjs` is not in this repository, so `tools/tickets.py` is used and the milestones are kept by hand.
+
+## Milestones
+
+- [ ] A test in tests/webui/test_circuit.py has the 5 kohm trimmer on a high D2 and GND with an LED from its wiper to GND told "off". It fails on OH-623's code
+- [ ] A test has a bench where a value of the trimmer between the ends of its band lights the LED and neither end does, and the LED is still told that it may be lit
+- [ ] Random benches with trimmers on driven pins and on nodes, held to a second solver, give no false "off", with the needless answers counted before and after
+- [ ] The time `analyse` takes is measured before and after
+- [ ] All of tests/webui passes with the change, or fails only where its base does
+- [ ] An opus reviewer who did not write the change approves it
+- [ ] The change is on origin/master, or, while its files are claimed, the patch in this ticket applies after the patches it stands on and its tests pass from it
