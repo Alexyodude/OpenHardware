@@ -72,10 +72,10 @@ from this timer's compare interrupt and was silent without it. It and timer 0
 are one mechanism in the core. `ASSR`'s external clock, `GTCCR`'s prescaler
 reset and `PRR`'s switches for the timers store what is written and do nothing.
 
-**The timers drive their six pads** (OH-449, OH-470, and OH-469 for timer 1's
-two). A program that reads `PINx` on a pad `analogWrite` has taken sees it go
-high and low, as it does on the part. So does one that has timer 0 or 2 toggle,
-clear or set the pad on a match, which timer 1 does not do here yet.
+**The timers drive their six pads** (OH-449, OH-470, and OH-469 and OH-478 for
+timer 1's two). A program that reads `PINx` on a pad `analogWrite` has taken
+sees it go high and low, as it does on the part. So does one that has a timer
+toggle, clear or set the pad on a match.
 `core/avr/cpu.h`'s `CompareTimer` and `Timer16` say what moves a pad.
 
 **Timer 1 is the fourth**, added by OH-438 for the libraries that own it:
@@ -911,13 +911,12 @@ USART_PINS: dict[str, int] = {"0": RXEN0, "1": TXEN0}
 #: pin carrying a square wave. Measured 2026-08-26: `analogWrite(3, 128)` leaves
 #: `DDRD` 0b00001000, `PORTD` 0b00000000 and `TCCR2A` 0b00100001, `COM2B1` set.
 #:
-#: **`unknown` is the answer about the LEVEL.** `core/avr` drives these pads in
-#: the PWM modes, all but timer 1's toggle, so `PINx` has the level at this
-#: instant there. But a view that samples a square wave now and then would show a
-#: steady `high` or `low` that the pad does not have, and reporting `low` is the
-#: confident wrong answer this ranks below a loud one. OH-71. How long the pad
-#: is high is another question, and `pin_duties` answers it for the two pads of
-#: timer 0.
+#: **`unknown` is the answer about the LEVEL.** `core/avr` drives these pads
+#: from the timers, so `PINx` has the level at this instant. But a view that
+#: samples a square wave now and then would show a steady `high` or `low` that
+#: the pad does not have, and reporting `low` is the confident wrong answer
+#: this ranks below a loud one. OH-71. How long the pad is high is another
+#: question, and `pin_duties` answers it for the two pads of timer 0.
 #:
 #: **Which pad belongs to which output is the vendor's own table**, not a
 #: recollection: `digital_pin_to_timer_PGM` in
