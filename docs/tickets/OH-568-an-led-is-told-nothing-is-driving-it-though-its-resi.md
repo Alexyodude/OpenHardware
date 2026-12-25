@@ -2,8 +2,9 @@
 id: OH-568
 title: An LED is told nothing is driving it, though its resistors' tolerance could
   light it
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-568
 created: '2026-12-25'
 ---
 
