@@ -15,3 +15,6 @@ Step and Run are on there too, which is right: the program did load.
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-651, which adds tests to the same file. No claim is made here, because the claim check allows a file one open ticket. Not tried: have `showMachine` turn Stop on only while `running` is set.
 
 Done when a test presses Load with nothing running, and again over a board, has the state after it refused, and finds Stop off and Step and Run on each time; and that it fails without the fix.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
