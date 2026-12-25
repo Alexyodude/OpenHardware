@@ -1,7 +1,7 @@
 ---
 id: OH-452
 title: The simulated Uno starts without what Optiboot does to MCUSR and the watchdog
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-452
 created: '2026-12-24'
@@ -69,3 +69,5 @@ landed. The change waited in this ticket as a patch until 2026-12-25.
 **Note 2026-12-25:** OH-438, OH-439 and OH-441 are done and the files are free, so the patch is applied on current master, with ABI version 17. Nothing else in it changed. tests/avr passes with nothing skipped, the run of Optiboot itself among them; with the flag off in the board, the four tests of tests/avr/test_optiboot_start.py and the compiled-sketch test fail. The whole suite and every checker pass, except the three that skip without PICSimLab's source.
 
 **Note 2026-12-25:** An opus architect agent approved the change as refitted. It compared the flagged core with a bare chip running Optiboot while the timers, SPI, ADC and pin interrupts were set up, awake and in power-down, with and without an EEPROM write under way: only the bytes the board's description lists differ. Its one wording fix, on which values outlive a restart, is made.
+
+**Note 2026-12-25:** Landed: a watchdog restart on the simulated Uno ends with MCUSR 0 and the watchdog stopped, and a bare chip keeps WDRF and WDE set.
