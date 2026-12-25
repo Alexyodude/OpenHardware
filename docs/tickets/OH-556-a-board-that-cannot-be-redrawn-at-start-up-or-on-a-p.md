@@ -1,8 +1,9 @@
 ---
 id: OH-556
 title: A board that cannot be redrawn at start-up or on a picker change says nothing
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-554
 created: '2026-12-25'
 touches:
 - webui/static/board3d-panel.js
