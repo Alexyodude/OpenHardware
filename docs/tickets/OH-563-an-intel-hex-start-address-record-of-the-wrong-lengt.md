@@ -1,8 +1,9 @@
 ---
 id: OH-563
 title: An Intel HEX start-address record of the wrong length gets no answer from /api/board/load
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-563
 created: '2026-12-25'
 touches:
 - webui/firmware.py
@@ -21,3 +22,12 @@ Done when a test in `tests/webui/test_firmware.py` gives `parse_hex` each of the
 
 **Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] 1. A test gives `parse_hex` records of type 01, 02, 03, 04 and 05 at every wrong length from 0 to 6 bytes, gets a `FirmwareError` naming the line, the type and both lengths each time, and fails on the code before
+- [ ] 2. The same test loads a record of each type at its right length, with the address or entry it states
+- [ ] 3. A type-03 record of two bytes posted to `/api/board/load` on a live server is answered with a 400, where the code before closes the connection
+- [ ] 4. tests/webui and tests/rules pass with the change, or fail only where its base does
+- [ ] 5. A reviewer who did not write the change approves it
+- [ ] 6. The change is on origin/master
