@@ -13,3 +13,6 @@ On the 8086, type zz into the memory address box (`#at` in webui/static/emulator
 The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161). No claim is made here, because the claim check allows a file one open ticket. If it goes in after OH-664, the note is to be cleared where the Load writes the box.
 
 Done when a test types a bad address, presses Load and finds the note empty, and fails without the fix.
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
