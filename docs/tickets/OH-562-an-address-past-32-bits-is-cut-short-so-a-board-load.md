@@ -16,3 +16,6 @@ The better fix is probably the check in the bindings, since every caller goes th
 `core/cortexm0/abi.py` is unclaimed. `core/riscv32/abi.py` is claimed by OH-161, so this ticket claims nothing yet and the RISC-V half waits for that one.
 
 Done when a test posts an image at `0x110000100` for an RP2040 board and at `0x142000000` for an ESP32-C3 board and gets a 400 naming the address, when the same is true of a vector table past 32 bits, and when a direct test of each binding shows that an address past 32 bits or below zero is never answered for its low 32 bits.
+
+**Note 2026-12-25:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
