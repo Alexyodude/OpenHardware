@@ -2,8 +2,9 @@
 id: OH-569
 title: A part is told nothing is driving it, though a pin between its weakest and
   its strongest could light it
-status: open
+status: in-progress
 priority: P3
+owner: worker/batch-oh-568
 created: '2026-12-25'
 ---
 
