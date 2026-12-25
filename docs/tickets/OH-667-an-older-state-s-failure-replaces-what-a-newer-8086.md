@@ -20,3 +20,6 @@ The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), an
 Done when a test plays the order above and finds "reset refused" still shown at the end, and fails without the fix.
 
 **Note 2026-12-26:** Skipped, nothing written: the fix is in `refresh` of webui/static/emulator.js, which OH-536 still claims (in progress on 2026-12-26). Once OH-536 is done: claim webui/static/emulator.js and tests/webui/test_run_loops.py and put the queued OH-664 patch in first (branch `oh-664-owner`, 196bc523). There the catch in `refresh` still sets `refused = question` and throws where `question` is lower than `refused`: such a failure should neither move `refused` back nor reach `report`. `runContinuously` reads the status of what `refresh` returns, and `latest` is unset until a state has been drawn.
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
