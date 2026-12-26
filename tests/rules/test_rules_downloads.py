@@ -55,15 +55,13 @@ def _python_downloads(text: str):
     for token in tokenize.generate_tokens(io.StringIO(text).readline):
         if token.type in (tokenize.COMMENT, tokenize.NL):
             continue
-        if token.type == tokenize.NAME:
-            found = re.finditer(CALLS, token.string)
-        elif token.type == tokenize.STRING and starts:
-            found = ()
-        else:
-            found = re.finditer(COMMANDS, token.string)
-        for match in found:
-            yield token.start[0] + token.string.count("\n", 0, match.start())
+        docstring = starts and token.type == tokenize.STRING
         starts = token.type in (tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT)
+        if docstring:
+            continue
+        words = CALLS if token.type == tokenize.NAME else COMMANDS
+        for match in re.finditer(words, token.string):
+            yield token.start[0] + token.string.count("\n", 0, match.start())
 
 
 def _shell_downloads(lines):
