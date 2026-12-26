@@ -2,7 +2,7 @@
 id: OH-672
 title: A test names any server the rules job downloads from that it does not already
   need
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-672
 created: '2026-12-26'
@@ -31,8 +31,10 @@ NOT COVERED. A `git clone` from an address outside github.com: the scripts keep 
 - [x] The same words in a comment, a docstring or a step's name are not reported, nor are git and pip (same file).
 - [x] The rules job as it is on master has no such download (same file), and with `git show 79297cab:tools/get_8088_tests.sh` in place of today's script the test fails and names the curl line.
 - [x] The message says to get it with git or keep a copy.
-- [ ] The rules run on GitHub for the landed commit ran the test and it passed.
+- [x] The rules run on GitHub for the landed commit ran the test and it passed.
 
 **Note 2026-12-26:** The test is written. It passes on master in 0.3 s; with 79297cab's get_8088_tests.sh in place it fails and names line 68, the curl. Each of these broken versions of the reader fails the sample test: docstrings read, comments read, a step's name read, blank lines taken for code, any one of the five words dropped, the line inside a long string counted wrong. In a Python script it reads names and strings, not docstrings or comments, so curl in a list given to subprocess is found and an error message that says 'requests' is not. It reads the 13 scripts under tools/ that the steps name.
 
 **Note 2026-12-26:** Review found that a package named requests on a pip install line was reported; pip is allowed, so what pip installs is not read, and the sample has such a line. Left as it is: a message that says curl or wget is reported, and a script that a step names in some way other than tools/NAME.py or tools/NAME.sh is not read.
+
+**Note 2026-12-26:** Landed as 3ee4c6bf; rules run 51924543482 succeeded. Its quiet log does not name the file: it ran `pytest -q -rs`, whose testpaths include tests/rules, and reported 3857 passed, 759 skipped, 10 xfailed, 1 subtests passed, with no skip line for this file.
