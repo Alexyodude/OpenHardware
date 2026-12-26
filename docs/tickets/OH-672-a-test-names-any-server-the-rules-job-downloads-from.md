@@ -2,8 +2,9 @@
 id: OH-672
 title: A test names any server the rules job downloads from that it does not already
   need
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-672
 created: '2026-12-26'
 touches:
 - tests/rules/test_rules_downloads.py
@@ -23,3 +24,11 @@ NOT COVERED. A `git clone` from an address outside github.com: the scripts keep 
 
 **Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] A sample job whose `run:` steps and named scripts download with curl, wget, `urlopen`, `urlretrieve` or `requests` is reported, each one with its file and line (`tests/rules/test_rules_downloads.py`).
+- [ ] The same words in a comment, a docstring or a step's name are not reported, nor are git and pip (same file).
+- [ ] The rules job as it is on master has no such download (same file), and with `git show 79297cab:tools/get_8088_tests.sh` in place of today's script the test fails and names the curl line.
+- [ ] The message says to get it with git or keep a copy.
+- [ ] The rules run on GitHub for the landed commit ran the test and it passed.
