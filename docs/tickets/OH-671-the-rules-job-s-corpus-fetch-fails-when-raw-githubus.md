@@ -2,7 +2,7 @@
 id: OH-671
 title: The rules job's corpus fetch fails when raw.githubusercontent.com refuses it;
   get the files with git instead
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-671
 created: '2026-12-26'
@@ -97,8 +97,10 @@ TURNED DOWN: running the job again, fewer opcodes, and going on with a file miss
 - [x] A file the corpus lacks is named and fails the run, the files that arrived are kept, a group opcode asks for each reg field, and a name given twice is not reported missing (same file).
 - [x] A run killed in the middle leaves no file that the next run takes for whole, and a git that fails leaves its own reason and no temporary directory (same file, red when the clone is made in place).
 - [x] `RAW` and curl are gone from `tools/get_8088_tests.sh`, and the list in `rules.yml` gets its 50 files from github.com, each passing `gzip -t`.
-- [ ] The rules run on GitHub for the landed commit gets its 50 files; its region is written here.
+- [x] The rules run on GitHub for the landed commit gets its 50 files; its region is written here.
 
 **Note 2026-12-26:** The patch is applied with one comment added (--no-cone needs git 2.35). With the list in rules.yml, on this machine: 50 files, 131 MB, 17 seconds, all pass gzip -t; the same command again takes 0.3 s; 00 F4 exits 1 and names F4. The seven tests all fail on master's script (curl stubbed out), and each of five broken versions fails the test meant for it: clone made in place, one fetch a file, no look at what is there already, mv without the check for a name given twice, no trap.
 
 **Note 2026-12-26:** Review found that a GIT_DIR in the environment, as git sets for a hook, would have put the tests' stand-in commits in the caller's repository. The tests now drop every GIT_ variable, checked with GIT_DIR set.
+
+**Note 2026-12-26:** Landed as bc42b12e. Its rules run on GitHub (51922096810) is green: 50 files in 3.5 seconds, 3855 tests passed. The runner's region was us-west-2, not westus3, so the cause itself, refusals to runners in westus3, is still untested. The next rules run whose log says 'Region: westus3' under 'Set up job' shows it. An older fault in the same script, the whole-set fetch stopping after --opcodes, is OH-673.
