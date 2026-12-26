@@ -44,6 +44,8 @@ In the page Pages publishes, with both builds' cores compiled to WebAssembly by 
 
 The tests were checked by breaking the code: the old webui/emulator.py fails the test that counts the calls, and each of 15 small faults put into run.cc, run.py and `Session` fails at least one test.
 
+**Note 2026-12-26:** Reviewed twice by one architect agent. It rejected the change once: at an opcode the core has not got, a host fault in the decoder that words the message left `run` as an exception, and the steps before it went uncounted. `run` now returns that fault as well, with a test that failed before. The second review approved. The approval could not be recorded in ralph's own state, as on earlier tickets, so it is kept here.
+
 ## Milestones
 
 - [x] The core exports `i8086_run`, which stops at a halt or a gap and writes its count after every step: tests/i8086/test_run.py watches the count from another thread.
