@@ -8,6 +8,7 @@ created: '2026-12-26'
 touches:
 - tests/webui/test_board_session_run.py
 - tests/webui/test_board_session_fault.py
+- tests/avr/test_host_fault.py
 ---
 
 Found by OH-680's timing. Running an Uno from the page, the slowest stage is "step the core", the stretch of `BoardSession.run` in webui/api.py that steps the core 200,000 times a tick. On the built site it was 4.91 s of 6.31 s recorded, median 113 ms a tick and p95 269 ms, of a tick whose median was 116 ms. On the local server it was 3.20 s, median 119 ms and p95 182 ms. The machine was busy with other work, so the times are long; the shares are what to read.
@@ -60,9 +61,9 @@ Not proved here: a real access violation in an optimized Windows build. The test
 
 ## What is left: the patch
 
-The AVR and Cortex-M halves are on master, where nothing calls them yet. The patch below adds the RISC-V half and makes `BoardSession.run` use all three, which is what makes a board faster; milestones 4 and 5 pass on it. It waits only for OH-161, which holds webui/api.py and core/riscv32/**. The same commit is 1cc2c669, on the local branch `oh-681-owner` in this repository on the owner's machine. The built site of milestone 6 and the "after" recordings are of that branch.
+The AVR and Cortex-M halves are on master, where nothing calls them yet. The patch below adds the RISC-V half and makes `BoardSession.run` use all three, which is what makes a board faster; milestones 4 and 5 pass on it. It waits only for OH-161, which holds webui/api.py and core/riscv32/**. The same change is commits 1cc2c669 and f5398b69, on the local branch `oh-681-owner` in this repository on the owner's machine. The built site of milestone 6 and the "after" recordings are of that branch.
 
-To land it, once OH-161 is done or gives those files up: claim core/riscv32/abi.h, core/riscv32/abi.cc, core/riscv32/abi.py, webui/api.py, tests/riscv32/test_run.py, tests/riscv32/test_mmio.py, tests/webui/test_board_session_run.py and tests/webui/test_board_session_fault.py with one `tickets set --touch`; save the block and `git apply --3way` it; if something else has taken RISC-V ABI 9 meanwhile, take the next number, in abi.h, abi.py and the test that pins it; build the cores with `python tools/build_core.py`; and run tests/riscv32, tests/avr, tests/cortexm0 and tests/webui. The branches waiting to change webui/api.py for OH-437 and OH-471 conflict with master in one place already, and in the same place with this.
+To land it, once OH-161 is done or gives those files up: claim core/riscv32/abi.h, core/riscv32/abi.cc, core/riscv32/abi.py, webui/api.py, tests/riscv32/test_run.py, tests/riscv32/test_mmio.py, tests/avr/test_host_fault.py, tests/webui/test_board_session_run.py and tests/webui/test_board_session_fault.py with one `tickets set --touch`; save the block and `git apply --3way` it; if something else has taken RISC-V ABI 9 meanwhile, take the next number, in abi.h, abi.py and the test that pins it; build the cores with `python tools/build_core.py`; and run tests/riscv32, tests/avr, tests/cortexm0 and tests/webui. The branches waiting to change webui/api.py for OH-437 and OH-471 conflict with master in one place already, and in the same place with this.
 
 Afterwards the times at the head of webui/static/clock.js, "76.2 ms" for 200,000 steps among them, describe the old loop. OH-536 holds that file, so they are not changed here.
 
@@ -219,6 +220,40 @@ index 57fffc18..0f0484d3 100644
          if result == RANG:
              self._answer_ring()
              return
+diff --git a/tests/avr/test_host_fault.py b/tests/avr/test_host_fault.py
+index 6acae67d..1a9aeb5d 100644
+--- a/tests/avr/test_host_fault.py
++++ b/tests/avr/test_host_fault.py
+@@ -13,7 +13,9 @@
+ #
+ # The fault is faked, and only the fault: `avr_step` is wrapped, the real core
+ # runs every instruction -- which is what records where the step began -- and
+-# at one word the wrapper then raises the `OSError` ctypes would.
++# at one word the wrapper then raises the `OSError` ctypes would. A board's run
++# crosses into the core once and not once a step (OH-681), so the last test
++# wraps `avr_run` the same way.
+ 
+ import pathlib
+ 
+@@ -163,9 +165,15 @@ def test_a_board_run_whose_core_faults_on_the_host_stops_and_answers(
+     run does not carry on from where the core left it."""
+     api = pytest.importorskip("webui.api")
+     with api.load_firmware("Arduino Uno", BLINK.read_bytes(), base=0) as session:
+-        calls = []
+-        fault_on(abi.load(), monkeypatch,
+-                 lambda at: calls.append(at) or len(calls) == 1000, READING)
++        lib = abi.load()
++        run, step = lib.avr_run, lib.avr_step
++
++        def faults(handle, limit, retired):
++            assert run(handle, 999, retired) == abi.OK
++            step(handle)
++            raise OSError(READING)
++
++        monkeypatch.setattr(lib, "avr_run", faults)
+         first = session.run(5000)
+         assert (first.steps, first.status) == (999, "faulted")
+         assert first.detail.startswith("avr: the core faulted"), first.detail
 diff --git a/tests/riscv32/test_mmio.py b/tests/riscv32/test_mmio.py
 index 389cc638..3ba9576c 100644
 --- a/tests/riscv32/test_mmio.py
@@ -884,3 +919,5 @@ index 892d1a3d..945b1386 100644
 ```
 
 **Note 2026-12-26:** Blocked on OH-161, which holds webui/api.py and core/riscv32/**. The AVR and Cortex-M halves are on master as of 6ccaee85, and their files are given back. Once OH-161 is done or gives those files up, land the patch under 'What is left: the patch' as that section says, tick milestones 4 and 5, and set this ticket done. The same change is commit 1cc2c669 on the local branch oh-681-owner. Nothing else is left.
+
+**Note 2026-12-26:** The patch was one test short, and is replaced above. tests/avr, tests/cortexm0, tests/riscv32 and tests/webui run whole over 1cc2c669 twice failed the same one test, tests/avr/test_host_fault.py's board run: it faked a host fault on `avr_step`, which a board no longer calls, so its fault never came. It now fakes it on `avr_run`, in f5398b69, and fails when `BoardSession.run` drops the core's error. Only that test changed; the code is as it was reviewed. On that same first run five tests of tests/webui/test_compiler_page.py errored on a machine with a load of 45; all 43 in that file passed when run again alone. The branch to land is now 1cc2c669 and f5398b69.
