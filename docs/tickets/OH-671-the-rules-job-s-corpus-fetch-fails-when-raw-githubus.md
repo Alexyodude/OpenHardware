@@ -2,8 +2,9 @@
 id: OH-671
 title: The rules job's corpus fetch fails when raw.githubusercontent.com refuses it;
   get the files with git instead
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-671
 created: '2026-12-26'
 touches:
 - tools/get_8088_tests.sh
@@ -89,3 +90,11 @@ TURNED DOWN: running the job again, fewer opcodes, and going on with a file miss
 
 **Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] A slice asked for by `--opcodes` arrives whole from a git repository, all wanted files in one fetch, and a second run asks for nothing (`tests/rules/test_get_8088_tests.py`, red on the curl script).
+- [ ] A file the corpus lacks is named and fails the run, the files that arrived are kept, a group opcode asks for each reg field, and a name given twice is not reported missing (same file).
+- [ ] A run killed in the middle leaves no file that the next run takes for whole, and a git that fails leaves its own reason and no temporary directory (same file, red when the clone is made in place).
+- [ ] `RAW` and curl are gone from `tools/get_8088_tests.sh`, and the list in `rules.yml` gets its 50 files from github.com, each passing `gzip -t`.
+- [ ] The rules run on GitHub for the landed commit gets its 50 files; its region is written here.
