@@ -93,8 +93,12 @@ TURNED DOWN: running the job again, fewer opcodes, and going on with a file miss
 
 ## Milestones
 
-- [ ] A slice asked for by `--opcodes` arrives whole from a git repository, all wanted files in one fetch, and a second run asks for nothing (`tests/rules/test_get_8088_tests.py`, red on the curl script).
-- [ ] A file the corpus lacks is named and fails the run, the files that arrived are kept, a group opcode asks for each reg field, and a name given twice is not reported missing (same file).
-- [ ] A run killed in the middle leaves no file that the next run takes for whole, and a git that fails leaves its own reason and no temporary directory (same file, red when the clone is made in place).
-- [ ] `RAW` and curl are gone from `tools/get_8088_tests.sh`, and the list in `rules.yml` gets its 50 files from github.com, each passing `gzip -t`.
+- [x] A slice asked for by `--opcodes` arrives whole from a git repository, all wanted files in one fetch, and a second run asks for nothing (`tests/rules/test_get_8088_tests.py`, red on the curl script).
+- [x] A file the corpus lacks is named and fails the run, the files that arrived are kept, a group opcode asks for each reg field, and a name given twice is not reported missing (same file).
+- [x] A run killed in the middle leaves no file that the next run takes for whole, and a git that fails leaves its own reason and no temporary directory (same file, red when the clone is made in place).
+- [x] `RAW` and curl are gone from `tools/get_8088_tests.sh`, and the list in `rules.yml` gets its 50 files from github.com, each passing `gzip -t`.
 - [ ] The rules run on GitHub for the landed commit gets its 50 files; its region is written here.
+
+**Note 2026-12-26:** The patch is applied with one comment added (--no-cone needs git 2.35). With the list in rules.yml, on this machine: 50 files, 131 MB, 17 seconds, all pass gzip -t; the same command again takes 0.3 s; 00 F4 exits 1 and names F4. The seven tests all fail on master's script (curl stubbed out), and each of five broken versions fails the test meant for it: clone made in place, one fetch a file, no look at what is there already, mv without the check for a name given twice, no trap.
+
+**Note 2026-12-26:** Review found that a GIT_DIR in the environment, as git sets for a hook, would have put the tests' stand-in commits in the caller's repository. The tests now drop every GIT_ variable, checked with GIT_DIR set.
