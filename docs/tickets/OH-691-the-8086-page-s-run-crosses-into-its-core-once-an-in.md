@@ -1,11 +1,18 @@
 ---
 id: OH-691
 title: The 8086 page's run crosses into its core once an instruction
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-691
 created: '2026-12-26'
 touches:
 - webui/emulator.py
+- core/i8086/run.cc
+- core/i8086/run.py
+- core/i8086/CMakeLists.txt
+- tests/i8086/test_run.py
+- tests/webui/test_host_fault.py
+- tests/webui/test_emulator_session.py
 ---
 
 Found by OH-681, which did this for the AVR and Cortex-M cores and holds the same for RISC-V. `Session.run` in webui/emulator.py calls `self.step()` once an instruction, and each is a Python method and a ctypes call into core/i8086.
@@ -20,3 +27,13 @@ Done when a run of the 8086 page crosses into its core once and not once an inst
 
 **Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-26:** Plan. OH-8 still holds core/i8086/abi.{h,cc,py}, so they are left alone. `i8086_run` goes in a file of its own, core/i8086/run.cc, as a loop over the public `i8086_step`, and its Python half in core/i8086/run.py. Neither needs anything private to abi.cc. If OH-8 or a later ticket wants them in the abi files, moving them there is a cut and paste.
+
+## Milestones
+
+- [ ] The core exports `i8086_run`, which stops at a halt or a gap and writes its count after every step: tests/i8086/test_run.py watches the count from another thread.
+- [ ] The same programs stepped and run, in chunks of 1, 7 and the whole, leave the same registers, memory, count and answer, to a halt and to a gap as well: tests/i8086/test_run.py.
+- [ ] A host fault in a run is told as a step tells it, with the steps before it counted: tests/i8086/test_run.py and tests/webui/test_host_fault.py.
+- [ ] `Session.run` crosses into the core once for a whole budget, and a test that counts the calls fails on the old code.
+- [ ] The time an instruction before and after is written here, measured the same way on one machine.
