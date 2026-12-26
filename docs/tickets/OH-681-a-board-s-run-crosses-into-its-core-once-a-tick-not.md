@@ -1,20 +1,13 @@
 ---
 id: OH-681
 title: A board's run crosses into its core once a tick, not once an instruction
-status: in-progress
+status: blocked
 priority: P1
 owner: worker/oh-681
 created: '2026-12-26'
 touches:
-- core/avr/abi.h
-- core/avr/abi.cc
-- core/avr/abi.py
-- core/cortexm0/abi.h
-- core/cortexm0/abi.cc
-- core/cortexm0/abi.py
-- tests/avr/test_run.py
-- tests/cortexm0/test_run.py
-- tests/avr/test_ports.py
+- tests/webui/test_board_session_run.py
+- tests/webui/test_board_session_fault.py
 ---
 
 Found by OH-680's timing. Running an Uno from the page, the slowest stage is "step the core", the stretch of `BoardSession.run` in webui/api.py that steps the core 200,000 times a tick. On the built site it was 4.91 s of 6.31 s recorded, median 113 ms a tick and p95 269 ms, of a tick whose median was 116 ms. On the local server it was 3.20 s, median 119 ms and p95 182 ms. The machine was busy with other work, so the times are long; the shares are what to read.
@@ -889,3 +882,5 @@ index 892d1a3d..945b1386 100644
          return RunResult(taken, self.status, self.detail)
  
 ```
+
+**Note 2026-12-26:** Blocked on OH-161, which holds webui/api.py and core/riscv32/**. The AVR and Cortex-M halves are on master as of 6ccaee85, and their files are given back. Once OH-161 is done or gives those files up, land the patch under 'What is left: the patch' as that section says, tick milestones 4 and 5, and set this ticket done. The same change is commit 1cc2c669 on the local branch oh-681-owner. Nothing else is left.
