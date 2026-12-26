@@ -24,3 +24,5 @@ Done when: a failing row's output ends with its last lines (for pytest, the shor
 3. [ ] python tools/checkall.py and bare pytest pass in this worktree with the fix in.
 
 **Note 2026-12-20:** tests/rules/test_checkall.py holds the done-when as a strict xfail: on origin/master's checkall.py it fails with the row cut at '... 13 more line(s)' and no FAILED line; on a copy with the fix below it passes (--runxfail, 1 passed). Strict, so the fix landing turns it XPASS-red until the marker comes off. The fix, for whoever holds tools/checkall.py: replace the head loop with `if len(lines) > 30: print(f'    ... {len(lines) - 30} earlier line(s)')` followed by `for line in lines[-30:]: print('    ' + line)`. tools/checkall.py is still claimed by OH-149 (in-review since 2026-08-31); auto mode refuses a loan, so milestones 2 and 3 wait for the owner to close OH-149 or lend the file.
+
+**Note 2026-12-27:** Still waiting, per MOI's blocked sweep: it waits on OH-149 to stop claiming tools/checkall.py, and nothing new has been written on the ticket since 2026-12-20. The sweep rechecks it on 2027-01-03; if that is not what blocks it, add a note saying what does.
