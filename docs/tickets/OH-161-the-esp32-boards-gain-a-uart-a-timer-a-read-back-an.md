@@ -7,6 +7,7 @@ priority: P1
 created: '2026-09-04'
 touches:
 - webui/boards/esp32c3.py
+- webui/api.py
 - webui/arduino/cores/**
 - webui/arduino/libraries/**
 - webui/arduino/variants/xiao_*/**
@@ -43,12 +44,14 @@ touches:
 - tests/webui/sparkfun_qwiic_pocket_esp32c6/pocket_blink.bin
 - tests/webui/sparkfun_qwiic_pocket_esp32c6/pocket_blink.ino
 - tests/webui/esp32_timing.py
+- webui/static/board3d.js
 - webui/static/circuit.js
 - webui/static/parts.js
 - webui/devices/**
 - tests/webui/test_mcp9808.py
 - tests/webui/test_board_run.py
 - webui/boards/rp2350.py
+- webui/emulator_server.py
 - core/riscv32/**
 - tests/riscv32/**
 - tests/webui/test_pin_view.py
@@ -898,3 +901,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-25:** webui/arduino/** is written out as the folders this ticket has files in, so that it no longer covers webui/arduino/variants/olimex_esp32h2_devkit_lipo/**, which OH-536 adds. Every file under webui/arduino today is still claimed here. The owner allowed this on 2026-12-25; no session was working on OH-161, so OH-536's session wrote it.
 
 **Note 2026-12-26:** Lends webui/api.py, webui/emulator_server.py and webui/static/board3d.js to OH-680, which adds timing spans to them; dropped from touches until OH-680 lands. No session held OH-161, and no worktree in use here held unlanded work on the three files for it, on 2026-12-26.
+
+**Note 2026-12-26:** webui/api.py, webui/emulator_server.py and webui/static/board3d.js are back from OH-680, which landed and is done.
