@@ -20,3 +20,6 @@ It lands after OH-671. On master today the only hit is the curl in tools/get_808
 NOT COVERED. A `git clone` from an address outside github.com: the scripts keep their addresses in a variable (get_8088_tests.sh) or a table (import_pindefs.py), beside addresses they only print. All of them are on github.com today. A module a script imports, and the tests' own requests, which go to local servers. The Pages build has the same weakness with its pinned downloads; that is the sibling ticket OH-409, which waits on the owner's push. x86-board-probe.yml clones from github.com and installs with apt, and nogui-probe.yml is started by hand only; neither is read. If github.com itself refuses, the checkout fails first and this changes nothing.
 
 **Note 2026-12-26:** OH-671 has landed (bc42b12e), so this can start. The proof that the test works is now the script before it: git show 79297cab:tools/get_8088_tests.sh.
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
