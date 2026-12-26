@@ -231,7 +231,7 @@ EMSCRIPTEN_VERSION = "5.0.3"
 #: Pyodide's own `CFLAGS_BASE` (its Makefile.envs at 314.0.7: `-O2 -fPIC
 #: -fwasm-exceptions -sSUPPORT_LONGJMP=wasm`) plus what makes a side module,
 #: and the hidden visibility CMakeLists.txt gives the native build, so the
-#: module exports what `abi.h` marks and nothing else.
+#: module exports what the core marks for export and nothing else.
 SIDE_MODULE_FLAGS = (
     "-std=c++17",
     "-O2",

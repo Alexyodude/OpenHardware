@@ -14,11 +14,13 @@ state no instruction produced, IP already past the IDIV and status still
 **The fault is faked, and only the fault.** There is no core bug to provoke on
 purpose -- OH-222 removed the one that was known -- so for the length of a test
 `i8086_step` is wrapped: the real core runs every instruction, and at one
-address the wrapper then raises the `OSError` ctypes would. The instruction
+address the wrapper then raises the `OSError` ctypes would. `i8086_run` is a
+loop over it in the core (OH-691), where no wrapper reaches, so that is replaced
+by the same loop over the wrapped one. The instruction
 there is a NOP, so running it for real -- which is what records where the step
 began -- leaves exactly what a fault while executing leaves: IP past it,
 nothing else written. Everything above the foreign call is the real code:
-`Cpu.step`, `Session`, the route table, and a server on a loopback socket.
+`Cpu.step`, `run`, `Session`, the route table, and a server on a loopback socket.
 
 On Linux the same fault is a signal, which ctypes does not catch, and the
 process ends; nothing in-process can see it. OH-223's note records why nothing
@@ -63,8 +65,8 @@ def core():
 
 
 def fault_at(core, monkeypatch, address: int, text: str) -> None:
-    """Wrap `i8086_step` so the step at 0000:`address` raises `OSError(text)`
-    after the real core has run it.
+    """Wrap `i8086_step`, and `i8086_run` over it, so the step at
+    0000:`address` raises `OSError(text)` after the real core has run it.
 
     The real functions are held here rather than looked up per call, so a
     test can break another of them without breaking this."""
@@ -78,7 +80,20 @@ def fault_at(core, monkeypatch, address: int, text: str) -> None:
             raise OSError(text)
         return status
 
+    def run(handle, limit, retired):
+        # The loop core/i8086/run.cc is. `retired` is a `byref`.
+        count = retired._obj
+        count.value = 0
+        while count.value < limit:
+            status = step(handle)
+            if status != abi.STEP_UNIMPLEMENTED:
+                count.value += 1
+            if status != abi.STEP_OK:
+                return status
+        return abi.STEP_OK
+
     monkeypatch.setattr(core, "i8086_step", step)
+    monkeypatch.setattr(core, "i8086_run", run)
 
 
 @pytest.fixture
@@ -218,6 +233,19 @@ def test_a_session_whose_core_faults_on_the_host_stops_and_says_why(
     state = session.state()
     assert (state["status"], state["detail"]) == ("faulted", result.detail)
     assert state["steps"] == 3
+
+
+def test_stepping_to_a_host_fault_and_running_to_it_leave_the_same_session(
+        core, faults):
+    left = []
+    for steps in (1, 100):
+        with emulator.Session() as live:
+            live.load(PROBE)
+            while live.run(steps).status == "running":
+                pass
+            left.append((live.state(), live.fault_at))
+    assert left[0] == left[1]
+    assert left[0][1] == (0, FAULT_AT)
 
 
 def test_a_faulted_session_does_not_carry_on_from_where_the_core_left_it(

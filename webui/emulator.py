@@ -29,6 +29,7 @@ from __future__ import annotations
 import dataclasses
 
 from core.i8086 import abi, disasm
+from core.i8086 import run as core_run
 from webui import timing
 
 #: The first byte above the interrupt vector table and the BIOS data area.
@@ -91,6 +92,9 @@ class Session:
     def __init__(self, origin: int = DEFAULT_ORIGIN) -> None:
         self.origin = origin
         self.cpu = abi.Cpu()
+        # Here, so that a library too old to run stops the server starting,
+        # as a missing one does, and not somebody's first Run.
+        core_run.check(self.cpu)
         self.program = b""
         self.steps = 0
         self.status = "running"
@@ -153,27 +157,29 @@ class Session:
 
     def step(self) -> RunResult:
         """One instruction."""
+        return self._advance(1)
+
+    def _advance(self, limit: int) -> RunResult:
+        """Up to `limit` instructions in one call into the core, and what
+        stopped them."""
         if self.status != "running":
             return RunResult(0, self.status, self.detail)
-        try:
-            still_running = self.cpu.step()
-        except abi.Unimplemented as exc:
-            self.status = "unimplemented"
-            self.detail = str(exc)
-            return RunResult(0, self.status, self.detail)
-        except abi.HostFault as exc:
+        taken, running, error = core_run.run(self.cpu, limit)
+        self.steps += taken
+        if isinstance(error, abi.HostFault):
             # The core's bug, not the program's, and the machine is half way
             # through an instruction: stepping on would run the next one from
             # a state no instruction produced (OH-223). Terminal until a reset
             # or a load, as halted is, and not counted as a step.
             self.status = "faulted"
-            self.detail = str(exc)
-            self.fault_at = exc.at
-            return RunResult(0, self.status, self.detail)
-        self.steps += 1
-        if not still_running:
+            self.detail = str(error)
+            self.fault_at = error.at
+        elif error is not None:
+            self.status = "unimplemented"
+            self.detail = str(error)
+        elif not running:
             self.status = "halted"
-        return RunResult(1, self.status, self.detail)
+        return RunResult(taken, self.status, self.detail)
 
     def run(self, budget: int) -> RunResult:
         """Up to `budget` instructions, stopping early on halt, a gap or a
@@ -185,16 +191,8 @@ class Session:
                 f"a budget of {budget} exceeds {MAX_RUN_STEPS}; ask again "
                 f"rather than asking for longer, so the UI stays answerable"
             )
-        taken = 0
         with timing.span("step the core"):
-            for _ in range(budget):
-                if self.status != "running":
-                    break
-                result = self.step()
-                taken += result.steps
-                if result.status != "running":
-                    break
-        return RunResult(taken, self.status, self.detail)
+            return self._advance(budget)
 
     # --- what the UI reads --------------------------------------------------
 

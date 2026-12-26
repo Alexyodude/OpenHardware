@@ -171,6 +171,54 @@ def test_a_run_stops_at_its_budget_without_finishing(session):
     assert (result.steps, result.status) == (500, "running")
 
 
+def test_a_run_crosses_into_the_core_once_whatever_its_budget(
+        session, core, monkeypatch):
+    """Not once an instruction, which cost forty times the instruction
+    (OH-691). Every call into the core that executes anything is counted."""
+    crossings = []
+    for name in ("i8086_step", "i8086_run"):
+        def counted(*args, name=name, real=getattr(core, name)):
+            crossings.append(name)
+            return real(*args)
+        monkeypatch.setattr(core, name, counted)
+    session.load(bytes([0xEB, 0xFE]))
+    for budget in (1, 500, emulator.MAX_RUN_STEPS):
+        crossings.clear()
+        assert session.run(budget).steps == budget
+        assert crossings == ["i8086_run"], budget
+
+
+def test_stepping_to_the_end_and_running_to_it_leave_the_same_session(core):
+    """To a halt, to a gap, and to neither."""
+    for program, status, steps in ((TINY, "halted", 2),
+                                   (bytes([0x40, 0xFF, 0xF8]), "unimplemented", 1),
+                                   (bytes([0xEB, 0xFE]), "running", 50)):
+        left = []
+        for advance in (lambda s: [s.step() for _ in range(50)],
+                        lambda s: s.run(50)):
+            with emulator.Session() as live:
+                live.load(program)
+                advance(live)
+                left.append((live.state(), live.cpu.read_block(0, 1 << 20)))
+        same = left[0] == left[1]
+        assert same, status
+        assert (left[0][0]["status"], left[0][0]["steps"]) == (status, steps)
+
+
+def test_a_library_too_old_to_run_is_refused_when_the_session_is_made(
+        core, monkeypatch):
+    """Not at somebody's first Run, which nothing would answer."""
+    class Older:
+        def __getattr__(self, name):
+            if name == "i8086_run":
+                raise AttributeError(name)
+            return getattr(core, name)
+
+    monkeypatch.setattr(abi, "_library", Older())
+    with pytest.raises(abi.AbiError, match="tools/build_core.py"):
+        emulator.Session()
+
+
 # --- what the UI reads ------------------------------------------------------------
 
 

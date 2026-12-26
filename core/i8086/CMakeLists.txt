@@ -14,6 +14,7 @@ add_library(i8086 SHARED
   timing.cc
   exec_core.cc
   abi.cc
+  run.cc
 )
 
 target_include_directories(i8086 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
