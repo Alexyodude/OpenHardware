@@ -2,7 +2,7 @@
 id: OH-641
 title: MSVC's optimiser makes the AVR core hang at timer 0's first tick, so an Uno
   sketch never returns on Windows
-status: in-review
+status: done
 priority: P1
 owner: worker/oh-641
 created: '2026-12-25'
