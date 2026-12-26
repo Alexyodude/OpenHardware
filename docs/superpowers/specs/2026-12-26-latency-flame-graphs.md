@@ -43,6 +43,7 @@ webui/emulator.py                  one span round the 8086's Session.run
 webui/emulator_server.py           asks timing.py to record when the header says
 webui/inpage.py                    timed_answer(): the same, for the tab
 tools/record_latency.py            drives the page, saves a trace, prints stages
+tools/flame_svg.py                 folded stacks as an SVG, or two as a difference
 tools/build_site.py                ships the three new files
 rules/latency-spans.md             the rule: a new stage is timed
 CLAUDE.md                          names the rule
@@ -105,6 +106,7 @@ export function busy(intervals)   // length of the union, never a sum
 export function percentile(sorted, p)              // nearest rank
 export function flame(spans, rootName)  // -> { name, frames, mean, self, seenIn,
                                         //      median, p95 | null, children }
+export function folded(spans, rootName)  // -> FlameGraph's folded stacks, text
 export function stages(spans, expected)  // -> { rows: [{ stage, lane, median, p95, self }
                                          //      | { stage, notMeasured: why }], cut }
 export function chromeTrace(recorder, notMeasured)   // -> JSON object
@@ -184,6 +186,42 @@ compiler's and each load's, and joins nothing that numbers its spans alike.
   recording and says why it ended, as if Stop had been pressed.
 - **Format.** Chrome Trace Event JSON: `X` events with `M` thread names. Opened
   by chrome://tracing, by Perfetto and by speedscope. No library is added.
+  The flame graph alone is saved as folded stacks: see the next section.
+
+## Against the references (OH-683)
+
+The owner named two on 2026-12-26, after OH-680 had landed:
+[brendangregg/FlameGraph](https://github.com/brendangregg/FlameGraph) and
+[flamegraph-rs/flamegraph](https://github.com/flamegraph-rs/flamegraph).
+
+Changed to follow them:
+
+- A frame's stages are sorted by name. They were sorted by time.
+- The flame graph is saved as folded stacks. It is the picked stage and its time
+  a frame, not the recording's total, because two recordings of one length hold
+  different numbers of frames and their totals would compare that instead.
+- `flamegraph.pl` draws the file as an SVG, and `difffolded.pl` two of them as a
+  before and after. Both are run as they are, pinned, and not tracked.
+
+Still different, on purpose:
+
+- **Chrome's trace format stays**, beside the folded stacks. A folded stack has
+  no start, no lane and no single frame, so the timeline, the median and the p95
+  cannot be read out of one.
+- **The panel draws its own graph**, with the frame on top and its stages below,
+  coloured by who was busy. `flamegraph.pl` needs perl, and the page has to work
+  with nothing but a browser. The SVG has the frame at the bottom, as theirs do.
+- **A width is measured time and not a count of samples.** While two stages
+  run at the same time each is given an equal part of it, in the panel and in
+  the stacks, where a sampler would count both in full. What is inside a stage
+  that shared time is scaled with it evenly, even a part that ran alone.
+- **The difference is only an SVG.** The panel holds one recording.
+
+flamegraph-rs (MIT OR Apache-2.0) is not used. It samples a real process through
+`perf` and has no place for spans; it is the one to take when a question is
+inside "step the core", where no span may go. It draws with inferno, which is
+CDDL-1.0 and reads the same folded stacks as `flamegraph.pl`; it would need a
+Rust toolchain to draw what perl draws already.
 
 ## Not measured, and said so in the panel
 

@@ -12,7 +12,8 @@
 It opens the emulator page in Chromium, presses Record in the Timing panel,
 builds a sketch, runs it, presses Stop and prints the panel's own table, most
 time first. `--out` keeps the recording for chrome://tracing, Perfetto or
-speedscope, `--screenshot` the panel as it looks.
+speedscope, `--stacks` a board tick's flame graph as folded stacks for
+`tools/flame_svg.py`, `--screenshot` the panel as it looks.
 
 `--overhead` runs the board with recording off and on by turns and prints how
 many ticks a second each reached. Turns, because this machine's other work
@@ -131,6 +132,12 @@ def record(page, args) -> None:
         download.value.save_as(args.out)
         events = json.loads(pathlib.Path(args.out).read_text(encoding="utf-8"))["traceEvents"]
         print(f"wrote {args.out}: {len(events)} events")
+    if args.stacks:
+        page.select_option("#timing-root", "board tick")
+        with page.expect_download() as download:
+            page.click("#timing-save-stacks")
+        download.value.save_as(args.stacks)
+        print(f"wrote {args.stacks}")
     if args.screenshot:
         page.locator("#timing").screenshot(path=args.screenshot)
 
@@ -165,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--board", default="Arduino Uno")
     parser.add_argument("--seconds", type=float, default=5, help="how long the board runs")
     parser.add_argument("--out", help="write the recording here")
+    parser.add_argument("--stacks", help="write a board tick's folded stacks here")
     parser.add_argument("--screenshot", help="write a picture of the panel here")
     parser.add_argument("--dark", action="store_true", help="in the dark theme")
     parser.add_argument("--overhead", action="store_true")

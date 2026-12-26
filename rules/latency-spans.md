@@ -74,3 +74,24 @@ python tools/record_latency.py --overhead         # what recording costs
 
 The file opens in chrome://tracing, Perfetto or speedscope, none of which has to
 be sent anything.
+
+## Comparing two
+
+**Save stacks** in the panel, or `--stacks`, writes the flame graph as folded
+stacks: a stack a line, its frames joined by `;`, a space, and its own time a
+frame in whole microseconds. It is FlameGraph's format, so FlameGraph draws it:
+
+```bash
+python tools/record_latency.py --stacks before.folded
+# make the change, then
+python tools/record_latency.py --stacks after.folded
+python tools/flame_svg.py after.folded --before before.folded --out change.svg
+```
+
+Red took longer than before and blue less, **in the stage's own time**: a stage
+whose colour is pale may hold one that is red. A box's second percentage is that
+same change, as a share of the whole frame that drawing shows. For a stage with
+all that is in it, compare its first figure in the two files the tool writes.
+
+The colours are scaled to the biggest change, however small it is. So record the
+same code twice first, to see how much a run differs from itself.

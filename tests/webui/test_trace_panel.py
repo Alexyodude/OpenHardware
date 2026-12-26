@@ -115,6 +115,17 @@ def test_record_step_stop_shows_and_saves_what_was_recorded(page):
         == sorted(span["name"] for span in spans)
     assert saved["otherData"]["stopped_because_full"] is False
 
+    # The stacks are of the picked frames, and add up to one of them.
+    with page.expect_download() as download:
+        page.click("#timing-save-stacks")
+    lines = pathlib.Path(download.value.path()).read_text(encoding="utf-8").splitlines()
+    stacks = {stack: int(us) for stack, us in (line.rsplit(" ", 1) for line in lines)}
+    assert {stack.split(";")[0] for stack in stacks} == {"step the board once"}
+    assert any(stack.endswith(";step the core") for stack in stacks)
+    whole = [span["end"] - span["start"] for span in spans
+             if span["name"] == "step the board once"]
+    assert sum(stacks.values()) == pytest.approx(sum(whole) / 3 * 1000, abs=len(stacks))
+
     # Record again starts an empty one.
     page.click("#timing-record")
     assert page.is_hidden("#timing-result") and page.is_disabled("#timing-save")

@@ -134,12 +134,88 @@ def test_a_frames_numbers_cover_the_frames_a_stage_was_in(tmp_path):
     assert got["none"] is None
     assert (flame["frames"], flame["mean"], flame["median"], flame["p95"]) == (
         20, 19.5, 19, 28)
-    step, listing = flame["children"]
+    listing, step = flame["children"]
     assert (step["name"], step["mean"], step["median"], step["seenIn"]) == ("step", 8, 8, 20)
     # In half the frames: a mean over all of them, a median over its own.
     assert (listing["mean"], listing["median"], listing["seenIn"]) == (1, 2, 10)
     assert listing["p95"] is None, "ten frames have no 95th percentile"
     assert flame["self"] == 19.5 - 8 - 1
+
+
+def test_a_frames_stages_are_in_order_of_name_and_not_of_time(tmp_path):
+    got = probe(tmp_path, """
+        recorder.start();
+        span("tick", "page", 0, 100);
+        span("quick", "page", 0, 10);
+        span("slow", "page", 10, 80);
+        span("another", "page", 80, 100);
+        console.log(JSON.stringify(trace.flame(recorder.spans, "tick").children.map(
+          (child) => child.name)));
+    """)
+    assert got == ["another", "quick", "slow"]
+
+
+def test_folded_stacks_hold_each_stacks_own_time_a_frame(tmp_path):
+    got = probe(tmp_path, """
+        recorder.start();
+        span("tick", "page", 0, 100);
+        span("run", "page", 10, 70);
+        span("step", "page", 20, 60);
+        span("tick", "page", 200, 250);
+        span("run", "page", 200, 220);
+        span("build", "page", 300, 900);
+        console.log(JSON.stringify([
+          trace.folded(recorder.spans, "tick"), trace.folded(recorder.spans, "none")]));
+    """)
+    # Two ticks, 150 ms in all: 70 of the ticks' own, 40 of the runs', 40 stepping.
+    assert got == ["tick 35000\ntick;run 20000\ntick;run;step 20000\n", ""]
+
+
+def test_folded_stacks_add_up_to_the_frame_when_children_ran_together(tmp_path):
+    got = probe(tmp_path, """
+        recorder.start();
+        const tick = span("tick", "page", 0, 100);
+        const one = span("one", "requests", 0, 80, tick);
+        span("two", "requests", 0, 80, tick);
+        span("inside", "server", 20, 60, one);
+        console.log(JSON.stringify([trace.folded(recorder.spans, "tick"),
+          trace.widths(trace.flame(recorder.spans, "tick"), 100)]));
+    """)
+    # 80 ms were taken by the two together, so each has 40 of them; and the
+    # panel's boxes are as wide as the file's.
+    assert got == ["tick 20000\ntick;one 20000\ntick;one;inside 20000\ntick;two 40000\n",
+                   [40, 40]]
+
+
+def test_only_the_time_two_stages_ran_at_once_is_shared(tmp_path):
+    got = probe(tmp_path, """
+        recorder.start();
+        const tick = span("tick", "page", 0, 100);
+        span("alone", "requests", 0, 50, tick);
+        span("both", "requests", 60, 80, tick);
+        span("both", "requests", 70, 90, tick);   // one stage twice: 30 ms, not 40
+        span("other", "server", 60, 90, tick);
+        span("late", "server", 95, 130, tick);    // 5 ms of it are the tick's
+        console.log(JSON.stringify(trace.folded(recorder.spans, "tick")));
+    """)
+    assert got.splitlines() == ["tick 15000", "tick;alone 50000", "tick;both 15000",
+                                "tick;late 5000", "tick;other 15000"]
+
+
+def test_a_name_cannot_be_read_as_two_frames_or_as_a_count(tmp_path):
+    got = probe(tmp_path, """
+        recorder.start();
+        span("read; write", "page", 0, 3);
+        const core = span("core 2", "page", 10, 14);
+        span("stage", "page", 10, 11, core);
+        span("stage", "worker", 11, 12, core);
+        span("core 2.5", "page", 20, 21);
+        console.log(JSON.stringify(["read; write", "core 2", "core 2.5"].map(
+          (stage) => trace.folded(recorder.spans, stage))));
+    """)
+    # One stage in two lanes is one stack: a folded file has no lanes.
+    assert got == ["read, write 3000\n", "core_2 2000\ncore_2;stage 2000\n",
+                   "core_2.5 1000\n"]
 
 
 def test_a_flame_is_of_whole_frames_that_nothing_holds(tmp_path):

@@ -8,7 +8,7 @@
  * recorder as `window.openHardwareTrace`, and works the same without one.
  */
 
-import { chromeTrace, clockStep, flame, LANES, P95_FRAMES, readable,
+import { chromeTrace, clockStep, flame, folded, LANES, P95_FRAMES, readable,
   Recorder, roots, sharedNow, stages, timeline, widths } from "./trace.js";
 import { EXPECTED, NEVER, timeThePage } from "./trace-seams.js";
 
@@ -88,10 +88,20 @@ function fillLegend() {
 }
 
 function save() {
-  const text = JSON.stringify(chromeTrace(recorder, { ...NEVER, ...missing() }));
+  download("openhardware-trace.json", "application/json",
+    JSON.stringify(chromeTrace(recorder, { ...NEVER, ...missing() })));
+}
+
+/** The flame graph as it is drawn: the picked frames and no others. */
+function saveStacks() {
+  download("openhardware-stacks.folded", "text/plain",
+    folded(recorder.spans, $("timing-root").value));
+}
+
+function download(name, type, text) {
   const link = element("a");
-  link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  link.download = "openhardware-trace.json";
+  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.download = name;
   link.click();
   // Not at once: some browsers read it only after the click has been handled.
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
@@ -331,6 +341,7 @@ function drawFlame() {
   const root = name ? flame(recorder.spans, name) : null;
   into.replaceChildren();
   around.clear();
+  $("timing-save-stacks").disabled = root === null;
   if (root === null) {
     $("timing-frames").textContent = "Nothing ended while it recorded.";
     into.style.height = "0";
@@ -381,7 +392,7 @@ function drawFlame() {
   into.style.height = `${(deepest + 1) * 26}px`;
   $("timing-frames").textContent = `${root.frames} frame${root.frames === 1 ? "" : "s"}, `
     + `median ${length(root.median)}, p95 ${p95(root)}. A box is as wide as its mean `
-    + `time a frame.${narrow ? ` ${narrow} too narrow to draw; the table has them.` : ""}`;
+    + `time a frame; stages that ran at once share theirs.${narrow ? ` ${narrow} too narrow to draw; the table has them.` : ""}`;
 }
 
 /** Arrow keys go to the box that is there: down into a stage, up out of it. */
@@ -453,6 +464,7 @@ function fillStages() {
 
 $("timing-record").addEventListener("click", record);
 $("timing-save").addEventListener("click", save);
+$("timing-save-stacks").addEventListener("click", saveStacks);
 $("timing-root").addEventListener("change", drawFlame);
 watchTimeline();
 watchFlame();

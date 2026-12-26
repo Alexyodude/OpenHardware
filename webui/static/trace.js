@@ -244,6 +244,24 @@ function clipped(children, within) {
     .filter(([start, end]) => end > start);
 }
 
+/** One frame's time split between the kinds of stage in it: a stretch that
+ *  several ran in is shared evenly, and one that a single kind ran in is its. */
+function shares(kinds) {
+  const edges = [...kinds].flatMap(([key, found]) => found.flatMap((child) => clipped(
+    [child], child.parent.span).flatMap(([start, end]) => [[start, key, 1], [end, key, -1]])));
+  edges.sort((a, b) => a[0] - b[0]);
+  const given = new Map([...kinds.keys()].map((key) => [key, 0]));
+  const open = new Map();
+  let last = 0;
+  for (const [at, key, step] of edges) {
+    for (const other of open.keys()) given.set(other, given.get(other) + (at - last) / open.size);
+    last = at;
+    const now = (open.get(key) ?? 0) + step;
+    if (now === 0) open.delete(key); else open.set(key, now);
+  }
+  return given;
+}
+
 function numbers(perFrame) {
   const sorted = [...perFrame].sort((a, b) => a - b);
   return {
@@ -251,6 +269,13 @@ function numbers(perFrame) {
     median: percentile(sorted, 50),
     p95: sorted.length >= P95_FRAMES ? percentile(sorted, 95) : null,
   };
+}
+
+/* By name, as FlameGraph draws: time already is the width, and a stage that
+   keeps its place can be found again in the next recording. */
+function byName(a, b) {
+  if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+  return a.lane < b.lane ? -1 : 1;
 }
 
 /** The spans that can be laid over one another as frames: each that ended and
@@ -264,7 +289,8 @@ export function roots(spans) {
  *  `mean` is time per frame over ALL the frames and is what a box's width is,
  *  because means add up and medians do not. `median` and `p95` cover the
  *  `seenIn` frames the stage happened in. `self` is the part of `mean` no
- *  child covers. */
+ *  child covers, and a child's `share` its part of the rest: children that ran
+ *  at the same time share that time, so `self` and the shares add up to `mean`. */
 export function flame(spans, rootName) {
   const frames = roots(spans).filter((node) => node.span.name === rootName);
   if (frames.length === 0) return null;
@@ -277,6 +303,7 @@ export function flame(spans, rootName) {
     const alone = instances.map((list) => busy(list.map((n) => [n.span.start, n.span.end]))
       - busy(list.flatMap((node) => clipped(node.children, node.span))));
     const kinds = new Map();
+    const shared = new Map();
     for (const list of instances) {
       const here = new Map();
       for (const child of list.flatMap((node) => node.children)) {
@@ -288,6 +315,7 @@ export function flame(spans, rootName) {
         if (!kinds.has(key)) kinds.set(key, []);
         kinds.get(key).push(found);
       }
+      for (const [key, ms] of shares(here)) shared.set(key, (shared.get(key) ?? 0) + ms);
     }
     const total = lengths.reduce((sum, length) => sum + length, 0);
     return {
@@ -296,8 +324,8 @@ export function flame(spans, rootName) {
       ...numbers(lengths),
       children: [...kinds].map(([key, found]) => {
         const [childLane, childName] = key.split("\n");
-        return gather(childName, childLane, found);
-      }).sort((a, b) => b.total - a.total),
+        return { ...gather(childName, childLane, found), share: shared.get(key) / count };
+      }).sort(byName),
     };
   };
   return {
@@ -306,14 +334,31 @@ export function flame(spans, rootName) {
   };
 }
 
-/** How wide to draw each child in `room`, the width its parent was drawn.
- *
- *  Children that ran at the same time add up to more than their parent, and
- *  then they share its width instead of spilling out of it. */
+/** How wide to draw each child in `room`, the width its parent was drawn. */
 export function widths(node, room) {
-  const sum = node.children.reduce((total, child) => total + child.mean, 0);
-  const whole = Math.max(sum, node.mean);
-  return node.children.map((child) => (whole > 0 ? room * child.mean / whole : 0));
+  return node.children.map((child) => (node.mean > 0 ? room * child.share / node.mean : 0));
+}
+
+/** What `flame` draws, as FlameGraph's folded stacks: a line for each stack,
+ *  its frames joined by ";", then a space and its own time a frame in whole
+ *  microseconds. `tools/flame_svg.py` draws the file, or two as a difference.
+ *
+ *  A stack that rounds to 0 has no line. */
+export function folded(spans, rootName) {
+  const root = flame(spans, rootName);
+  if (root === null) return "";
+  const own = new Map();
+  // `room` is the time this box is as wide as: its mean, less what it shares.
+  const walk = (node, above, room) => {
+    // A ";" would read as two frames, and a last word of digits as a count.
+    const stack = above + node.name.replaceAll(";", ",").replace(/ (?=\d+(\.\d*)?$)/, "_");
+    const rooms = widths(node, room);
+    own.set(stack, (own.get(stack) ?? 0) + (node.mean > 0 ? room * node.self / node.mean : 0));
+    node.children.forEach((child, i) => walk(child, `${stack};`, rooms[i]));
+  };
+  walk(root, "", root.mean);
+  return [...own].map(([stack, ms]) => [stack, Math.round(ms * 1000)])
+    .filter(([, us]) => us > 0).map(([stack, us]) => `${stack} ${us}\n`).sort().join("");
 }
 
 /** The smallest step this clock is seen to take. Browsers round theirs, so

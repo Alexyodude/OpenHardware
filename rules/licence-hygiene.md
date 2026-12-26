@@ -110,7 +110,9 @@ nobody exempted is a licence question for a person, not a header to rewrite.
 
 ## 5. 2026-08-10 — CONVENTION: dependency licences
 
-MIT, BSD, and Apache-2.0 are all fine now (see §0). Full list:
+MIT, BSD, and Apache-2.0 are all fine now (see §0). A tool that is only run, as a
+program of its own, may be under another licence: none of it goes into this
+code. Full list:
 
 | package | licence | form | needed by |
 |---|---|---|---|
@@ -121,7 +123,13 @@ MIT, BSD, and Apache-2.0 are all fine now (see §0). Full list:
 | Pyodide 314.0.7 (CPython 3.14.2, Emscripten 5.0.3's libraries) | MPL-2.0; PSF-2.0; MIT, NCSA, Apache-2.0 WITH LLVM-exception | **redistributed** by the static site, fetched pinned, never tracked | `tools/build_site.py` (OH-238) |
 | Emscripten 5.0.3 | MIT or NCSA | installed into `third_party/emsdk` | `tools/build_site.py` compiles the cores |
 | espressif/svd at `be20aa1` | Apache-2.0 | fetched pinned, never tracked; its numbers are in `webui/boards/esp32h2_regs.py` | `tools/import_svd.py` (OH-535) |
+| brendangregg/FlameGraph at `41fee1f`, `flamegraph.pl` | CDDL-1.0 | fetched pinned, never tracked; run as a program | `tools/flame_svg.py` (OH-683) |
+| the same, `difffolded.pl` | GPL-2.0-or-later | fetched pinned, never tracked; run as a program | `tools/flame_svg.py --before` (OH-683) |
 | Playwright 1.64.0 | Apache-2.0 | installed | `tests/webui/test_site_browser.py` |
+
+An SVG that `flamegraph.pl` draws holds that script's own JavaScript, so it is
+CDDL-1.0 in part: `tools/flame_svg.py` writes one where it is told to, and none
+is tracked here or served by the site.
 
 Vendoring three.js is what the offline guarantee requires — a page that fetches
 a renderer from a CDN is not offline, and `webui.pkg.offline-guarantee` is a
