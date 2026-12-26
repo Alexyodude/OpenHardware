@@ -1,0 +1,20 @@
+---
+id: OH-672
+title: A test names any server the rules job downloads from that it does not already
+  need
+status: blocked
+priority: P2
+created: '2026-12-26'
+touches:
+- tests/rules/test_rules_downloads.py
+---
+
+From MOI-2875, the class behind OH-671: a check that runs on every push depends on a server the job does not otherwise need, and that server refusing requests turns a good commit red.
+
+WHY IT GOT THROUGH. No check on c4379ee could have stopped it. OH-668's review could have. It saw refusals 40 ms apart, wrote down "looks like the server refusing" as a guess, and answered with more tries at the same server. Its tests prove that the script fails when a server goes on refusing. The ticket does not record anyone asking how often that would happen, or whether the job has to ask that server at all, and nothing asks that of the next download either.
+
+THE CHANGE. One test, tests/rules/test_rules_downloads.py. The rules job may use git from github.com, which its checkout needs anyway, and pip. The test reads the `run:` steps of rules.yml and the scripts under tools/ they name, and fails, naming file and line, on any other way of downloading: curl, wget, `urlopen`, `urlretrieve`, or `requests`. Comments are not read. Its message says what to do: get it with git, or keep a copy. It is not the rule OH-669 turned down: that one was about how curl is written. This one is about which servers the job depends on.
+
+It lands after OH-671. On master today the only hit is the curl in tools/get_8088_tests.sh, which is the proof that the test works. With OH-671 in, there is none.
+
+NOT COVERED. A `git clone` from an address outside github.com: the scripts keep their addresses in a variable (get_8088_tests.sh) or a table (import_pindefs.py), beside addresses they only print. All of them are on github.com today. A module a script imports, and the tests' own requests, which go to local servers. The Pages build has the same weakness with its pinned downloads; that is the sibling ticket OH-409, which waits on the owner's push. x86-board-probe.yml clones from github.com and installs with apt, and nogui-probe.yml is started by hand only; neither is read. If github.com itself refuses, the checkout fails first and this changes nothing.
