@@ -152,6 +152,7 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import contextlib
 import http.server
 import json
 import pathlib
@@ -163,7 +164,7 @@ import urllib.parse
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from webui import api, emulator, firmware, targets  # noqa: E402
+from webui import api, emulator, firmware, targets, timing  # noqa: E402
 # Aliased, because `compile` is a builtin and shadowing it inside a module this
 # large is a trap somebody would eventually fall into.
 from webui import compile as compile_service  # noqa: E402
@@ -1086,6 +1087,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _api(self, route: str, query: dict[str, list[str]],
              payload: dict[str, object], verb: str) -> None:
+        """Answer a request, and time doing it if the page asked (OH-680)."""
+        if self.headers.get(timing.HEADER_ASK) is None:
+            self._answer(route, query, payload, verb)
+            return
+        with timing.recording(), timing.span("answer the request"):
+            self._answer(route, query, payload, verb)
+
+    def _answer(self, route: str, query: dict[str, list[str]],
+                payload: dict[str, object], verb: str) -> None:
         # Before anything runs, even the unlocked compile prelude: a wrong
         # verb is refused while the machine is still untouched (OH-141).
         allowed = ROUTE_METHODS.get(route)
@@ -1102,7 +1112,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # /api/boards is unchanged: state stays guarded by the one lock.
             prepared = None
             if route == "/api/board/compile":
-                prepared = prepare_compile(payload)
+                with timing.span("compile the sketch"):
+                    prepared = prepare_compile(payload)
             if route == "/api/boards":
                 # **Never under the lock** (OH-183): it reads the catalogue
                 # and asks `recipe_for` of every board, which runs a
@@ -1111,12 +1122,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._json(200, handle_api(self.session, route, query,
                                            payload, self.boards))
                 return
-            with self.lock:
-                self._json(
-                    200,
-                    handle_api(self.session, route, query,
-                               payload, self.boards, prepared=prepared),
-                )
+            with contextlib.ExitStack() as waiting:
+                waiting.enter_context(timing.span("wait for the machine"))
+                with self.lock:
+                    waiting.close()
+                    self._json(
+                        200,
+                        handle_api(self.session, route, query,
+                                   payload, self.boards, prepared=prepared),
+                    )
         except api.BoardRunError as exc:
             # **Each refusal reaches the caller as itself.** Flattening these
             # into one 400 would lose the difference between "build a core"
@@ -1147,8 +1161,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _json(self, status: int, body: dict[str, object], *,
               close: bool = False) -> None:
-        self._send(status, json.dumps(body).encode("utf-8"),
-                   "application/json; charset=utf-8", close=close)
+        with timing.span("encode the reply"):
+            encoded = json.dumps(body).encode("utf-8")
+        self._send(status, encoded, "application/json; charset=utf-8", close=close)
 
     def _send(self, status: int, body: bytes, content_type: str, *,
               close: bool = False) -> None:
@@ -1163,6 +1178,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         # The page is served from this origin and talks only to it.
         self.send_header("Cache-Control", "no-store")
+        spans = timing.reply_header()
+        if spans is not None:
+            self.send_header(timing.HEADER_SPANS, spans)
         if close:
             self.send_header("Connection", "close")
             self.close_connection = True

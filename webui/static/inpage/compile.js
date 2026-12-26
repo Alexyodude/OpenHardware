@@ -33,6 +33,10 @@
 "use strict";
 
 (() => {
+  // trace-seams.js's names for them, as transport.js has them (OH-680).
+  const HEADER_ASK = "X-OpenHardware-Trace";
+  const HEADER_SHARED = "X-OpenHardware-Shared-Spans";
+
   const site = new URL("./", document.baseURI);
   const here = new URL("compiler/", site);
   // transport.js's fetch, which this wraps as it wraps the browser's.
@@ -53,11 +57,32 @@
     "building in this tab needs the page served over https or from localhost, " +
     `and this one is ${location.origin}`;
 
-  function reply(status, body) {
-    return new Response(JSON.stringify(body), {
-      status,
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-    });
+  function reply(status, body, groups = []) {
+    const headers = { "Content-Type": "application/json; charset=utf-8" };
+    if (groups.length > 0) headers[HEADER_SHARED] = JSON.stringify(groups);
+    return new Response(JSON.stringify(body), { status, headers });
+  }
+
+  /** The lists of spans a reply of transport.js's carries: none, unless asked. */
+  function groupsOf(response) {
+    return JSON.parse(response.headers.get(HEADER_SHARED) ?? "[]");
+  }
+
+  function now() {
+    return performance.timeOrigin + performance.now();
+  }
+
+  /** The two messages round the compiler's answer, then its own spans, whose
+   *  first is the whole build. None where nobody asked, and none from a
+   *  compiler that was stopped, which took its spans with it. */
+  function withMessages(posted, spans, received) {
+    if (!spans) return [];
+    const message = (id, name, start, end) => ({
+      id, parent: null, name, lane: "requests", start, end, cut: false, args: null });
+    return [[
+      message(0, "message there and queue", posted, spans[0].start),
+      message(1, "message back", spans[0].end, received),
+    ], spans];
   }
 
   /** The line beside the Build button. */
@@ -153,11 +178,11 @@
     return compiler;
   }
 
-  function ask(board, source) {
+  function ask(board, source, trace) {
     return new Promise((settle) => {
       const id = nextId++;
       waiting.set(id, { settle, tool: null, timer: undefined });
-      compilerWorker().postMessage({ type: "build", id, board, source });
+      compilerWorker().postMessage({ type: "build", id, board, source, trace });
     });
   }
 
@@ -170,7 +195,7 @@
   }
 
   /** /api/board/compile: emulator_server's route, built here. */
-  async function compileHere(body) {
+  async function compileHere(body, trace) {
     let payload;
     try {
       payload = JSON.parse(body || "{}");
@@ -188,24 +213,29 @@
     if (typeof source !== "string") {
       return reply(400, { error: "source must be a string holding the sketch" });
     }
-    const answer = await ask(board, source);
-    if (answer.type === "refused") return reply(400, { error: answer.error });
+    const posted = now();
+    const answer = await ask(board, source, trace);
+    const groups = withMessages(posted, answer.spans, now());
+    if (answer.type === "refused") return reply(400, { error: answer.error }, groups);
     if (answer.type === "failed") {
-      return reply(503, { error: `the compiler in this tab failed: ${answer.error}` });
+      return reply(503, { error: `the compiler in this tab failed: ${answer.error}` }, groups);
     }
     const built = {
       ok: answer.ok, bytes: answer.image.length,
       diagnostics: answer.diagnostics, command: answer.command,
     };
-    if (!answer.ok) return reply(200, built);
+    if (!answer.ok) return reply(200, built, groups);
     const loaded = await upstream("/api/board/load", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(trace ? { [HEADER_ASK]: "1" } : {}) },
       body: JSON.stringify({ board, image: base64(answer.image), base: answer.base }),
     });
     // The load's own refusal, as the server's compile route would raise it.
-    if (!loaded.ok) return loaded;
-    return reply(200, { ...built, board: await loaded.json() });
+    groups.push(...groupsOf(loaded));
+    if (!loaded.ok) {
+      return groups.length === 0 ? loaded : reply(loaded.status, await loaded.json(), groups);
+    }
+    return reply(200, { ...built, board: await loaded.json() }, groups);
   }
 
   /** /api/boards, with `buildable` saying what THIS copy can build. */
@@ -226,7 +256,7 @@
     return reply(response.status, {
       ...data,
       boards: data.boards.map((board) => ({ ...board, buildable: buildable.has(board.name) })),
-    });
+    }, groupsOf(response));
   }
 
   window.fetch = async (input, init = {}) => {
@@ -238,7 +268,8 @@
       if (url.pathname === "/api/board/compile" && verb === "POST") {
         const body = init.body !== undefined ? String(init.body)
           : request ? await request.text() : "";
-        return compileHere(body);
+        const trace = new Headers(init.headers ?? request?.headers).has(HEADER_ASK);
+        return compileHere(body, trace);
       }
       if (url.pathname === "/api/boards" && verb === "GET") {
         return boardsWithCompiler(input, init);

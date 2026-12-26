@@ -256,6 +256,9 @@ PAGE_FILES = (
     "pad-labels.js",
     "parts.js",
     "clock.js",
+    "trace.js",
+    "trace-seams.js",
+    "trace-panel.js",
     "vendor/three.module.js",
     "vendor/three.core.js",
     "vendor/OrbitControls.js",
@@ -533,6 +536,8 @@ PANEL_SCRIPT = '<script type="module" src="/board3d-panel.js"></script>'
 PANEL_SCRIPT_HERE = '<script type="module" src="board3d-panel.js"></script>'
 CLOCK_IMPORT = 'import { Clock, TICK_STEPS } from "/clock.js";'
 CLOCK_IMPORT_HERE = 'import { Clock, TICK_STEPS } from "./clock.js";'
+TRACE_SCRIPT = '<script type="module" src="/trace-panel.js"></script>'
+TRACE_SCRIPT_HERE = '<script type="module" src="trace-panel.js"></script>'
 
 #: The import map's entries. Its last line is new: board3d-panel.js imports
 #: "/board3d.js", and an import map remaps a specifier written as a path,
@@ -586,6 +591,7 @@ ADAPTATIONS = (
                       f"{EMULATOR_SCRIPT_HERE}"),
     (PANEL_SCRIPT, PANEL_SCRIPT_HERE),
     (CLOCK_IMPORT, CLOCK_IMPORT_HERE),
+    (TRACE_SCRIPT, TRACE_SCRIPT_HERE),
 )
 
 

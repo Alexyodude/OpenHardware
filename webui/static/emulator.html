@@ -215,6 +215,56 @@
     </div>
   </section>
 
+  <!-- Where a run's time goes (OH-680). It costs nothing until Record. -->
+  <details class="panel" id="timing">
+    <summary>Timing <span class="note">where a run's time goes</span></summary>
+    <div class="timing-body">
+      <div class="fields">
+        <button id="timing-record">Record</button>
+        <button id="timing-save" disabled
+                title="A file chrome://tracing, Perfetto and speedscope open">Save trace</button>
+        <span id="timing-status" role="status">Press Record, then build, load or run something.</span>
+      </div>
+      <div id="timing-result" hidden>
+        <ul id="timing-legend" aria-label="Who was busy"></ul>
+        <h3>This run, in order</h3>
+        <div class="fields">
+          <button id="timing-in">Zoom in</button>
+          <button id="timing-out">Zoom out</button>
+          <button id="timing-all">Show all</button>
+          <span class="hint" id="timing-shown"></span>
+        </div>
+        <div class="timing-drawing">
+          <canvas id="timing-line" tabindex="0" role="application"
+                  aria-label="Timeline of the recording. Arrow keys move it, plus and minus zoom. The table below has every stage."></canvas>
+          <div class="timing-tip" id="timing-line-tip" hidden></div>
+        </div>
+        <h3>Many frames, over one another</h3>
+        <div class="fields">
+          <label>Frames of <select id="timing-root"></select></label>
+          <span class="hint" id="timing-frames"></span>
+        </div>
+        <div class="timing-drawing">
+          <div id="timing-flame" role="tree"
+               aria-label="The stages of a frame. Down goes into one, up out of it, left and right to its neighbours."></div>
+          <div class="timing-tip" id="timing-flame-tip" hidden></div>
+        </div>
+        <h3>Every stage</h3>
+        <div class="timing-scroll" tabindex="0" role="region" aria-label="Every stage">
+          <table>
+            <thead><tr>
+              <th scope="col">Stage</th><th scope="col">Who</th>
+              <th scope="col">Own time, all</th><th scope="col">Own, median</th>
+              <th scope="col">Own, p95</th><th scope="col">Whole, median</th>
+              <th scope="col">Whole, p95</th><th scope="col">Times</th>
+            </tr></thead>
+            <tbody id="timing-stages"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </details>
+
   <!-- The targets view. Static markup, deliberately: nothing here is computed
        at render time, and the one column that carries the argument is
        `evidence`. docs/architectures.md is valuable because it records
@@ -544,5 +594,7 @@
   import { Clock, TICK_STEPS } from "/clock.js";
   window.BoardClock = { Clock, TICK_STEPS };
 </script>
+<!-- Last, so that what it times is all there to be wrapped (OH-680). -->
+<script type="module" src="/trace-panel.js"></script>
 </body>
 </html>

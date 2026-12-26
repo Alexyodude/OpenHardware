@@ -26,7 +26,7 @@ import types
 import typing
 
 from tools import board_manifest
-from webui import firmware, pinmap, targets
+from webui import firmware, pinmap, targets, timing
 # Aliased, because `compile` is a builtin (as `emulator_server.py` does).
 from webui import compile as compile_service
 from webui.boards import catalogue, contract
@@ -1818,17 +1818,18 @@ class BoardSession:
             return RunResult(0, self.status, self.detail)
 
         taken = 0
-        for _ in range(budget):
-            try:
-                self.cpu.step()
-            except self.runtime.abi.AbiError as error:
-                self._stop(error)
-                # As in `step`: the instruction that rang the refused
-                # doorbell retired, so the run took it.
-                if getattr(error, "retired", False):
-                    taken += 1
-                break
-            taken += 1
+        with timing.span("step the core"):
+            for _ in range(budget):
+                try:
+                    self.cpu.step()
+                except self.runtime.abi.AbiError as error:
+                    self._stop(error)
+                    # As in `step`: the instruction that rang the refused
+                    # doorbell retired, so the run took it.
+                    if getattr(error, "retired", False):
+                        taken += 1
+                    break
+                taken += 1
         self.retired += taken
         return RunResult(taken, self.status, self.detail)
 
@@ -1936,23 +1937,27 @@ class BoardSession:
                                 "why": faulted("words", f"reading {word}", error)})
 
         try:
-            view = machine.view(self.cpu)
+            with timing.span("read the registers"):
+                view = machine.view(self.cpu)
         except host as error:
             view = None
             no_registers = faulted("registers", "reading the registers", error)
         memory: list[int] = []
         if in_map:
             try:
-                memory = list(machine.read(self.cpu, address, memory_length))
+                with timing.span("read memory"):
+                    memory = list(machine.read(self.cpu, address, memory_length))
             except host as error:
                 faulted("memory", f"reading {window}", error)
         try:
-            uart = uart_view(self.runtime, self.cpu)
+            with timing.span("read the UART"):
+                uart = uart_view(self.runtime, self.cpu)
         except host as error:
             uart = {"present": False,
                     "note": faulted("uart", "reading the UART's output", error)}
         try:
-            pins = pin_levels(self.runtime, self.cpu)
+            with timing.span("read the pins"):
+                pins = pin_levels(self.runtime, self.cpu)
         except host as error:
             pins = None
             faulted("pins", "reading the pin levels", error)
@@ -1961,10 +1966,13 @@ class BoardSession:
                        "note": f"no pc to list from: {no_registers}"}
         else:
             try:
-                listing = listing_view(self.runtime, self.cpu, view.pc)
+                with timing.span("disassemble"):
+                    listing = listing_view(self.runtime, self.cpu, view.pc)
             except host as error:
                 listing = {"present": False, "lines": [], "note": faulted(
                     "listing", f"disassembling around 0x{view.pc:08x}", error)}
+        with timing.span("read the devices"):
+            devices = {name: part.view() for name, part in self.devices.items()}
 
         return {
             "board": self.board,
@@ -2007,7 +2015,7 @@ class BoardSession:
             # the page shows of them (OH-161 step 5, slice 4c), including the
             # TA word a read would return and, where it would return none,
             # why. Empty for a board with nothing wired to its bus.
-            "devices": {name: part.view() for name, part in self.devices.items()},
+            "devices": devices,
             # Each section a fault on the host emptied, with why; empty when
             # every read answered.
             "faults": faults,
@@ -2106,7 +2114,8 @@ def load_firmware(
     no description, core not built, image that does not belong on this chip --
     and `firmware.FirmwareError` when the artefact cannot be read at all.
     """
-    runtime = runtime_for(board_name)
+    with timing.span("open the core"):
+        runtime = runtime_for(board_name)
 
     # **Two layers, and each says something the other cannot.**
     #
@@ -2124,9 +2133,10 @@ def load_firmware(
     # `firmware.load_image` had the bug. It is a raise in the parser now, and
     # what is left here is the translation.
     try:
-        image = firmware.load_image(
-            data, base=base, family=UF2_FAMILY_BY_CHIP.get(runtime.chip)
-        )
+        with timing.span("read the image"):
+            image = firmware.load_image(
+                data, base=base, family=UF2_FAMILY_BY_CHIP.get(runtime.chip)
+            )
     except firmware.EmptyImage as error:
         image = _fallback_image(runtime, data, base)
         if image is None:
@@ -2146,19 +2156,20 @@ def load_firmware(
 
     cpu = runtime.abi.Cpu()
     try:
-        runtime.machine.blank(cpu)
-        runtime.description.install(cpu)
+        with timing.span("load the core"):
+            runtime.machine.blank(cpu)
+            runtime.description.install(cpu)
 
-        _check_fits(runtime, cpu, image)
-        for segment in image.segments:
-            runtime.machine.write(cpu, segment.address, segment.data)
+            _check_fits(runtime, cpu, image)
+            for segment in image.segments:
+                runtime.machine.write(cpu, segment.address, segment.data)
 
-        # `enter` leaves the register file at reset as well as reporting where
-        # that is, because those are one act. What "at reset" means is the
-        # machine's to say: an Armv6-M loads a stack pointer and a reset
-        # handler out of two words; an AVR comes up at word zero with SP at
-        # RAMEND, which its own `configure` has already established.
-        placement = _place(runtime, cpu, image, vector_table)
+            # `enter` leaves the register file at reset as well as reporting
+            # where that is, because those are one act. What "at reset" means
+            # is the machine's to say: an Armv6-M loads a stack pointer and a
+            # reset handler out of two words; an AVR comes up at word zero with
+            # SP at RAMEND, which its own `configure` has already established.
+            placement = _place(runtime, cpu, image, vector_table)
     except BaseException:
         # The core is a ctypes handle over a native allocation, so a refusal
         # after construction has to release it or the process leaks one per

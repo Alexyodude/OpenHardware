@@ -224,7 +224,8 @@ main {
     "run       run"
     "sketch    stage"
     "serial    pins"
-    "processor processor";
+    "processor processor"
+    "timing    timing";
 }
 
 #board-run { grid-area: run; }
@@ -233,6 +234,7 @@ main {
 #sketch { grid-area: sketch; }
 #pins { grid-area: pins; }
 #processor { grid-area: processor; }
+#timing { grid-area: timing; min-width: 0; }
 
 .panes {
   display: grid;
@@ -555,6 +557,121 @@ footer {
   font-size: 13px;
 }
 
+/* --- timing ---------------------------------------------------------------
+ *
+ * One hue a lane, in the order `trace.js` lists them, checked against both
+ * surfaces for colour-blind readers. Text is always ink. */
+#timing {
+  --lane-page: #257de0;
+  --lane-requests: #f47230;
+  --lane-view: #00b894;
+  --lane-server: #f2a600;
+  --lane-worker: #ee7fac;
+  --lane-compiler: #008a17;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #timing {
+    --lane-page: #338ced;
+    --lane-requests: #e76624;
+    --lane-view: #00a888;
+    --lane-server: #d28e05;
+    --lane-worker: #e24d8b;
+    --lane-compiler: #0aac23;
+  }
+}
+:root[data-theme="dark"] #timing {
+  --lane-page: #338ced;
+  --lane-requests: #e76624;
+  --lane-view: #00a888;
+  --lane-server: #d28e05;
+  --lane-worker: #e24d8b;
+  --lane-compiler: #0aac23;
+}
+#timing {
+  --lane-page-fill: color-mix(in srgb, var(--lane-page) 28%, var(--surface));
+  --lane-requests-fill: color-mix(in srgb, var(--lane-requests) 28%, var(--surface));
+  --lane-view-fill: color-mix(in srgb, var(--lane-view) 28%, var(--surface));
+  --lane-server-fill: color-mix(in srgb, var(--lane-server) 28%, var(--surface));
+  --lane-worker-fill: color-mix(in srgb, var(--lane-worker) 28%, var(--surface));
+  --lane-compiler-fill: color-mix(in srgb, var(--lane-compiler) 28%, var(--surface));
+}
+#timing [data-lane="page"] { --edge: var(--lane-page); --fill: var(--lane-page-fill); }
+#timing [data-lane="requests"] { --edge: var(--lane-requests); --fill: var(--lane-requests-fill); }
+#timing [data-lane="view"] { --edge: var(--lane-view); --fill: var(--lane-view-fill); }
+#timing [data-lane="server"] { --edge: var(--lane-server); --fill: var(--lane-server-fill); }
+#timing [data-lane="worker"] { --edge: var(--lane-worker); --fill: var(--lane-worker-fill); }
+#timing [data-lane="compiler"] { --edge: var(--lane-compiler); --fill: var(--lane-compiler-fill); }
+
+#timing > summary { cursor: pointer; padding: 8px 14px; font-size: 15px; font-weight: 600; }
+#timing > summary .note { margin-left: 8px; font-weight: 400; }
+.timing-body { padding: 4px 14px 14px; }
+.timing-body h3 { margin: 18px 0 6px; font-size: 14px; }
+#timing-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lane-key { font-size: 13px; white-space: nowrap; }
+.lane-key::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  background: var(--fill);
+  border: 1px solid var(--edge);
+  border-left-width: 3px;
+}
+.timing-drawing { position: relative; margin-top: 8px; }
+#timing-line { display: block; width: 100%; touch-action: pan-y; }
+#timing-flame { position: relative; }
+.flame-box {
+  position: absolute;
+  height: 24px;
+  /* An indent and not padding: padding is a least width, and a narrow box
+     would be drawn wider than it measured. */
+  text-indent: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 24px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  background: var(--fill);
+  border-left: 2px solid var(--edge);
+  background-clip: padding-box;
+  /* The gap between neighbours, inside the width that is the measurement. */
+  box-shadow: inset -2px 0 0 var(--surface);
+}
+.flame-box:hover, .flame-box:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.timing-tip {
+  position: absolute;
+  z-index: 5;
+  max-width: 340px;
+  padding: 6px 10px;
+  font-size: 12px;
+  pointer-events: none;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+}
+.timing-tip .tip-name { font-weight: 600; }
+.timing-scroll { overflow-x: auto; }
+.timing-scroll table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.timing-scroll :is(th, td) {
+  padding: 4px 10px 4px 0;
+  text-align: left;
+  font-weight: 400;
+  border-bottom: 1px solid var(--line);
+}
+.timing-scroll thead th { color: var(--muted); vertical-align: bottom; }
+.timing-scroll thead th:nth-child(n + 3), .timing-scroll .number { text-align: right; }
+.timing-scroll .number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
 /* --- the two views -------------------------------------------------------
  *
  * One attribute on <body>, because the bar sits before <main> and CSS has no
@@ -567,6 +684,7 @@ body[data-view="targets"] #serial,
 body[data-view="targets"] #sketch,
 body[data-view="targets"] #pins,
 body[data-view="targets"] #processor,
+body[data-view="targets"] #timing,
 body[data-view="targets"] #code,
 body[data-view="targets"] #state,
 body[data-view="targets"] #memory { display: none; }

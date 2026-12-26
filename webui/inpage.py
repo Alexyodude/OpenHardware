@@ -48,7 +48,7 @@ from __future__ import annotations
 import json
 import urllib.parse
 
-from webui import api, emulator, firmware
+from webui import api, emulator, firmware, timing
 from webui import emulator_server as server
 
 #: What `/api/board/compile` answers in a tab.
@@ -105,6 +105,13 @@ class InPage:
             return self._json(400, {"error": "body must be a JSON object"})
         return self._json(*self.route(parsed.path, query, payload, verb))
 
+    def timed_answer(self, verb: str, target: str,
+                     body: str) -> tuple[int, str, str | None]:
+        """`answer`, with what the server would send in `HEADER_SPANS`."""
+        with timing.recording(), timing.span("answer the request"):
+            status, reply = self.answer(verb, target, body)
+            return status, reply, timing.reply_header()
+
     def route(self, route: str, query: dict[str, list[str]],
               payload: dict[str, object], verb: str) -> tuple[int, dict[str, object]]:
         """A parsed request -> status and reply. Mirrors `Handler._api`."""
@@ -135,4 +142,5 @@ class InPage:
 
     @staticmethod
     def _json(status: int, reply: dict[str, object]) -> tuple[int, str]:
-        return status, json.dumps(reply)
+        with timing.span("encode the reply"):
+            return status, json.dumps(reply)
