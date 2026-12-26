@@ -21,3 +21,6 @@ The likely fix is one more function in each core's ABI: step up to N instruction
 The files are webui/api.py, and abi.h, abi.cc and abi.py in core/avr, core/cortexm0 and core/riscv32. Other open tickets claim some of them, so none is claimed here. webui/emulator.py has the same loop for the 8086 (`Session.run`), and was not measured.
 
 Done when a board's run crosses into its core once a tick and not once an instruction; a test runs the same images both ways, to a fault as well, and finds the same registers, memory and count; and a recording made with tools/record_latency.py before and after is written here.
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
