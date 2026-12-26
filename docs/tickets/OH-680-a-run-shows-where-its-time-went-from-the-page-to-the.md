@@ -2,7 +2,7 @@
 id: OH-680
 title: A run shows where its time went, from the page to the cores and the board view,
   as a timeline and a flame graph
-status: in-progress
+status: done
 priority: P2
 created: '2026-12-26'
 touches:
@@ -58,3 +58,5 @@ timed from outside.
 **Note 2026-12-26:** Overhead. Not recording, ticks a second before this ticket and after, ten turns each way: 4.84 and 4.66, paired median -2.0% inside a spread of -13% to +17%. Recording against not: -2.9% on the server and -1.5% in the tab, inside wider spreads. The small numbers say it better: not recording, a span in Python costs 235 ns and the page's guard under 3 ns, with some twenty spans a tick; recording costs about 0.3 ms a request in the tab.
 
 **Note 2026-12-26:** Reviewed twice by a separate agent. The first pass asked for changes: a recording that filled up was lost, a request could be put under the wrong button press, the flame graph and its picker counted differently, a failed compile looked cut off, and the panel had no test of its own. All were fixed and the second pass approved the code. Kept on purpose: the Workers import trace.js statically, because a build without it should fail and not go quiet; and in the flame graph Down goes in and Right goes to the neighbour, which follows the drawing and not the usual tree keys.
+
+**Note 2026-12-26:** Landed as 5eb1c341 and the rules run on it passed. The slowest stage, 'step the core', is OH-681. The local server's compiler is still one span; its tools are OH-682, which waits for OH-536. The files lent by OH-149, OH-161 and OH-244 go back with this.
