@@ -86,3 +86,6 @@ TURNED DOWN: running the job again, fewer opcodes, and going on with a file miss
    # whatever files they find, and zero cases report zero failures.
    if [ -n "$missing" ]; then
 ```
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
