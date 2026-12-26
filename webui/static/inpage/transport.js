@@ -21,9 +21,19 @@
 // A same-origin path outside the folder the site is served from goes to that
 // folder (OH-240, below); everything else goes to the network exactly as asked.
 
+//
+// While the page records where its time goes (OH-680), a request asks for spans
+// with the header trace-seams.js puts on it, and the answer carries the
+// Worker's, and the messages' own either side of them, in another.
+
 "use strict";
 
 (() => {
+  // trace-seams.js's names for them, which this script, not a module, cannot
+  // import; tests/webui/test_trace_seams.py holds them equal.
+  const HEADER_ASK = "X-OpenHardware-Trace";
+  const HEADER_SHARED = "X-OpenHardware-Shared-Spans";
+
   // The folder this page was served from, which is where the site's files are.
   const site = new URL("./", document.baseURI);
   const worker = new Worker(new URL("inpage/worker.js", site), { type: "module" });
@@ -66,14 +76,28 @@
     settleReady();
   });
 
-  function reply(status, body) {
-    return new Response(body, {
-      status,
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-    });
+  function reply(status, body, groups = []) {
+    const headers = { "Content-Type": "application/json; charset=utf-8" };
+    if (groups.length > 0) headers[HEADER_SHARED] = JSON.stringify(groups);
+    return new Response(body, { status, headers });
   }
 
-  async function answerHere(url, verb, body) {
+  function now() {
+    return performance.timeOrigin + performance.now();
+  }
+
+  /** The two messages round a Worker's answer, then the answer's own spans,
+   *  whose first is the whole of it. Two lists, each with ids of its own. */
+  function withMessages(posted, spans, received) {
+    const message = (id, name, start, end) => ({
+      id, parent: null, name, lane: "requests", start, end, cut: false, args: null });
+    return [[
+      message(0, "message there and queue", posted, spans[0].start),
+      message(1, "message back", spans[0].end, received),
+    ], spans];
+  }
+
+  async function answerHere(url, verb, body, trace) {
     await ready;
     if (failed !== null) {
       return reply(503, JSON.stringify({
@@ -81,13 +105,16 @@
       }));
     }
     const id = nextId++;
+    const posted = now();
     const answered = await new Promise((settle) => {
       waiting.set(id, settle);
       worker.postMessage({
-        type: "request", id, verb, target: url.pathname + url.search, body,
+        type: "request", id, verb, target: url.pathname + url.search, body, trace,
       });
     });
-    return reply(answered.status, answered.body);
+    // None where nobody asked, and none from an answer that failed.
+    const groups = answered.spans ? withMessages(posted, answered.spans, now()) : [];
+    return reply(answered.status, answered.body, groups);
   }
 
   const nativeFetch = window.fetch.bind(window);
@@ -99,7 +126,8 @@
       const verb = (init.method || request?.method || "GET").toUpperCase();
       const body = init.body !== undefined ? String(init.body)
         : request ? await request.text() : "";
-      return answerHere(url, verb, body);
+      const trace = new Headers(init.headers ?? request?.headers).has(HEADER_ASK);
+      return answerHere(url, verb, body, trace);
     }
     // The page's scripts fetch their own files from the server's root --
     // board3d.js asks for /models/index.json -- which is where the local

@@ -8,9 +8,7 @@ created: '2026-10-16'
 touches:
 - tools/wasm_toolchain/**
 - webui/static/compiler/build.js
-- webui/static/compiler/worker.js
 - tests/webui/test_compiler_page.py
-- webui/static/inpage/compile.js
 - tests/webui/test_compile_wasm.py
 - docs/superpowers/plans/2026-10-16-web-compile.md
 - docs/research/web-compile/**
@@ -104,3 +102,5 @@ Left:
 **Note 2026-12-24:** Has worker.js and test_compiler_page.py back: OH-401 landed and is done.
 
 **Note 2026-12-24:** Lends tools/build_compiler.py to OH-389, whose fix to fetch_pinned and build() is written and waited only on this claim. No worktree or branch here held unlanded work on it for this ticket on 2026-12-24.
+
+**Note 2026-12-26:** Lends webui/static/compiler/worker.js and webui/static/inpage/compile.js to OH-680, which passes the compiler's own timing back to the page; dropped from touches until OH-680 lands. No session held OH-244, and its worktree held no unlanded work on either file, on 2026-12-26.

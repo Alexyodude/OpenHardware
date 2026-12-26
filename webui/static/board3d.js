@@ -1087,6 +1087,9 @@ function animate(now = 0) {
   // Real elapsed seconds and not a frame count: `Rope.advance` banks it into
   // fixed substeps, so this is the one place the display's own rate enters and
   // the one place it stops.
+  // Kept only while the Timing panel records (OH-680, rules/latency-spans.md).
+  const trace = window.openHardwareTrace;
+  const frame = trace?.begin("board view frame", "view");
   const delta = view.last ? Math.min((now - view.last) / 1000, 0.25) : 0;
   view.last = now;
   // **Which other leads a lead may not pass through, refreshed here rather
@@ -1097,6 +1100,7 @@ function animate(now = 0) {
   // a frame, so a list built here cannot be stale. One array, refilled and
   // shared: `offNeighbours` skips the rope it belongs to, so every wire can
   // hold the same one.
+  const wires = trace?.begin("move the wires", "view", { parent: frame });
   view.ropes.length = 0;
   for (const wire of view.wires) view.ropes.push(wire.rope);
   for (const wire of view.wires) {
@@ -1106,8 +1110,10 @@ function animate(now = 0) {
     wire.rope.advance(delta);
     updateTube(wire.mesh.geometry, wire.rope, WIRE_RADIUS);
   }
+  trace?.end(wires);
   view.controls.update();
-  redraw();
+  redraw(trace, frame);
+  trace?.end(frame);
 }
 
 /** Make the next `redraw` draw, whatever it finds. */
@@ -1132,7 +1138,8 @@ function forgetDrawn() {
  * Two lists, because shadows are most of a drawing's cost and only `shape`
  * can move one: a pin changing colour or a turning camera reuses them.
  */
-function redraw() {
+function redraw(trace, frame) {
+  const compare = trace?.begin("compare the scene", "view", { parent: frame });
   const shape = [];
   const look = [...view.scene.background.toArray(),
                 ...view.camera.position.toArray(), ...view.camera.quaternion.toArray(),
@@ -1159,9 +1166,13 @@ function redraw() {
   for (const wire of view.wires) for (const x of wire.rope.position) shape.push(x);
 
   const moved = differs(shape, view.drawnShape);
-  if (!moved && !differs(look, view.drawnLook)) return;
+  const same = !moved && !differs(look, view.drawnLook);
+  trace?.end(compare);
+  if (same) return;
   view.renderer.shadowMap.needsUpdate = moved;
+  const draw = trace?.begin("draw the scene", "view", { parent: frame });
   view.renderer.render(view.scene, view.camera);
+  trace?.end(draw);
   // Kept at what the SHADOWS were drawn from, so a slow drift adds up there too.
   if (moved) view.drawnShape = shape;
   view.drawnLook = look;

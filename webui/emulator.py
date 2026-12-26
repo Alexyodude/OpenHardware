@@ -29,6 +29,7 @@ from __future__ import annotations
 import dataclasses
 
 from core.i8086 import abi, disasm
+from webui import timing
 
 #: The first byte above the interrupt vector table and the BIOS data area.
 #:
@@ -185,13 +186,14 @@ class Session:
                 f"rather than asking for longer, so the UI stays answerable"
             )
         taken = 0
-        for _ in range(budget):
-            if self.status != "running":
-                break
-            result = self.step()
-            taken += result.steps
-            if result.status != "running":
-                break
+        with timing.span("step the core"):
+            for _ in range(budget):
+                if self.status != "running":
+                    break
+                result = self.step()
+                taken += result.steps
+                if result.status != "running":
+                    break
         return RunResult(taken, self.status, self.detail)
 
     # --- what the UI reads --------------------------------------------------

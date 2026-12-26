@@ -27,6 +27,7 @@
 // `.mjs.js`, not `.mjs`: tools/build_site.py's PYODIDE_RUNTIME says why.
 import { loadPyodide } from "../pyodide/pyodide.mjs.js";
 import createPyodideModule from "../pyodide/pyodide.asm.mjs.js";
+import { Recorder } from "../trace.js";
 
 const SITE = new URL("../", import.meta.url);
 // Where the bundle is unpacked. `tools/build_core.py` finds the cores under
@@ -66,6 +67,29 @@ function lastLine(error) {
   return lines[lines.length - 1];
 }
 
+function answer({ verb, target, body }) {
+  const answered = page.answer(verb, target, body);
+  const [status, reply] = answered.toJs();
+  answered.destroy();
+  return { status, body: reply };
+}
+
+/** `answer`, and where its time went, for a page that is recording (OH-680).
+ *  Python's spans are on Python's own clock, so they are placed inside this
+ *  Worker's; the Worker's are already on the page's. */
+function timedAnswer({ verb, target, body }) {
+  const timing = new Recorder();
+  timing.start();
+  const whole = timing.begin("answer in the Worker", "worker");
+  const answered = page.timed_answer(verb, target, body);
+  const [status, reply, measured] = answered.toJs();
+  answered.destroy();
+  timing.end(whole);
+  timing.place(JSON.parse(measured), whole, "worker");
+  timing.stop();
+  return { status, body: reply, spans: timing.spans };
+}
+
 onmessage = ({ data }) => {
   if (data.type !== "request") return;
   if (page === null) {
@@ -77,10 +101,8 @@ onmessage = ({ data }) => {
     return;
   }
   try {
-    const answered = page.answer(data.verb, data.target, data.body);
-    const [status, body] = answered.toJs();
-    answered.destroy();
-    postMessage({ type: "answer", id: data.id, status, body });
+    postMessage({ type: "answer", id: data.id,
+                  ...(data.trace ? timedAnswer(data) : answer(data)) });
   } catch (error) {
     // A Python exception InPage does not map is a defect, as an uncaught one
     // in the server's handler is. The whole traceback goes to the console;

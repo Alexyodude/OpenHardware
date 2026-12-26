@@ -4,12 +4,13 @@
 // Copyright (c) 2026 the OpenHardware authors. See LICENSE.
 //
 // inpage/compile.js starts this the first time Build is pressed, and posts it
-// {type: "build", id, board, source}. It answers each with one of
+// {type: "build", id, board, source, trace}. It answers each with one of
 //
 //   {type: "built", id, ok, image, diagnostics, command, base}
 //   {type: "refused", id, error}      what compile.build raises CompileError for
 //   {type: "failed", id, error}       the compiler itself failed, or could not be had
 //
+// with `spans` beside them where `trace` asked where the time went (OH-680),
 // and, along the way, {type: "progress", text} while it fetches and
 // {type: "running", id, tool, budget_seconds} as each tool starts, which is
 // what compile.js keeps the server's time budget by: a tool running here
@@ -33,12 +34,16 @@
 // one-line sketch; on the page's thread that is a frozen page, and Chrome
 // refuses to compile a module that size there synchronously anyway.
 
+import { Recorder } from "../trace.js";
 import { build, checkFormat, refusal, Refused } from "./build.js";
 
 const HERE = new URL("./", import.meta.url);
 // One origin can carry more than one copy of the site -- a GitHub Pages
 // account serves every project from one -- so the folder is in the name, and
 // one copy's rebuild does not delete another's compiler.
+// What a build's tools do, in the order build.js starts them.
+const STEPS = ["compile the source", "assemble", "link", "make the image"];
+
 const CACHE_PREFIX = `openhardware-compiler:${HERE.pathname}@`;
 
 /** One sentence of progress, for the line beside the Build button. */
@@ -232,18 +237,22 @@ function bundle() {
 /** Per chip, once: {tools, read}. Kept for the Worker's life, as bundle() is. */
 const loaded = new Map();
 
-function forChip(manifest, plan, chip) {
+function forChip(manifest, plan, chip, timing) {
   if (!loaded.has(chip)) {
     loaded.set(chip, (async () => {
       const paths = manifest.chips[chip];
       if (paths === undefined) throw new Error(`manifest.json lists no files for ${chip}`);
       say("Fetching the compiler, once…");
+      const fetching = timing.begin("fetch the compiler");
       const { out, fetched, ms } = await files(manifest, paths);
+      timing.end(fetching);
       say("Starting the compiler…");
+      const starting = timing.begin("start the compiler");
       const tools = {};
       for (const [key, spec] of Object.entries(plan.chips[chip].tools)) {
         tools[key] = await tool(spec, out);
       }
+      timing.end(starting);
       const total = paths.reduce((sum, path) => sum + manifest.files[path][0], 0);
       // The first build's cost, which the owner asked to be told.
       console.info(fetched > 0
@@ -261,32 +270,72 @@ function forChip(manifest, plan, chip) {
   return loaded.get(chip);
 }
 
-async function answer({ id, board, source }) {
+/** One build's spans, all inside "compile the sketch"; nothing unless `trace`. */
+class BuildTiming {
+  constructor(trace) {
+    this.trace = trace;
+    this.recorder = new Recorder();
+    if (trace) this.recorder.start();
+    this.whole = this.recorder.begin("compile the sketch", "compiler");
+    this.step = null;
+    this.steps = 0;
+  }
+
+  begin(name) {
+    return this.recorder.begin(name, "compiler", { parent: this.whole });
+  }
+
+  end(span) {
+    this.recorder.end(span);
+  }
+
+  /** The next tool starting, which is also the one before it ending. */
+  next() {
+    this.end(this.step);
+    this.step = this.begin(STEPS[this.steps] ?? "another tool");
+    this.steps += 1;
+  }
+
+  /** What goes in the answer: the spans, where they were asked for. */
+  finish() {
+    this.end(this.step);
+    this.end(this.whole);
+    this.recorder.stop();
+    return this.trace ? { spans: this.recorder.spans } : {};
+  }
+}
+
+async function answer({ id, board, source }, timing) {
+  const reading = timing.begin("read the build plan");
   const { manifest, plan } = await bundle();
+  timing.end(reading);
   // Before the chip's files: a build that cannot be attempted fetches nothing.
   const refused = refusal(plan, board, source);
   if (refused !== null) {
-    postMessage({ type: "refused", id, error: refused });
+    postMessage({ type: "refused", id, error: refused, ...timing.finish() });
     return;
   }
   const chip = plan.boards[board];
-  const here = await forChip(manifest, plan, chip);
+  const here = await forChip(manifest, plan, chip, timing);
   const started = performance.now();
   try {
     const done = await build({
       plan, board, source,
       files: here.read,
       tools: here.tools,
-      step: (name) => postMessage({ type: "running", id, tool: name,
-                                    budget_seconds: plan.budget_seconds }),
+      step: (name) => {
+        timing.next();
+        postMessage({ type: "running", id, tool: name, budget_seconds: plan.budget_seconds });
+      },
     });
     console.info(`OpenHardware compiler: ${board} built in ` +
                  `${((performance.now() - started) / 1000).toFixed(2)} s`);
     postMessage({ type: "built", id, ok: done.ok, image: done.image, diagnostics: done.diagnostics,
-                  command: done.command, base: plan.chips[chip].base }, [done.image.buffer]);
+                  command: done.command, base: plan.chips[chip].base, ...timing.finish() },
+                [done.image.buffer]);
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
-    postMessage({ type: "refused", id, error: error.message });
+    postMessage({ type: "refused", id, error: error.message, ...timing.finish() });
   }
 }
 
@@ -295,8 +344,14 @@ async function answer({ id, board, source }) {
 let queue = Promise.resolve();
 onmessage = ({ data }) => {
   if (data.type !== "build") return;
-  queue = queue.then(() => answer(data)).catch((error) => {
-    console.error(error);
-    postMessage({ type: "failed", id: data.id, error: String(error.message || error) });
+  queue = queue.then(async () => {
+    const timing = new BuildTiming(data.trace);
+    try {
+      await answer(data, timing);
+    } catch (error) {
+      console.error(error);
+      postMessage({ type: "failed", id: data.id, error: String(error.message || error),
+                    ...timing.finish() });
+    }
   });
 };

@@ -14,7 +14,6 @@ touches:
 - docs/research/board-sources/render.py
 - docs/research/board-sources/survey.md
 - tools/facts_store.json
-- CLAUDE.md
 ---
 
 uvx nodeengine scaffolded tools/stale.py, tools/checkall.py and tools/viewer.html. This ticket does what the scaffold asks: survey what this repository states in more than one place (tools/DUPLICATION.md), name one source per relationship, rewrite checkall.py's table to run this repo's real checkers plus a new facts check for prose counts nothing currently watches, and break every row on purpose before believing it.
@@ -52,3 +51,5 @@ uvx nodeengine scaffolded tools/stale.py, tools/checkall.py and tools/viewer.htm
 **Note 2026-12-24:** lends CLAUDE.md and tools/facts_store.json to OH-425 so that OH-425 can land: it changes `mark_turns`, which the claude-md:mark-turns anchor holds, and adds the sentence that says so. Both paths are lent until OH-425 lands, after which OH-149 claims them again. Lent by OH-425's session.
 
 **Note 2026-12-24:** CLAUDE.md and tools/facts_store.json are back from OH-425 (done).
+
+**Note 2026-12-26:** Lends CLAUDE.md to OH-680, which adds one line to its list of rules; dropped from touches until OH-680 lands.
