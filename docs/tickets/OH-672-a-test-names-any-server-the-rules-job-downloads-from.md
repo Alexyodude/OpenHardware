@@ -34,3 +34,5 @@ NOT COVERED. A `git clone` from an address outside github.com: the scripts keep 
 - [ ] The rules run on GitHub for the landed commit ran the test and it passed.
 
 **Note 2026-12-26:** The test is written. It passes on master in 0.3 s; with 79297cab's get_8088_tests.sh in place it fails and names line 68, the curl. Each of these broken versions of the reader fails the sample test: docstrings read, comments read, a step's name read, blank lines taken for code, any one of the five words dropped, the line inside a long string counted wrong. In a Python script it reads names and strings, not docstrings or comments, so curl in a list given to subprocess is found and an error message that says 'requests' is not. It reads the 13 scripts under tools/ that the steps name.
+
+**Note 2026-12-26:** Review found that a package named requests on a pip install line was reported; pip is allowed, so what pip installs is not read, and the sample has such a line. Left as it is: a message that says curl or wget is reported, and a script that a step names in some way other than tools/NAME.py or tools/NAME.sh is not read.

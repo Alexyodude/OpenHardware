@@ -28,9 +28,9 @@ CALLS = r"\b(?:urlopen|urlretrieve|requests)\b"
 
 
 def _shell(text: str):
-    """(line, code) of each line, without its comment."""
+    """(line, code) of each line, without its comment or what pip installs."""
     for number, line in enumerate(text.splitlines(), 1):
-        yield number, re.sub(r"(^|\s)#.*", "", line)
+        yield number, re.sub(r"(^|\s)#.*|\bpip install\b[^;&|]*", "", line)
 
 
 def _run_steps(text: str):
@@ -103,8 +103,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Not a download, though it says curl
-        run: pip install pytest  # not curl
-      - run: wget https://example.org/a
+        run: pip install pytest requests==2.32.5  # not curl
+      - run: pip install requests && wget https://example.org/a
       # curl, in a comment of the workflow's own
       - run: |
           # curl, in a comment of the shell's
@@ -157,7 +157,7 @@ def test_each_download_is_named_by_file_and_line(tmp_path):
         path.write_text(text, encoding="utf-8")
 
     assert downloads(tmp_path) == [
-        f"{WORKFLOW}:7: - run: wget https://example.org/a",
+        f"{WORKFLOW}:7: - run: pip install requests && wget https://example.org/a",
         f"{WORKFLOW}:12: curl -O https://example.org/b",
         f'{WORKFLOW}:18: - run: python -c "import requests"',
         "tools/get.py:6: import requests",
