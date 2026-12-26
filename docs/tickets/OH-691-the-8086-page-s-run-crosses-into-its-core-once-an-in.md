@@ -1,7 +1,7 @@
 ---
 id: OH-691
 title: The 8086 page's run crosses into its core once an instruction
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-691
 created: '2026-12-26'
