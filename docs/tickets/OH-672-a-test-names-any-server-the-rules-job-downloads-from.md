@@ -2,7 +2,7 @@
 id: OH-672
 title: A test names any server the rules job downloads from that it does not already
   need
-status: blocked
+status: open
 priority: P2
 created: '2026-12-26'
 touches:
@@ -18,3 +18,5 @@ THE CHANGE. One test, tests/rules/test_rules_downloads.py. The rules job may use
 It lands after OH-671. On master today the only hit is the curl in tools/get_8088_tests.sh, which is the proof that the test works. With OH-671 in, there is none.
 
 NOT COVERED. A `git clone` from an address outside github.com: the scripts keep their addresses in a variable (get_8088_tests.sh) or a table (import_pindefs.py), beside addresses they only print. All of them are on github.com today. A module a script imports, and the tests' own requests, which go to local servers. The Pages build has the same weakness with its pinned downloads; that is the sibling ticket OH-409, which waits on the owner's push. x86-board-probe.yml clones from github.com and installs with apt, and nogui-probe.yml is started by hand only; neither is read. If github.com itself refuses, the checkout fails first and this changes nothing.
+
+**Note 2026-12-26:** OH-671 has landed (bc42b12e), so this can start. The proof that the test works is now the script before it: git show 79297cab:tools/get_8088_tests.sh.
