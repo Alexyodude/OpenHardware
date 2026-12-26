@@ -141,4 +141,5 @@ unset or empty.
 
 **Until lxrad_nogui carries it, x86-board-probe.yml creates
 `/home/.picsimlab` for the runner.** That step and this file go together once
-upstream has the fix. Sending the patch is the owner's job.
+upstream has the fix. The patch was sent as
+https://github.com/lcgamboa/lxrad_NOGUI/pull/1.
