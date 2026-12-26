@@ -27,8 +27,10 @@ NOT COVERED. A `git clone` from an address outside github.com: the scripts keep 
 
 ## Milestones
 
-- [ ] A sample job whose `run:` steps and named scripts download with curl, wget, `urlopen`, `urlretrieve` or `requests` is reported, each one with its file and line (`tests/rules/test_rules_downloads.py`).
-- [ ] The same words in a comment, a docstring or a step's name are not reported, nor are git and pip (same file).
-- [ ] The rules job as it is on master has no such download (same file), and with `git show 79297cab:tools/get_8088_tests.sh` in place of today's script the test fails and names the curl line.
-- [ ] The message says to get it with git or keep a copy.
+- [x] A sample job whose `run:` steps and named scripts download with curl, wget, `urlopen`, `urlretrieve` or `requests` is reported, each one with its file and line (`tests/rules/test_rules_downloads.py`).
+- [x] The same words in a comment, a docstring or a step's name are not reported, nor are git and pip (same file).
+- [x] The rules job as it is on master has no such download (same file), and with `git show 79297cab:tools/get_8088_tests.sh` in place of today's script the test fails and names the curl line.
+- [x] The message says to get it with git or keep a copy.
 - [ ] The rules run on GitHub for the landed commit ran the test and it passed.
+
+**Note 2026-12-26:** The test is written. It passes on master in 0.3 s; with 79297cab's get_8088_tests.sh in place it fails and names line 68, the curl. Each of nine broken versions of the reader fails the sample test: docstrings read, comments read, a step's name read, blank lines taken for code, each word dropped, a string's line counted wrong. In a Python script it reads names and strings, not docstrings or comments, so curl in a list given to subprocess is found and an error message that says 'requests' is not. It reads the 12 scripts under tools/ that the steps name.
