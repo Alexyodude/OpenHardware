@@ -28,6 +28,7 @@ from __future__ import annotations
 import ctypes
 import pathlib
 import sys
+import typing
 
 try:
     from tools.build_core import BuildError, ensure_built, library_path
@@ -87,7 +88,9 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
 #:
 #: 24 adds `cortexm0_map_counter_tasks` (OH-324): three words that start, stop
 #: and clear a counter, an nRF52 RTC's TASKS_START, TASKS_STOP and TASKS_CLEAR.
-ABI_VERSION = 24
+#:
+#: 25 adds `cortexm0_run` (OH-681): many steps in one call.
+ABI_VERSION = 25
 
 #: Must match cortexm0::Profile. Armv6-M is what `reset` restores.
 PROFILE_V6M = 0
@@ -170,8 +173,9 @@ class HostFault(AbiError):
     A divide error or an access violation in the C++, which is a bug in the
     core and never in the firmware. On Windows ctypes catches the structured
     exception around the foreign call and raises `OSError`; `Cpu.step` raises
-    this from it, so a run loop that stops on `AbiError` -- `webui/api.py`'s
-    does -- stops here too instead of losing the request. The machine is left
+    this from it and `Cpu.run` returns it, so a caller that stops on
+    `AbiError` -- `webui/api.py` does -- stops here too instead of losing the
+    request. The machine is left
     part-way through the step, PC included, and should be loaded again rather
     than stepped (OH-225, after OH-223).
 
@@ -342,6 +346,10 @@ _SIGNATURES = {
     "cortexm0_get_system": ([ctypes.c_void_p, ctypes.POINTER(SystemRegisters)], None),
     "cortexm0_set_system": ([ctypes.c_void_p, ctypes.POINTER(SystemRegisters)], None),
     "cortexm0_step": ([ctypes.c_void_p], ctypes.c_int),
+    "cortexm0_run": (
+        [ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)],
+        ctypes.c_int,
+    ),
     "cortexm0_step_entry": ([ctypes.c_void_p], ctypes.c_uint32),
     "cortexm0_set_profile": ([ctypes.c_void_p, ctypes.c_int], None),
     "cortexm0_profile": ([ctypes.c_void_p], ctypes.c_int),
@@ -866,8 +874,42 @@ class Cpu:
             result = self._lib.cortexm0_step(self._handle)
         except OSError as fault:
             raise self._host_fault(fault) from fault
-        if result == OK:
-            return
+        if result != OK:
+            self._raise_for(result)
+
+    def run(self, limit: int) -> tuple[int, AbiError | None]:
+        """Up to `limit` steps in one call into the core: how many it took,
+        and what stopped it, or None when it took them all (OH-681).
+
+        The machine, the count and the error are what calling `step` that many
+        times gives. The error is returned and not raised because the steps
+        before it were taken, and a caller keeping time needs their number;
+        for a `HostFault` too, whose step is not one of them.
+
+        Nothing else may use this Cpu until it returns: ctypes lets other
+        threads run during the call.
+        """
+        if not 0 <= limit < 1 << 32:
+            raise AbiError(f"{limit} steps is not a count one run can take")
+        if limit == 0:
+            return 0, None
+        taken = ctypes.c_uint32()
+        try:
+            if not self._handle:
+                raise AbiError("this Cpu has been closed")
+            try:
+                result = self._lib.cortexm0_run(
+                    self._handle, limit, ctypes.byref(taken))
+            except OSError as fault:
+                raise self._host_fault(fault) from fault
+            if result != OK:
+                self._raise_for(result)
+        except AbiError as error:
+            return taken.value, error
+        return taken.value, None
+
+    def _raise_for(self, result: int) -> typing.NoReturn:
+        """Raise what a `result` other than OK says."""
         pc = self.get_regs().r[15]
         if result == UNIMPLEMENTED:
             raise Unimplemented(f"no implementation for the encoding at 0x{pc:08x}")

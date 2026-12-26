@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /// Bumped whenever this header's shape changes.
-#define AVR_ABI_VERSION 19
+#define AVR_ABI_VERSION 20
 
 typedef struct AvrCpu AvrCpu;
 
@@ -248,6 +248,18 @@ AVR_API uint64_t avr_executed(const AvrCpu* cpu);
 
 /// 0 ok, 1 an encoding this core does not implement, 2 a refused access.
 AVR_API int avr_step(AvrCpu* cpu);
+
+/// Step up to `limit` times, stopping at the first avr_step that does not
+/// return 0, and return what the last one returned; 0 when all `limit`
+/// were taken, or `limit` is 0 (OH-681).
+///
+/// `*retired` is how many returned 0. It is zeroed first and written after
+/// every step rather than once at the end, so if the core faults on the host
+/// and this never returns, it still says how many had finished.
+///
+/// A loop over avr_step and nothing more, so a run and as many steps leave
+/// the same machine: what it saves is the caller's crossing into the core.
+AVR_API int avr_run(AvrCpu* cpu, uint32_t limit, volatile uint32_t* retired);
 
 /// The word the most recent avr_step began at; zero before the first.
 ///

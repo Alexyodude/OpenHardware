@@ -298,6 +298,21 @@ int avr_step(AvrCpu* cpu) {
     return static_cast<int>(result);
 }
 
+int avr_run(AvrCpu* cpu, uint32_t limit, volatile uint32_t* retired) {
+    // The count is kept here and only stored through `retired`, which is
+    // volatile so that the store of every step is really made.
+    uint32_t taken = 0;
+    *retired = taken;
+    while (taken < limit) {
+        const int result = avr_step(cpu);
+        if (result != 0) {
+            return result;
+        }
+        *retired = ++taken;
+    }
+    return 0;
+}
+
 uint32_t avr_step_entry(const AvrCpu* cpu) { return as_handle(cpu)->step_pc; }
 
 uint32_t avr_fault_address(const AvrCpu* cpu) {

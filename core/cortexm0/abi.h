@@ -28,7 +28,7 @@ extern "C" {
 /// Bumped whenever this header's shape changes. Python refuses to run against
 /// a library that disagrees, which turns a silent struct mismatch into a clear
 /// failure at import.
-#define CORTEXM0_ABI_VERSION 24
+#define CORTEXM0_ABI_VERSION 25
 
 /// r0-r15, then the flags.
 ///
@@ -273,6 +273,19 @@ CORTEXM0_API uint64_t cortexm0_executed(const CortexM0Cpu* cpu);
 /// the same reason: `NVIC_SystemReset` is a program doing what it means to,
 /// and a missing register is a board that is not finished.
 CORTEXM0_API int cortexm0_step(CortexM0Cpu* cpu);
+
+/// Step up to `limit` times, stopping at the first cortexm0_step that does not
+/// return 0, and return what the last one returned; 0 when all `limit`
+/// were taken, or `limit` is 0 (OH-681).
+///
+/// `*retired` is how many returned 0. It is zeroed first and written after
+/// every step rather than once at the end, so if the core faults on the host
+/// and this never returns, it still says how many had finished.
+///
+/// A loop over cortexm0_step and nothing more, so a run and as many steps leave
+/// the same machine: what it saves is the caller's crossing into the core.
+CORTEXM0_API int cortexm0_run(CortexM0Cpu* cpu, uint32_t limit,
+                              volatile uint32_t* retired);
 
 /// The PC the most recent cortexm0_step began at; zero before the first.
 ///

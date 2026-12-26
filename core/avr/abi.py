@@ -36,7 +36,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only as a script
     from tools.build_core import BuildError, ensure_built, library_path
 
 #: Must match AVR_ABI_VERSION in abi.h.
-ABI_VERSION = 19
+ABI_VERSION = 20
 
 #: Must match avr::StepResult.
 OK = 0
@@ -101,8 +101,9 @@ class HostFault(AbiError):
     A divide error or an access violation in the C++, which is a bug in the
     core and never in the firmware. On Windows ctypes catches the structured
     exception around the foreign call and raises `OSError`; `Cpu.step` raises
-    this from it, so a run loop that stops on `AbiError` -- `webui/api.py`'s
-    does -- stops here too instead of losing the request. The machine is left
+    this from it and `Cpu.run` returns it, so a caller that stops on
+    `AbiError` -- `webui/api.py` does -- stops here too instead of losing the
+    request. The machine is left
     part-way through an instruction, PC included, and should be loaded again
     rather than stepped (OH-223).
 
@@ -240,6 +241,10 @@ _SIGNATURES = {
     "avr_set_pc": ([ctypes.c_void_p, ctypes.c_uint32], None),
     "avr_executed": ([ctypes.c_void_p], ctypes.c_uint64),
     "avr_step": ([ctypes.c_void_p], ctypes.c_int),
+    "avr_run": (
+        [ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)],
+        ctypes.c_int,
+    ),
     "avr_step_entry": ([ctypes.c_void_p], ctypes.c_uint32),
     "avr_fault_address": ([ctypes.c_void_p], ctypes.c_uint32),
     "avr_fault_was_program": ([ctypes.c_void_p], ctypes.c_int),
@@ -937,8 +942,42 @@ class Cpu:
             result = self._lib.avr_step(self._handle)
         except OSError as fault:
             raise self._host_fault(fault) from fault
-        if result == OK:
-            return
+        if result != OK:
+            self._raise_for(result)
+
+    def run(self, limit: int) -> tuple[int, AbiError | None]:
+        """Up to `limit` steps in one call into the core: how many it took,
+        and what stopped it, or None when it took them all (OH-681).
+
+        The machine, the count and the error are what calling `step` that many
+        times gives. The error is returned and not raised because the steps
+        before it were taken, and a caller keeping time needs their number;
+        for a `HostFault` too, whose step is not one of them.
+
+        Nothing else may use this Cpu until it returns: ctypes lets other
+        threads run during the call.
+        """
+        if not 0 <= limit < 1 << 32:
+            raise AbiError(f"{limit} steps is not a count one run can take")
+        if limit == 0:
+            return 0, None
+        taken = ctypes.c_uint32()
+        try:
+            if not self._handle:
+                raise AbiError("this Cpu has been closed")
+            try:
+                result = self._lib.avr_run(
+                    self._handle, limit, ctypes.byref(taken))
+            except OSError as fault:
+                raise self._host_fault(fault) from fault
+            if result != OK:
+                self._raise_for(result)
+        except AbiError as error:
+            return taken.value, error
+        return taken.value, None
+
+    def _raise_for(self, result: int) -> typing.NoReturn:
+        """Raise what a `result` other than OK says."""
         if result == UNIMPLEMENTED:
             at = self.pc
             raise Unimplemented(
@@ -957,7 +996,7 @@ class Cpu:
         names the next instruction; `avr_step_entry` is where the core
         recorded the step began, read only after a fault. (It is not read
         before every step from here: `avr_pc` costs about what `avr_step`
-        does, and a board run is a loop of nothing but steps.)
+        does, and `run` never comes back here between two steps.)
 
         Each read back is its own call into the core, and a fault that wrecked
         more than one instruction could fault any of them: each that does is

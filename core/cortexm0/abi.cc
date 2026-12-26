@@ -305,6 +305,21 @@ int cortexm0_step(CortexM0Cpu* cpu) {
     return static_cast<int>(result);
 }
 
+int cortexm0_run(CortexM0Cpu* cpu, uint32_t limit, volatile uint32_t* retired) {
+    // The count is kept here and only stored through `retired`, which is
+    // volatile so that the store of every step is really made.
+    uint32_t taken = 0;
+    *retired = taken;
+    while (taken < limit) {
+        const int result = cortexm0_step(cpu);
+        if (result != 0) {
+            return result;
+        }
+        *retired = ++taken;
+    }
+    return 0;
+}
+
 uint32_t cortexm0_step_entry(const CortexM0Cpu* cpu) {
     return cpu == nullptr ? 0u : as_handle(cpu)->step_pc;
 }
