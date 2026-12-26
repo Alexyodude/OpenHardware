@@ -17,3 +17,6 @@ The likely fix is what OH-681 put in core/avr/abi.{h,cc,py}: `i8086_run(cpu, lim
 core/i8086/abi.cc and core/i8086/abi.py are claimed by OH-8, so only webui/emulator.py is claimed here. Whoever takes this should ask for those two files, and core/i8086/abi.h, first.
 
 Done when a run of the 8086 page crosses into its core once and not once an instruction, a test runs the same programs both ways, to a halt, a gap and a host fault as well, and finds the same registers, memory and count, and the time an instruction is written here before and after.
+
+**Note 2026-12-26:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
