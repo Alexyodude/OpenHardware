@@ -1,7 +1,7 @@
 ---
 id: OH-649
 title: Ctrl+R and Ctrl+S act on the 8086 instead of the browser
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-649
 created: '2026-12-25'
@@ -193,3 +193,5 @@ index fc82aacb..ea036436 100644
 **Note 2026-12-25:** Blocked on OH-536, which claims webui/static/emulator.js (lent by OH-161). The fix is written, tested and approved: local branch `oh-649-owner`, commit f5f27e7f, files webui/static/emulator.js and tests/webui/test_refused_state_load.py. It goes in after OH-647. Nothing is left to do here until that file is free; then follow "To land it".
 
 **Note 2026-12-25:** Landing came back at claim check: the commit filing OH-655 was checked in one push with this ticket's own, under OH_TICKET=OH-649. A new ticket's file belongs to its own id, so OH-655's commit goes first, checked and pushed alone under OH_TICKET=OH-655, and this ticket's follows under its own.
+
+**Note 2026-12-28:** Reopened by MOI's blocked sweep: it waits on a step MOI can take itself: Check and push OH-655's commit alone under OH_TICKET=OH-655, then check and push commit f5f27e7f under OH_TICKET=OH-649.
