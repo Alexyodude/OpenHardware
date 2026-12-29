@@ -41,3 +41,9 @@ the arrow keys change the picker one board at a time.
 - [ ] A test asks for a raw .bin without an address, and the refusal names the field by its label and gives no direction
 - [ ] tests/webui passes with the change, or fails only where master does
 - [ ] A reviewer who did not write the change approves it
+
+**Note 2026-12-30:** Written and tested outside this worktree, over OH-593. The order for webui/static/emulator.js, agreed by message, is OH-660, OH-620, OH-697; OH-455 comes later.
+
+## Over the patches that wait for emulator.js
+
+Those that apply over OH-547 bring `whileReplacing`, which turns Run on when a load or a build ends. There `offerRun()` is called at the end of its `finally`, after the line that sets `board-go`, and not in `drawLoadedBoard`; and it does nothing while `replacing !== null`, or picking away and back during a load would turn Run on early. The local branch `oh-620-over-666` has this resolved over `oh-666-owner`, which holds OH-547, with the two edits that tests/webui/test_refused_state_load.py needs there: the new wording, and the picker put back before the held load is answered. On that branch test_refused_state_load.py gives 30 passed and test_board_switch.py 9. The only text conflict with the waiting branches is the line of the picker's listener that OH-593 also changed.
