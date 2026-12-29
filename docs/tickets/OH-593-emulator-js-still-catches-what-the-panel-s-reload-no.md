@@ -1,7 +1,7 @@
 ---
 id: OH-593
 title: emulator.js still catches what the panel's reload no longer throws
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-593
 created: '2026-12-25'
@@ -109,7 +109,7 @@ index 232e89e9..4b4f9fe2 100644
 - [x] 1. A patch that takes both catches off `window.boardPins.reload` in `webui/static/emulator.js`, and corrects the comment over the picker's listener, is written and applies to origin/master
 - [x] 2. With the patch, tests/webui/test_bench_board_change.py, test_emulator.py and test_board3d.py pass, and a start-up lookup and a pick whose redraw fails each log once and leave no unhandled rejection
 - [x] 3. A reviewer who did not write the patch approves it
-- [ ] 4. The change is on origin/master, in `webui/static/emulator.js`
+- [x] 4. The change is on origin/master, in `webui/static/emulator.js`
 
 **Note 2026-12-25:** Milestones 1 to 3 ticked; blocked on OH-536, which holds webui/static/emulator.js and is in progress. 1: the patch, read back out of this ticket, applies to master. 2: with it the three test files give 204 passed and 6 skipped; in Chromium, with a pins answer that makes the redraw throw, the start-up lookup and a pick each log one line and leave no unhandled rejection, as on master. With the panel's own catch in redraw() taken out, the same check gives one unhandled rejection and no log line for each, and test_bench_board_change.py fails. No test fails without the patch, because nothing a reader sees changes. 3: an architect reviewer approved it.
 
@@ -120,3 +120,5 @@ index 232e89e9..4b4f9fe2 100644
 **Note 2026-12-30:** OH-597 is done, so the test half is claimed now. OH-511 holds webui/static/emulator.js on master since 2026-12-30 and is landing; this ticket claims the file once OH-511 is done. The patch still applies to master.
 
 **Note 2026-12-30:** The patch above is applied: both catches and the old comment are gone, and test_bench_board_change.py lost its dropped step. An architect reviewer approved it again. The three test files pass (208 passed, 6 skipped), as do eight others that read emulator.js; with the panel's own catch taken out, two tests of test_bench_board_change.py fail.
+
+**Note 2026-12-30:** Landed on master as a1d31fdf (OH-593).
