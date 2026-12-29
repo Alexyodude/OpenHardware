@@ -2,12 +2,18 @@
 id: OH-455
 title: The page cannot reset a loaded board, so a sketch's EEPROM is never seen to
   survive one
-status: blocked
+status: in-progress
 priority: P2
 owner: worker/oh-455
 created: '2026-12-24'
 touches:
 - tests/webui/test_board_reset.py
+- webui/api.py
+- webui/emulator_server.py
+- core/riscv32/machine.py
+- core/avr/machine.py
+- core/cortexm0/machine.py
+- tests/webui/test_inpage.py
 ---
 
 Found in OH-441. The page has no way to reset a board that is loaded. webui/static/emulator.js disables the Reset button whenever a board has the panes, and /api/reset resets the 8086 session only, so the one way to start a sketch again is to load it again. On the simulated Uno the two are not the same: OH-441 decides that a reset keeps the EEPROM and a load starts it erased at 0xFF, because a load builds a new machine. So a sketch that counts its own restarts in EEPROM can never be seen to count from the page. The core already does its half: core/avr's reset() keeps the cells, and a test in tests/avr/test_eeprom.py holds that. Needs: a reset of the loaded board in webui/api.py that puts the core at its reset state with the program still in place, a route for it, and the button enabled for a board that can do it. Say for each core what its reset keeps, and refuse by name on one that cannot. Done when a sketch that adds one to an EEPROM cell in setup() prints a higher number after each Reset on the page, and starts over after a load. Files it needs: webui/api.py, webui/emulator_server.py and webui/static/emulator.js, which OH-161 holds, so this claims only its new test until OH-161 is done; and it waits for OH-441 to land.
@@ -883,3 +889,7 @@ index 363fce4a..bda52cc3 100644
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-30:** Waiting for OH-161 only: it is in progress and claims webui/api.py, webui/emulator_server.py and core/riscv32/machine.py. OH-660 has webui/static/emulator.js for its own change, which is a matter of turns. The change is on the local branch `oh-455-owner-r3`, commit 98c38d55, and in the patch above, made and tested over master at 24fb8163. Before it lands, OH-696 must give up tests/webui/test_board_reset.py. OH-700 was filed from the review and comes after this.
+
+**Note 2026-12-30:** In progress again. The owner's stand-in allowed both loans on 2026-12-30: OH-161 lends webui/api.py, webui/emulator_server.py and core/riscv32/machine.py, and OH-696 lends tests/webui/test_board_reset.py. All four go back when this lands. webui/static/emulator.js is still to come: its turn follows OH-620 and OH-697, and it is claimed once they are done.
+
+The architect agent (opus) approved the change on 82e88d70 and the test-only follow-up on 24fb8163; its one low finding is OH-700. The ralph closeout does not record an approval that comes back from a subagent, so this note is the record of it.
