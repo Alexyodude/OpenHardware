@@ -1,7 +1,7 @@
 ---
 id: OH-650
 title: A refusal of the 8086's Reset or Load is lost to the run still going
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-650
 created: '2026-12-25'
@@ -352,3 +352,5 @@ index f9e2b31e..ce719753 100644
 ```
 
 **Note 2026-12-25:** Blocked on OH-536, which claims webui/static/emulator.js (lent by OH-161). The fix is written, tested and approved: local branch `oh-650-owner`, commit cfe6bdc1, files webui/static/emulator.js and tests/webui/test_refused_state_load.py. It goes in after OH-646 and OH-649. Nothing is left to do here until that file is free; then follow "To land it".
+
+**Note 2026-12-30:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
