@@ -2,10 +2,14 @@
 id: OH-503
 title: A reload of the running board whose state fetch fails never tells the new session
   what the bench drives
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-503
 created: '2026-12-25'
+touches:
+- webui/static/emulator.js
+- webui/static/board3d-panel.js
+- tests/webui/test_refused_state_load.py
 ---
 
 Found by OH-487's reviewer, in a page. Load a board, run it, then press Load again for the same board with an address in the watch box that the server refuses. The load succeeds, but the line `renderBoardState(await api(boardStateUrl()))` throws before `window.boardPins?.reload()`, so the page never redraws the board. Its pins already say the session runs it, so OH-487's re-fetch on a poll does not fire either, and `view.posted` in webui/static/board3d.js still holds the statement the previous session was given. Seen: 0 posts to /api/board/drive after that load and 0 after Run, where a load whose state fetch works makes 1. The pin table looks right while the new session runs without the bench's inputs (that last effect is read from `BoardSession.inputs` belonging to each session, not run). The code before OH-487 does the same. OH-499 does not cover it: there the session leaves the drawn board, and here it never does. A fix the reviewer tried: put the state fetch in `try/finally` at the three load sites in webui/static/emulator.js, with `reload()` in the `finally`; the refused load then made 1 pins request and 1 post. Done when a test reloads the running board with a refused state fetch and sees the bench posted once to the new session.
@@ -298,3 +302,5 @@ index 232e89e9..bab6c145 100644
 ```
 
 **Note 2026-12-26:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: The latest note (2026-12-25) says the ticket is taken and nothing is claimed, so it no longer waits on OH-161's claim. The fix is built and tested in a copy outside the repository, but the ticket does not say when or how it lands in the repository, or whether the patches also waiting on emulator.js. The sweep rechecks it on 2027-01-02; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
+
+**Note 2026-12-29:** Nothing blocks this now, so it is open again: OH-536 gave webui/static/emulator.js back today, and this ticket claims it with its other two files. Commit 593b359b of the local branch oh-503-owner was cherry-picked onto master at 5ed8f745 today without conflict, and tests/webui/test_refused_state_load.py passes there; the rest of tests/webui and checkall were not run on it alone. Go on from step 2 of "To land it". It is first of a queue that needs the same file: when it lands, set it done, which frees the file for OH-511, the next. OH-694 lands before OH-511. OH-649's last note has the whole order.
