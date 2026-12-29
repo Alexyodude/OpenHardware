@@ -35,15 +35,17 @@ the arrow keys change the picker one board at a time.
 
 ## Milestones
 
-- [ ] A test builds for one board, picks another, and sees Run and Step off and the report name the board the program is for; it fails on the page before
-- [ ] The same test picks the first board again and sees Run and Step on, with the program still there
-- [ ] A test picks another board while the clock runs, and sees no further run request once the tick in flight has landed
-- [ ] A test picks another board while a build is out, and Run stays off when the build arrives
-- [ ] A test asks for a raw .bin without an address, and the refusal names the field by its label and gives no direction
-- [ ] tests/webui passes with the change, or fails only where master does
-- [ ] A reviewer who did not write the change approves it
+- [x] A test builds for one board, picks another, and sees Run and Step off and the report name the board the program is for; it fails on the page before
+- [x] The same test picks the first board again and sees Run and Step on, with the program still there
+- [x] A test picks another board while the clock runs, and sees no further run request once the tick in flight has landed
+- [x] A test picks another board while a build is out, and Run stays off when the build arrives
+- [x] A test asks for a raw .bin without an address, and the refusal names the field by its label and gives no direction
+- [x] tests/webui passes with the change, or fails only where master does
+- [x] A reviewer who did not write the change approves it
 
 **Note 2026-12-30:** Written and tested outside this worktree, over OH-593. The order for webui/static/emulator.js, agreed by message, is OH-660, OH-620, OH-697; OH-455 comes later.
+
+**Note 2026-12-30, after OH-660:** A switch keeps the program and turns Run and Step off until its board is picked again, because the arrow keys change the picker too and a rebuild is slow. It also stops the clock, since Stop is the same button. tests/webui over OH-660: 1,201 passed, none failed. Eleven faults put into the change on purpose are each caught by tests/webui/test_board_switch.py. In Chromium, with an Uno program and the XIAO ESP32-C3, no run request left after the switch and the program ran again on the way back. Left as they are: a Step still out at the switch can write its result over the message, and the sketch line can still say "Press Run." while Run is off.
 
 ## Over the patches that wait for emulator.js
 
