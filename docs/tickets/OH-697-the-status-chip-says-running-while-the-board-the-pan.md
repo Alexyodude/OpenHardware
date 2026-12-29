@@ -2,7 +2,7 @@
 id: OH-697
 title: The status chip says running while the board the panes show has stopped or
   faulted
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-697
 created: '2026-12-29'
