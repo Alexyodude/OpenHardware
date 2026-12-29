@@ -2,7 +2,7 @@
 id: OH-620
 title: After a board switch, Run must not keep the old board's program, and the load
   address message points the right way
-status: in-progress
+status: done
 priority: P2
 owner: chat/oh-620
 created: '2026-12-25'
