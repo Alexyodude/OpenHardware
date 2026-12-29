@@ -2,7 +2,7 @@
 id: OH-511
 title: A load whose state fetch is refused says nothing is loaded, though the board
   is
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-511
 created: '2026-12-25'
@@ -390,3 +390,5 @@ index bab6c145..f8e51d66 100644
    // rebuilds, and a page that polled the filesystem would walk it every
    // second for a list that is almost always the same.
 ```
+
+**Note 2026-12-29:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: OH-503 is done, nobody claims webui/static/emulator.js.
