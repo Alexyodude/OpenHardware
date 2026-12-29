@@ -16,3 +16,6 @@ OH-455's Reset button asks for `/api/board/reset`. `ROUTES` in webui/static/trac
 The fix is one line in `ROUTES`, `"/api/board/reset": "request: reset the board",`. Run in a copy on 2026-12-29, it gave 19 passed with the emulator.js of master and of both branches, so it can land before OH-455 does, and then OH-455 needs no change for it.
 
 Done when tests/webui/test_trace_seams.py passes with the emulator.js of master and of both branches.
+
+**Note 2026-12-29:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
