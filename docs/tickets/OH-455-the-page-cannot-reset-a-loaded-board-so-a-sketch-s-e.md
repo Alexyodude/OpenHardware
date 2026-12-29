@@ -2,7 +2,7 @@
 id: OH-455
 title: The page cannot reset a loaded board, so a sketch's EEPROM is never seen to
   survive one
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-455
 created: '2026-12-24'
@@ -812,3 +812,5 @@ index 232e89e9..b828120f 100644
      await api("/api/reset", {});
      previous = null;
 ```
+
+**Note 2026-12-29:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: OH-441 is done, nobody claims webui/static/emulator.js.
