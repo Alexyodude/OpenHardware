@@ -1,10 +1,12 @@
 ---
 id: OH-660
 title: The 8086's Load leaves Stop on when the state after it is refused
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-660
 created: '2026-12-25'
+touches:
+- tests/webui/test_load_leaves_stop.py
 ---
 
 Found by OH-651's reviewer, and reproduced on 2026-12-25 in a copy of the probe of tests/webui/test_refused_state_load.py, over the thirteen patches under OH-651 and its own. The reviewer found it without OH-651's patch too.
@@ -26,12 +28,21 @@ Done when a test presses Load with nothing running, and again over a board, has 
 
 ## Milestones
 
-- [x] 1. A test presses the 8086's Load with nothing running, has the state after it refused, and finds Stop off and Step and Run on. It fails without the fix.
-- [x] 2. The same over a loaded board. It fails without the fix.
-- [x] 3. A test presses Run while a Load is out, has the state after that Load refused, and finds Stop still on, and that pressing it stops the run.
-- [x] 4. In a real Chromium on the served page, Stop is off after such a Load, and on without the fix.
-- [x] 5. The whole of tests/webui passes over the patches under this one, or fails only where that fails without this change.
-- [x] 6. An opus reviewer who did not write it approves the change.
+- [ ] 1. A test of its own file presses the 8086's Load with nothing running and has the state after it refused: Stop is off, Step and Run on. It fails on master's emulator.js.
+- [ ] 2. The same test does it over a loaded board. It fails on master's emulator.js.
+- [ ] 3. A test has a Load's state refused while a run goes on: Stop stays on, and pressing it stops the run. It fails where Stop is always turned off.
+- [ ] 4. tests/webui passes with the change, or fails only where master does.
+- [ ] 5. A reviewer who did not write the change approves it.
+- [ ] 6. The change is on origin/master.
+
+## Milestones of the version on oh-660-owner, all met on 2026-12-26
+
+- 1. A test presses the 8086's Load with nothing running, has the state after it refused, and finds Stop off and Step and Run on. It fails without the fix.
+- 2. The same over a loaded board. It fails without the fix.
+- 3. A test presses Run while a Load is out, has the state after that Load refused, and finds Stop still on, and that pressing it stops the run.
+- 4. In a real Chromium on the served page, Stop is off after such a Load, and on without the fix.
+- 5. The whole of tests/webui passes over the patches under this one, or fails only where that fails without this change.
+- 6. An opus reviewer who did not write it approves the change.
 
 Milestone 3 said "presses Load during a run" at first. Over OH-650 a Load ends the run it is pressed over, so that order never gets to the line this adds. Run pressed while the Load is out does, with OH-650 and without.
 
@@ -182,3 +193,5 @@ index 23ca546b..846f3a7f 100644
 **Note 2026-12-26:** Blocked on OH-536, which claims webui/static/emulator.js (lent by OH-161). The fix is written, tested and approved: local branch `oh-660-owner`, commit 3079bc9c, files webui/static/emulator.js and tests/webui/test_refused_state_load.py. It goes in after OH-651. Nothing is left to do here until that file is free; then follow "To land it".
 
 **Note 2026-12-30:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
+
+**Note 2026-12-30:** Taken again. OH-511 holds webui/static/emulator.js and is landing, so nothing is claimed yet. The one line goes on master without waiting for OH-651 and the twelve before it: the fault OH-651 mends, a run whose last state is refused, is another one, and `running` means the same on master. The tests go in a new file, tests/webui/test_load_leaves_stop.py, so that they conflict with none of the waiting patches, which all change test_refused_state_load.py.
