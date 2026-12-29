@@ -1,7 +1,7 @@
 ---
 id: OH-591
 title: renderBoardListing's comment in emulator.js still says riscv32 has no disassembler
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-591
 created: '2026-12-25'
@@ -47,3 +47,5 @@ index 232e89e9..665cd2d5 100644
 - [ ] 4. The corrected comment is on origin/master, in `webui/static/emulator.js`
 
 **Note 2026-12-25:** Milestones 1 to 3 ticked; blocked on OH-536, which holds webui/static/emulator.js and is in progress. 1: `git apply --check` takes the patch above, read back out of this ticket, on master; it replaces three comment lines with four and changes no code. 2: core/avr has no disasm.py and core/riscv32 has; tests/webui/test_emulator_session.py and test_editor.py give 31 passed and 6 skipped (no avr-gcc) with the patch, and the first of them fails the day avr gains the module. No test reads the comment itself. 3: an architect reviewer approved it and found no other such sentence in webui/static. Once OH-536 is done or gives webui/static/emulator.js up: claim it with `tickets set --touch`, apply the patch, run those two files (build the cores first), land, tick 4 and set this done. The branches queued for the same file (oh-503-owner, oh-511-owner, oh-528-owner, oh-547-owner) still carry the stale comment, so any of them may take the patch along. The same sentence in webui/api.py is OH-553, waiting on OH-161.
+
+**Note 2026-12-29:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
