@@ -8,6 +8,7 @@ owner: worker/oh-697
 created: '2026-12-29'
 touches:
 - tests/webui/test_board_page_faults.py
+- webui/static/emulator.js
 ---
 
 With a board loaded, `#status` in "Inside the processor" keeps the 8086 session's word. `renderStatus` in webui/static/emulator.js is its only writer and draws the 8086 only, so it reads "running" (or "ready") beside `#machine` naming the board, whatever `state.status` of GET /api/board/state says.
@@ -27,4 +28,4 @@ DONE WHEN the chip gives the drawn board's own status after a load, a run tick a
 **Note 2026-12-30:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
-**Note 2026-12-30:** Taken. OH-660 has the next turn at webui/static/emulator.js, so only the test file is claimed for now.
+**Note 2026-12-30:** Taken. OH-660 and then OH-620 went first in webui/static/emulator.js; both are in, so it is claimed now.
