@@ -1,7 +1,7 @@
 ---
 id: OH-593
 title: emulator.js still catches what the panel's reload no longer throws
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-593
 created: '2026-12-25'
@@ -111,3 +111,5 @@ index 232e89e9..4b4f9fe2 100644
 **Note 2026-12-25:** Milestones 1 to 3 ticked; blocked on OH-536, which holds webui/static/emulator.js and is in progress. 1: the patch, read back out of this ticket, applies to master. 2: with it the three test files give 204 passed and 6 skipped; in Chromium, with a pins answer that makes the redraw throw, the start-up lookup and a pick each log one line and leave no unhandled rejection, as on master. With the panel's own catch in redraw() taken out, the same check gives one unhandled rejection and no log line for each, and test_bench_board_change.py fails. No test fails without the patch, because nothing a reader sees changes. 3: an architect reviewer approved it.
 
 **Note 2026-12-25:** To finish, once OH-536 is done or gives webui/static/emulator.js up: claim it with tickets set --touch, apply the patch, run the three test files (build the cores first), land, tick 4 and set this done. The test half needs tests/webui/test_bench_board_change.py, which OH-597 (open) claims: if it still does, land only the emulator.js half, which passes the same tests alone, and leave the test half to a ticket after OH-597. The emulator.js half also applies as it is on the branches oh-503-owner, oh-511-owner, oh-528-owner and oh-471-owner; on oh-547-owner, oh-549-owner, oh-557-owner and oh-455-over-547 plain git apply refuses it, so make the same three edits by hand. Any of those tickets may take it along.
+
+**Note 2026-12-29:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
