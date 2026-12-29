@@ -1,7 +1,7 @@
 ---
 id: OH-649
 title: Ctrl+R and Ctrl+S act on the 8086 instead of the browser
-status: in-progress
+status: blocked
 priority: P2
 owner: worker/oh-649
 created: '2026-12-25'
@@ -54,7 +54,7 @@ Two things follow from that:
 
 ### To land it
 
-1. Land OH-503, OH-511, OH-528, OH-547, OH-549, OH-557, OH-595, OH-596, OH-624, OH-626, OH-642 and OH-647, in that order; this patch sits on top of them. OH-646 may go in before or after it.
+1. Land OH-694 first: without its change to tests/webui/test_trace_seams.py, one test there fails from OH-511 on. Then land OH-503, OH-511, OH-528, OH-547, OH-549, OH-557, OH-595, OH-596, OH-624, OH-626, OH-642 and OH-647, in that order; this patch sits on top of them. OH-646 may go in before or after it.
 2. Check that no other ticket claims webui/static/emulator.js (`tickets.py owner` on it; on 2026-12-25 OH-536 does, lent by OH-161), then `tickets.py set OH-649 --touch webui/static/emulator.js tests/webui/test_refused_state_load.py`.
 3. Cherry-pick the last commit of the local branch `oh-649-owner`, f5f27e7f, or take the patch out of this file and `git apply --3way` it. That branch holds the twelve earlier patches too, on master at 73a209c4.
 4. Build the cores with `python tools/build_core.py`, run tests/webui, then `python tools/checkall.py`.
@@ -195,3 +195,5 @@ index fc82aacb..ea036436 100644
 **Note 2026-12-25:** Landing came back at claim check: the commit filing OH-655 was checked in one push with this ticket's own, under OH_TICKET=OH-649. A new ticket's file belongs to its own id, so OH-655's commit goes first, checked and pushed alone under OH_TICKET=OH-655, and this ticket's follows under its own.
 
 **Note 2026-12-28:** Reopened by MOI's blocked sweep: it waits on a step MOI can take itself: Check and push OH-655's commit alone under OH_TICKET=OH-655, then check and push commit f5f27e7f under OH_TICKET=OH-649.
+
+**Note 2026-12-29:** Blocked on OH-536, still in progress, which claims webui/static/emulator.js (lent by OH-161). The step the sweep named is not one a worker can take: OH-655's commit was already pushed alone (08af2ca7), and the claim check allows a file one open ticket, so f5f27e7f cannot go in while OH-536 holds that file. On 2026-12-29 no running session was named for OH-536 or OH-161, and master had nothing of OH-536's after 2026-12-25, so the owner may want to end OH-536 or have it give the file back; that frees this whole queue. Checked again the same day: f5f27e7f with the twelve patches under it merges into master at 5d673436 without conflict. tests/webui there: 1206 passed, 356 skipped, 9 expected failures and 1 failed, which is OH-694's, fails from OH-511's patch on and so without this change too, and passes with OH-694's patch. test_refused_state_load.py: 27 passed. check_deltas, check_banned_symbols, check_licenses, check_facts and check_board_claims pass. The Chromium run was not repeated. Nothing is left to do here until OH-536 is done or gives the file back; then follow "To land it": branch oh-649-owner, commit f5f27e7f, files webui/static/emulator.js and tests/webui/test_refused_state_load.py.
