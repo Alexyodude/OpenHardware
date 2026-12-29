@@ -118,3 +118,5 @@ index 232e89e9..4b4f9fe2 100644
 **Note 2026-12-29:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
 
 **Note 2026-12-30:** OH-597 is done, so the test half is claimed now. OH-511 holds webui/static/emulator.js on master since 2026-12-30 and is landing; this ticket claims the file once OH-511 is done. The patch still applies to master.
+
+**Note 2026-12-30:** The patch above is applied: both catches and the old comment are gone, and test_bench_board_change.py lost its dropped step. An architect reviewer approved it again. The three test files pass (208 passed, 6 skipped), as do eight others that read emulator.js; with the panel's own catch taken out, two tests of test_bench_board_change.py fail.
