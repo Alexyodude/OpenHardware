@@ -18,3 +18,6 @@ Wait for OH-536 to be done before starting; do not hand out before then.
 When OH-536 is done, claim webui/static/emulator.js and tests/webui/test_emulator_session.py; it claims nothing until then, because two open tickets may not hold one file.
 
 **Note 2026-12-29:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js, nobody claims tests/webui/test_emulator_session.py.
+
+**Note 2026-12-30:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
