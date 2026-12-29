@@ -310,3 +310,5 @@ index 232e89e9..bab6c145 100644
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-29:** Taken to land it. The first six milestones were proved on 2026-12-25; the seventh is this landing's own.
+
+**Note 2026-12-29:** On master as cherry-picked 593b359b. tests/webui/test_refused_state_load.py passes, and fails with webui/static/emulator.js as it was, with the fix out of any one of the three sites, and with the refusal swallowed at any one. The full pytest run has no failure, and the checkall checkers pass, or skip for want of a PICSimLab source. A sonnet reviewer who did not write it approved it. When this is done webui/static/emulator.js is free for OH-511; OH-694, which had to land before that, is done.
