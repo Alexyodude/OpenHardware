@@ -646,6 +646,7 @@ async function offerRun() {
 async function drawLoadedBoard() {
   // The picker may have moved on while the server was building.
   await offerRun();
+  offerReset(); // here too, for a drawing that fails below
   previousBoard = null;
   try {
     renderBoardState(await api(boardStateUrl()));
@@ -1176,13 +1177,14 @@ async function resetLoadedBoard() {
   await stopBoardClock();
   showBoardRunning(false);
   const state = await api(watchedUrl("/api/board/reset"), {});
-  if (boardImage !== image) return; // a load took the panes meanwhile
+  // A load, or the 8086, took the panes meanwhile.
+  if (boardImage !== image || panes === "i8086") return;
   previousBoard = null;
   renderBoardConsole(state.uart);
   renderBoardState(state);
-  // Another board was picked meanwhile, and the report line says so (OH-620).
-  if ($("board-go").disabled) return;
-  boardSays(`${image.board} reset. ${image.reset_keeps} Press Run.`, "");
+  // Another board picked meanwhile: the report line says so, and stays (OH-620).
+  boardSays($("board-go").disabled ? $("board-report").textContent
+    : `${image.board} reset. ${image.reset_keeps} Press Run.`, "");
 }
 
 /** The previous board register snapshot, keyed by name, for the "changed"

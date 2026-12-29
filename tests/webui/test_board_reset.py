@@ -406,12 +406,54 @@ def test_reset_goes_with_run_when_another_board_is_picked(tab):
     with tab.expect_request("**/api/board/reset*"):
         tab.click("#reset")
     tab.select_option("#board-pick", UNO)
+    # Blank, so that the name coming back is the reset's drawing; and an old
+    # reason, which a board just reset no longer has.
+    tab.evaluate("""() => {
+        document.getElementById('machine').textContent = '';
+        document.getElementById('board-error').textContent = 'an old reason';
+    }""")
+    held[0].continue_()
+    tab.wait_for_function(
+        "name => document.getElementById('machine').textContent === name", arg=RP2040)
+    tab.wait_for_function(
+        "document.getElementById('board-error').textContent === ''")
+    assert "is for another board" in tab.inner_text("#board-report")
+    assert tab.is_disabled("#reset")
+
+
+def test_the_8086_keeps_its_own_reset_and_its_panes(tab):
+    """A board's Run going off is not the 8086's business, nor is the reply to
+    a board's reset that arrives once a sample has taken the panes."""
+    needs("cortexm0")
+    needs("i8086")
+    load_on_the_page(tab, RP2040, HELLO, HELLO_BASE)
+    held = []
+    tab.route("**/api/board/reset*", lambda route: held.append(route))
+    with tab.expect_request("**/api/board/reset*"):
+        tab.click("#reset")
+    tab.click("#load")
+    tab.wait_for_function(
+        "document.getElementById('machine').textContent === 'i8086'")
     with tab.expect_response("**/api/board/reset*") as answered:
         held[0].continue_()
     answered.value.finished()
     tab.wait_for_timeout(200)  # nothing is meant to happen, so none to wait on
-    assert "is for another board" in tab.inner_text("#board-report")
-    assert tab.is_disabled("#reset")
+    assert tab.inner_text("#machine") == "i8086"
+
+    tab.select_option("#board-pick", UNO)
+    assert tab.is_disabled("#board-go") and tab.is_enabled("#reset")
+
+
+def test_reset_is_up_after_a_load_whose_drawing_failed(tab):
+    """As Run is: the board is loaded, whatever became of its picture."""
+    needs("cortexm0")
+    load_on_the_page(tab, RP2040, HELLO, HELLO_BASE)
+    tab.route("**/api/board/state*", lambda route: route.fulfill(
+        status=500, json={"error": "refused by the test"}))
+    tab.click("#board-load")
+    tab.wait_for_function("document.getElementById('board-error')"
+                          ".textContent.includes('refused by the test')")
+    assert tab.is_enabled("#board-go") and tab.is_enabled("#reset")
 
 
 # --- what an Uno keeps -------------------------------------------------------
