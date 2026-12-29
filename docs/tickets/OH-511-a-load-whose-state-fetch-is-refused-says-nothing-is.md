@@ -2,10 +2,15 @@
 id: OH-511
 title: A load whose state fetch is refused says nothing is loaded, though the board
   is
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-511
 created: '2026-12-25'
+touches:
+- webui/static/emulator.js
+- webui/static/board3d-panel.js
+- tests/webui/test_editor.py
+- tests/webui/test_refused_state_load.py
 ---
 
 Found while fixing OH-503, and seen in Chromium: load an image, type an address the server refuses (0x1zz) in the watch box and press Load again. The load succeeds and the board can be run, yet the report line reads "Nothing loaded yet.", because the click handlers of board-load and artefact-load in wire() of webui/static/emulator.js say that for every throw, the state fetch's included. The registers, the listing and the memory also keep the last board's, since renderBoardState never ran. Done when a test loads a board with a refused state fetch and sees the report name the loaded image, beside the refusal, and a load the server itself refuses still says that nothing was loaded.
@@ -51,6 +56,9 @@ Found while fixing OH-503, and seen in Chromium: load an image, type an address 
 - [x] tests/webui passes with the change over OH-503's, or fails only where its base does, and the patches waiting for webui/static/emulator.js still apply
 - [x] An opus reviewer who did not write the change approves it
 - [x] The change is on origin/master, or, while OH-161 claims its file, the patch in this ticket applies to origin/master with OH-503's and its tests pass from it
+- [ ] On today's master, which has OH-503, OH-694 and OH-302, the two new tests fail on the page as it is there and pass with the change
+- [ ] tests/webui passes with the change on today's master, or fails only where master does
+- [ ] The change itself is on origin/master
 
 **Note 2026-12-25:** Written, tested and approved by an opus reviewer who did not write it; the reviewer's three corrections, all to comments, were made after the approval. It waits for OH-161, which claims webui/static/emulator.js, and for OH-503, which goes in first. The commit is 61e444b4 on the local branch `oh-511-owner`: webui/static/emulator.js, webui/static/board3d-panel.js (a comment), tests/webui/test_editor.py and tests/webui/test_refused_state_load.py. The same patch is below; it was applied from this file to origin/master at d0d77b9e, over OH-503's, and its tests passed. What the reviewer found beside it is OH-528.
 
