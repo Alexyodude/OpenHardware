@@ -814,3 +814,6 @@ index 232e89e9..b828120f 100644
 ```
 
 **Note 2026-12-29:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: OH-441 is done, nobody claims webui/static/emulator.js.
+
+**Note 2026-12-30:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
