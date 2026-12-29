@@ -37,3 +37,6 @@ What it teaches each area it touches:
 - haas-lab: The author pitches a no-install browser IDE for workshops, hackathons and sharing sketches, which is an audience close to that of remote boards flashed from a browser. Improvement: If haas-lab lacks it, add a share link that opens the editor with a given sketch and board type preselected, so a workshop host can hand out one URL.
 
 Filed from MOI's inbox (item my87zvaz-0b566e) when the owner pressed Approve.
+
+**Note 2026-12-29:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
