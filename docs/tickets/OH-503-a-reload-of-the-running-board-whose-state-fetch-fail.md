@@ -2,7 +2,7 @@
 id: OH-503
 title: A reload of the running board whose state fetch fails never tells the new session
   what the bench drives
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-503
 created: '2026-12-25'
@@ -55,7 +55,7 @@ Found by OH-487's reviewer, in a page. Load a board, run it, then press Load aga
 - [x] The change applies over the patches waiting for webui/static/emulator.js, and tests/webui passes with it or fails only where its base does
 - [x] An opus reviewer who did not write the change approves it
 - [x] The change is on origin/master, or, while OH-161 claims its file, the patch in this ticket applies to origin/master and its tests pass from it
-- [ ] The three files themselves are on origin/master, with tests/webui and `tools/checkall.py` failing only where master alone fails
+- [x] The three files themselves are on origin/master, with tests/webui and `tools/checkall.py` failing only where master alone fails
 
 **Note 2026-12-25:** Landing came back twice. Four tests of tests/webui/test_editor.py failed in a fresh clone that had no built cores. After `python tools/build_core.py` there, all 33 pass. Then the claim check refused OH-511 and OH-512 in one push with this ticket, so each was landed alone under its own id.
 
