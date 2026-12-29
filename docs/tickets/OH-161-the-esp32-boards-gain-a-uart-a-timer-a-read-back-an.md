@@ -7,7 +7,6 @@ priority: P1
 created: '2026-09-04'
 touches:
 - webui/boards/esp32c3.py
-- webui/api.py
 - webui/arduino/cores/**
 - webui/arduino/libraries/**
 - webui/arduino/variants/xiao_*/**
@@ -51,8 +50,16 @@ touches:
 - tests/webui/test_mcp9808.py
 - tests/webui/test_board_run.py
 - webui/boards/rp2350.py
-- webui/emulator_server.py
-- core/riscv32/**
+- core/riscv32/CMakeLists.txt
+- core/riscv32/__init__.py
+- core/riscv32/abi.cc
+- core/riscv32/abi.h
+- core/riscv32/abi.py
+- core/riscv32/cpu.cc
+- core/riscv32/cpu.h
+- core/riscv32/disasm.py
+- core/riscv32/exec.cc
+- core/riscv32/exec.h
 - tests/riscv32/**
 - tests/webui/test_pin_view.py
 - tests/webui/test_bench_drive.py
@@ -903,3 +910,5 @@ CONFIRMED FOR THE OWNER, with the design's own strongest objection recorded: opt
 **Note 2026-12-26:** Lends webui/api.py, webui/emulator_server.py and webui/static/board3d.js to OH-680, which adds timing spans to them; dropped from touches until OH-680 lands. No session held OH-161, and no worktree in use here held unlanded work on the three files for it, on 2026-12-26.
 
 **Note 2026-12-26:** webui/api.py, webui/emulator_server.py and webui/static/board3d.js are back from OH-680, which landed and is done.
+
+**Note 2026-12-30:** webui/api.py, webui/emulator_server.py and core/riscv32/machine.py are on loan to OH-455, which gives a loaded board a Reset; dropped from touches until OH-455 lands, and they go back then. So that core/riscv32/** does not cover machine.py meanwhile, it is written out as the folder's other files, all still claimed here; the glob comes back with the files. The owner's stand-in allowed this on 2026-12-30. No session, branch or note showed anyone working on OH-161; OH-455's session made this loan, and nothing else here changed.
