@@ -23,7 +23,8 @@ import urllib.request
 import pytest
 
 from tests.riscv32 import encode
-from webui import api, compile as sketches, emulator_server, targets
+from webui import api, emulator_server, targets
+from webui import compile as sketches
 from webui.boards import catalogue, esp32c3
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
