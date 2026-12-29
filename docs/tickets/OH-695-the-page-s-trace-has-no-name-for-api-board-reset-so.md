@@ -20,9 +20,11 @@ Done when tests/webui/test_trace_seams.py passes with the emulator.js of master 
 
 ## Milestones
 
-- [ ] `ROUTES` names `/api/board/reset` as "request: reset the board": importing trace-seams.js under node prints it.
-- [ ] tests/webui/test_trace_seams.py passes with master's emulator.js, no test skipped.
-- [ ] It passes with the emulator.js of `oh-455-over-528` and of `oh-455-over-547`, and with both fails at `test_every_route_the_page_asks_for_has_a_name` once the line is taken out.
+- [x] `ROUTES` names `/api/board/reset` as "request: reset the board": importing trace-seams.js under node prints it.
+- [x] tests/webui/test_trace_seams.py passes with master's emulator.js, no test skipped.
+- [x] It passes with the emulator.js of `oh-455-over-528` and of `oh-455-over-547`, and with both fails at `test_every_route_the_page_asks_for_has_a_name` once the line is taken out.
 
 **Note 2026-12-29:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-29:** The line is in ROUTES. In a copy of the tree on f63ccdb8, tests/webui/test_trace_seams.py gave 19 passed, none skipped, with the emulator.js of master, of oh-455-over-528 (f38d5f83) and of oh-455-over-547 (39f7bd4c). With the line taken out, both branches failed at test_every_route_the_page_asks_for_has_a_name and nowhere else. No test is added: on master nothing asks for the route yet, and that test is the one that needs the line once OH-455 lands.

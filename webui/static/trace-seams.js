@@ -50,6 +50,7 @@ export const ROUTES = {
   "/api/board/load": "request: load an image",
   "/api/board/load-artefact": "request: load a compiled file",
   "/api/board/pins": "request: the board's pins",
+  "/api/board/reset": "request: reset the board",
   "/api/board/run": "request: run the board",
   "/api/board/state": "request: the board's state",
   "/api/board/step": "request: step the board",
