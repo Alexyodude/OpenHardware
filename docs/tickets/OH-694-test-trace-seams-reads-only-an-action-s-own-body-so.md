@@ -2,8 +2,9 @@
 id: OH-694
 title: test_trace_seams reads only an action's own body, so OH-511's waiting patch
   fails it
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-694
 created: '2026-12-29'
 touches:
 - tests/webui/test_trace_seams.py
@@ -45,3 +46,10 @@ index f179a791..70c88d56 100644
 
 **Note 2026-12-29:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+## Milestones
+
+- [ ] tests/webui/test_trace_seams.py passes on master's emulator.js.
+- [ ] It passes with the emulator.js of OH-511 and of every later branch of that queue.
+- [ ] It fails, naming the action, where an action asks for a route it does not list, by itself or through a helper, on master's emulator.js and on OH-511's.
+- [ ] The rows of tools/checkall.py this change can move pass, and the change is on origin/master.
