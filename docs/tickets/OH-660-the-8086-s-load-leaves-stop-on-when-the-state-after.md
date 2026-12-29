@@ -7,6 +7,7 @@ owner: worker/oh-660
 created: '2026-12-25'
 touches:
 - tests/webui/test_load_leaves_stop.py
+- webui/static/emulator.js
 ---
 
 Found by OH-651's reviewer, and reproduced on 2026-12-25 in a copy of the probe of tests/webui/test_refused_state_load.py, over the thirteen patches under OH-651 and its own. The reviewer found it without OH-651's patch too.
