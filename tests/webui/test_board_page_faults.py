@@ -2,7 +2,9 @@
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 the OpenHardware authors. See LICENSE.
-"""`renderBoardState` on a state a host fault left without registers (OH-302).
+"""The board page on a state a host fault, or refused firmware, left.
+
+`renderBoardState` on a state a host fault left without registers (OH-302).
 
 Since OH-230 `/api/board/state` answers such a fault: no registers, no flags,
 `pc: null`, and `faults` naming each section and why. The page looked its pc up
@@ -11,6 +13,10 @@ in the empty list, threw, and drew none of the sections that did arrive.
 The replies are the server's own, with only the core's register read faked as
 `test_board_state_fault.py` fakes it. The page's own functions draw them under
 node, on a DOM that keeps what each element was given.
+
+And the status chip, which kept the 8086's word beside a stopped board's name:
+only the 8086's redraw wrote it (OH-697). No image here is one its core refuses,
+so the stopped state is the running one with that word put in.
 """
 
 from __future__ import annotations
@@ -71,20 +77,67 @@ api = async (url) => url.startsWith("/api/board/run") ? { steps: 1 } : replies.s
 """
 
 
+#: `running` and `ended` are states of the board, `i8086` the 8086's own. Each
+#: way a board is redrawn starts from a running board and is answered `ended`;
+#: then a sample is loaded, which gives the 8086 the panes.
+CHIP = r"""
+const { board, running: going, ended, i8086 } =
+  JSON.parse(require("fs").readFileSync(0, "utf-8"));
+boardImage = { board };
+$("board-pick").value = board;
+const SAMPLES = [{ hex: "F4", watch: 0 }];
+const REGISTER_ORDER = Object.keys(i8086.registers);
+let previous = null, watching = 0;
+let state = going;
+api = async (url) => url.startsWith("/api/board/state") ? state
+  : url.startsWith("/api/state") ? i8086 : { steps: 1 };
+window.boardPins.reload = () => {};
+window.BoardClock = { Clock: class {
+  constructor({ onTick }) { this.onTick = onTick; }
+  start() { return this.onTick({ steps: 1, rate: null, status: state.status,
+                                 detail: state.detail }); }
+  stop() {}
+} };
+const chip = () => [$("machine").textContent, $("status").textContent,
+                    $("status").dataset.state];
+(async () => {
+  const out = [];
+  for (const redraw of [drawLoadedBoard, runLoadedBoard, stepLoadedBoard]) {
+    state = going;
+    await drawLoadedBoard();
+    const before = chip();
+    state = ended;
+    await redraw();
+    out.push({ redraw: redraw.name, before, after: chip() });
+  }
+  $("sample").value = "0";
+  await loadSelected();
+  out.push({ redraw: "loadSelected", before: out.at(-1).after, after: chip() });
+  console.log(JSON.stringify(out));
+})();
+"""
+
+
 def drawn(tmp_path, board: str, *states: dict) -> list[dict]:
     """What the page shows after a Step answered with each state in turn, and
     last what is left once the 8086 has taken the panes back."""
+    return page(tmp_path, DRAW, {"board": board, "replies": states})
+
+
+def page(tmp_path, script_tail: str, case: dict) -> list[dict]:
+    """What `script_tail` printed, run after the page's functions with `case`
+    on its standard input."""
     node = shutil.which("node")
     if node is None:
         pytest.skip("no node on PATH; the page's functions run under node")
     script = tmp_path / "page.js"
     # `hex` is the one helper of these the page declares as a const.
     hex_line = re.search(r"^const hex = .*$", EMULATOR_JS.read_text("utf-8"), re.M)
-    script.write_text(PAGE + hex_line[0] + "\n" + page_functions() + DRAW,
+    script.write_text(PAGE + hex_line[0] + "\n" + page_functions() + script_tail,
                       encoding="utf-8")
     done = subprocess.run(
         [node, str(script)], capture_output=True, text=True, timeout=60,
-        input=json.dumps({"board": board, "replies": states}))
+        input=json.dumps(case))
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
 
@@ -162,3 +215,28 @@ def test_a_run_and_a_step_say_the_pc_was_not_read(
             for read in (before, after):
                 assert read[line].endswith(
                     f". pc 0x{replies[0]['pc']:08X}"), (board, read[line])
+
+
+def test_the_status_chip_is_the_status_of_the_machine_the_panes_show(
+        live_server, monkeypatch, tmp_path):
+    """The board's after a load, a run's tick and a step, and the 8086's own
+    once a sample is loaded -- here halted, which no board ever says."""
+    assert call(live_server, "/api/load", {"hex": "F4"})[0] == 200
+    call(live_server, "/api/run", {"steps": 2})
+    status, i8086 = call(live_server, "/api/state?at=0&len=1")
+    assert (status, i8086["status"]) == (200, "halted")
+
+    for board, path, base, core, step in BOARDS:
+        running, faulted, _ = states(live_server, monkeypatch, board, path,
+                                     base, core, step, "get_regs")
+        assert (running["status"], faulted["status"]) == ("running", "faulted")
+        for ended in (faulted, {**running, "status": "stopped"}):
+            seen = page(tmp_path, CHIP, {"board": board, "running": running,
+                                         "ended": ended, "i8086": i8086})
+            word = ended["status"]
+            *redraws, taken = seen
+            assert len(redraws) == 3, seen
+            for told in redraws:
+                assert told["before"] == [board, "running", "running"], told
+                assert told["after"] == [board, word, word], told
+            assert taken["after"] == ["i8086", "halted", "halted"], taken

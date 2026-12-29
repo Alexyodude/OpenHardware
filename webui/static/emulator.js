@@ -162,10 +162,15 @@ function renderMemory(memory) {
   dump.replaceChildren(...lines);
 }
 
+/** The chip beside the machine's name: the status of the machine the panes
+ *  show, so the 8086's redraw and a board's both write it (OH-697). */
+function showStatus(status) {
+  $("status").dataset.state = status;
+  $("status").textContent = status;
+}
+
 function renderStatus(state) {
-  const status = $("status");
-  status.dataset.state = state.status;
-  status.textContent = state.status;
+  showStatus(state.status);
   $("counter").textContent = `${state.steps.toLocaleString()} steps`;
   $("detail").textContent = state.detail || "";
   $("where").textContent =
@@ -1300,6 +1305,7 @@ function renderBoardState(state) {
   // tick. `boardImage` is set before the first call on both load paths; the
   // fallback word covers a redraw that somehow beats it.
   showMachine(boardImage ? boardImage.board : "board");
+  showStatus(state.status);
   // The top bar's counter is the board's own (OH-233); see `showBoardSteps`.
   // **Last, because it throws** on a reply with no `retired`: anywhere earlier
   // that would leave the page half drawn, with the pc, the pins and the
