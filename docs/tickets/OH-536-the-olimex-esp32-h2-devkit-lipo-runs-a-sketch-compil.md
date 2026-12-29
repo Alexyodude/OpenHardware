@@ -13,7 +13,6 @@ touches:
 - tests/webui/olimex_esp32h2_devkit_lipo/**
 - webui/arduino/variants/olimex_esp32h2_devkit_lipo/**
 - webui/compile.py
-- webui/static/emulator.js
 - tests/webui/test_circuit.py
 - tests/webui/test_compile.py
 - webui/static/clock.js
@@ -48,3 +47,5 @@ shared module counted once and apart.
 **Note 2026-12-25:** Claim extended with the files slices 4 and 5 touch, each unclaimed or lent by OH-161 today.
 
 **Note 2026-12-25:** claims tools/import_pindefs.py and its test now that OH-290 is done. The board's own file writes a resistor's value with its package and marks unfitted parts NA, and the importer has to read both to trace this board's pads.
+
+**Note 2026-12-29:** gives webui/static/emulator.js back, and only that file; every other claim stays. Decided in the owner's name, in answer to OH-649's worker: no running session holds this ticket, it has landed nothing on that file, and a queue of tested patches waits for it, OH-503 first. The branch oh-536-snap5 changes one comment line there (webui/boards/esp32c*.py becomes esp32*.py). Claim the file again before editing it, that line included.
