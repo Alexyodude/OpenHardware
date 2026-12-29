@@ -2,8 +2,9 @@
 id: OH-695
 title: The page's trace has no name for /api/board/reset, so OH-455's waiting patch
   fails test_trace_seams
-status: open
+status: in-progress
 priority: P2
+owner: session/oh-695
 created: '2026-12-29'
 touches:
 - webui/static/trace-seams.js
@@ -16,6 +17,12 @@ OH-455's Reset button asks for `/api/board/reset`. `ROUTES` in webui/static/trac
 The fix is one line in `ROUTES`, `"/api/board/reset": "request: reset the board",`. Run in a copy on 2026-12-29, it gave 19 passed with the emulator.js of master and of both branches, so it can land before OH-455 does, and then OH-455 needs no change for it.
 
 Done when tests/webui/test_trace_seams.py passes with the emulator.js of master and of both branches.
+
+## Milestones
+
+- [ ] `ROUTES` names `/api/board/reset` as "request: reset the board": importing trace-seams.js under node prints it.
+- [ ] tests/webui/test_trace_seams.py passes with master's emulator.js, no test skipped.
+- [ ] It passes with the emulator.js of `oh-455-over-528` and of `oh-455-over-547`, and with both fails at `test_every_route_the_page_asks_for_has_a_name` once the line is taken out.
 
 **Note 2026-12-29:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
