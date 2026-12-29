@@ -2,7 +2,7 @@
 id: OH-693
 title: 'OH-244: compile in the browser with a compiler fetched and cached on first
   build'
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-693
 created: '2026-12-29'
@@ -306,3 +306,5 @@ index 3f2a6843..fa8e91a3 100644
 ```
 
 **Note 2026-12-29:** Taken up again: OH-244 lends the three files (69f9537f), so the patch above is applied and landed under this ticket, and the files go back to OH-244 after.
+
+**Note 2026-12-29:** Landed as 55588114: the compiler's progress line moves while a large file arrives. The patch above is that commit, kept for the record. Checked on a site built from it: all 45 tests of tests/webui/test_compiler_page.py pass, as do test_trace_seams.py and test_site_build.py (74 passed, 1 skipped for want of 3D models) and the licence, banned-symbol and board-claim checkers; check_layering.py skipped, there being no PICSimLab source here. There is no pnpm project in this repository, so there was no typecheck to run. Ralph's closeout record is missing: it cannot record the reviewer's approval under MOI, and it was not filled in by hand. The three files go back to OH-244.
