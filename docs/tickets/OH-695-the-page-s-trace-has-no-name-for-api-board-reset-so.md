@@ -1,0 +1,18 @@
+---
+id: OH-695
+title: The page's trace has no name for /api/board/reset, so OH-455's waiting patch
+  fails test_trace_seams
+status: open
+priority: P2
+created: '2026-12-29'
+touches:
+- webui/static/trace-seams.js
+---
+
+Found in OH-694 on 2026-12-29, with the emulator.js of each queued branch put into a copy of master 3091f203.
+
+OH-455's Reset button asks for `/api/board/reset`. `ROUTES` in webui/static/trace-seams.js names every route the page asks for, and OH-680 wrote it after OH-455's patch. So `test_every_route_the_page_asks_for_has_a_name` in tests/webui/test_trace_seams.py fails with the emulator.js of `oh-455-over-528` and of `oh-455-over-547`, and a trace would draw the request as "request: another". No other branch of the emulator.js queue asks for a route without a name.
+
+The fix is one line in `ROUTES`, `"/api/board/reset": "request: reset the board",`. Run in a copy on 2026-12-29, it gave 19 passed with the emulator.js of master and of both branches, so it can land before OH-455 does, and then OH-455 needs no change for it.
+
+Done when tests/webui/test_trace_seams.py passes with the emulator.js of master and of both branches.
