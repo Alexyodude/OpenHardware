@@ -34,6 +34,8 @@ Since OH-230, GET /api/board/state answers a host fault reading the registers wi
 
 **Note 2026-12-29:** Built. `tests/webui/test_board_page_faults.py` fails 3 of 3 on master's page (TypeError at `pc.value`) and passes with the fix; six one-line breaks of the fix each fail it. All of tests/webui and tests/rules pass, and Chromium showed the faulted state at 1500 and 420 pixels wide with no page error. The queued emulator.js branches: OH-455 and OH-471 merge over this cleanly. OH-661 and OH-667 meet it in one hunk of `renderBoardState`; keep this ticket's `#where` and `#board-faults` lines, then theirs, `renderWatchedWords(state.words)`.
 
+**Note 2026-12-29:** An architect agent reviewed the commit against each milestone and approved it. Three faults it found that were there before are filed: OH-697 (the status chip), OH-698 (the serial panel's note), OH-699 (the pin table).
+
 ## Milestones
 
 - [x] A test over the server's own reply to a faulted register read, on both cores, fails on master's page with its TypeError and passes with the fix.
