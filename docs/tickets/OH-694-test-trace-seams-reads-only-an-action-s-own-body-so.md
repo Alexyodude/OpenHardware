@@ -42,3 +42,6 @@ index f179a791..70c88d56 100644
          routes = {re.match(r"[\"`](/api/[a-z0-9/-]+)", one)[1] for one in asked}
          assert sorted(routes) == sorted(action["asks"]), name
 ```
+
+**Note 2026-12-29:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
