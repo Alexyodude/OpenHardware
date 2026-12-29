@@ -200,7 +200,9 @@ function showMachine(name) {
     $(id).disabled = board;
   }
   // Handing the panes BACK re-enables all five; `renderStatus` re-derives
-  // step/run/stop from the run state on the next 8086 redraw.
+  // step/run/stop from the run state on the next 8086 redraw. A refused state
+  // is never drawn, so Stop with nothing to stop goes off here (OH-660).
+  $("stop").disabled = !running;
 }
 
 // --- the loop -----------------------------------------------------------------
