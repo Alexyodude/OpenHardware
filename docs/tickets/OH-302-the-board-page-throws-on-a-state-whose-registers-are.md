@@ -2,11 +2,15 @@
 id: OH-302
 title: The board page throws on a state whose registers are empty, which a host fault
   reading them now answers
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-302
 created: '2026-12-03'
 touches:
 - tests/webui/test_board_page_faults.py
+- webui/static/emulator.js
+- webui/static/emulator.html
+- webui/static/emulator.css
 ---
 
 Since OH-230, GET /api/board/state answers a host fault reading the registers with registers: [], flags: [] and pc: null, a faults entry, and a listing whose note says why there is no pc. renderBoardState in webui/static/emulator.js (line 1215 when filed) does state.registers.find(r => r.name === 'pc') and reads .value from the result, which is undefined on that reply, so the page throws and shows none of the sections that did arrive. It should draw the registers panel as unread with the fault's why, and show state.faults somewhere a reader looks (status line or each section's own note). Evidence: tests/webui/test_board_state_fault.py::test_a_register_read_that_faults_leaves_no_pc_to_list_from builds that reply on both cores.
@@ -25,3 +29,13 @@ Since OH-230, GET /api/board/state answers a host fault reading the registers wi
 
 **Note 2026-12-29:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
+
+**Note 2026-12-29:** Taken by worker/oh-302. Shape: an empty register list is drawn as one note giving the registers fault's why; the pc reads "pc unread"; every entry of `state.faults` is listed on a line of its own over the panes in "Inside the processor" (`#board-faults`), which a board's next good state or the 8086 taking the panes empties. `#detail` is left alone: OH-661's queued patch rewrites who may write it.
+
+## Milestones
+
+- [ ] A test over the server's own reply to a faulted register read, on both cores, fails on master's page with its TypeError and passes with the fix.
+- [ ] On that reply the registers panel says why it is unread, and the memory, listing, watch, pins and counter that arrived are drawn.
+- [ ] Every entry of `state.faults` is on the page, and is gone after a state with none and after the 8086 takes the panes.
+- [ ] The run and step lines say "pc unread" where no pc was read, and are unchanged where one was.
+- [ ] Real Chromium shows the faulted state readably, checked in a screenshot, and tests/webui passes.
