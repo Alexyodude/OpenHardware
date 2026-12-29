@@ -204,12 +204,18 @@ function showMachine(name) {
   for (const id of ["step", "run", "stop", "reset", "at"]) {
     $(id).disabled = board;
   }
-  // Reset is the one of the five a board can answer (OH-455).
-  if (board) $("reset").disabled = !boardImage?.reset_keeps;
+  offerReset();
   // Handing the panes BACK re-enables all five; `renderStatus` re-derives
   // step/run/stop from the run state on the next 8086 redraw. A refused state
   // is never drawn, so Stop with nothing to stop goes off here (OH-660).
   $("stop").disabled = !running;
+}
+
+/** Reset is the one 8086 button a board can answer: it goes with the board's
+ *  Run, where the loaded board's core says what a reset keeps (OH-455). */
+function offerReset() {
+  if (panes === "i8086") return;
+  $("reset").disabled = $("board-go").disabled || !boardImage?.reset_keeps;
 }
 
 // --- the loop -----------------------------------------------------------------
@@ -581,12 +587,10 @@ async function loadBoardImage() {
   boardImage = null;
   // A refused load leaves the old board's count beside "Nothing loaded yet."
   // unless it is cleared here; with the 8086 showing, its count is not ours.
-  if (panes !== "i8086") {
-    showBoardSteps(0);
-    $("reset").disabled = true;
-  }
+  if (panes !== "i8086") showBoardSteps(0);
   $("board-go").disabled = true;
   $("board-step").disabled = true;
+  offerReset();
   try {
     boardImage = await api("/api/board/load", request);
   } catch (error) {
@@ -618,6 +622,7 @@ async function offerRun() {
   const away = () => boardImage.board !== $("board-pick").value;
   if (!boardImage || away() === $("board-go").disabled) return;
   $("board-go").disabled = $("board-step").disabled = away();
+  offerReset();
   // Cleared before the wait, so that what the last tick says of itself stays.
   $("board-error").textContent = "";
   await stopBoardClock();
@@ -736,12 +741,10 @@ async function loadArtefact() {
   running = false;
   await stopBoardClock();
   boardImage = null;
-  if (panes !== "i8086") {
-    showBoardSteps(0);
-    $("reset").disabled = true;
-  }
+  if (panes !== "i8086") showBoardSteps(0);
   $("board-go").disabled = true;
   $("board-step").disabled = true;
+  offerReset();
   boardImage = await api("/api/board/load-artefact", request);
   $("board-go").disabled = false;
   $("board-step").disabled = false;
@@ -1177,6 +1180,8 @@ async function resetLoadedBoard() {
   previousBoard = null;
   renderBoardConsole(state.uart);
   renderBoardState(state);
+  // Another board was picked meanwhile, and the report line says so (OH-620).
+  if ($("board-go").disabled) return;
   boardSays(`${image.board} reset. ${image.reset_keeps} Press Run.`, "");
 }
 

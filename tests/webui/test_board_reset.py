@@ -391,6 +391,29 @@ def test_a_load_that_overtakes_a_reset_keeps_the_page(tab):
     assert tab.inner_text("#board-error") == ""
 
 
+def test_reset_goes_with_run_when_another_board_is_picked(tab):
+    """Off while the picker names another board than the one loaded (OH-620),
+    and a reset in flight by then leaves the line that says so."""
+    needs("cortexm0")
+    load_on_the_page(tab, RP2040, HELLO, HELLO_BASE)
+    tab.select_option("#board-pick", UNO)
+    assert tab.is_disabled("#board-go") and tab.is_disabled("#reset")
+    tab.select_option("#board-pick", RP2040)
+    assert tab.is_enabled("#board-go") and tab.is_enabled("#reset")
+
+    held = []
+    tab.route("**/api/board/reset*", lambda route: held.append(route))
+    with tab.expect_request("**/api/board/reset*"):
+        tab.click("#reset")
+    tab.select_option("#board-pick", UNO)
+    with tab.expect_response("**/api/board/reset*") as answered:
+        held[0].continue_()
+    answered.value.finished()
+    tab.wait_for_timeout(200)  # nothing is meant to happen, so none to wait on
+    assert "is for another board" in tab.inner_text("#board-report")
+    assert tab.is_disabled("#reset")
+
+
 # --- what an Uno keeps -------------------------------------------------------
 
 #: Counts its own starts in an EEPROM cell, which an erased part reads as 255.
