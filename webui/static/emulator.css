@@ -480,6 +480,16 @@ main {
    nothing. */
 .reg.moved { background: color-mix(in srgb, var(--changed) 9%, var(--surface)); }
 .reg.moved .value { color: var(--changed); font-weight: 600; }
+/* Why there are none, across both columns. */
+.registers .unread {
+  grid-column: 1 / -1;
+  background: var(--surface);
+  color: var(--muted);
+  padding: 6px 12px;
+  font-family: var(--mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 
 .flags {
   display: flex;
@@ -545,11 +555,14 @@ main {
   border-top: 1px solid var(--line);
 }
 .detail:empty { display: none; }
-:is(.reports, .pins-stage) .detail {
+:is(.reports, .pins-stage) .detail,
+#board-faults {
   border: 1px solid var(--halt);
   border-radius: 6px;
 }
 .reports .detail { margin-top: 4px; }
+/* One fault a line. */
+#board-faults { white-space: pre-line; }
 
 footer {
   padding: 4px 20px 20px;

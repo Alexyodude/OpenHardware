@@ -191,6 +191,8 @@ function showMachine(name) {
   panes = name;
   const board = name !== "i8086";
   $("machine").textContent = name;
+  // `renderBoardState` writes these, and none of them is the 8086's.
+  if (!board) $("board-faults").textContent = "";
   // The run loop checks this flag every burst; `refresh` also refuses below,
   // so a burst already in flight lands nowhere instead of on the board.
   if (board) running = false;
@@ -958,7 +960,7 @@ function runLine(report) {
   const why = stopDetail(report.status, report.detail);
   const stopped = why ? ` and ${report.status}: ${why.replace(/\.$/, "")}` : "";
   return `${boardImage.board}: ${report.steps.toLocaleString()} instructions` +
-         `${fast}${behind}${stopped}. pc 0x${$("where").textContent}`;
+         `${fast}${behind}${stopped}. ${pcSays($("where").textContent)}`;
 }
 
 /** Why a board is not running, in the core's own sentence, or "" while it is.
@@ -975,8 +977,14 @@ function stopDetail(status, detail) {
 function stepLine(board, state, where) {
   const why = stopDetail(state.status, state.detail);
   return why
-    ? `${board} ${state.status}: ${why.replace(/\.$/, "")}. pc 0x${where}`
-    : `${board}: stepped. pc 0x${where}`;
+    ? `${board} ${state.status}: ${why.replace(/\.$/, "")}. ${pcSays(where)}`
+    : `${board}: stepped. ${pcSays(where)}`;
+}
+
+/** The pc as a line ends with it. `where` is what `#where` holds: digits, or
+ *  the words `renderBoardState` puts there when no pc was read (OH-302). */
+function pcSays(where) {
+  return where === "pc unread" ? where : `pc 0x${where}`;
 }
 
 /** A board route with whatever the watch box asks for riding it.
@@ -1215,7 +1223,17 @@ function renderBoardListing(listing) {
  *  module composed -- the same picture on screen, from two different shapes on
  *  the wire. */
 function renderBoardState(state) {
+  const faults = state.faults ?? [];
   renderBoardRegisters(state.registers);
+  if (!state.registers.length) {
+    // A host fault reading them empties the list and the rest of the state
+    // still arrives (OH-230), so their place says why and the rest is drawn.
+    const note = document.createElement("div");
+    note.className = "unread";
+    note.textContent = faults.find((fault) => fault.section === "registers")?.why
+      ?? "the registers could not be read";
+    $("registers").replaceChildren(note);
+  }
   renderBoardFlags(state.flags);
   renderBoardListing(state.listing);
   renderMemory({ address: state.memory.at, bytes: state.memory.bytes });
@@ -1225,7 +1243,9 @@ function renderBoardState(state) {
   // what makes that safe to rely on rather than a hope, and the width comes
   // from the same entry so an AVR's word-counting PC prints as four digits.
   const pc = state.registers.find((register) => register.name === "pc");
-  $("where").textContent = hex(pc.value, pc.width / 4);
+  $("where").textContent = pc ? hex(pc.value, pc.width / 4) : "pc unread";
+  // Every section that faulted, since an empty memory pane does not say why.
+  $("board-faults").textContent = faults.map((fault) => fault.why).join("\n");
   // The watched words, beside the box that asked for them (OH-140).
   $("board-watch-note").textContent = (state.words ?? [])
     .map((word) => (word.value == null

@@ -32,10 +32,12 @@ Since OH-230, GET /api/board/state answers a host fault reading the registers wi
 
 **Note 2026-12-29:** Taken by worker/oh-302. Shape: an empty register list is drawn as one note giving the registers fault's why; the pc reads "pc unread"; every entry of `state.faults` is listed on a line of its own over the panes in "Inside the processor" (`#board-faults`), which a board's next good state or the 8086 taking the panes empties. `#detail` is left alone: OH-661's queued patch rewrites who may write it.
 
+**Note 2026-12-29:** Built. `tests/webui/test_board_page_faults.py` fails 3 of 3 on master's page (TypeError at `pc.value`) and passes with the fix; six one-line breaks of the fix each fail it. All of tests/webui and tests/rules pass, and Chromium showed the faulted state at 1500 and 420 pixels wide with no page error. The queued emulator.js branches: OH-455 and OH-471 merge over this cleanly. OH-661 and OH-667 meet it in one hunk of `renderBoardState`; keep this ticket's `#where` and `#board-faults` lines, then theirs, `renderWatchedWords(state.words)`.
+
 ## Milestones
 
-- [ ] A test over the server's own reply to a faulted register read, on both cores, fails on master's page with its TypeError and passes with the fix.
-- [ ] On that reply the registers panel says why it is unread, and the memory, listing, watch, pins and counter that arrived are drawn.
-- [ ] Every entry of `state.faults` is on the page, and is gone after a state with none and after the 8086 takes the panes.
-- [ ] The run and step lines say "pc unread" where no pc was read, and are unchanged where one was.
-- [ ] Real Chromium shows the faulted state readably, checked in a screenshot, and tests/webui passes.
+- [x] A test over the server's own reply to a faulted register read, on both cores, fails on master's page with its TypeError and passes with the fix.
+- [x] On that reply the registers panel says why it is unread, and the memory, listing, watch, pins and counter that arrived are drawn.
+- [x] Every entry of `state.faults` is on the page, and is gone after a state with none and after the 8086 takes the panes.
+- [x] The run and step lines say "pc unread" where no pc was read, and are unchanged where one was.
+- [x] Real Chromium shows the faulted state readably, checked in a screenshot, and tests/webui passes.
