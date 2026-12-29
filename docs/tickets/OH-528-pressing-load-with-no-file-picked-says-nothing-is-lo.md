@@ -2,7 +2,7 @@
 id: OH-528
 title: Pressing Load with no file picked says nothing is loaded over a board that
   still steps
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-528
 created: '2026-12-25'
@@ -491,3 +491,5 @@ index f8e51d66..6e827d24 100644
    // rebuilds, and a page that polled the filesystem would walk it every
    // second for a list that is almost always the same.
 ```
+
+**Note 2026-12-30:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: OH-503 is done, OH-511 is done, nobody claims webui/static/emulator.js.
