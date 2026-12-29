@@ -21,6 +21,9 @@ from webui import timing
 
 STATIC = pathlib.Path(__file__).resolve().parents[2] / "webui" / "static"
 
+# A route as a script writes it, without the query an address may go on with.
+ROUTE = re.compile(r"[\"'`](/api/[a-z0-9/-]+)")
+
 # A window with every function the seams replace. `answer` is what the next
 # request gets, and each wrapped name records that the original ran.
 PAGE = """
@@ -162,12 +165,15 @@ def test_a_request_is_an_actions_only_where_no_other_can_have_made_it(tmp_path):
 def test_an_action_lists_the_routes_its_function_asks(tmp_path):
     actions = probe(tmp_path, "say(seams.ACTIONS);")
     page = (STATIC / "emulator.js").read_text(encoding="utf-8")
-    # Two addresses the page puts together, and the routes they are of.
-    page = page.replace("api(boardStateUrl())", 'api("/api/board/state")')
+    bodies = dict(re.findall(r"^(?:async )?function (\w+)(\(.*?^})", page, re.M | re.S))
     for name, action in actions.items():
-        [body] = re.findall(rf"^async function {name}\(.*?^}}", page, re.M | re.S)
-        asked = re.findall(r"\bapi\(([^,)]+)", body)
-        routes = {re.match(r"[\"`](/api/[a-z0-9/-]+)", one)[1] for one in asked}
+        # An action may ask through the page's other functions, so read those too.
+        reached, waiting = set(), {name}
+        while waiting:
+            reached |= waiting
+            called = {one for by in waiting for one in re.findall(r"\b(\w+)\(", bodies[by])}
+            waiting = called & bodies.keys() - reached
+        routes = {route for one in reached for route in ROUTE.findall(bodies[one])}
         assert sorted(routes) == sorted(action["asks"]), name
 
 
@@ -241,7 +247,7 @@ def test_every_route_the_page_asks_for_has_a_name(tmp_path):
         if script.name == "trace-seams.js":
             continue
         text = script.read_text(encoding="utf-8")
-        used |= set(re.findall(r"[\"'`](/api/[a-z0-9/-]+)", text))
+        used |= set(ROUTE.findall(text))
     assert used, "no route found, so this checks nothing"
     assert used - routes == set(), "name these in trace-seams.js's ROUTES"
 
