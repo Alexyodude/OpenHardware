@@ -1177,11 +1177,11 @@ async function resetLoadedBoard() {
   await stopBoardClock();
   showBoardRunning(false);
   const state = await api(watchedUrl("/api/board/reset"), {});
-  // A load, or the 8086, took the panes meanwhile.
-  if (boardImage !== image || panes === "i8086") return;
+  if (boardImage !== image) return; // another load came meanwhile
   previousBoard = null;
   renderBoardConsole(state.uart);
-  renderBoardState(state);
+  // The 8086 may have taken the panes the two share.
+  if (panes !== "i8086") renderBoardState(state);
   // Another board picked meanwhile: the report line says so, and stays (OH-620).
   boardSays($("board-go").disabled ? $("board-report").textContent
     : `${image.board} reset. ${image.reset_keeps} Press Run.`, "");

@@ -434,10 +434,12 @@ def test_the_8086_keeps_its_own_reset_and_its_panes(tab):
     tab.click("#load")
     tab.wait_for_function(
         "document.getElementById('machine').textContent === 'i8086'")
-    with tab.expect_response("**/api/board/reset*") as answered:
-        held[0].continue_()
-    answered.value.finished()
-    tab.wait_for_timeout(200)  # nothing is meant to happen, so none to wait on
+    # The console and the report are the board's alone, so they still follow it.
+    tab.evaluate("document.getElementById('board-console').textContent = 'old'")
+    held[0].continue_()
+    tab.wait_for_function("document.getElementById('board-report')"
+                          ".textContent.includes(' reset. ')")
+    assert "old" not in tab.inner_text("#board-console")
     assert tab.inner_text("#machine") == "i8086"
 
     tab.select_option("#board-pick", UNO)
