@@ -29,6 +29,7 @@ import contextlib
 import functools
 import hashlib
 import http.server
+import itertools
 import json
 import pathlib
 import threading
@@ -575,11 +576,20 @@ def test_a_compiler_file_answered_with_an_http_error_is_not_asked_for_again(fres
     assert _asked_for(fresh, path) == 1
 
 
-def test_a_connection_that_closes_partway_through_a_compiler_file_is_tried_again(fresh, served):
-    """Through a server of its own: no route handler can break off a body."""
-    path = "avr/tools/avr-as.mjs"
-    answers: list[str] = []
+def _send_half(handler: _Quiet, path: str) -> bytes:
+    """Answer with the first half of compiler/`path`; the half still owed."""
+    body = (SITE / "compiler" / path).read_bytes()
+    handler.send_response(200)
+    handler.send_header("Content-Type", handler.guess_type(path))
+    handler.send_header("Content-Length", str(len(body)))
+    handler.end_headers()
+    handler.wfile.write(body[:len(body) // 2])
+    return body[len(body) // 2:]
 
+
+def _cuts_the_first(path: str, answers: list[str]) -> type[_Quiet]:
+    """A server that breaks off compiler/`path` halfway the first time. One of
+    its own, because no route handler can break off a body."""
     class Closes(_Quiet):
         def do_GET(self) -> None:
             if not self.path.endswith(f"/compiler/{path}"):
@@ -588,18 +598,74 @@ def test_a_connection_that_closes_partway_through_a_compiler_file_is_tried_again
             answers.append("cut" if not answers else "whole")
             if answers[-1] == "whole":
                 super().do_GET()
-                return
-            body = (SITE / "compiler" / path).read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/javascript")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body[:len(body) // 2])
+            else:
+                _send_half(self, path)
+    return Closes
 
-    with _serving(Closes) as url:
+
+def test_a_connection_that_closes_partway_through_a_compiler_file_is_tried_again(fresh, served):
+    answers: list[str] = []
+    with _serving(_cuts_the_first("avr/tools/avr-as.mjs", answers)) as url:
         _open(fresh, url)
         assert "bytes on" in _press(fresh, ENDED)
     assert answers == ["cut", "whole"]
+
+
+#: The largest file of the Uno's compiler, over half of what it fetches.
+LARGEST = "avr/tools/cc1plus.wasm"
+#: What the progress line says has arrived, in MB; -1 where it is not counting.
+ARRIVED = ("Number(/once: ([0-9.]+) MB of/.exec("
+           "document.getElementById('sketch-report').textContent)?.[1] ?? -1)")
+
+
+def _uno_megabytes(*, without: str | None = None) -> float:
+    manifest = _manifest()
+    return sum(manifest["files"][path][0] for path in manifest["chips"]["ATmega328P"]
+               if path != without) / 1e6
+
+
+def test_the_progress_line_moves_while_a_large_file_is_still_arriving(fresh, served):
+    """OH-693: the line counted whole files, so at 10 Mbit/s it stood still for
+    9 s of a 19 s first build."""
+    rest = threading.Event()
+
+    class Holds(_Quiet):
+        def do_GET(self) -> None:
+            if not self.path.endswith(f"/compiler/{LARGEST}"):
+                super().do_GET()
+                return
+            owed = _send_half(self, LARGEST)
+            rest.wait(BUILD_MS / 1000)
+            self.wfile.write(owed)
+
+    with _serving(Holds) as url:
+        try:
+            _open(fresh, url)
+            fresh.click("#sketch-build")
+            # Every other file, and some of the one that is held.
+            others = _uno_megabytes(without=LARGEST)
+            fresh.wait_for_function(f"{ARRIVED} > {others + 1}", timeout=BOOT_MS)
+        finally:
+            rest.set()
+        fresh.wait_for_function(ENDED, timeout=BUILD_MS)
+        assert "bytes on" in fresh.text_content("#sketch-report")
+
+
+def test_bytes_fetched_again_after_a_cut_are_counted_once(fresh, served):
+    answers: list[str] = []
+    with _serving(_cuts_the_first(LARGEST, answers)) as url:
+        _open(fresh, url)
+        fresh.evaluate(f"""() => {{
+          window.arrived = [];
+          new MutationObserver(() => window.arrived.push({ARRIVED})).observe(
+            document.getElementById('sketch-report'), {{childList: true}});
+        }}""")
+        assert "bytes on" in _press(fresh, ENDED)
+    assert answers == ["cut", "whole"]
+    arrived = [megabytes for megabytes in fresh.evaluate("window.arrived") if megabytes >= 0]
+    assert max(arrived) == arrived[-1] == round(_uno_megabytes(), 1)
+    assert all(before != after for before, after in itertools.pairwise(arrived)), (
+        "the line was written again without changing")
 
 
 def test_a_plan_from_another_build_than_the_manifest_is_refused(fresh, served):

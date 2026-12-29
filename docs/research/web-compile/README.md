@@ -52,6 +52,16 @@ Over a network, the fetch is the size over the bandwidth: 21.1 MB is about
 3.4 s at 50 Mbit/s and 17 s at 10 Mbit/s, or a quarter of that where the host
 compresses.
 
+**From the published site** (OH-693): https://sim.haas-lab.com/ as it was on
+2026-12-29, in headless Chromium with `--enable-gpu` on a Linux machine busy
+with other work, one run. No request left the site:
+
+```text
+first build, Blink                   10.0 s   21.1 MB in 131 files, fetched in 7.5 s
+  a second build                      0.2 s   nothing fetched
+  after a reload                      1.1 s   the compiler read from Cache Storage
+```
+
 **Verified in the page** (`tests/webui/test_compiler_page.py` holds each):
 
 ```text

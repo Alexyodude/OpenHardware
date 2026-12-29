@@ -64,15 +64,28 @@ async function sha256(bytes) {
  * The bytes of compiler/`path`, asked for once more if the connection drops,
  * before the answer or partway through it. An HTTP error status is an answer,
  * and is reported at once.
+ *
+ * `arrived` is told the length of each piece as it comes, for the progress
+ * line, and less than nothing for what a dropped connection makes it ask for
+ * again.
  */
-async function fetchBytes(path, retry = true) {
+async function fetchBytes(path, arrived = () => {}, retry = true) {
   let response;
   let bytes;
+  let got = 0;
+  const count = new TransformStream({
+    transform(piece, out) {
+      got += piece.length;
+      arrived(piece.length);
+      out.enqueue(piece);
+    },
+  });
   try {
     response = await fetch(new URL(path, HERE), { cache: "no-cache" });
-    if (response.ok) bytes = await response.arrayBuffer();
+    if (response.ok) bytes = await new Response(response.body.pipeThrough(count)).arrayBuffer();
   } catch (error) {
-    if (retry) return fetchBytes(path, false);
+    arrived(-got);
+    if (retry) return fetchBytes(path, arrived, false);
     throw new Error(`compiler/${path} could not be fetched, tried twice: ${error.message}`);
   }
   if (!response.ok) throw new Error(`compiler/${path} answered HTTP ${response.status}`);
@@ -171,6 +184,15 @@ async function files(manifest, paths) {
   const wanted = await kept(cache, manifest, paths, out);
   const total = wanted.reduce((sum, path) => sum + manifest.files[path][0], 0);
   let fetched = 0;
+  let last = null;
+  // As the bytes come and not as each file ends: cc1plus.wasm alone is a
+  // third to over half of what a chip fetches, and the line stood still for it.
+  const arrived = (length) => {
+    fetched += length;
+    const text = `Fetching the compiler, once: ${megabytes(fetched)} of ${megabytes(total)}…`;
+    if (text !== last) say(text);
+    last = text;
+  };
   const started = performance.now();
   // Six at a time: what a browser opens to one origin anyway.
   // The first failure answers the build "failed", and the page then stops
@@ -178,13 +200,11 @@ async function files(manifest, paths) {
   const queue = [...wanted];
   async function worker() {
     for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
-      const bytes = await fetchBytes(path);
+      const bytes = await fetchBytes(path, arrived);
       const wrong = await mismatch(manifest, path, bytes);
       if (wrong !== null) throw new Error(`compiler/${path}: ${wrong}`);
       await keep(cache, new URL(path, HERE), bytes);
       out.set(path, bytes);
-      fetched += bytes.length;
-      say(`Fetching the compiler, once: ${megabytes(fetched)} of ${megabytes(total)}…`);
     }
   }
   await Promise.all(Array.from({ length: 6 }, worker));
