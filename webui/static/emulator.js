@@ -599,6 +599,25 @@ async function loadBoardImage() {
   await drawLoadedBoard();
 }
 
+/** Turn Run and Step off while the picker names another board than the one
+ *  loaded, and on again when it comes back to it (OH-620).
+ *
+ *  The program is kept rather than dropped: a slip of the picker would
+ *  otherwise cost a rebuild. The clock stops, because Stop is the same button. */
+async function offerRun() {
+  const away = () => boardImage.board !== $("board-pick").value;
+  if (!boardImage || away() === $("board-go").disabled) return;
+  $("board-go").disabled = $("board-step").disabled = away();
+  // Cleared before the wait, so that what the last tick says of itself stays.
+  $("board-error").textContent = "";
+  await stopBoardClock();
+  if (!boardImage) return;
+  $("board-report").textContent = away()
+    ? `The program loaded is for another board. Pick ${boardImage.board} to run ` +
+      `it, or build or load one for this board.`
+    : `The program for ${boardImage.board} is still loaded.`;
+}
+
 /** Draw a board just loaded, at its reset vector.
  *
  *  Without this the registers, listing and hexdump keep showing whatever was
@@ -610,6 +629,8 @@ async function loadBoardImage() {
  *  still thrown for the button to show (OH-511). `reload()` runs either way:
  *  it is what tells the new session what the bench drives (OH-503). */
 async function drawLoadedBoard() {
+  // The picker may have moved on while the server was building.
+  await offerRun();
   previousBoard = null;
   try {
     renderBoardState(await api(boardStateUrl()));
@@ -695,7 +716,7 @@ async function loadArtefact() {
       boardSays(
         "Nothing loaded yet.",
         `${chosen.name} is a raw .bin, which cannot say where it belongs. ` +
-        `Give a load address above.`,
+        `Fill in the Load address field.`,
       );
       return;
     }
@@ -1078,9 +1099,9 @@ async function runLoadedBoard() {
 
   // Run, Stop, Run: `stop()` clears `running` at once, but the last tick is
   // still in flight. Wait for it, so two presses behind one held tick make one
-  // clock and not two.
+  // clock and not two. Run is off by then if another board was picked (OH-620).
   await boardRunning?.catch(() => {});
-  if (boardClock?.running) return;
+  if (boardClock?.running || $("board-go").disabled) return;
   boardClock = new window.BoardClock.Clock({
     run: (steps) => api("/api/board/run", { steps }),
     now: () => performance.now(),
@@ -1419,6 +1440,7 @@ function wire() {
   // panel's `reload` logs what it throws and resolves (OH-556).
   $("board-pick").addEventListener("change", () => {
     reflectBuildability();
+    offerRun();
     window.boardPins?.reload();
   });
   $("board-step").addEventListener("click", () =>
