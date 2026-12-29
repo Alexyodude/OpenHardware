@@ -49,7 +49,9 @@ index f179a791..70c88d56 100644
 
 ## Milestones
 
-- [ ] tests/webui/test_trace_seams.py passes on master's emulator.js.
-- [ ] It passes with the emulator.js of OH-511 and of every later branch of that queue.
-- [ ] It fails, naming the action, where an action asks for a route it does not list, by itself or through a helper, on master's emulator.js and on OH-511's.
+- [x] tests/webui/test_trace_seams.py passes on master's emulator.js.
+- [x] test_an_action_lists_the_routes_its_function_asks passes with the emulator.js of OH-511 and of every later branch of that queue. (This said the whole file, which OH-455 fails for another reason: OH-695.)
+- [x] It fails, naming the action, where an action asks for a route it does not list, by itself or through a helper, on master's emulator.js and on OH-511's.
 - [ ] The rows of tools/checkall.py this change can move pass, and the change is on origin/master.
+
+**Note 2026-12-29:** Fixed, and not with the patch above. The test now reads the routes written in every function of the page an action reaches, so no helper is named in it and the line that stood in for boardStateUrl() is gone. Run with the emulator.js of master and of 50 branches (OH-503 to OH-667) in a copy: 49 of the 51 pass, where the old test passed on 2. The other two are OH-455's, which fail another test in the file over a route with no name, and that is OH-695. On master, OH-511, OH-649 and OH-667 the test fails and names the action where its own body, or a function it calls, asks for an unlisted route, and where a listed one is not asked.
