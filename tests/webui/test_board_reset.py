@@ -15,6 +15,7 @@ import base64
 import http.client
 import json
 import pathlib
+import struct
 import threading
 import urllib.error
 import urllib.parse
@@ -23,7 +24,7 @@ import urllib.request
 import pytest
 
 from tests.riscv32 import encode
-from webui import api, emulator_server, targets
+from webui import api, emulator_server, targets, timing
 from webui import compile as sketches
 from webui.boards import catalogue, esp32c3
 
@@ -143,16 +144,27 @@ def test_a_reset_board_is_as_a_fresh_load_left_it():
 
 
 def test_a_reset_enters_through_the_vector_table_the_load_was_given():
-    with load(RP2040, HELLO, HELLO_BASE) as plain:
-        table = plain.placement.detail["vector_table"]
-        entry = plain.placement.entry
+    """With a second table, which a load finds only when it is told of it."""
     needs("cortexm0")
-    with api.load_firmware(RP2040, HELLO.read_bytes(), base=HELLO_BASE,
-                           vector_table=table) as session:
+    offset = 0x400
+    stack, entry = struct.unpack_from("<II", HELLO.read_bytes())
+    image = (HELLO.read_bytes().ljust(offset, b"\0")
+             + struct.pack("<II", stack, entry + 2))
+    with api.load_firmware(RP2040, image, base=HELLO_BASE) as plain:
+        found = plain.placement.entry
+    with api.load_firmware(RP2040, image, base=HELLO_BASE,
+                           vector_table=HELLO_BASE + offset) as session:
+        given = session.placement.entry
+        assert given == found + 2
         session.run(1_000)
         session.reset()
-        assert session.vector_table == table
-        assert session.placement.entry == entry
+        assert session.placement.entry == given
+
+
+def test_a_recorded_reset_says_how_long_the_core_took():
+    with load(*IMAGES[0]) as session, timing.recording():
+        session.reset()
+        assert "reset the core" in timing.reply_header()
 
 
 def test_what_the_bench_drives_still_drives_after_a_reset():
@@ -320,6 +332,43 @@ def test_the_pages_reset_starts_the_loaded_program_again(tab):
     assert "Flash holds the image again" in tab.inner_text("#board-report")
     tab.click("#board-go")
     tab.wait_for_function(said)
+
+
+def test_reset_is_down_while_no_board_can_answer_it(tab):
+    """After a load the server refuses, from a file or from a build found on
+    the machine, and on a core that states no `RESET_KEEPS`."""
+    needs("cortexm0")
+
+    def refused(route) -> None:
+        route.fulfill(status=409, json={"error": "refused by the test"})
+
+    def says_nothing(route) -> None:
+        answer = route.fetch()
+        route.fulfill(response=answer, json={**answer.json(), "reset_keeps": None})
+
+    def wait_for_the_refusal() -> None:
+        tab.wait_for_function("document.getElementById('board-error')"
+                              ".textContent.includes('refused by the test')")
+
+    load_on_the_page(tab, RP2040, HELLO, HELLO_BASE)
+    assert tab.is_enabled("#reset")
+    tab.route("**/api/board/load", refused)
+    tab.click("#board-load")
+    wait_for_the_refusal()
+    assert tab.is_disabled("#reset")
+    tab.unroute("**/api/board/load")
+
+    load_on_the_page(tab, RP2040, HELLO, HELLO_BASE)
+    assert tab.is_enabled("#reset")
+    tab.route("**/api/board/load-artefact", refused)
+    # Clicked by script: the row is hidden unless the server looks for builds.
+    tab.evaluate("document.getElementById('artefact-load').click()")
+    wait_for_the_refusal()
+    assert tab.is_disabled("#reset")
+
+    tab.route("**/api/board/load", says_nothing)
+    load_on_the_page(tab, RP2040, HELLO, HELLO_BASE)
+    assert tab.is_disabled("#reset")
 
 
 def test_a_load_that_overtakes_a_reset_keeps_the_page(tab):
