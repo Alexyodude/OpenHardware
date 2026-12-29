@@ -303,6 +303,8 @@ def load_on_the_page(tab, board: str, image: pathlib.Path, base: int) -> None:
     tab.select_option("#board-pick", board)
     tab.set_input_files("#board-file", str(image))
     tab.fill("#board-base", hex(base))
+    # Blank, so that the name below is this load's drawing and not the last's.
+    tab.evaluate("document.getElementById('machine').textContent = ''")
     tab.click("#board-load")
     # A load says where it entered and then draws the board's state.
     tab.wait_for_function(
