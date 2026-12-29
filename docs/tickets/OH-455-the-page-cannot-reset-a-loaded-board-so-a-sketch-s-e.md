@@ -2,7 +2,7 @@
 id: OH-455
 title: The page cannot reset a loaded board, so a sketch's EEPROM is never seen to
   survive one
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-455
 created: '2026-12-24'
