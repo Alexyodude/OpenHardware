@@ -2,11 +2,10 @@
 id: OH-620
 title: After a board switch, Run must not keep the old board's program, and the load
   address message points the right way
-status: blocked
+status: open
 priority: P2
 owner: chat/oh-620
 created: '2026-12-25'
-touches: []
 ---
 
 Two leftovers from OH-590's review, both in webui/static/emulator.js, which OH-536 holds until it lands.
@@ -17,3 +16,5 @@ Two leftovers from OH-590's review, both in webui/static/emulator.js, which OH-5
 Wait for OH-536 to be done before starting; do not hand out before then.
 
 When OH-536 is done, claim webui/static/emulator.js and tests/webui/test_emulator_session.py; it claims nothing until then, because two open tickets may not hold one file.
+
+**Note 2026-12-29:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js, nobody claims tests/webui/test_emulator_session.py.
