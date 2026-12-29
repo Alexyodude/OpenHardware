@@ -2,10 +2,14 @@
 id: OH-693
 title: 'OH-244: compile in the browser with a compiler fetched and cached on first
   build'
-status: blocked
+status: in-progress
 priority: P2
 owner: worker/oh-693
 created: '2026-12-29'
+touches:
+- webui/static/compiler/worker.js
+- tests/webui/test_compiler_page.py
+- docs/research/web-compile/README.md
 ---
 
 A proposal from MOI's inbox:
@@ -300,3 +304,5 @@ index 3f2a6843..fa8e91a3 100644
    }
    await Promise.all(Array.from({ length: 6 }, worker));
 ```
+
+**Note 2026-12-29:** Taken up again: OH-244 lends the three files (69f9537f), so the patch above is applied and landed under this ticket, and the files go back to OH-244 after.
