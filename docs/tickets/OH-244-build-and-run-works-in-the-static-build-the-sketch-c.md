@@ -8,9 +8,12 @@ created: '2026-10-16'
 touches:
 - tools/wasm_toolchain/**
 - webui/static/compiler/build.js
+- webui/static/compiler/worker.js
+- tests/webui/test_compiler_page.py
 - webui/static/inpage/compile.js
 - tests/webui/test_compile_wasm.py
 - docs/superpowers/plans/2026-10-16-web-compile.md
+- docs/research/web-compile/**
 - tests/webui/compile_wasm_runner.mjs
 avoid:
 - webui/compile.py
@@ -107,3 +110,5 @@ Left:
 **Note 2026-12-26:** webui/static/compiler/worker.js and webui/static/inpage/compile.js are back from OH-680, which landed and is done.
 
 **Note 2026-12-29:** Lends webui/static/compiler/worker.js, tests/webui/test_compiler_page.py and docs/research/web-compile/README.md (the only file under docs/research/web-compile/**, so that pattern is dropped whole) to OH-693, whose fix makes the compiler's progress line move while a large file arrives; it is written, tested and reviewed and waited only on this claim. Dropped from touches until OH-693 lands. Checked on 2026-12-29: no session held OH-244, no worktree held an uncommitted change to the three files, and the branches that still differ from master there are earlier versions of work that landed (OH-380, OH-401, OH-680).
+
+**Note 2026-12-29:** webui/static/compiler/worker.js, tests/webui/test_compiler_page.py and docs/research/web-compile/** are back from OH-693, which landed (55588114) and is done. This ticket looks finished and is ready for a closing check: the Uno, the XIAO SAMD21 and the XIAO ESP32-C3, C5 and C6 build in the tab, all 45 tests of tests/webui/test_compiler_page.py passed on 2026-12-29 on a site built from 55588114, and no session, worktree or branch was found holding work of its own still to land. Under Left, the RP2040 has no server recipe to match and the SAMD21's __FILE__ is OH-247's. Not checked on 2026-12-29: tests/webui/test_compile_wasm.py, which holds the bytes to the server's. Whoever closes it decides; it is left in-progress.
