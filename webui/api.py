@@ -1529,11 +1529,12 @@ class BoardSession:
         machine = self.runtime.machine
         driven = self.inputs[-1][1:] if self.inputs else None
         try:
-            machine.reset(self.cpu, self.runtime.description.install)
-            for segment in self.image.segments:
-                machine.write(self.cpu, segment.address, segment.data)
-            self.placement = _place(
-                self.runtime, self.cpu, self.image, self.vector_table)
+            with timing.span("reset the core"):
+                machine.reset(self.cpu, self.runtime.description.install)
+                for segment in self.image.segments:
+                    machine.write(self.cpu, segment.address, segment.data)
+                self.placement = _place(
+                    self.runtime, self.cpu, self.image, self.vector_table)
             self.status, self.detail = "running", ""
             self.retired = 0
             self.inputs = []

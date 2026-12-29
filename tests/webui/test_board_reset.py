@@ -285,13 +285,17 @@ def tab(served):
 
 
 def load_on_the_page(tab, board: str, image: pathlib.Path, base: int) -> None:
+    # The file and its address are folded away until somebody opens them.
+    tab.locator("details:has(#board-base)").evaluate("box => { box.open = true; }")
     tab.select_option("#board-pick", board)
     tab.set_input_files("#board-file", str(image))
     tab.fill("#board-base", hex(base))
     tab.click("#board-load")
-    # A load draws the board's state and then says where it entered.
+    # A load says where it entered and then draws the board's state.
     tab.wait_for_function(
         "document.getElementById('board-report').textContent.includes('Entered at')")
+    tab.wait_for_function(
+        "name => document.getElementById('machine').textContent === name", arg=board)
 
 
 def test_the_pages_reset_starts_the_loaded_program_again(tab):
