@@ -22,3 +22,6 @@ Since OH-230, GET /api/board/state answers a host fault reading the registers wi
 **Note 2026-12-25:** Still waiting, per MOI's blocked sweep: it waits on OH-536 to stop claiming webui/static/emulator.js, and nothing new has been written on the ticket since 2026-12-03. The sweep rechecks it on 2027-01-01; if that is not what blocks it, add a note saying what does.
 
 **Note 2026-12-29:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
+
+**Note 2026-12-29:** Brief check: this hand-out's brief or instruction files name what the repository lacks:
+- the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
