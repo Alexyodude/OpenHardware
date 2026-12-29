@@ -1,10 +1,12 @@
 ---
 id: OH-593
 title: emulator.js still catches what the panel's reload no longer throws
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-593
 created: '2026-12-25'
+touches:
+- tests/webui/test_bench_board_change.py
 ---
 
 Since OH-556, window.boardPins.reload logs what it throws and resolves. So the .catch(() => {}) on it in webui/static/emulator.js never runs: one after the start-up board lookup, one in the board picker's change listener. The comment over the picker listener still says the error is swallowed like the start-up call's, which is no longer true. Done when both catches and that comment say what now happens, with the node tests of tests/webui/test_bench_board_change.py and test_emulator.py passing.
@@ -113,3 +115,5 @@ index 232e89e9..4b4f9fe2 100644
 **Note 2026-12-25:** To finish, once OH-536 is done or gives webui/static/emulator.js up: claim it with tickets set --touch, apply the patch, run the three test files (build the cores first), land, tick 4 and set this done. The test half needs tests/webui/test_bench_board_change.py, which OH-597 (open) claims: if it still does, land only the emulator.js half, which passes the same tests alone, and leave the test half to a ticket after OH-597. The emulator.js half also applies as it is on the branches oh-503-owner, oh-511-owner, oh-528-owner and oh-471-owner; on oh-547-owner, oh-549-owner, oh-557-owner and oh-455-over-547 plain git apply refuses it, so make the same three edits by hand. Any of those tickets may take it along.
 
 **Note 2026-12-29:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
+
+**Note 2026-12-30:** OH-597 is done, so the test half is claimed now. OH-511 holds webui/static/emulator.js on master since 2026-12-30 and is landing; this ticket claims the file once OH-511 is done. The patch still applies to master.
