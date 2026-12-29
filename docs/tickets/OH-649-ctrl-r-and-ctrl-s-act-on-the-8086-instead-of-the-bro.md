@@ -13,7 +13,7 @@ The `keydown` handler in `wire` in webui/static/emulator.js looks at the key and
 
 F5 is the Run key on purpose and is not part of this.
 
-The fix needs webui/static/emulator.js, which OH-536 claims (lent by OH-161), and goes in after OH-647, whose patch changes the same two lines. No claim is made here, because the claim check allows a file one open ticket.
+The fix needs webui/static/emulator.js, which OH-503 claims since OH-536 gave it back on 2026-12-29, and goes in after OH-647, whose patch changes the same two lines. No claim is made here, because the claim check allows a file one open ticket.
 
 Done when a test presses r and s with each of Ctrl, Alt and Command held, and finds that the 8086 was asked for nothing and the browser's own action was not prevented; that the bare keys still work; and that it fails without the fix.
 
@@ -54,8 +54,8 @@ Two things follow from that:
 
 ### To land it
 
-1. Land OH-694 first: without its change to tests/webui/test_trace_seams.py, one test there fails from OH-511 on. Then land OH-503, OH-511, OH-528, OH-547, OH-549, OH-557, OH-595, OH-596, OH-624, OH-626, OH-642 and OH-647, in that order; this patch sits on top of them. OH-646 may go in before or after it.
-2. Check that no other ticket claims webui/static/emulator.js (`tickets.py owner` on it; on 2026-12-25 OH-536 does, lent by OH-161), then `tickets.py set OH-649 --touch webui/static/emulator.js tests/webui/test_refused_state_load.py`.
+1. These land first, in this order: OH-503, OH-694, OH-511, OH-528, OH-547, OH-549, OH-557, OH-595, OH-596, OH-624, OH-626, OH-642 and OH-647; this patch sits on top of them. OH-694 only has to be in before OH-511: without its change to tests/webui/test_trace_seams.py, one test there fails from OH-511 on. OH-646 may go in before or after it.
+2. Check that no other ticket claims webui/static/emulator.js (`tickets.py owner` on it; since 2026-12-29 OH-503 does, and each ticket of step 1 claims it in its turn), then `tickets.py set OH-649 --touch webui/static/emulator.js tests/webui/test_refused_state_load.py`.
 3. Cherry-pick the last commit of the local branch `oh-649-owner`, f5f27e7f, or take the patch out of this file and `git apply --3way` it. That branch holds the twelve earlier patches too, on master at 73a209c4.
 4. Build the cores with `python tools/build_core.py`, run tests/webui, then `python tools/checkall.py`.
 
@@ -197,3 +197,5 @@ index fc82aacb..ea036436 100644
 **Note 2026-12-28:** Reopened by MOI's blocked sweep: it waits on a step MOI can take itself: Check and push OH-655's commit alone under OH_TICKET=OH-655, then check and push commit f5f27e7f under OH_TICKET=OH-649.
 
 **Note 2026-12-29:** Blocked on OH-536, still in progress, which claims webui/static/emulator.js (lent by OH-161). The step the sweep named is not one a worker can take: OH-655's commit was already pushed alone (08af2ca7), and the claim check allows a file one open ticket, so f5f27e7f cannot go in while OH-536 holds that file. On 2026-12-29 no running session was named for OH-536 or OH-161, and master had nothing of OH-536's after 2026-12-25, so the owner may want to end OH-536 or have it give the file back; that frees this whole queue. Checked again the same day: f5f27e7f with the twelve patches under it merges into master at 5d673436 without conflict. tests/webui there: 1206 passed, 356 skipped, 9 expected failures and 1 failed, which is OH-694's, fails from OH-511's patch on and so without this change too, and passes with OH-694's patch. test_refused_state_load.py: 27 passed. check_deltas, check_banned_symbols, check_licenses, check_facts and check_board_claims pass. The Chromium run was not repeated. Nothing is left to do here until OH-536 is done or gives the file back; then follow "To land it": branch oh-649-owner, commit f5f27e7f, files webui/static/emulator.js and tests/webui/test_refused_state_load.py.
+
+**Note 2026-12-29:** Blocked on OH-503, no longer on OH-536. OH-536 gave webui/static/emulator.js back today and OH-503, first of the queue for that file, claims it and is open. The landing order is OH-503, OH-694, OH-511, OH-528, OH-547, OH-549, OH-557, OH-595, OH-596, OH-624, OH-626, OH-642, OH-647, then this ticket. OH-694 needs another file and may go in at any time before OH-511; a worker has it. OH-503 being done does not free this ticket: the file then goes to OH-511, and so on down the list, one open ticket at a time. So while any of them is not done, set this blocked on the first that is not. Once OH-647 is done, follow "To land it" from step 2: branch oh-649-owner, commit f5f27e7f, files webui/static/emulator.js and tests/webui/test_refused_state_load.py.
