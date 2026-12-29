@@ -2,7 +2,7 @@
 id: OH-302
 title: The board page throws on a state whose registers are empty, which a host fault
   reading them now answers
-status: blocked
+status: open
 priority: P2
 created: '2026-12-03'
 touches:
@@ -20,3 +20,5 @@ Since OH-230, GET /api/board/state answers a host fault reading the registers wi
 **Note 2026-12-03:** Waits on OH-161 (owner's ruling 2026-12-03): OH-161's claim on webui/static/emulator.js is not to be freed or edited, so this is not taken again until OH-161 is done or no longer claims that file. Status stays blocked; the tickets tool has no field naming one ticket's dependency on another (docs/tickets/README.md, tools/tickets.py STATUSES), so this note is the record. Whoever takes it next: check OH-161 first, then tickets set OH-302 --touch webui/static/emulator.js, and build the fix proposed above against OH-230's faults entries ({section, why}).
 
 **Note 2026-12-25:** Still waiting, per MOI's blocked sweep: it waits on OH-536 to stop claiming webui/static/emulator.js, and nothing new has been written on the ticket since 2026-12-03. The sweep rechecks it on 2027-01-01; if that is not what blocks it, add a note saying what does.
+
+**Note 2026-12-29:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
