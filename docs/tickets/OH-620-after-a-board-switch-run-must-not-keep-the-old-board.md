@@ -8,6 +8,7 @@ owner: chat/oh-620
 created: '2026-12-25'
 touches:
 - tests/webui/test_board_switch.py
+- webui/static/emulator.js
 ---
 
 Two leftovers from OH-590's review, both in webui/static/emulator.js, which OH-536 holds until it lands.
