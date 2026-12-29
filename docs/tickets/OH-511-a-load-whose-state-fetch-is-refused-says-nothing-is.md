@@ -2,7 +2,7 @@
 id: OH-511
 title: A load whose state fetch is refused says nothing is loaded, though the board
   is
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-511
 created: '2026-12-25'
@@ -58,7 +58,7 @@ Found while fixing OH-503, and seen in Chromium: load an image, type an address 
 - [x] The change is on origin/master, or, while OH-161 claims its file, the patch in this ticket applies to origin/master with OH-503's and its tests pass from it
 - [x] On today's master, which has OH-503, OH-694 and OH-302, the two new tests fail on the page as it is there and pass with the change
 - [x] tests/webui passes with the change on today's master, or fails only where master does
-- [ ] The change itself is on origin/master
+- [x] The change itself is on origin/master
 
 **Note 2026-12-25:** Written, tested and approved by an opus reviewer who did not write it; the reviewer's three corrections, all to comments, were made after the approval. It waits for OH-161, which claims webui/static/emulator.js, and for OH-503, which goes in first. The commit is 61e444b4 on the local branch `oh-511-owner`: webui/static/emulator.js, webui/static/board3d-panel.js (a comment), tests/webui/test_editor.py and tests/webui/test_refused_state_load.py. The same patch is below; it was applied from this file to origin/master at d0d77b9e, over OH-503's, and its tests passed. What the reviewer found beside it is OH-528.
 
@@ -405,3 +405,5 @@ index bab6c145..f8e51d66 100644
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-30:** Taken to land it, now that OH-503 is done and nobody claims the four files. Commit 61e444b4 of `oh-511-owner` was cherry-picked onto master without conflict; the patch above is that commit, as it was on 2026-12-25. With master's emulator.js, two of the three tests in test_refused_state_load.py fail, and so does the changed one in test_editor.py; with the change all pass. The full pytest and the checkers have no failure, on master and with the change alike; the checkers that need PICSimLab's source skip here. In Chromium, an Uno was loaded and then a XIAO ESP32-C3 with `0x1zz` in the watch box. Master says "Nothing loaded yet." and keeps the Uno's listing; with the change the report names the C3's image, the refusal is beside it and the listing is the C3's. An opus reviewer who did not write it approved it. Their four notes are all on the wording of comments, and those are left alone because the patches queued for this file use the lines as context. OH-591's patch, one comment in the same file, goes in with it as a commit of its own, as that ticket allows.
+
+**Note 2026-12-30:** Landed: the fix is 2300d462 on master and OH-591's comment is c961b6b2.
