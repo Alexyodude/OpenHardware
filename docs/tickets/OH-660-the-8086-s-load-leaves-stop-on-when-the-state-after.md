@@ -1,7 +1,7 @@
 ---
 id: OH-660
 title: The 8086's Load leaves Stop on when the state after it is refused
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-660
 created: '2026-12-25'
@@ -180,3 +180,5 @@ index 23ca546b..846f3a7f 100644
 ```
 
 **Note 2026-12-26:** Blocked on OH-536, which claims webui/static/emulator.js (lent by OH-161). The fix is written, tested and approved: local branch `oh-660-owner`, commit 3079bc9c, files webui/static/emulator.js and tests/webui/test_refused_state_load.py. It goes in after OH-651. Nothing is left to do here until that file is free; then follow "To land it".
+
+**Note 2026-12-30:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
