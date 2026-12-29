@@ -1,7 +1,7 @@
 ---
 id: OH-660
 title: The 8086's Load leaves Stop on when the state after it is refused
-status: in-progress
+status: done
 priority: P2
 owner: worker/oh-660
 created: '2026-12-25'
@@ -34,7 +34,7 @@ Done when a test presses Load with nothing running, and again over a board, has 
 - [x] 3. A test has a Load's state refused while a run goes on: Stop stays on, and pressing it stops the run. It fails where Stop is always turned off.
 - [x] 4. tests/webui passes with the change, or fails only where master does.
 - [x] 5. A reviewer who did not write the change approves it.
-- [ ] 6. The change is on origin/master.
+- [x] 6. The change is on origin/master.
 
 ## Milestones of the version on oh-660-owner, all met on 2026-12-26
 
@@ -74,3 +74,5 @@ It went on master without the thirteen patches that the version on `oh-660-owner
 **Note 2026-12-30:** Taken again. OH-511 holds webui/static/emulator.js and is landing, so nothing is claimed yet. The one line goes on master without waiting for OH-651 and the twelve before it: the fault OH-651 mends, a run whose last state is refused, is another one, and `running` means the same on master. The tests go in a new file, tests/webui/test_load_leaves_stop.py, so that they conflict with none of the waiting patches, which all change test_refused_state_load.py.
 
 **Note 2026-12-30:** The fix, its tests, the whole of tests/webui and the review are done; what is left is the landing. OH-620 has webui/static/emulator.js next, then OH-697.
+
+**Note 2026-12-30:** Landed on master as b9627e1e. OH-620 has webui/static/emulator.js next, then OH-697.
