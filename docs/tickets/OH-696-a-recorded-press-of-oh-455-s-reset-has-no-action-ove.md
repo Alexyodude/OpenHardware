@@ -6,6 +6,7 @@ priority: P3
 created: '2026-12-29'
 touches:
 - webui/static/trace-seams.js
+- tests/webui/test_board_reset.py
 ---
 
 Found in the review of OH-695 on 2026-12-29. Wait for OH-455 to land: nothing here can be done before it.
@@ -24,3 +25,5 @@ tests/webui/test_board_reset.py is claimed here because it is OH-455's, which ma
 Done when a test records a press of Reset on a loaded board and finds the request inside a "reset the board" action, and fails without the entry.
 
 **Note 2026-12-30:** tests/webui/test_board_reset.py is on loan to OH-455, which adds the file; dropped from touches until OH-455 lands, and goes back then. The owner's stand-in allowed this on 2026-12-30. No session, branch or note showed anyone working on OH-696; OH-455's session made this loan, and nothing else here changed.
+
+**Note 2026-12-30:** tests/webui/test_board_reset.py is back from OH-455, which landed (a989a3ae to afa06f1c), so `resetLoadedBoard` is on the page now and this ticket can go ahead.
