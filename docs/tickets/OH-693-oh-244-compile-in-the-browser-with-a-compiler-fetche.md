@@ -2,8 +2,9 @@
 id: OH-693
 title: 'OH-244: compile in the browser with a compiler fetched and cached on first
   build'
-status: open
+status: in-progress
 priority: P2
+owner: worker/oh-693
 created: '2026-12-29'
 ---
 
