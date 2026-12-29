@@ -1,7 +1,7 @@
 ---
 id: OH-649
 title: Ctrl+R and Ctrl+S act on the 8086 instead of the browser
-status: open
+status: in-progress
 priority: P2
 owner: worker/oh-649
 created: '2026-12-25'
