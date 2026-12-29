@@ -2,7 +2,7 @@
 id: OH-695
 title: The page's trace has no name for /api/board/reset, so OH-455's waiting patch
   fails test_trace_seams
-status: in-progress
+status: done
 priority: P2
 owner: session/oh-695
 created: '2026-12-29'
