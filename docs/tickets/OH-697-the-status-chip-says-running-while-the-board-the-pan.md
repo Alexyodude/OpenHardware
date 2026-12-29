@@ -37,3 +37,5 @@ DONE WHEN the chip gives the drawn board's own status after a load, a run tick a
 - A reviewer who did not write it approved it, and again after OH-620 landed under it.
 - `ralph verify` exits 1 on this change: it counts three old ruff findings in the test file as new, because their lines moved. Its tests passed.
 - For the patches that wait for emulator.js: oh-661-owner gets one more conflict, just before `renderStatus`, where both add functions. Keep both. The other queued branches tried got none from this change.
+
+**Note 2026-12-30:** Landing came back at claim check: the filing of OH-702 was a commit on top of the fix, and the check reads the whole branch under one ticket. Nothing was pushed. The filing now lands by itself, under its own id.
