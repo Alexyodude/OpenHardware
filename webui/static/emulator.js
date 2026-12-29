@@ -1191,9 +1191,10 @@ function renderBoardFlags(flags) {
  *
  *  **An empty listing is not the same as a core that cannot disassemble**, and
  *  that is why `listing.present` is on the wire — the same distinction
- *  `uart.present` draws. `riscv32` is built and has no disassembler today, so
- *  this is a live case: the board still steps and its registers still read,
- *  and saying so beats an empty pane that reads as "no code here". */
+ *  `uart.present` draws. `avr`, the Arduino Uno's core, is built and has no
+ *  disassembler today, so this is a live case: the board still steps and its
+ *  registers still read, and saying so beats an empty pane that reads as "no
+ *  code here". */
 function renderBoardListing(listing) {
   const host = $("listing");
   if (!listing.present) {
