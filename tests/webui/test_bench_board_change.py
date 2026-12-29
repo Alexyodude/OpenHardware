@@ -52,9 +52,8 @@ export async function load(url, context, next) {
 """
 
 #: `steps` is a list of `[verb, argument]`: `pick` chooses a board and leaves
-#: what the call throws uncaught, as the load paths in `emulator.js` do,
-#: `dropped` drops it, as the picker's listener and the start-up lookup there
-#: do, `answer` answers that board's oldest pins request and
+#: what the call throws uncaught, as `emulator.js` does,
+#: `answer` answers that board's oldest pins request and
 #: waits for the drawing it was for, and `poll` has the board state answer
 #: those pins and paints it, calling the panel as `emulator.js` does. The state
 #: names the board the session runs, or the board given after the pins.
@@ -161,10 +160,6 @@ for (const [verb, what, board = runs] of given.steps) {
   if (verb === "pick") {
     document.getElementById("board-pick").value = what;
     (drawing[what] ??= []).push(window.boardPins.reload());
-  }
-  if (verb === "dropped") {
-    document.getElementById("board-pick").value = what;
-    (drawing[what] ??= []).push(window.boardPins.reload().catch(() => {}));
   }
   if (verb === "answer") {
     held[what].shift()();
@@ -490,13 +485,11 @@ def test_a_retry_that_cannot_redraw_the_board_says_so(tmp_path):
 
 
 def test_a_redraw_asked_for_from_outside_the_panel_logs_what_it_cannot_do(tmp_path):
-    """**The start-up lookup and the picker in `emulator.js` drop what
-    `reload` throws**, so a board that could not be drawn said nothing there
-    (OH-556). Its other calls catch nothing, so what the panel has logged must
-    not reach them to be printed a second time: the call resolves."""
-    for verb in ("dropped", "pick"):
-        after = run_page(tmp_path, [
-            [verb, OLD], ["break", None], ["answer", OLD], ["warned", None],
-        ])
-        said = [line for line in after[-1] if "no element" in line]
-        assert len(said) == 1, (verb, after)
+    """**No call of `reload` in `emulator.js` catches what it throws**
+    (OH-593), so the panel logs a board that could not be drawn (OH-556), once,
+    and the call resolves: thrown on, it would be printed a second time."""
+    after = run_page(tmp_path, [
+        ["pick", OLD], ["break", None], ["answer", OLD], ["warned", None],
+    ])
+    said = [line for line in after[-1] if "no element" in line]
+    assert len(said) == 1, after

@@ -481,7 +481,7 @@ function fillBoardPicker(boards) {
     .then((view) => { if (view.board) select.value = view.board; })
     .then(() => reflectBuildability())
     .catch(() => {})
-    .finally(() => window.boardPins?.reload().catch(() => {}));
+    .finally(() => window.boardPins?.reload());
 }
 
 /** Which of the three facts is missing, said as the reason it is not runnable.
@@ -1413,12 +1413,11 @@ function wire() {
   // load. Where a board's pads are does not depend on what is running on it,
   // and a reader who picks a board expects to see one.
   //
-  // Swallowed like the panel's own start-up call, and for the same reason:
-  // there is nothing to report to, `reload` puts any refusal in its own
-  // caption, and a board that cannot be drawn is not an error in the picker.
+  // Nothing is caught here, nor at the start-up call in `fillBoardPicker`: the
+  // panel's `reload` logs what it throws and resolves (OH-556).
   $("board-pick").addEventListener("change", () => {
     reflectBuildability();
-    window.boardPins?.reload().catch(() => {});
+    window.boardPins?.reload();
   });
   $("board-step").addEventListener("click", () =>
     stepLoadedBoard().catch((error) => boardSays($("board-report").textContent, String(error.message || error))));
