@@ -268,3 +268,5 @@ index 8f995e76..1defb975 100644
 ```
 
 **Note 2026-12-24:** Waits for OH-161 to give back its files, and for OH-471 and OH-476 to land. The branches are `oh-481-owner` at 05fc1728 and `oh-481-over-483` at 0140757a, local to this machine. Files: webui/static/circuit.js and tests/webui/test_circuit.py.
+
+**Note 2026-12-31:** Still waiting, per MOI's blocked sweep: it waits on OH-471 to be done, OH-476 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-24. The sweep rechecks it on 2027-01-07; if that is not what blocks it, add a note saying what does.
