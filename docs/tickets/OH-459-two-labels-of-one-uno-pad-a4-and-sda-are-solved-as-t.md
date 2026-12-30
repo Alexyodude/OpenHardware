@@ -580,3 +580,5 @@ index 40308ded..f259cf2d 100644
        entry.reason = why;
        notes.push(`${part.label}: ${why}; the board is told of no device.`);
 ```
+
+**Note 2026-12-31:** Still waiting, per MOI's blocked sweep: it waits on OH-444 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-24. The sweep rechecks it on 2027-01-07; if that is not what blocks it, add a note saying what does.
