@@ -1233,3 +1233,5 @@ index 88051c38..95c52f14 100644
  // ## The part is a real part
  //
 ```
+
+**Note 2026-12-31:** Still waiting, per MOI's blocked sweep: it waits on OH-444 to be done, OH-161 to stop claiming webui/static/parts.js, OH-161 to stop claiming webui/static/circuit.js, OH-161 to stop claiming webui/static/board3d.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-24. The sweep rechecks it on 2027-01-07; if that is not what blocks it, add a note saying what does.
