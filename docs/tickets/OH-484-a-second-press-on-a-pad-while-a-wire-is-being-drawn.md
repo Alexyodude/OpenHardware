@@ -229,3 +229,5 @@ index 219932ba..a53139b1 100644
    const terminal = terminalUnder();
    // Its own starting anchor is not a landing (OH-116): a wire from a
 ```
+
+**Note 2026-12-31:** Still waiting, per MOI's blocked sweep: it waits on OH-475 to be done, OH-161 to stop claiming webui/static/board3d.js, OH-161 to stop claiming tests/webui/test_bench_drive.py, and nothing new on that has been written on the ticket since 2026-12-24. The sweep rechecks it on 2027-01-07; if that is not what blocks it, add a note saying what does.
