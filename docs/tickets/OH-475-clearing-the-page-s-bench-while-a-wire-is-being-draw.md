@@ -300,3 +300,5 @@ index 7897eb47..219932ba 100644
 ```
 
 **Note 2026-12-24:** Waits for OH-161 to give back its files, and for nothing else. The branch is `oh-475-owner` at 8e696fea, local to this machine. Files: webui/static/board3d.js, tests/webui/test_bench_drive.py and tests/webui/test_board3d.py.
+
+**Note 2026-12-31:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/static/board3d.js, OH-161 to stop claiming tests/webui/test_bench_drive.py, and nothing new on that has been written on the ticket since 2026-12-24. The sweep rechecks it on 2027-01-07; if that is not what blocks it, add a note saying what does.
