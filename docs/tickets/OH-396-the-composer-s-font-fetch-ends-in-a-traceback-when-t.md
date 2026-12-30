@@ -132,3 +132,5 @@ index 5c76b4e8..d024506d 100644
  
      total = 0
 ```
+
+**Note 2026-12-31:** Still waiting, per MOI's blocked sweep: it waits on OH-393 to be done, OH-536 to stop claiming tools/compose_board_3d.py, OH-536 to stop claiming tests/rules/test_compose_board_3d.py, and nothing new on that has been written on the ticket since 2026-12-24. The sweep rechecks it on 2027-01-07; if that is not what blocks it, add a note saying what does.
