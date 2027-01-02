@@ -244,3 +244,5 @@ index 89c8ec84..8cca9471 100644
 ```
 
 **Note 2026-12-25:** Blocked. Waits for OH-161 to release webui/static/circuit.js and tests/webui/test_circuit.py, and for OH-481 (after OH-471 and OH-476) to land. The change is on the local branches `oh-493-over-481` (e11352e2) and `oh-493-owner` (4629b395), and in the patch above. Nothing is left to write.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-471 to be done, OH-476 to be done, OH-481 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
