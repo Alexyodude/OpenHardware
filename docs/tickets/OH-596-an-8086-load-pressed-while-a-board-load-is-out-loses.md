@@ -1,7 +1,7 @@
 ---
 id: OH-596
 title: An 8086 Load pressed while a board Load is out loses the panes to the board
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-596
 created: '2026-12-25'
@@ -415,3 +415,5 @@ index 0ec12776..cd59ce90 100644
 **Note 2026-12-25:** Blocked: waits for webui/static/emulator.js, which OH-536 (in progress, lent by OH-161) claims, and for OH-595 and the six before it, which wait for the same file. The patch above is written, tested and approved; it is the last commit (974934a3) of the local branch `oh-596-owner`. It changes webui/static/emulator.js and tests/webui/test_refused_state_load.py. The older races are filed as OH-624.
 
 **Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-595 to be done, OH-557 to stop claiming webui/static/emulator.js, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
+
+**Note 2027-01-02:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
