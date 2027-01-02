@@ -74,3 +74,5 @@ index 2788eeef..0f541d16 100644
          raise AssertionError(f"node exited {done.returncode}\n{done.stderr}")
      # node warns about module type on stderr for a file outside any package;
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-536 to stop claiming tests/webui/test_circuit.py, OH-161 to stop claiming tests/webui/test_bench_drive.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
