@@ -42,3 +42,5 @@ Tests: a node test through PLACEMENT_PROBE in tests/webui/test_board3d.py, where
 **Note 2026-12-25:** lends webui/boards/XIAO-nRF52840-SMD.json to OH-290, whose generator change rewrites a sentence in it; dropped from touches until OH-290 lands, after which OH-301 claims it again. The owner allowed this lend on 2026-12-25; no session was working on OH-301, so another session wrote it.
 
 **Note 2026-12-25:** webui/boards/XIAO-nRF52840-SMD.json is back from OH-290, which landed in 38343262 and is done. Only a sentence and the EN pad's caption were its business there; pads 21 and 22 are still topside, so change 2 still applies.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-199 to be done, OH-161 to stop claiming webui/static/board3d.js, OH-690 to stop claiming tests/webui/test_board3d.py, OH-536 to stop claiming tools/compose_board_3d.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
