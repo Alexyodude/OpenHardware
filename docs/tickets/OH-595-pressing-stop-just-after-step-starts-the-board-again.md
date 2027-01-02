@@ -205,3 +205,5 @@ index 982305bf..0ec12776 100644
 ```
 
 **Note 2026-12-25:** Written, tested and approved by an opus reviewer who did not write it. It waits for OH-536, which claims webui/static/emulator.js (lent by OH-161), then for OH-503, OH-511, OH-528, OH-547, OH-549 and OH-557, which go in first. The commit is 788dcc16, the last of the local branch oh-595-owner: webui/static/emulator.js, tests/webui/test_refused_state_load.py and tests/webui/test_board_session_fault.py. The same patch is in this file.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-528 to be done, OH-547 to be done, OH-549 to be done, OH-557 to be done, OH-557 to stop claiming webui/static/emulator.js, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
