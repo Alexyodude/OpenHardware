@@ -721,3 +721,5 @@ index 26069c41..d3607f9a 100644
      //: The only number that can license "destroyed". Absent for a part whose
      //: datasheet publishes no absolute maximum, and then nothing here will
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-515 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-161 to stop claiming webui/static/parts.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
