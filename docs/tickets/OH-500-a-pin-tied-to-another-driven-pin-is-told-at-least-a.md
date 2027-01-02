@@ -469,3 +469,5 @@ index 74dd618b6131958e46b67a48ff425d8ba02f67ce..92c76a76b1783c0319b860f8bf1493fa
   * **A rated current and an absolute maximum are different claims**, and this is
   * the distinction the whole of `damaged` rests on. A rated continuous current
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
