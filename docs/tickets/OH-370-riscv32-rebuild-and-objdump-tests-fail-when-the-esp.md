@@ -16,3 +16,5 @@ Found landing OH-317 (2026-12-20). The XIAO RP2350 blink is pinned to riscv32-es
 **Note 2026-12-20:** Waiting on OH-161, per MOI's blocked sweep: MOI's decider chose to wait (All four test files are under OH-161's claim and lending that claim on its behalf was already refused, so the safe choice is to wait for OH-161 to release them rather than lend the files or override its hold). The sweep reopens it once OH-161 is done.
 
 **Note 2026-12-27:** Waiting on OH-161, per MOI's blocked sweep: MOI's decider chose to wait (re-dated by the sweep: OH-161 still open on 2026-12-27). The sweep reopens it once OH-161 is done, and rechecks it on 2027-01-03.
+
+**Note 2027-01-03:** Waiting on the owner, per MOI's blocked sweep: Close this, or say in a note what it waits on and tick this item to hand it back: it waits on OH-161. MOI's blocked sweep first noted it on 2026-12-20, and its rechecks found no change. It is on the To do list as blocked-openhardware-64049d-OH-370; ticking it done there reopens this ticket.
