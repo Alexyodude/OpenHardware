@@ -1,7 +1,7 @@
 ---
 id: OH-465
 title: A power-down sleep that only a pin can end is refused on the simulated Uno
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-465
 created: '2026-12-24'
@@ -408,3 +408,5 @@ index f41e5dd1..3fac3c72 100644
 ```
 
 **Note 2026-12-24:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: The latest notes mark the first three milestones done, which means OH-446 and OH-451 have landed and are no longer a wait. The last milestone, the compiled-sketch check, is not marked done, and the ticket's own wait is the files it needs (core/avr/cpu.h, core/avr/cpu.cc, core/avr/exec.cc and the sle. The sweep rechecks it on 2026-12-31; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
+
+**Note 2027-01-02:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: OH-446 is done, OH-451 is done, nobody claims core/avr/cpu.h, nobody claims core/avr/cpu.cc, nobody claims core/avr/exec.cc, nobody claims webui/boards/atmega328p.py.
