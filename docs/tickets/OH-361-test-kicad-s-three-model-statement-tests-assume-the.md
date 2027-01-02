@@ -16,3 +16,5 @@ Found by OH-313 (its item 5). tests/rules/test_kicad.py test_the_model_blocks_ar
 **Note 2026-12-20:** Waiting on OH-261, per MOI's blocked sweep: MOI's decider chose to wait (OH-261 claims tests/rules/test_kicad.py, and two open tickets may not claim one file (rules/ticket-claims.md §2); OH-261's refused push is the owner's to land, so this ticket waits for it to finish instead of taking a lent file). The sweep reopens it once OH-261 is done.
 
 **Note 2026-12-27:** Waiting on OH-261, per MOI's blocked sweep: MOI's decider chose to wait (re-dated by the sweep: OH-261 still open on 2026-12-27). The sweep reopens it once OH-261 is done, and rechecks it on 2027-01-03.
+
+**Note 2027-01-03:** Waiting on the owner, per MOI's blocked sweep: Close this, or say in a note what it waits on and tick this item to hand it back: it waits on OH-261. MOI's blocked sweep first noted it on 2026-12-20, and its rechecks found no change. It is on the To do list as blocked-openhardware-64049d-OH-361; ticking it done there reopens this ticket.
