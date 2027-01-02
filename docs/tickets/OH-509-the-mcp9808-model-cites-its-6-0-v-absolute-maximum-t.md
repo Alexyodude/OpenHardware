@@ -95,3 +95,5 @@ index ed6f3f80..1d4f5336 100644
 ```
 
 **Note 2026-12-25:** Waits for OH-161, which claims webui/devices/** and tests/webui/test_mcp9808.py. The reviewed commit is on the local branch oh-509-owner and in full under The patch. Files to claim: webui/devices/mcp9808.py, tests/webui/test_mcp9808.py.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/devices/mcp9808.py, OH-161 to stop claiming tests/webui/test_mcp9808.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
