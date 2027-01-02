@@ -117,3 +117,5 @@ index 6452f38a..1750bafc 100644
 - the brief:1 names tools/tickets/tickets.mjs, which is not in the repository
 
 **Note 2026-12-25:** Waits for OH-161 to give back its files, and for nothing else. The local branch is `oh-518-owner` at e4a6d653, on master. Files: webui/static/circuit.js and tests/webui/test_circuit.py.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
