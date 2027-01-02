@@ -91,3 +91,5 @@ What was checked, on 2d8ebc6e unless it says otherwise:
 - An opus reviewer approved 2d8ebc6e. They first refused it for a citation that
   mixed two lines of ESP-IDF, and for a test that let a body stand before the
   shared call. Both are fixed.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/boards/esp32c3.py, OH-161 to stop claiming webui/boards/esp32c5.py, OH-161 to stop claiming webui/boards/esp32c6.py, OH-161 to stop claiming webui/devices/mcp9808.py, OH-544 to stop claiming webui/boards/esp32_riscv.py, OH-544 to stop claiming tests/webui/test_esp32_riscv.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
