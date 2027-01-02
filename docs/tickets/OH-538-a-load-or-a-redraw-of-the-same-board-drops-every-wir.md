@@ -361,3 +361,5 @@ index 7897eb47..aa6ba037 100644
 ```
 
 **Note 2026-12-25:** Blocked, waiting for OH-161 to give up webui/static/board3d.js. The fix is finished and approved: local branch `oh-538-owner`, commit 2d9fde43, also the patch above, which applies to master at fceb86f9. Files: webui/static/board3d.js, tests/webui/test_bench_redraw.py (new), tests/webui/test_wires.py (a docstring). OH-506, OH-475 and OH-471 each need a small edit beside this one, given under "Over the other waiting patches". The steps are under "To land it".
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/static/board3d.js, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
