@@ -586,3 +586,5 @@ index 0b8ce3dd..c431f0ca 100644
 ```
 
 **Note 2026-12-26:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: OH-627 names no ticket, date, commit or file it waits on. It cites OH-623 as the code its test must fail on and OH-625 only to say trimmer halves are out of scope, not a blocker. The Done text is cut off mid-sentence, and the embedded diff does not say whether it is applied. The sweep rechecks it on 2027-01-02; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
+
+**Note 2027-01-02:** No blocker MOI can check, per MOI's blocked sweep: MOI cannot tell what it waits on: The ticket names no date, commit, file, or decision it waits on. It builds on OH-623's code, which the text treats as existing, and mentions OH-625 only as a caveat about trimmer halves, not as a blocker. The sweep rechecks it on 2027-01-09; a note naming what it waits on (a ticket, an owner decision or an outside dependency) is read before then, and if its rechecks find no change it goes to the owner to close.
