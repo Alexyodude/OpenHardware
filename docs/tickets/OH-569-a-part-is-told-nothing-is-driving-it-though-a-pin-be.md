@@ -242,3 +242,5 @@ index 810885dc..afb027e0 100644
      return found(drives, []) ? "pins" : found([], diodes) ? "drops"
        : found(drives, diodes) ? "both" : null;
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-527 to be done, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
