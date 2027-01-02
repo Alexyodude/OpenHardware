@@ -114,3 +114,5 @@ index a53139b1..2ddd1dd4 100644
 ```
 
 **Note 2026-12-25:** Blocked, waiting for OH-161 to give back webui/static/board3d.js and tests/webui/test_bench_drive.py, and for OH-475 then OH-484 to land. The fix is the patch above and the last commit, 15b4a30d, of the local branch `oh-507-owner`; the steps are under "To land it".
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-475 to be done, OH-484 to be done, OH-161 to stop claiming webui/static/board3d.js, OH-161 to stop claiming tests/webui/test_bench_drive.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
