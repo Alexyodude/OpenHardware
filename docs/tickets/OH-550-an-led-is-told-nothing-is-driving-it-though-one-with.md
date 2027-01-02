@@ -593,3 +593,5 @@ index aa7379dc..810885dc 100644
      if (model.kind !== "diode" && amps <= LIT_AMPS) {
        // **Its own sentence rather than the diode's, and the branch earns its
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-515 to be done, OH-527 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
