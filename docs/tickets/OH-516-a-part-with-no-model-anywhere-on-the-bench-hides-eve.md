@@ -445,3 +445,5 @@ index 4cb194f6ec749afa1a43179114ec121b44c1aff5..decc56833891e470cb7477dcb3acb266
      ratedAmps: spec.rated_amps,
      //: The only number that can license "destroyed". Absent for a part whose
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-486 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
