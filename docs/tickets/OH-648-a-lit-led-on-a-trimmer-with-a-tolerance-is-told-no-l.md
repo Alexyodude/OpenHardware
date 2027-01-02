@@ -391,3 +391,5 @@ index c431f0ca..dbc103d0 100644
        return false;
      });
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-625 to be done, OH-161 to stop claiming webui/static/circuit.js, and nothing new on that has been written on the ticket since 2026-12-26. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
