@@ -287,3 +287,5 @@ index fc27dd75..f4bb4b0b 100644
      }
      // **Nor is a part beside one of those told what it does** (OH-486). Lit,
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-474 to be done, OH-482 to be done, OH-483 to be done, OH-486 to be done, OH-488 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
