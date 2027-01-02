@@ -614,3 +614,5 @@ index 4bd3167f..aa7379dc 100644
        // **Its own sentence rather than the diode's, and the branch earns its
        // place by saying something different.** A resistor carries current
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-500 to be done, OH-517 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
