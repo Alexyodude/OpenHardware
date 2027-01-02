@@ -144,3 +144,5 @@ index ef3b0b30..6932739c 100644
 **Note 2026-12-26:** Blocked on OH-161, which claims webui/emulator_server.py. The fix is written, tested and approved: local branch `oh-665-owner`, commit a2cbfff3, files webui/emulator_server.py and tests/webui/test_answers_not_held.py. Nothing is left to do here until that file is free; then follow "To land it".
 
 **Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/emulator_server.py, and nothing new on that has been written on the ticket since 2026-12-26. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/emulator_server.py, and nothing new on that has been written on the ticket since 2026-12-26. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
