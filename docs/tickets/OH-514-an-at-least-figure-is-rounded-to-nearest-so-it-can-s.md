@@ -337,3 +337,5 @@ index 6452f38a..2e416d8e 100644
 ```
 
 **Note 2026-12-25:** Waits for OH-161 to give back webui/static/circuit.js and tests/webui/test_circuit.py, and goes on after OH-474, OH-483, OH-482, OH-488 and OH-500. The local branches are oh-514-owner at a07c222f (origin/master without the queue) and, over OH-500, oh-514-over-500 at 50896b59, oh-514-over-500-over-486 at 4adaee40, oh-514-over-500-over-471 at 24cd2b3c, oh-514-over-500-over-486-over-471 at 484b914b, oh-514-over-500-over-491 at e7eda42f and oh-514-over-500-over-491-over-471 at 8cfee0a7. It also changes one comment in tools/import_3d_model.py.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-474 to be done, OH-483 to be done, OH-482 to be done, OH-488 to be done, OH-500 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
