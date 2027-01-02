@@ -50,3 +50,5 @@ IT WAITS on OH-669, which claims rules.yml for a patch to the same steps. When O
 TURNED DOWN: two jobs, one for what reads upstream. The line would show at a glance whose fault a red is, but the test suite reads upstream too, so it would have to be split as well, and the corpus failure would still have hidden the rest. Pinning upstream: rules/upstream-sync.md section 4 refuses it.
 
 **Note 2027-01-01:** Blocked: it waits on OH-669 to be done and to stop claiming .github/workflows/rules.yml.
+
+**Note 2027-01-01:** The test file needs, above the two tests: `import pathlib`, `import yaml` and `WORKFLOW = pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'rules.yml'`. OH-669, which this waits on, itself waits on a push from a login with the workflow scope.

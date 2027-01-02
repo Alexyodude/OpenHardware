@@ -141,3 +141,5 @@ index e0eef26e..f7b03092 100644
 -`src/parts/*.cc`. Keeping them apart is what lets a user run the UI without
 +`src/parts/*.cpp`. Keeping them apart is what lets a user run the UI without
 ```
+
+**Note 2027-01-01:** On the PC this was tried on, about 10 tests of the whole suite also said a built ESP32 image is not the committed one (`blink.bin is not this sketch's build`, e.g. tests/webui/test_feather_esp32c6_board.py). None was seen to involve a file this ticket changes, and the cause was not looked into. If the rules run on GitHub shows them too, they are a ticket of their own.
