@@ -2,7 +2,7 @@
 id: OH-664
 title: An address typed while the 8086's Reset or Load waits is overwritten or clears
   its refusal
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-664
 created: '2026-12-26'
@@ -338,3 +338,5 @@ index 461bc923..74c0f716 100644
 **Note 2026-12-26:** Blocked on OH-536, which claims webui/static/emulator.js (lent by OH-161). The fix is written, tested and approved: local branch `oh-664-owner`, commit 196bc523, files webui/static/emulator.js and tests/webui/test_run_loops.py. It goes in after OH-658. Nothing is left to do here until that file is free; then follow "To land it".
 
 **Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-557 to stop claiming webui/static/emulator.js, and nothing new on that has been written on the ticket since 2026-12-26. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
+
+**Note 2027-01-02:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
