@@ -301,3 +301,5 @@ index 74dd618b6131958e46b67a48ff425d8ba02f67ce..5294480a221ee61450b68ddcb5319899
      // its datasheet's absolute maximum is not a lit part with a caption -- it
      // is a destroyed one, and drawing it glowing beside a paragraph saying so
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-474 to be done, OH-483 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
