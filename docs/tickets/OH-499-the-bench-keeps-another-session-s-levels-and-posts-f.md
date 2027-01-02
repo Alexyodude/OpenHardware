@@ -297,3 +297,5 @@ index 7897eb47..645b651b 100644
 ```
 
 **Note 2026-12-25:** Blocked, waiting only for OH-161 to give up webui/static/board3d.js; OH-487 has landed. The fix is finished and approved: branch `oh-499-owner`, commit 0343a039, also the patch above, which applies to master at 2d34abb8. Files: webui/static/board3d.js, webui/static/board3d-panel.js, tests/webui/test_bench_board_change.py, tests/webui/test_board3d.py. The steps are under "To land it".
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/static/board3d.js, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
