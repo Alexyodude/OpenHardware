@@ -283,3 +283,5 @@ index cd59ce90..5df6859e 100644
 ```
 
 **Note 2026-12-25:** Blocked on OH-536, which holds webui/static/emulator.js, and on the eight patches before this one, OH-503 to OH-596. The fix is written, tested and approved: local branch `oh-624-owner`, commit 2ef4fcbb, files webui/static/emulator.js and tests/webui/test_refused_state_load.py. The patch is above.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-596 to be done, OH-557 to stop claiming webui/static/emulator.js, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
