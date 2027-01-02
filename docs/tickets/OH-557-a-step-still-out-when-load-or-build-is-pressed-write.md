@@ -2,7 +2,7 @@
 id: OH-557
 title: A Step still out when Load or Build is pressed writes over the new board's
   report
-status: blocked
+status: open
 priority: P2
 owner: worker/oh-557
 created: '2026-12-25'
@@ -363,3 +363,5 @@ index 0b9c802e..982305bf 100644
      pressLoad(loadBoardImage));
    $("board-go").addEventListener("click", () =>
 ```
+
+**Note 2027-01-02:** Reopened by MOI's blocked sweep: the files it waited on are no longer claimed: nobody claims webui/static/emulator.js.
