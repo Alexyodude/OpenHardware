@@ -218,3 +218,5 @@ index 7ec96b5f63d40d6dab4a10f48fabf3a814285e38..74dd618b6131958e46b67a48ff425d8b
    // noticed it.
    for (const [name, amps] of pinAmps) {
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
