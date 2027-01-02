@@ -234,3 +234,5 @@ index c91324ac..db8420b4 100644
  
  def test_the_copper_colour_is_not_one_a_contact_check_looks_for():
 ```
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-536 to stop claiming tests/rules/test_compose_board_3d.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
