@@ -281,3 +281,5 @@ index 4060f4c1..e3dc6237 100644
 ```
 
 **Note 2026-12-25:** Waits for OH-161 to give back its files, and goes on after OH-474, OH-483, OH-482, OH-488, OH-486, OH-500 and OH-514; it was tested after OH-516, OH-515 and OH-523 as well. The local branches are `oh-521-owner` at d3100977 (on `oh-523-owner`), `oh-521-over-514` at a926bab7 (on `oh-514-owner`), `oh-521-over-471` at 80fe810a (on `oh-523-over-471`) and `oh-521-over-522` at d8289977 (on `oh-522-over-514-over-500-over-491`). Files: webui/static/circuit.js and tests/webui/test_circuit.py.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-474 to be done, OH-482 to be done, OH-483 to be done, OH-486 to be done, OH-488 to be done, OH-500 to be done, OH-514 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
