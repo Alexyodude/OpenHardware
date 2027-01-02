@@ -497,3 +497,5 @@ index 8cca9471..bc9edf9f 100644
 ```
 
 **Note 2026-12-25:** Blocked. Waits for OH-161 to release webui/static/circuit.js, webui/static/board3d.js, tests/webui/test_circuit.py, tests/webui/test_bench_drive.py and the three ESP32 board modules, and for OH-493 (after OH-481, OH-471 and OH-476) to land. The change is on the local branches `oh-510-over-493` (e184c42c), `oh-510-owner` (a9c6a9de), `oh-510-over-516-over-493` (9ca7d6e5) and `oh-510-over-515-over-493` (cd895577), and in the patch above. Nothing is left to write.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-493 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-161 to stop claiming webui/static/board3d.js, OH-536 to stop claiming tests/webui/test_circuit.py, OH-161 to stop claiming tests/webui/test_bench_drive.py, OH-161 to stop claiming webui/boards/esp32c3.py, OH-161 to stop claiming webui/boards/esp32c5.py, OH-161 to stop claiming webui/boards/esp32c6.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
