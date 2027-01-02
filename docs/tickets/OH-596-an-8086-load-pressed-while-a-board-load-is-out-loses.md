@@ -413,3 +413,5 @@ index 0ec12776..cd59ce90 100644
 **Note 2026-12-25:** Landing came back at claim check: the filing of OH-624 was checked as OH-596, and a filed ticket lands in its own push under its own id. Nothing was pushed; the filing was put first in the branch and the two landed one after the other.
 
 **Note 2026-12-25:** Blocked: waits for webui/static/emulator.js, which OH-536 (in progress, lent by OH-161) claims, and for OH-595 and the six before it, which wait for the same file. The patch above is written, tested and approved; it is the last commit (974934a3) of the local branch `oh-596-owner`. It changes webui/static/emulator.js and tests/webui/test_refused_state_load.py. The older races are filed as OH-624.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-595 to be done, OH-557 to stop claiming webui/static/emulator.js, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
