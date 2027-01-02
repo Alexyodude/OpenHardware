@@ -288,3 +288,5 @@ index 6cfa4baf..2b54cc84 100644
 **Note 2026-12-26:** Blocked on OH-536, which claims webui/static/emulator.js (lent by OH-161; checked with tickets.py owner today). The fix is written, tested and reviewed: local branch `oh-663-owner`, commit 4ed34af7, files webui/static/emulator.js, tests/webui/test_run_loops.py and tests/webui/test_refused_state_load.py. It goes in after OH-657 and OH-658, by "To land it" above. Nothing of it is on master, and no claim is made here.
 
 **Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-657 to be done, OH-658 to be done, OH-557 to stop claiming webui/static/emulator.js, and nothing new on that has been written on the ticket since 2026-12-26. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-657 to be done, OH-658 to be done, and nothing new on that has been written on the ticket since 2026-12-26. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
