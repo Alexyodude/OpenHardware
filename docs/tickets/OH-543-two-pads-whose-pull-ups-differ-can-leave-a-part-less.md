@@ -1263,3 +1263,5 @@ index 2e88c94a..e3bec217 100644
 ```
 
 **Note 2026-12-25:** Waits for OH-161 to give back its files, and for OH-471 and then OH-520 to land first. The local branches are `oh-543-owner` at 9b4f9364 (on `oh-520-owner`) and `oh-543-over-523-over-471` at ee2497c4 (on `oh-520-over-523-over-471`), and for later in the queue `oh-543-over-525-over-471` at 904363d1 and `oh-543-over-524-over-471` at d86bb365. Files: webui/static/circuit.js, tests/webui/test_circuit.py and webui/boards/atmega328p.py. OH-527 comes after it.
+
+**Note 2027-01-02:** Still waiting, per MOI's blocked sweep: it waits on OH-471 to be done, OH-520 to be done, OH-161 to stop claiming webui/static/circuit.js, OH-536 to stop claiming tests/webui/test_circuit.py, OH-465 to stop claiming webui/boards/atmega328p.py, and nothing new on that has been written on the ticket since 2026-12-25. The sweep rechecks it on 2027-01-09; if that is not what blocks it, add a note saying what does.
